@@ -26,6 +26,8 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -63,9 +65,19 @@ data class PictureElement(
  * to HA's `translate(-50%, -50%)`), plus `conditional` elements' children. The background image is `image`, else the
  * `camera_image` entity's picture.
  */
-class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val floorplan = FloorplanLayout(ctx.context)
     private val imageView = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+
+    /** The picture's shape in the cell's exact width, not its whole one (#3469); NaN with no exact width. */
+    override val exactHeightPx: Float
+        get() = ExactOrigin.exactWidthOf(this)?.let { (it - paddingLeft - paddingRight) * floorplan.ratio + paddingTop + paddingBottom } ?: Float.NaN
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        floorplan.reachDown(bottom - top - measuredHeight)
+    }
+
     private val fixedRatio: Float? = parseAspectRatio(config.raw.optString("aspect_ratio", ""))
     /** The picture on screen, and the one being loaded (cleared when that load fails, so a later update retries it). */
     private var shownUrl: String? = null

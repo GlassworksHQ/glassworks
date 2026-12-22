@@ -12,6 +12,7 @@
   "relay.button": "Bouton {n}",
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relais",
+  "relay.relay_n": "Relais {n}",
   "relay.on": "Activé",
   "relay.off": "Désactivé",
   "relay.relay.unknown": "État inconnu : impossible de lire l’état du relais",

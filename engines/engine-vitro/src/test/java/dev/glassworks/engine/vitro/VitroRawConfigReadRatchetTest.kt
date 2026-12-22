@@ -291,7 +291,7 @@ class VitroRawConfigReadRatchetTest {
         val ALLOWED: Map<String, Int> = mapOf(
             "cards/AlarmPanelCard.kt" to 1,
             "cards/AlertCard.kt" to 2,
-            "cards/AreaCard.kt" to 4,
+            "cards/AreaCard.kt" to 3,
             "cards/AutoEntitiesCard.kt" to 3,
             "cards/BubbleCard.kt" to 4,
             "cards/ButtonCard.kt" to 1,
@@ -344,7 +344,7 @@ class VitroRawConfigReadRatchetTest {
             "cards/TemplateVariables.kt" to 3,
             "cards/ThermostatCard.kt" to 1,
             "cards/TileCard.kt" to 3,
-            "cards/TileCardFeatures.kt" to 4,
+            "cards/TileCardFeatures.kt" to 3,
             "cards/TileCardModeFeatures.kt" to 5,
             "cards/TileCardNumericFeatures.kt" to 2,
             "cards/TodoListCard.kt" to 4,

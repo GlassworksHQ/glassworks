@@ -4,25 +4,183 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import dev.glassworks.engine.vitro.FakeHaServer
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
-/** A vertical tile's exact height ([verticalTileExactPx], #2475), at 1.5x. */
+/**
+ * Border-aware exact CSS heights of content-sized tiles ([TileCardView.exactHeightPx] / [tileExactHeightPx],
+ * #2475, #3444): `b_top + b_bot - 2 * borderCss * dp + contentCss * dp`.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class TileExactHeightTest {
-    // The view's row: 15 + 15 px of padding, the 54 px icon and its 15 px gap, then the 34 and 22 px line boxes.
-    private val pad = 30
-    private val icon = 54 + 15
-    private val lines = 34 + 22
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    @Test fun aVerticalTileInAStackIs153Point2() {
-        // GeckoView: 10 + 36 + 10 + 10 CSS px and the 22.4 and 14.4 px lines, 154.2 px; the card is a px less, 153.2.
-        assertEquals(153.2f, verticalTileExactPx(154, pad + icon + lines, pad, icon, lines, 22.4f + 14.4f, 1.5f), 1e-3f)
+    private fun measuredTile(json: String): TileCardView {
+        val store = EntityStore().apply {
+            putLocal(EntityState("sensor.lounge", "21.5", mapOf("friendly_name" to "Lounge", "unit_of_measurement" to "°C")))
+        }
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        val cfg = LovelaceParser.parseCard(JSONObject(json))
+        val tile = TileCardView(ctx, cfg).apply { applyCardMod(cfg) }
+        tile.measure(
+            View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        tile.layout(0, 0, tile.measuredWidth, tile.measuredHeight)
+        // Drain any background trend-graph build before the test exits so Robolectric's looper reset cannot orphan
+        // GraphWork.pending for later render tests in the same JVM.
+        val deadline = System.nanoTime() + 10_000_000_000L
+        do {
+            ShadowLooper.idleMainLooper()
+            if (GraphWork.pending.get() == 0) break
+            Thread.sleep(5)
+        } while (System.nanoTime() < deadline)
+        ShadowLooper.idleMainLooper()
+        return tile
     }
 
-    @Test fun aRowTallerThanItsPartsReportsNothing() {
-        // A row 2 px taller than the parts the view lays it out from (a title that wraps, a taller line): its height is one
-        // this doesn't know, so it reports none, and the stack under it keeps main's whole px.
-        assertTrue(verticalTileExactPx(156, pad + icon + lines + 2, pad, icon, lines, 22.4f + 14.4f, 1.5f).isNaN())
+    @Test
+    fun aVerticalTileAt15xIs153Point2() {
+        // 102.8 CSS px * 1.5 = 154.2; borderNet = 1 + 1 - 2 * 1.5 = -1.0 -> 153.2.
+        val t = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true}""")
+        assertEquals(153.2f, t.exactHeightPx, 1e-3f)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-280dpi")
+    fun aVerticalTileAt175xUsesCssFractionalBorderMargins() {
+        // 102.8 * 1.75 = 179.9; borderNet = 1 + 1 - 2 * 1.75 = -1.5 -> 178.4 (not 177.9 from whole margins).
+        val t = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true}""")
+        assertEquals(178.4f, t.exactHeightPx, 1e-3f)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-360dpi")
+    fun aVerticalAndGraphTileAt225xUseCssFractionalBorderMargins() {
+        // Vertical: 102.8 * 2.25 = 231.3; borderNet = 2 + 2 - 2 * 2.25 = -0.5 -> 230.8 (not 231.3).
+        val v = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true}""")
+        assertEquals(230.8f, v.exactHeightPx, 1e-3f)
+        // Horizontal with 1 trend graph: 110 * 2.25 = 247.5; borderNet = -0.5 -> 247.0 (not 247.5).
+        val g = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}]}""")
+        assertEquals(247.0f, g.exactHeightPx, 1e-3f)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-420dpi")
+    fun aVerticalTileAt2625xUsesCssFractionalBorderMargins() {
+        // 102.8 * 2.625 = 269.85; borderNet = 2 + 2 - 2 * 2.625 = -1.25 -> 268.60 (not 267.85).
+        val t = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true}""")
+        assertEquals(268.6f, t.exactHeightPx, 1e-3f)
+    }
+
+    @Test
+    fun aRowTallerThanItsPartsReportsNothing() {
+        // Stretched past its natural content height, the info row's measured height no longer matches its CSS parts.
+        val t = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true}""")
+        t.measure(
+            View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(t.measuredHeight + 10, View.MeasureSpec.EXACTLY),
+        )
+        assertTrue(t.exactHeightPx.isNaN())
+    }
+
+    @Test
+    fun maxHeightSkipsExactHeightOnlyWhenCappingOrNonLiteral() {
+        // #3466 review: a vertical tile is 102.8 CSS px (153.2 dev px at 1.5x); max-height above it keeps exact height,
+        // while a capping or non-literal max-height returns NaN.
+        val high = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true, "card_mod": {"style": "ha-card { max-height: 300px; }"}}""")
+        assertEquals(153.2f, high.exactHeightPx, 1e-3f)
+        val low = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true, "card_mod": {"style": "ha-card { max-height: 80px; }"}}""")
+        assertTrue(low.exactHeightPx.isNaN())
+        val pct = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true, "card_mod": {"style": "ha-card { max-height: 50%; }"}}""")
+        assertTrue(pct.exactHeightPx.isNaN())
+    }
+
+    @Test
+    fun cardModTemplateHeightOnlyChangeRequestsLayoutAndResizesTile() {
+        // #3481: when a card_mod template changes only height / min-height / max-height / position after the first
+        // layout (with font-size unchanged), the tile must request a new layout so it resizes right away.
+        val store = EntityStore().apply {
+            putLocal(EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp")))
+        }
+        var deliver: ((String) -> Unit)? = null
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, onRendered -> deliver = onRendered; ({}) },
+        )
+        val cfg = LovelaceParser.parseCard(JSONObject(
+            """{"type": "tile", "entity": "light.lamp", "card_mod": {"style": "ha-card { height: {{ states('light.lamp') }}; }"}}""",
+        ))
+        var layoutRequests = 0
+        val host = object : android.widget.LinearLayout(activity) {
+            override fun requestLayout() {
+                layoutRequests++
+                super.requestLayout()
+            }
+        }
+        val tile = TileCardView(ctx, cfg).apply { applyCardMod(cfg) }
+        host.addView(tile, android.widget.LinearLayout.LayoutParams(300, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(host)
+        val render = requireNotNull(deliver)
+        fun send(css: String) {
+            render(css)
+            ShadowLooper.idleMainLooper()
+        }
+        send("ha-card { height: 120px; }")
+        assertEquals("initial 120px height at 1.5x", 180, tile.height)
+
+        // Height-only change: font-size is unchanged, yet layout must be requested and resize to 150px (225 dev px).
+        layoutRequests = 0
+        send("ha-card { height: 150px; }")
+        assertTrue("height-only card_mod change requests layout", layoutRequests > 0)
+        assertEquals("resized to 150px at 1.5x without manual relayout", 225, tile.height)
+
+        // Identical style redelivery must not request another layout.
+        layoutRequests = 0
+        send("ha-card { height: 150px; }")
+        assertEquals("unchanged card_mod height does not request layout", 0, layoutRequests)
+
+        for (css in listOf(
+            "ha-card { height: 150px; min-height: 200px; }",
+            "ha-card { height: 150px; min-height: 200px; max-height: 180px; }",
+            "ha-card { height: 150px; min-height: 200px; max-height: 180px; position: fixed; }",
+        )) {
+            layoutRequests = 0
+            send(css)
+            assertTrue("layout requested for $css", layoutRequests > 0)
+        }
+
+        // Dropping the height restores natural sizing.
+        layoutRequests = 0
+        send("")
+        assertTrue("dropping card_mod height requests layout", layoutRequests > 0)
+        assertTrue("tile shrinks back to natural height (${tile.height})", tile.height < 180)
     }
 }

@@ -66,6 +66,84 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
             k++
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // HA lets a card's overflowing content paint into the gap, e.g. narrow inline area controls.
+        clipChildren = !cardSpills(this)
+        clipToPadding = clipChildren
+        // Once every row in the outermost one has measured, so that a title changes hands once, if at all.
+        if (!inARow()) giveTitles(this, null)
+    }
+
+    private fun inARow(): Boolean {
+        var p = parent
+        while (p is android.view.ViewGroup && p !is CardSurface && p !is VitroView) {
+            if (p is HorizontalStackRow) return true
+            p = p.parent
+        }
+        return false
+    }
+
+    /**
+     * Who draws the title of each stack in [group]: the outermost row round it that a card spills in, before its cards
+     * ([TitledStack]); with none, the stack. A card's own background is over what a row draws first, so a title inside a
+     * card stays with it. So does one in a view with an opacity, which CSS paints as one group: they fade together (#3490).
+     */
+    private fun giveTitles(group: android.view.ViewGroup, around: HorizontalStackRow?) {
+        val drawer = around ?: (group as? HorizontalStackRow)?.takeUnless { it.clipChildren }
+        for (i in 0 until group.childCount) {
+            val v = group.getChildAt(i)
+            val outside = drawer.takeUnless { v.alpha < 1f || v in fading }
+            if (v is TitledStack) v.titleDrawer = outside
+            if (v is android.view.ViewGroup && v !is CardSurface) giveTitles(v, outside)
+        }
+    }
+
+    /** What fades in or out in this row now, from before its first frame. */
+    private val fading = ArrayList<View>(0)
+
+    companion object {
+        /** [view]'s opacity starts to change, or is where it stays: the titles in it go to who draws them now. */
+        fun fades(view: View, fading: Boolean) {
+            val row = generateSequence(view.parent) { it.parent }.takeWhile { it !is VitroView }.filterIsInstance<HorizontalStackRow>()
+                .firstOrNull { !it.inARow() } ?: return
+            row.fading -= view
+            if (fading) row.fading += view
+            row.giveTitles(row, null)
+        }
+
+        /** 1/9600 device px: an app unit (1/60 CSS px) is `densityDpi` of them. */
+        private const val UNIT = 9600L
+
+        /** [num] / [den] rounded to the nearest whole, ties up. */
+        private fun px(num: Long, den: Long): Int = Math.floorDiv(2 * num + den, 2 * den).toInt()
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        if (!clipChildren) drawTitles(canvas, this)
+        super.dispatchDraw(canvas)
+    }
+
+    private fun drawTitles(canvas: android.graphics.Canvas, group: android.view.ViewGroup) {
+        for (i in 0 until group.childCount) {
+            val v = group.getChildAt(i)
+            if (v !is android.view.ViewGroup || v is CardSurface || v.visibility != VISIBLE) continue
+            canvas.save()
+            canvas.translate(v.x, v.y)
+            if (v is TitledStack && v.titleDrawer === this) v.drawTitle(canvas)
+            drawTitles(canvas, v)
+            canvas.restore()
+        }
+    }
+
+    /**
+     * Whether a card in [group] spills ([CardSurface.contentSpills]), in this row or in a stack or grid inside it, or
+     * such a stack's title does: a word wider than the stack ([dev.glassworks.engine.vitro.cards.CssBlockText]).
+     */
+    private fun cardSpills(group: android.view.ViewGroup): Boolean = (0 until group.childCount).any { i ->
+        when (val v = group.getChildAt(i)) {
+            is CardSurface -> v.visibility != GONE && v.contentSpills
+            is android.view.ViewGroup -> v.visibility != GONE && cardSpills(v)
+            else -> v.visibility != GONE && v.measuredWidth > group.measuredWidth
+        }
     }
 
     // `display: flex` from the inline start: the first card on the right in a right-to-left page ([mirrorChildren]),
@@ -73,6 +151,8 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         mirrorChildren(this, withinPadding = true)
+        // Where the titles are is in this row's own drawing.
+        if (!clipChildren) invalidate()
     }
 
     /**
@@ -107,13 +187,5 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
             insets += parent.paddingLeft + parent.paddingRight
             v = parent
         }
-    }
-
-    private companion object {
-        /** 1/9600 device px: an app unit (1/60 CSS px) is `densityDpi` of them. */
-        const val UNIT = 9600L
-
-        /** [num] / [den] rounded to the nearest whole, ties up. */
-        fun px(num: Long, den: Long): Int = Math.floorDiv(2 * num + den, 2 * den).toInt()
     }
 }

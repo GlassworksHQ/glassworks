@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridLayout
@@ -44,13 +45,30 @@ internal fun View.featureRowsToBottom(card: View): Int {
 
 /**
  * The exact height, device px, of the sections slot [card] fills ([HaGridLayout.LayoutParams.fixedExact]), which its
- * features sit at the bottom of. NaN for a card of its own height (`rows: auto`, a stack), or one card_mod pins or sizes
- * itself: `height` (`auto` too, its content's height, not the slot's), `min-height`.
+ * features sit at the bottom of. NaN for a card of its own height (`rows: auto`, a stack), or one card_mod pins,
+ * sizes (`height`, including `auto`), or constrains (`min-height` exceeding the slot, `max-height` below it, or a
+ * non-literal px limit, #3482).
  */
 internal fun exactFeatureSlot(card: View): Double {
     val height = (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedExact ?: return Double.NaN
-    val mod = (card as? CardSurface)?.activeCardMod
-    return if (mod != null && (mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null)) Double.NaN else height.toDouble()
+    val mod = (card as? CardSurface)?.activeCardMod ?: return height.toDouble()
+    val slotCss = height.toDouble() / card.resources.displayMetrics.density
+    return if (mod.positionFixed || mod.fixedHeight != null || minHeightExceeds(mod, slotCss) || maxHeightCaps(mod, slotCss)) {
+        Double.NaN
+    } else {
+        height.toDouble()
+    }
+}
+
+/**
+ * The card's bottom CSS padding in device px, keeping its exact fractional CSS value when `card_mod` sets one
+ * (e.g. `padding-bottom: 5px` = 7.5 device px at 1.5x, where [CardSurface.cssPaddingBottomPx] truncates to 7).
+ */
+internal fun exactPaddingBottomPx(card: View, ctx: VitroCardContext): Double {
+    val surface = card as? CardSurface ?: return 0.0
+    val pad = surface.cssPaddingBottomPx
+    val modPad = surface.activeCardMod.paddingInsets?.bottom ?: surface.activeCardMod.paddingDp
+    return if (modPad != null && ctx.px(modPad) == pad) modPad * ctx.dp.toDouble() else pad.toDouble()
 }
 
 /**
@@ -77,9 +95,9 @@ internal class StepIconBox(private val ctx: VitroCardContext) : CssCenterBox(ctx
         val rows = featureRowsToBottom(card)
         val slot = exactFeatureSlot(card)
         if (rows == 0 || slot.isNaN()) return 0
-        // ha-tile-container ends [TileCardView.containerMarginPx] past the card (its -1 px margin over the snapped
-        // border), and each feature is 42 px over a 12 px gap, the last over the 12 px padding.
-        val top = slot - card.containerMarginPx - card.cssPaddingBottomPx - rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS) * ctx.dp.toDouble()
+        // ha-tile-container ends [TileCardView.containerMarginPx] past the card (its exact -1 px CSS margin over the
+        // Gecko-snapped border), and each feature is 42 px over a 12 px gap, the last over the 12 px padding.
+        val top = slot - card.containerMarginPx - exactPaddingBottomPx(card, ctx) - rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS) * ctx.dp.toDouble()
         val exact = top + stepIconInsetAu(ctx).toDouble() / GeckoSnap.perPx(ctx.dp)
         return ExactOrigin.snap(f, exact) - ExactOrigin.snap(0f, exact)
     }
@@ -105,4 +123,38 @@ internal fun stepIconInsetAu(ctx: VitroCardContext): Int {
     stepInsetAu = SpecialRows.iconInsetAu(paint, ctx.dp, FEATURE_HEIGHT_CSS, GeckoSnap.au(line, ctx.dp), iconCss = 16f)
     stepInsetDp = ctx.dp
     return stepInsetAu
+}
+
+/**
+ * An `area-controls` button's icon (`ha-control-button` around a ha-domain-icon or ha-state-icon). The 20 px svg isn't the
+ * flex item: its ha-icon is, a block whose one line holds it beside the strut of the card's 14 px font, so it sits
+ * 17.95 px into the 42 CSS px button at 1.5x, not at its middle, 16.5. GeckoView rounds that from the card's exact top:
+ * 117.45, 309.45 and 213.45 in the compact, picture and vertical cards of run 50898182920. Beside the info the button is
+ * 36 CSS px and the icon 13.45 into it.
+ */
+internal class LineIconBox(private val ctx: VitroCardContext) : FrameLayout(ctx.context), ReadsTileOriginY {
+    override fun readOriginY(card: View) {
+        val icon = getChildAt(0) ?: return
+        val surface = card as? CardSurface ?: return
+        val top = GeckoSnap.topIn(this, card)
+        // ha-tile-container starts a fraction of a px from where the views do, its -1 px margin past the snapped border.
+        val over = surface.drawnBorderBottomPx - ctx.theme.cardBorderWidthDp * ctx.dp
+        val exact = top + (over - kotlin.math.floor(over + 0.5f)).toDouble() + inset(height).toDouble() / GeckoSnap.perPx(ctx.dp)
+        val at = ExactOrigin.snap(ExactOrigin.ofY(card), exact) - top
+        if (icon.top != at) icon.offsetTopAndBottom(at - icon.top)
+    }
+
+    private var insetHeight = -1
+    private var insetAu = 0
+
+    private fun inset(height: Int): Int {
+        if (height == insetHeight) return insetAu
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = VitroFonts.typeface(ctx.context, 500, 14f, fontFamily = VitroFonts.familyFor(ctx.theme))
+            textSize = 14f * ctx.dp
+        }
+        insetAu = SpecialRows.iconInsetAu(paint, ctx.dp, height / ctx.dp, iconCss = 20f)
+        insetHeight = height
+        return insetAu
+    }
 }

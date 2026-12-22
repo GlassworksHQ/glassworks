@@ -263,6 +263,24 @@ class CssBlockTextTest {
     }
 
     @Test
+    fun inAColumnTooNarrowForItsPaddingEachWordStaysWhole() {
+        // Four cards in a 150 px stack leave a title's box 0 px wide or less (HA: "The" / "Upstairs", one line for
+        // "Downstairs"), where Android put a letter on each line.
+        for (px in listOf(48, 30, 0)) {
+            val v = block("The Upstairs").apply { setPadding(24, 36, 24, 24) }
+            val one = block("Downstairs").apply { setPadding(24, 36, 24, 24) }
+            for (t in listOf(v, one)) t.measure(View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            assertEquals("$px px", "The\nUpstairs", v.text.toString())
+            assertEquals("$px px", listOf(2, 1), listOf(v.lineCount, one.lineCount))
+            for (t in listOf(v, one)) {
+                val widest = (0 until t.lineCount).maxOf { t.layout.getLineWidth(it) }
+                assertTrue("$px px: the word is inside its view, ${t.measuredWidth} for $widest", t.measuredWidth >= widest + 48)
+            }
+            assertEquals("The Upstairs", v.contentDescription?.toString())
+        }
+    }
+
+    @Test
     fun aBidiControlIsNoTextAReaderReads() {
         assertTrue(listOf('\u200E', '\u200F', '\u061C', '\u202A', '\u202E', '\u2066', '\u2069').all { it.isBidiControl() })
         assertTrue(listOf('a', ' ', '\u00A0', '\uFEFF', '\u200D', 'א').none { it.isBidiControl() })

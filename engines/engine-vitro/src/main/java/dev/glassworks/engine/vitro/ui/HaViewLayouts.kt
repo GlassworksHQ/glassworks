@@ -190,13 +190,45 @@ internal class SidebarStackLayout(context: Context) : LinearLayout(context) {
  * parent (media control's) would stretch to the bottom of the screen and push the cards under it out. The column
  * measures its cards unbounded instead.
  */
-internal class CardColumn(context: Context, private val firstTopPx: Int, private val restTopPx: Int) : LinearLayout(context), CullableContainer {
+internal class CardColumn(context: Context, private val firstTopPx: Int, private val restTopPx: Int) : LinearLayout(context), CullableContainer, HandsOnOriginY {
+    /** A card's params: they carry its exact-top fraction ([ExactOrigin.ofY]) in masonry and sidebar columns (#3444). */
+    class CardParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
+        override var originFractionY = 0f
+        internal var remeasureY = false
+
+        constructor(source: ViewGroup.LayoutParams) : super(source)
+        constructor(source: LinearLayout.LayoutParams) : super(source)
+    }
+
     init {
         orientation = VERTICAL
     }
 
+    override fun checkLayoutParams(p: ViewGroup.LayoutParams?): Boolean = p is CardParams
+    override fun generateLayoutParams(p: ViewGroup.LayoutParams?): LayoutParams = when (p) {
+        is LinearLayout.LayoutParams -> CardParams(p)
+        null -> CardParams(generateDefaultLayoutParams())
+        else -> CardParams(p)
+    }
+
     /** The view's culling ([ViewportCull]), once it found this column; null: every card drawn. */
     override var cull: ViewportCull? = null
+
+    override var fractionOnly = false
+    private var settlingY = false
+    private val layOutAgainY = ArrayList<View>()
+
+    override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
+        val lp = child.layoutParams as? CardParams
+        if (settlingY) {
+            if (lp == null || !lp.remeasureY) return
+            lp.remeasureY = false
+        } else if (fractionOnly && !readsFractionInMeasure(child)) {
+            if (child.isLayoutRequested && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
+            return
+        }
+        super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
+    }
 
     override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
         if (cull?.skips(child) == true) return false
@@ -215,14 +247,31 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
             first = false
         }
         super.onMeasure(widthMeasureSpec, unbounded)
+        val fy = ExactOrigin.ofY(this)
+        ExactHeight.settleFractionsY(
+            this,
+            fy,
+            onLayOutAgain = { c -> if (c !in layOutAgainY) layOutAgainY += c },
+            onRemeasure = { c -> (c.layoutParams as? CardParams)?.remeasureY = true },
+        ) {
+            settlingY = true
+            try {
+                super.onMeasure(widthMeasureSpec, unbounded)
+            } finally {
+                settlingY = false
+            }
+        }
+        fractionOnly = false
         // As tall as its cards' exact heights, which [onLayout] moves them by.
-        val grow = ExactHeight.grownBy(this)
+        val grow = ExactHeight.grownBy(this, fy)
         if (grow != 0) setMeasuredDimension(measuredWidth, measuredHeight + grow)
     }
 
-    // A card a fraction of a px tall (a heading's 25.6 CSS px title) moves the ones under it as GeckoView does (#3005).
+    // A card a fraction of a px tall (a heading's 25.6 CSS px title, a vertical tile) moves the ones under it as GeckoView does (#3005, #3444).
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        ExactHeight.stack(this)
+        ExactHeight.stack(this, ExactOrigin.ofY(this))
+        for (i in layOutAgainY.indices) ExactOrigin.layOutReaders(layOutAgainY[i])
+        layOutAgainY.clear()
     }
 }

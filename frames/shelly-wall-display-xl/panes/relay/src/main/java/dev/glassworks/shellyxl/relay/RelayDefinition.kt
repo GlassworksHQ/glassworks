@@ -23,6 +23,7 @@ class RelayDefinition(
     file: SharedPreferences,
     private val relay: RelayDriver = SysfsRelayDriver(),
     private val hasButtons: Boolean = true,
+    private val relay2: RelayDriver? = null,
 ) : PaneDefinition {
     override val id = "relay"
     override val requires = setOf(Capability.RELAY)
@@ -36,7 +37,7 @@ class RelayDefinition(
         offNote = { if (hasButtons) OFF_NOTE else OFF_NOTE_NO_BUTTONS },
     )
 
-    /** The pane on this panel's hardware: the relay node, optional bezel LEDs, and input devices. */
+    /** The pane on this panel's hardware: the relay node(s), optional bezel LEDs, and input devices. */
     fun pane(ctx: PaneContext, device: ScheduledExecutorService): RelayPane = RelayPane(
         ctx, relay,
         wallSwitch = LinuxInputReader("wall-switch", { InputDevices.find(RelayKeys.SWITCH_DEVICE) ?: RelayKeys.SWITCH_NODE }),
@@ -45,15 +46,20 @@ class RelayDefinition(
         leds = if (hasButtons) SysfsLedDriver.defaults() else emptyList(),
         config = prefs,
         buttonCount = if (hasButtons) RelayKeys.BUTTONS.size else 0,
+        relay2 = relay2,
     )
 
     /** Live status plus local linking settings for the wall switch and optional bezel buttons. */
     override fun settings(running: Pane?): List<SettingsSection> {
         val p = running as? RelayPane ?: return emptyList()
-        val items = mutableListOf<SettingsItem>(
-            SettingsItem.Info({ T("relay.relay") }, { onOff(p.relayOn, T("relay.on"), T("relay.off"), T("relay.relay.unknown")) }),
-            SettingsItem.Info({ T("relay.wall_switch") }, { onOff(p.switchClosed, T("relay.closed"), T("relay.open"), T("relay.wall_switch.unknown")) }),
-        )
+        val items = mutableListOf<SettingsItem>()
+        if (relay2 != null) {
+            items += SettingsItem.Info({ T("relay.relay_n", "n" to "1") }, { onOff(p.relayOn, T("relay.on"), T("relay.off"), T("relay.relay.unknown")) })
+            items += SettingsItem.Info({ T("relay.relay_n", "n" to "2") }, { onOff(p.relay2On, T("relay.on"), T("relay.off"), T("relay.relay.unknown")) })
+        } else {
+            items += SettingsItem.Info({ T("relay.relay") }, { onOff(p.relayOn, T("relay.on"), T("relay.off"), T("relay.relay.unknown")) })
+        }
+        items += SettingsItem.Info({ T("relay.wall_switch") }, { onOff(p.switchClosed, T("relay.closed"), T("relay.open"), T("relay.wall_switch.unknown")) })
         if (hasButtons) {
             items += SettingsItem.Info({ T("relay.buttons") }, { p.lastPress ?: T("relay.buttons.none") })
         }
@@ -85,10 +91,12 @@ class RelayDefinition(
             }
             items += SettingsItem.Group(T("relay.bezel"), buttonChoices).keyed("Bezel buttons")
         }
-        val covers = if (hasButtons) {
-            RelayPane.OBJECT_IDS.toSet()
-        } else {
-            setOf(RelayPane.RELAY_1, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK)
+        val covers = buildSet {
+            add(RelayPane.RELAY_1)
+            if (relay2 != null) add(RelayPane.RELAY_2)
+            add(RelayPane.SWITCH_INPUT_1)
+            add(RelayPane.WALL_SWITCH_LINK)
+            if (hasButtons) addAll(RelayPane.OBJECT_IDS)
         }
         return listOf(SettingsSection(id, TITLE, items, covers = covers))
     }

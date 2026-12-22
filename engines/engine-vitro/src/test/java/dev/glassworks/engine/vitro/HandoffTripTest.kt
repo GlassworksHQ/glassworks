@@ -1,0 +1,571 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Color
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ScrollView
+import dev.glassworks.engine.EngineSettings
+import dev.glassworks.engine.Page
+import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.ui.HeaderAction
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
+import java.time.Duration
+
+/**
+ * The trip to HA's frontend and back on a whole page (#3454): what ends the wait, what a page left behind can still say,
+ * and a dashboard that comes back by itself once Vitro can draw it.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class HandoffTripTest {
+    private val base = FakeHaServer.BASE
+    private val living = "$base/wall-test/living"
+    private var configured = living
+    private lateinit var activity: Activity
+    private val server = FakeHaServer()
+    private val host = RecordingHost()
+    private val fb = RecordingEngine(paints = false)
+    private lateinit var engine: VitroEngine
+    private lateinit var page: Page
+
+    @Before fun setUp() {
+        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        server.dashboards = JSONArray(server.dashboards.toString()).put(JSONObject().put("url_path", "web-test").put("title", "Web"))
+        server.dashboardConfigs = mapOf("web-test" to JSONObject("""{"strategy": {"type": "areas"}}"""))
+        engine = VitroEngine(
+            fallback = fb, settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = configured) },
+            enabled = { true }, tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
+        )
+        page = engine.open(activity, host, Color.BLACK)
+        activity.setContentView(page.view)
+        page.load(living)
+        awaitCondition("ready", tick = { idle() }) { host.messages("ready").isNotEmpty() }
+    }
+
+    @After fun tearDown() {
+        runCatching { engine.islandServer.stop() }
+        runCatching {
+            val f = page.javaClass.getDeclaredField("client"); f.isAccessible = true
+            (f.get(page) as? HaDashboardClient)?.close()
+        }
+        server.shutdown()
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private val native get() = (page.view as ViewGroup).getChildAt(0) as VitroView
+    private val opened get() = fb.opens.single { it.background == Color.BLACK }
+    private val frontend: PageHost get() = opened.host
+    private val fp get() = fb.pages[fb.opens.indexOf(opened)]
+
+    /** A document of HA's page, with the helper in it. */
+    private inner class Document(override val url: String, override val topLevel: Boolean = true) : PagePort {
+        // The recorder's reads, which a page left behind answers before it goes.
+        val asked = ArrayList<String>()
+        override fun post(message: JSONObject) {
+            asked += message.optString("type")
+            if (message.has("seq")) frontend.onPortMessage(this, JSONObject().put("type", "recorder").put("seq", message.getInt("seq")))
+        }
+        fun says(type: String) { frontend.onPortMessage(this, JSONObject().put("type", type)); idle() }
+    }
+
+    /** HA's page at [url] starts, and its helper connects. */
+    private fun document(url: String, topLevel: Boolean = true) = Document(url, topLevel).also {
+        if (topLevel) frontend.onPageStart(url)
+        frontend.onConnect(it)
+        idle()
+    }
+
+    /** A dashboard someone turned into one Vitro draws. */
+    private val cards = JSONObject("""{"views": [{"title": "Home", "path": "home", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}]}""")
+
+    private fun edited(path: String?) {
+        server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated").put("data", JSONObject().put("url_path", path ?: JSONObject.NULL)))
+        // The server answers on its own threads, in real time.
+        repeat(20) { Thread.sleep(20); after(50) }
+    }
+
+    /** HA's page is on the strategy dashboard, up and idle. */
+    private fun strategyInHomeAssistant(): Document {
+        open("$base/web-test/home")
+        awaitCondition("left to HA", tick = { idle() }) { fb.opens.any { it.background == Color.BLACK } && native.visibility == View.VISIBLE }
+        return document("$base/web-test/home").also { it.says("ready"); uncovered("a strategy") }
+    }
+
+    /** Vitro asks HA's page whether it can go, and takes the page back only once it says so. */
+    private fun cameBack(doc: Document) {
+        awaitCondition("the page is asked", tick = { after(50) }) { "whenIdle" in doc.asked }
+        after(2_000)
+        uncovered("not before the page says nothing is open")
+        doc.says("frontendIdle")
+        awaitCondition("back by itself", tick = { after(50) }) { native.visibility == View.VISIBLE && fp.view.visibility == View.GONE }
+    }
+
+    private fun open(url: String) { page.load(url); idle() }
+    private fun covered(why: String) { settleHandoff(); assertEquals(why, View.VISIBLE, native.visibility) }
+    private fun uncovered(why: String) { settleHandoff(); assertEquals(why, View.GONE, native.visibility); assertEquals(why, View.VISIBLE, fp.view.visibility) }
+
+    @Test fun theNativeViewStaysUntilHomeAssistantsPageIsReadyNotJustPainted() {
+        open("$base/energy")
+        val doc = document("$base/energy")
+        doc.says("launch")
+        frontend.onFirstPaint() // HA's launch screen, with its own "Loading..."
+        frontend.onPageStop(true)
+        covered("HA's own launch screen isn't its page")
+        after(12_000)
+        covered("a slow start, still going")
+        doc.says("ready")
+        uncovered("ready")
+    }
+
+    @Test fun aPageThatSaysNothingIsUncoveredAfterTenSecondsAndASlowStartAfterFortyFive() {
+        open("$base/energy")
+        frontend.onFirstPaint()
+        after(9_000)
+        covered("no word yet")
+        after(1_500)
+        uncovered("no helper on this page")
+
+        page.goBack(); settleHandoff()
+        open("$base/energy")
+        document("$base/energy").says("launch")
+        after(43_000)
+        covered("HA said it is loading")
+        after(3_000)
+        uncovered("45 s")
+    }
+
+    @Test fun aStartHomeAssistantCantFinishShowsItsOwnMessage() {
+        open("$base/energy")
+        val doc = document("$base/energy")
+        doc.says("launch")
+        doc.says("startFailed")
+        uncovered("its error")
+    }
+
+    @Test fun onlyTheTopDocumentOfThisTripEndsTheWait() {
+        open("$base/energy")
+        document("$base/energy", topLevel = false).says("ready")
+        covered("a frame's word")
+        val left = document("$base/energy")
+        page.goBack()
+        settleHandoff()
+        covered("cancelled")
+
+        // The page left behind says it's ready while the next one loads.
+        open("$base/todo")
+        left.says("ready")
+        left.says("startFailed")
+        covered("the cancelled page's word")
+        page.goBack()
+        settleHandoff()
+        open("$base/energy")
+        left.says("ready")
+        covered("the first visit's word, on the same page")
+        page.goBack()
+        settleHandoff()
+        open("$base/todo")
+        // Its connection can come late too.
+        Document("$base/energy").also { frontend.onConnect(it) }.says("ready")
+        covered("a late connection of the cancelled page")
+        document("$base/todo").says("ready")
+        uncovered("this trip's")
+    }
+
+    @Test fun aHelperThatConnectsBeforeThisTripsPageStartsIsTheLastVisits() {
+        // The same page again: the address doesn't tell the two visits apart, only that this one hasn't started yet.
+        open("$base/energy")
+        frontend.onPageStart("$base/energy")
+        page.goBack()
+        settleHandoff()
+        open("$base/energy")
+        val late = Document("$base/energy").also { frontend.onConnect(it) }
+        late.says("ready")
+        late.says("startFailed")
+        covered("the first visit's helper, connected late")
+        frontend.onPageStart("$base/energy")
+        late.says("ready")
+        covered("nor once this visit's page has started")
+        document("$base/energy").says("ready")
+        uncovered("this visit's")
+    }
+
+    @Test fun backWhileItLoadsCancelsAndNothingOpensLaterByItself() {
+        open("$base/energy")
+        val doc = document("$base/energy")
+        doc.says("launch")
+        fp.canGoBack = true // HA's page has a step of its own already: Back cancels all the same
+        page.goBack()
+        idle()
+        assertEquals("no step inside HA's page", 0, fp.backs)
+        assertEquals("the page goes", View.GONE, fp.view.visibility)
+        val locations = host.locations.size
+        frontend.onFirstPaint()
+        frontend.onLocationChange("$base/energy")
+        frontend.onPageStop(true)
+        doc.says("ready")
+        after(60_000)
+        covered("still the dashboard a minute later")
+        assertEquals(View.GONE, fp.view.visibility)
+        assertFalse("and nothing says HA's page is up", host.locations.drop(locations).any { it?.contains("/energy") == true })
+    }
+
+    @Test fun aDashboardComesBackByItselfOnceAnEditMakesItOneVitroDraws() {
+        val doc = strategyInHomeAssistant()
+
+        edited("web-test")
+        uncovered("still a strategy")
+        server.dashboardConfigs = mapOf("web-test" to cards)
+        edited("wall-test")
+        uncovered("another dashboard's edit")
+        // Saved with the editor open: it stays until the editor closes.
+        frontend.onLocationChange("$base/web-test/home?edit=1")
+        edited("web-test")
+        uncovered("the editor is open")
+        frontend.onLocationChange("$base/web-test/home")
+        cameBack(doc)
+        awaitCondition("the edited dashboard", tick = { idle() }) { native.dashboard?.views?.singleOrNull()?.title == "Home" }
+        assertTrue(page.canGoBack)
+    }
+
+    @Test fun anEditorOrDialogTheAddressDoesntShowIsNeverInterrupted() {
+        // Take control saves, then opens the editor; the YAML editor of a strategy dashboard never says so in the address.
+        val doc = strategyInHomeAssistant()
+        server.dashboardConfigs = mapOf("web-test" to cards)
+        edited("web-test")
+        after(10_000)
+        uncovered("the page hasn't said nothing is open")
+        document("$base/web-test/home", topLevel = false).says("frontendIdle")
+        after(500)
+        uncovered("a frame's word")
+        // It moves on to another tab while it's open, then closes it.
+        frontend.onLocationChange("$base/web-test/home?edit=1")
+        doc.says("frontendIdle")
+        after(500)
+        uncovered("the address says it's open")
+        frontend.onLocationChange("$base/web-test/home")
+        doc.asked.clear()
+        edited("web-test")
+        cameBack(doc)
+    }
+
+    @Test fun thePencilsVisitIsNeverInterrupted() {
+        native.header.invokeAction(HeaderAction.EDIT)
+        idle()
+        val doc = document(living)
+        doc.says("ready")
+        uncovered("HA's editor, asked for from the native header")
+        val config = JSONObject(FakeHaServer.DASHBOARD_JSON).put("title", "Edited")
+        server.dashboardConfigs = server.dashboardConfigs + ("wall-test" to config)
+        edited("wall-test")
+        after(5_000)
+        doc.says("frontendIdle")
+        after(500)
+        uncovered("the user is editing it")
+        assertFalse("whenIdle" in doc.asked)
+    }
+
+    @Test fun anEditThatCouldntBeReadIsLookedAtAgain() {
+        val doc = strategyInHomeAssistant()
+        server.dashboardConfigs = mapOf("web-test" to cards)
+        server.configError = "home_assistant_error"
+        edited("web-test")
+        after(2_000)
+        uncovered("the read failed")
+        assertFalse("whenIdle" in doc.asked)
+        server.configError = null
+        frontend.onLocationChange("$base/web-test/home")
+        cameBack(doc)
+    }
+
+    @Test fun anEditMadeWhileTheConnectionWasDownIsSeenOnceItIsBack() {
+        val doc = strategyInHomeAssistant()
+        server.dashboardConfigs = mapOf("web-test" to cards)
+        val before = server.connectUrls.size
+        server.dropConnection()
+        server.awaitReconnect("reconnected", tick = { after(500) }) { server.connectUrls.size > before }
+        cameBack(doc)
+    }
+
+    /** HA's page shows [url] because what Vitro reads for it failed ([fail]), then the connection comes back and it doesn't. */
+    private fun failedThenReconnected(url: String, open: String = url, fail: (Boolean) -> Unit): Document {
+        // Home and HA's panels are no dashboards HA stores: asked for the config of one, it has none.
+        server.missingDashboards += listOf("home") + server.otherPanels.keys
+        fail(true)
+        open(url)
+        awaitCondition("$url left to HA", tick = { after(500) }) { fb.opens.any { it.background == Color.BLACK } && fp.loads.lastOrNull() == url }
+        val doc = document(url).also { it.says("ready") }
+        uncovered("its data can't be read")
+        fail(false)
+        if (open != url) { frontend.onLocationChange(open); idle() }
+        val before = server.connectUrls.size
+        server.dropConnection()
+        server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > before }
+        // What the reconnect asks for, answered in real time.
+        repeat(20) { Thread.sleep(20); after(50) }
+        return doc
+    }
+
+    private fun vitroHasIt(url: String) =
+        awaitCondition("$url again", tick = { after(50) }) { native.visibility == View.VISIBLE && fp.view.visibility == View.GONE }
+
+    @Test fun homeComesBackOnTheNextConnectionAfterItsReadFailed() {
+        val doc = failedThenReconnected("$base/home") { server.failAreaRegistry = it }
+        assertTrue("the page is asked", "whenIdle" in doc.asked)
+        doc.says("frontendIdle")
+        vitroHasIt("Home")
+    }
+
+    @Test fun homeStillComesBackWhenItsPageMovesOrLoadsAgainBeforeItCanGo() {
+        val doc = failedThenReconnected("$base/home") { server.failAreaRegistry = it }
+        doc.says("ready")
+        frontend.onLocationChange("$base/home/0")
+        repeat(20) { Thread.sleep(20); after(500) }
+        uncovered("the page hasn't said nothing is open")
+        doc.says("frontendIdle")
+        vitroHasIt("Home")
+    }
+
+    @Test fun homeStillComesBackWithMoreInfoOpenAsTheConnectionReturns() {
+        val doc = failedThenReconnected("$base/home", open = "$base/home?more-info-entity-id=light.lounge_lamp") { server.failAreaRegistry = it }
+        doc.says("frontendIdle")
+        repeat(10) { Thread.sleep(20); after(50) }
+        uncovered("the dialog is open")
+        frontend.onLocationChange("$base/home")
+        repeat(10) { Thread.sleep(20); after(50) }
+        doc.says("frontendIdle")
+        vitroHasIt("Home")
+    }
+
+    @Test fun lightsClimateSecurityAndMaintenanceComeBackTheSameWay() {
+        // An administrator's Security panel has a pencil, and is HA's to draw.
+        server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
+        server.otherPanels = mapOf("light" to "light", "climate" to "climate", "security" to "security", "maintenance" to "maintenance")
+        server.pushPanelsUpdated()
+        awaitCondition("the panels", tick = { after(50) }) { native.sidebar.panels().any { it.path == "climate" } }
+        for (panel in server.otherPanels.keys) {
+            val url = "$base/$panel?historyBack=1"
+            val doc = failedThenReconnected(url) { server.failStates = it }
+            doc.says("ready")
+            repeat(20) { Thread.sleep(20); after(50) }
+            uncovered("$panel: the page hasn't said nothing is open")
+            doc.says("frontendIdle")
+            vitroHasIt(panel)
+            page.goBack(); settleHandoff()
+        }
+    }
+
+    @Test fun aPanelWithoutItsArrowStaysHomeAssistants() {
+        // `/light` with no historyBack is HA's own page to draw, whatever failed before.
+        server.otherPanels = mapOf("light" to "light")
+        server.pushPanelsUpdated()
+        awaitCondition("the panel", tick = { after(50) }) { native.sidebar.panels().any { it.path == "light" } }
+        val doc = failedThenReconnected("$base/light?historyBack=1", open = "$base/light") { server.failStates = it }
+        doc.says("ready")
+        doc.says("frontendIdle")
+        repeat(20) { Thread.sleep(20); after(50) }
+        uncovered("no arrow")
+        assertEquals(1, fp.loads.size)
+    }
+
+    @Test fun aSecondFailureDoesntSendThePageBackAndForth() {
+        val doc = failedThenReconnected("$base/home") { server.failAreaRegistry = it }
+        server.failAreaRegistry = true
+        doc.says("frontendIdle")
+        awaitCondition("asked again, and HA's once more", tick = { after(500) }) { fp.loads.count { it == "$base/home" } == 2 }
+        val again = document("$base/home").also { it.says("ready") }
+        uncovered("it failed again")
+        repeat(20) { Thread.sleep(20); after(500) }
+        again.says("frontendIdle")
+        repeat(20) { Thread.sleep(20); after(500) }
+        uncovered("it stays until the next connection")
+        assertEquals(2, fp.loads.count { it == "$base/home" })
+    }
+
+    @Test fun anotherWebsiteIsNoDashboardOfThisHomeAssistant() {
+        // Its path reads like one of this Home Assistant's dashboards.
+        open("https://example.com/web-test/home")
+        val doc = document("https://example.com/web-test/home").also { it.says("ready") }
+        uncovered("a website")
+        val loads = fp.loads.size
+        server.dashboardConfigs = mapOf("web-test" to cards)
+        edited("web-test")
+        doc.says("frontendIdle")
+        uncovered("the dashboard's edit isn't this page's")
+        assertFalse("whenIdle" in doc.asked)
+        assertEquals("the page isn't loaded again", loads, fp.loads.size)
+        assertEquals(0, fp.reloads)
+    }
+
+    @Test fun anEditSeenWhileTheNativeViewIsUpOpensNativelyNextTime() {
+        strategyInHomeAssistant()
+        page.goBack(); settleHandoff()
+        covered("back on the dashboard")
+        val loads = fp.loads.size
+        server.dashboardConfigs = mapOf("web-test" to cards)
+        edited("web-test")
+        covered("nothing moves")
+        open("$base/web-test/home")
+        awaitCondition("drawn natively", tick = { after(50) }) { native.dashboard?.views?.singleOrNull()?.title == "Home" }
+        covered("no trip to HA")
+        assertEquals(loads, fp.loads.size)
+    }
+
+    @Test fun aServersRedirectIsStillThisTripsPage() {
+        // GeckoView says where a redirect went only as the page's location: no second onPageStart.
+        open("$base/energy")
+        frontend.onPageStart("$base/energy")
+        frontend.onLocationChange("https://www.example.com/energy")
+        val doc = Document("https://www.example.com/energy").also { frontend.onConnect(it) }
+        doc.says("launch")
+        covered("loading")
+        doc.says("ready")
+        uncovered("the page it led to")
+        // What a page left behind says of where it is doesn't make it the next trip's.
+        page.goBack(); settleHandoff()
+        open("$base/todo")
+        frontend.onLocationChange("https://www.example.com/energy")
+        Document("https://www.example.com/energy").also { frontend.onConnect(it) }.says("ready")
+        covered("reported before this trip's page began")
+        frontend.onPageStart("$base/todo")
+        frontend.onLocationChange("https://www.example.com/energy")
+        doc.says("ready")
+        covered("a page known to be left behind")
+    }
+
+    @Test fun onlyThisTripsLoadCanFail() {
+        open("$base/energy")
+        frontend.onPageStop(false)
+        covered("the load before it, ended")
+        frontend.onPageStart("$base/energy")
+        frontend.onPageStop(false)
+        uncovered("its own error")
+    }
+
+    @Test fun withNowhereToGoBackToThereIsNoCancelAndBackShowsHomeAssistantsPage() {
+        // The panel is set to a dashboard HA draws: no native dashboard was ever on screen.
+        page.close()
+        configured = "$base/web-test/home"
+        page = engine.open(activity, host, Color.BLACK)
+        activity.setContentView(page.view)
+        page.load(configured)
+        awaitCondition("left to HA", tick = { idle() }) { fb.pages.lastOrNull()?.loads?.isNotEmpty() == true }
+        fun shown() = fb.pages.last()
+        fun host() = fb.opens.last().host
+        fun ready(url: String) { host().onPageStart(url); val d = Document(url); host().onConnect(d); host().onPortMessage(d, JSONObject().put("type", "ready")); settleHandoff() }
+        ready(configured)
+        assertEquals(View.GONE, native.visibility)
+        open("$base/energy")
+        ready("$base/energy")
+        page.loadHome(configured)
+        awaitCondition("home again", tick = { idle() }) { shown().loads.last() == configured }
+        assertEquals("the native view covers it", View.VISIBLE, native.visibility)
+        after(HandoffCurtain.CANCEL_AFTER_MS + 500)
+        val veil = (page.view as ViewGroup).run { (0 until childCount).map(::getChildAt).filterIsInstance<HandoffVeil>().single() }
+        assertEquals("nowhere to cancel to", View.INVISIBLE, veil.cancel.visibility)
+        page.goBack(); settleHandoff()
+        assertEquals("Back shows HA's page", View.GONE, native.visibility)
+        assertEquals(View.VISIBLE, shown().view.visibility)
+    }
+
+    @Test fun anotherTabOfTheSameDashboardAndLeavingTheEditorComeBack() {
+        // HA's page went to the dashboard for its editor; its own tabs and "Done" lead to a view Vitro draws.
+        for ((from, to) in listOf("$living?edit=1" to living, "$living?edit=1" to "$base/wall-test/wall")) {
+            open("$base/energy")
+            document("$base/energy").says("ready")
+            uncovered("energy")
+            frontend.onLocationChange(from)
+            idle()
+            uncovered("the editor is open")
+            frontend.onLocationChange(to)
+            settleHandoff()
+            assertEquals(to, View.VISIBLE, native.visibility)
+            assertEquals(to, View.GONE, fp.view.visibility)
+            assertEquals(to, page.let { host.locations.last() })
+        }
+    }
+
+    @Test fun theDashboardComesBackWhereItWasScrolledTo() {
+        // A short window, so the view scrolls, through every layout of the trip.
+        page.view.layoutParams = page.view.layoutParams.apply { width = 320; height = 120 }
+        // A panel is in touch mode, where no view takes the focus by itself (and is scrolled to) as the dashboard shows.
+        native.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        idle()
+        val scroll = generateSequence(listOf<View>(native)) { l -> l.flatMap { v -> (v as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty() }.ifEmpty { null } }
+            .flatten().filterIsInstance<ScrollView>().first { it.isShown && it.canScrollVertically(1) }
+        scroll.scrollTo(0, 40)
+        assertEquals(40, scroll.scrollY)
+        open("$base/energy")
+        document("$base/energy").says("ready")
+        uncovered("energy")
+        page.goBack()
+        settleHandoff(); idle()
+        assertTrue(scroll.isShown)
+        assertEquals(40, scroll.scrollY)
+    }
+
+    @Test fun theVeilSaysWhatIsOpening() {
+        server.otherPanels = mapOf("energy" to "energy")
+        server.panelTitles = mapOf("energy" to "energy", "web-test" to "Upstairs")
+        server.pushPanelsUpdated()
+        awaitCondition("the new panels", tick = { after(50) }) { native.sidebar.panels().any { it.path == "energy" } }
+        HaText.install("de", mapOf("panel.energy" to "Energie", "panel.config" to "Einstellungen"))
+        try {
+            for ((url, name) in listOf("$base/energy" to "Energie", "$base/config/areas" to "Einstellungen", "$base/web-test/home" to "Upstairs", "https://example.com/energy" to null)) {
+                open(url)
+                fun veil() = (page.view as ViewGroup).run { (0 until childCount).map(::getChildAt).filterIsInstance<HandoffVeil>().singleOrNull() }
+                awaitCondition("the veil for $url", tick = { after(50) }) { veil() != null }
+                val veil = veil()!!
+                assertEquals(url, if (name == null) "Opening page" else "Opening $name", veil.label.text.toString())
+                page.goBack()
+                settleHandoff()
+            }
+        } finally {
+            HaText.reset()
+        }
+        val dialog = FrontendVisit(null, dev.glassworks.engine.vitro.compat.WebFallback.Decision("a dialog"), dialog = "more-info-entity-id=light.lounge_lamp&more-info-view=info")
+        assertEquals("Lounge Lamp", dialog.title(native))
+    }
+
+    @Test fun eachTripIsTimedInTheLogWithoutSayingWhere() {
+        open("$base/energy")
+        val doc = document("$base/energy")
+        after(400)
+        frontend.onFirstPaint()
+        after(1_000)
+        doc.says("ready")
+        settleHandoff()
+        page.goBack()
+        settleHandoff()
+        val lines = ShadowLog.getLogs().map { it.msg.orEmpty() }.filter { "revealed" in it }
+        assertEquals(lines.toString(), 2, lines.size)
+        assertTrue(lines[0], Regex("""Hand-off: first paint 4\d\d ms, ready 14\d\d ms, revealed 1[67]\d\d ms""").containsMatchIn(lines[0]))
+        assertTrue(lines[1], Regex("""Return: revealed [23]\d\d ms""").containsMatchIn(lines[1]))
+        assertFalse(lines.toString(), lines.any { "energy" in it || "192.0.2.10" in it })
+    }
+}

@@ -111,9 +111,11 @@ internal class HaGridLayout(
         /** How far the cell's exact top is from its whole px ([ExactOrigin.ofY]), set as the grid measures it (#3007 review). */
         override var originFractionY = 0f
 
-        /** The width spec the child last measured at without a height, and the height it took then (-1: none yet). */
+        /** The width spec the child last measured at without a height, and the heights it took then (-1: none yet). */
         internal var naturalWidthSpec = 0
         internal var naturalHeight = -1
+        internal var naturalMainHeight = -1
+        internal var naturalExact = Double.NaN
 
         /** A new fraction its cached measure didn't lay out: [onLayout] lays its readers out again ([ExactOrigin.layOutReaders]). */
         internal var layOutAgainY = false
@@ -175,7 +177,7 @@ internal class HaGridLayout(
     override var fractionOnly = false
 
     /** The items (by index) that report no exact height, gathered as the grid measures them; kept to allocate once. */
-    private val unreported = ArrayList<Int>()
+    private val unreported = HashSet<Int>()
     private var contentLeft = 0
     private var colWidth = 0f
 
@@ -278,11 +280,11 @@ internal class HaGridLayout(
      * the two agree), and isn't measured a second time for it. Otherwise it keeps the one it had, as before. The first
      * row's top is 0 both ways. Measure only.
      */
-    private fun presetFractionY(lp: LayoutParams, k: Int, row: Int, cells: List<Pair<Int, Int>>, items: List<HaCssGrid.Item>) {
+    private fun presetFractionY(child: View, lp: LayoutParams, k: Int, row: Int, cells: List<Pair<Int, Int>>, items: List<HaCssGrid.Item>) {
         for (j in k until cells.size) if (cells[j].first < row) return
         for (j in items.indices) {
             val it = items[j]
-            if (it.row < row && (it.row + it.span > row || j in unreported)) return
+            if (it.row < row && (it.row + it.span > row || j in unreported && maySetItsRow(j, items))) return
         }
         val above = items.filter { it.row < row }
         val exact = HaCssGrid.rowsExact(row, above, rowGap)
@@ -295,7 +297,23 @@ internal class HaGridLayout(
         }
         val fy = ExactOrigin.ofY(this)
         if (ExactOrigin.snap(fy, top) != wholeTop) return
-        lp.originFractionY = ExactOrigin.fraction(fy + paddingTop + top)
+        val f = ExactOrigin.fraction(fy + paddingTop + top)
+        if (lp.originFractionY == f) return
+        lp.originFractionY = f
+        // One that asked for this measure itself, with a new fraction too: what reads it inside hasn't asked, and would
+        // answer from its last one (a player's name row, whose exact height was then lost).
+        ExactOrigin.remeasureY(child)
+    }
+
+    /**
+     * Whether the cell [k] of [items], which reports no exact height, could be the one its row is as tall as. Not when a
+     * card beside it reports at least a px more: the row is that card's then, whatever this one's fraction is (#3382).
+     */
+    private fun maySetItsRow(k: Int, items: List<HaCssGrid.Item>): Boolean {
+        val own = items[k]
+        return own.span > 1 || items.indices.none { j ->
+            j !in unreported && items[j].row == own.row && items[j].span == 1 && items[j].exact >= own.height + 1
+        }
     }
 
     /** Whether the cell [i]'s [exact] height, more than its whole px, is its one exact row's own height ([rowExactHeight]). */
@@ -361,24 +379,26 @@ internal class HaGridLayout(
             }
             ExactOrigin.place(this, child, cellStart(col, span))
             val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span, origin), MeasureSpec.EXACTLY)
-            val height = if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && (!child.isLayoutRequested || only && !readsFractionInMeasure(child))) {
-                // Unchanged since it was measured at this width: its height then. A stretched child measured again
-                // without a height took it from the measure cache, and its layout measured it again for real.
-                lp.naturalHeight
+            val whole: Int
+            val exact: Double
+            if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && (!child.isLayoutRequested || only && !readsFractionInMeasure(child))) {
+                // Unchanged since it was measured at this width: its natural height and exact height then, even when
+                // the stretch pass below left the child measured taller than its natural size.
+                whole = lp.naturalMainHeight
+                exact = lp.naturalExact
             } else {
-                if (lp != null && readsFractionInMeasure(child)) presetFractionY(lp, k, row, cells, items)
+                if (lp != null && readsFractionInMeasure(child)) presetFractionY(child, lp, k, row, cells, items)
                 guard(child, "measure") { child.measure(ws, hs) }
+                val height = child.measuredHeight
+                whole = fixed ?: ExactHeight.mainOf(child, height)
+                exact = if (fixed != null) lp?.fixedExact?.takeIf { abs(it - fixed) < 1f }?.toDouble() ?: whole.toDouble() else ExactHeight.of(child, height)
                 if (fixed == null && lp != null) {
                     lp.naturalWidthSpec = ws
-                    lp.naturalHeight = child.measuredHeight
+                    lp.naturalHeight = height
+                    lp.naturalMainHeight = whole
+                    lp.naturalExact = exact
                 }
-                child.measuredHeight
             }
-            // Main's height (a grid in it may measure past it, rounding its exact rows from its fraction).
-            val whole = fixed ?: ExactHeight.mainOf(child, height)
-            // A fixed slot is its CSS height (its exact one for a fraction of a row); a card its own exact one when it
-            // reports it ([ExactHeight]), else NaN.
-            val exact = if (fixed != null) lp?.fixedExact?.takeIf { abs(it - fixed) < 1f }?.toDouble() ?: whole.toDouble() else ExactHeight.of(child, height)
             items += HaCssGrid.Item(row, spans[k].second, whole, if (exact.isNaN()) whole.toDouble() else exact)
             if (exact.isNaN()) unreported += k
         }
@@ -389,7 +409,7 @@ internal class HaGridLayout(
             // Exact only through a fully exact prefix (#3007): the rows down to the first one a card that reports no exact
             // height sets. From there down the rows are main's whole px, so a card made exact never unmasks another's.
             exactPrefix = rowCount
-            for (k in unreported) exactPrefix = minOf(exactPrefix, items[k].row)
+            for (k in unreported) if (maySetItsRow(k, items)) exactPrefix = minOf(exactPrefix, items[k].row)
             var y = paddingTop
             rowHeight = HaCssGrid.rows(rowCount, items, rowGap)
             rowTop = IntArray(rowHeight.size)
@@ -451,14 +471,17 @@ internal class HaGridLayout(
                             ?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
                             ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }
                         if (lp.fixedHeight == null) {
+                            lp.naturalWidthSpec = ws
                             lp.naturalHeight = child.measuredHeight
                             val whole = ExactHeight.mainOf(child, child.measuredHeight)
                             val exact = ExactHeight.of(child, child.measuredHeight)
+                            lp.naturalMainHeight = whole
+                            lp.naturalExact = exact
                             val item = items[k].copy(height = whole, exact = if (exact.isNaN()) whole.toDouble() else exact)
                             // Another whole height, exact height, or exactness (a number or none): the rows follow it.
                             if (item != items[k] || exact.isNaN() != (k in unreported)) {
                                 items[k] = item
-                                if (exact.isNaN()) { if (k !in unreported) unreported += k } else unreported.remove(k)
+                                if (exact.isNaN()) unreported += k else unreported.remove(k)
                                 resize = true
                             }
                         }
@@ -502,7 +525,7 @@ internal class HaGridLayout(
                 // And only the card itself: a wrapper (a card-mod margin's frame) lays its card out at the card's measured
                 // height, so it's measured at the area for the card to fill it (#3319 review).
                 if (lp != null && child is ExactHeight && area == natural + 1 && child.measuredHeight == natural && !readsFractionInMeasure(child) &&
-                    ownsRow(i, ExactHeight.of(child, natural))) {
+                    ownsRow(i, lp.naturalExact)) {
                     lp.laidHeight = area
                 } else if (natural < area) {
                     // At the area it had last time, it isn't measured again (View.measure: same specs, no layout asked). Nor,

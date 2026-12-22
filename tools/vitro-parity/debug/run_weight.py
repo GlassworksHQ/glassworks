@@ -135,6 +135,47 @@ def gradient(paper, other, core):
     return amount
 
 
+def restore_crossbars(sub, w, paper, core, con, excluded):
+    """The same two stems on exposed paper tell us whether a flat patch joins their edges."""
+    for row in range(0, len(sub), w):
+        left = None
+        for right in range(row, row + w):
+            if con[right] < 1 - INK_CUT or dist(sub[right], core) > FLAT:
+                continue
+            start, left = left, right
+            # A paper sample needs three pixels between the two antialiased edges.
+            if start is None or right - start < 6:
+                continue
+            if excluded is not None and any(excluded[start:right+1]):
+                continue
+            a, b = start + 1, right - 1
+            first, last = coverage(paper, core, sub[a]), coverage(paper, core, sub[b])
+            fringe = sub[a] if first <= last else sub[b]
+            edge = min(first, last)
+            if edge < INK_CUT or all(dist(sub[k], paper) <= FLAT for k in range(a + 1, b)):
+                continue
+
+            def exposed(step):
+                offset = step
+                while 0 <= start + offset < len(sub):
+                    if any(dist(sub[i], sub[i + offset]) > FLAT for i in (start, a, b, right)):
+                        break
+                    if all(dist(sub[k + offset], paper) <= FLAT for k in range(a + 1, b)):
+                        return True
+                    offset += step
+                return False
+
+            if not (exposed(-w) and exposed(w)):
+                continue
+            # A detached patch or a dip below the fringe is paper. In either case
+            # the unchanged edges still belong to their stems. Never lower valid local coverage.
+            con[a], con[b] = max(con[a], first), max(con[b], last)
+            values = [coverage(paper, core, sub[k]) for k in range(a + 1, b)]
+            if all(v >= edge or dist(sub[i], fringe) <= FLAT for i, v in enumerate(values, a + 1)):
+                for i, v in enumerate(values, a + 1):
+                    con[i] = max(con[i], v)
+
+
 def local_ink(sub, w, color, excluded=None):
     supported = (p for i, p in enumerate(sub) if (excluded is None or not excluded[i]) and
                  ((i >= w and dist(p, sub[i-w]) <= FLAT) or (i % w and dist(p, sub[i-1]) <= FLAT)))
@@ -201,6 +242,8 @@ def local_ink(sub, w, color, excluded=None):
             if not any(con[row*w+col] >= 0.5 for row in range(max(0, y-1), min(len(spans), y+2))
                        for col in range(max(0, x-1), min(w, x+2))):
                 con[i] = 0.
+    if aligned(paper, color, core):
+        restore_crossbars(sub, w, paper, core, con, excluded)
     return (con, bool(supported)) if max(con) >= 0.5 else None
 
 
@@ -310,22 +353,27 @@ def remove_panels(sub, w, bg, con, peak, excluded, outside, strokes):
             if pixel is None or dist(pixel, shade) > FLAT:
                 return pixel is None or dist(pixel, bg) <= FLAT
 
-    def clear_side(start, end, step):
+    def clear_side(start, end, step, bar):
         nonlocal follows_stem
         x = start % w
         rows = range(start, end, w)
         if not 0 <= x + step < w:
             return all(clear_beyond(i, step, 0, sub[start]) for i in rows)
 
-        def ramp(i):
+        def fringe(i):
             return (0 <= x + 2 * step < w and 0 <= i < len(sub) and ink(i + step) and ink(i + 2 * step)
-                    and con[start] <= con[i + step] < core <= con[i + 2 * step])
+                    and con[i + step] < core <= con[i + 2 * step])
+
+        def ramp(i):
+            return fringe(i) and con[start] <= con[i + step]
 
         if all(paper(i + step) for i in rows):
             def clear(i, dy):
                 return not 0 <= i < len(sub) or paper(i + step) or (ramp(i) and ramp(i + dy))
 
             return clear(start - w, -w) and clear(end, w)
+        if bar and (fringe(start - w) or fringe(end)) and all(fringe(i) for i in rows):
+            return True
         if ramp(start - w) or ramp(end):
             return all(paper(i + step) or ramp(i) for i in rows)
         follows_stem = True
@@ -346,12 +394,13 @@ def remove_panels(sub, w, bg, con, peak, excluded, outside, strokes):
         while x + width < w and same(first + width):
             width += 1
         end = first
+        split_stem = False
         while end < len(sub):
             row = range(end, end + width)
             if not all(ink(i) and dist(sub[i], shade) <= FLAT for i in row):
                 break
             if width == 2 and sum(con[i] for i in row) >= core:
-                break
+                split_stem = True
             end += w
         if end == first or end < len(sub) and not all(paper(i) for i in range(end, end + width)):
             continue
@@ -363,16 +412,22 @@ def remove_panels(sub, w, bg, con, peak, excluded, outside, strokes):
         if any(ink(i) for x in range(first, first + width)
                for i in range(x % w, len(sub), w) if not first <= i < end):
             continue
-        follows_stem = False
-        if not clear_side(first, end, -1) or not clear_side(first + width - 1, end + width - 1, 1):
-            continue
-        hairline = end - first > w if width == 1 else end - first <= 2 * w
-        if hairline or follows_stem:
-            def core_in(columns):
-                return any(ink(i) and con[i] >= core and i % w in columns for i in range(len(sub)))
 
-            if (core_in(range(x)) and core_in(range(x + width, w))
-                    and (strokes is None or strokes.keep(x, first // w, width, (end - first) // w))):
+        def core_in(columns):
+            return any(ink(i) and con[i] >= core and i % w in columns for i in range(len(sub)))
+
+        def interior():
+            return core_in(range(x)) and core_in(range(x + width, w))
+
+        bar = width > 1 and end - first <= 2 * w and interior()
+        if split_stem and not bar:
+            continue
+        follows_stem = False
+        if not clear_side(first, end, -1, bar) or not clear_side(first + width - 1, end + width - 1, 1, bar):
+            continue
+        vertical = width == 1 and end - first > w
+        if bar or (vertical or follows_stem) and interior():
+            if strokes is None or strokes.keep(x, first // w, width, (end - first) // w):
                 continue
         for k in range(first, end, w):
             con[k:k+width] = [0.] * width

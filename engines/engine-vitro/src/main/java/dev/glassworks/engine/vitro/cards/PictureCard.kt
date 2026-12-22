@@ -30,6 +30,8 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -52,7 +54,7 @@ import org.json.JSONArray
  * every [LiveCameraFeed.SNAPSHOT_MS], as HA's `hui-image` does.
  * A `picture-glance` with `entities` gets HA's row of tappable entity icons on the right of its caption bar.
  */
-class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val img = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     /**
      * The bar's name or title, `white-space: nowrap; text-overflow: ellipsis`, cut where GeckoView cuts it: a narrow
@@ -386,6 +388,15 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         }
     }
 
+    /** The picture's shape in the cell's exact width, not its whole one (#3469); NaN in a slot, or with no exact width. */
+    override val exactHeightPx: Float
+        get() {
+            val width = ExactOrigin.exactWidthOf(this)
+            if (fixedRowsSlot || width == null) return Float.NaN
+            val picture = (width - paddingLeft - paddingRight) / (imageAspect ?: aspect)
+            return maxOf(picture + paddingTop + paddingBottom, if (config.type == "picture-entity") 75f * ctx.dp else 0f)
+        }
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val mode = MeasureSpec.getMode(widthMeasureSpec)
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -416,6 +427,13 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val box = if (height > naturalHeight && !fills) content else MATCH_PARENT
         for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        for (v in arrayOf(img, streamHost, placeholder)) {
+            if (v != null && v.parent === this && v.layoutParams.height == MATCH_PARENT) v.reachDown(bottom - top - measuredHeight)
+        }
     }
 
     override fun onAttachedToWindow() {

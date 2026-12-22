@@ -29,6 +29,7 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
     /** A card's params: they carry its exact-top fraction ([ExactOrigin.ofY]). */
     class CardParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
         override var originFractionY = 0f
+        internal var remeasureY = false
 
         constructor(source: ViewGroup.LayoutParams) : super(source)
         constructor(source: LinearLayout.LayoutParams) : super(source)
@@ -36,6 +37,9 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
 
     init {
         orientation = VERTICAL
+        // CSS `overflow: visible`, as the grid: what a card paints past its box is clipped where it was before.
+        clipChildren = false
+        clipToPadding = false
     }
 
     override fun checkLayoutParams(p: ViewGroup.LayoutParams?): Boolean = p is CardParams
@@ -52,6 +56,7 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
         private set
 
     override var fractionOnly = false
+    private var settlingY = false
 
     /** The cards a fraction-only pass gave a new fraction without measuring them: [onLayout] lays their readers out again. */
     private val layOutAgainY = ArrayList<View>()
@@ -60,7 +65,11 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
     // reads it only as it lays out ([LaysOutFromOriginY], forced by [ExactOrigin.relayoutY]) is laid out again once placed,
     // not measured again: View.layout skips onLayout at the same bounds for a view not measured since forceLayout.
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
-        if (fractionOnly && !readsFractionInMeasure(child)) {
+        val lp = child.layoutParams as? CardParams
+        if (settlingY) {
+            if (lp == null || !lp.remeasureY) return
+            lp.remeasureY = false
+        } else if (fractionOnly && !readsFractionInMeasure(child)) {
             if (child.isLayoutRequested && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
             return
         }
@@ -70,7 +79,19 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         // A new fraction measures its card again, so its height follows it in this pass.
-        ExactHeight.settleFractionsY(this, ExactOrigin.ofY(this)) { super.onMeasure(widthMeasureSpec, heightMeasureSpec) }
+        ExactHeight.settleFractionsY(
+            this,
+            ExactOrigin.ofY(this),
+            onLayOutAgain = { c -> if (c !in layOutAgainY) layOutAgainY += c },
+            onRemeasure = { c -> (c.layoutParams as? CardParams)?.remeasureY = true },
+        ) {
+            settlingY = true
+            try {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            } finally {
+                settlingY = false
+            }
+        }
         val content = contentPx()
         val extra = ExactHeight.fractions(this)
         exactHeightPx = if (extra.isNaN()) Float.NaN else (content + extra).toFloat()

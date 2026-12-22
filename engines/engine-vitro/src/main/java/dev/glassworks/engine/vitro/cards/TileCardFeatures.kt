@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
@@ -51,7 +52,7 @@ private val TileCardView.ctx: VitroCardContext get() = cardContext
 
 internal const val FEATURE_HEIGHT_CSS = 42f
 internal const val FEATURE_GAP_CSS = 12f // `hui-card-features`' gap, and its padding under the last
-private const val FEATURE_SIDE_PAD_CSS = 12f
+internal const val FEATURE_SIDE_PAD_CSS = 12f
 private const val COVER_BUTTON_GAP_CSS = 12f
 
 /** `CoverEntityFeature` bits read by `cover-open-close`. */
@@ -104,12 +105,6 @@ internal fun TileCardView.buildFeatures(
         addView(row, LinearLayout.LayoutParams(MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
-    fun featureLp() = LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(FEATURE_HEIGHT_CSS)).apply {
-        leftMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
-        rightMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
-        bottomMargin = ctx.px(FEATURE_GAP_CSS)
-    }
-
     val built = ArrayList<View>()
     if (entityId != null) {
         for ((cfg, type) in entries) {
@@ -121,69 +116,11 @@ internal fun TileCardView.buildFeatures(
         }
     }
 
-    // `features_position: inline`: HA shows the first feature beside the info (36 px tall, or 42 px with features
-    // below in a fixed-height grid), and the rest below it in up to two columns separated by a 1 px divider
-    // (`ha-tile-container.ts` `.has-features-below` & `hui-card-features.ts` `.divided`: grid column gap
-    // `calc(var(--column-gap, 0px) + 24px)`, divider inset `calc(12px + var(--column-gap, 0px) / 2)` via negative
-    // `margin-inline-start` + equal `padding-inline-start` + `border-inline-start: 1px solid` in `border-box`),
-    // a lone last feature spanning full width (`.wide { grid-column: 1 / -1 }`).
-    val inlinePairs = ArrayList<InlineFeaturePair>()
-    if (!vertical && config.raw.optString("features_position") == "inline" && built.isNotEmpty()) {
-        val first = built.first()
-        // ha-tile-container.ts sets --feature-columns: 2 on the inline slot too.
-        if (first is TileLightColor) first.featureColumns = 2
-        val rest = built.drop(1)
-        val fixedHeight = ctx.cardLayout == "grid" && config.raw.optJSONObject("grid_options")?.opt("rows") != "auto"
-        val inlineHeight = ctx.px(if (rest.isNotEmpty() && fixedHeight) 42f else 36f)
-        if (rest.size == 1) {
-            rootCol.addView(rest[0], featureLp())
-        } else if (rest.size >= 2) {
-            val colGap = if (ctx.cardLayout == "grid") 8f else 0f
-            val gapCss = colGap + 24f
-            val gutterW = ctx.px(gapCss)
-            val inset = ctx.px(12f + colGap / 2f)
-            val gapBefore = (gutterW - inset).coerceAtLeast(0)
-            val dividerColor = borderNeutralQuiet(ctx)
-            val dividerW = CardSurface.borderPx(1f, ctx.dp)
-            for (pair in rest.chunked(2)) {
-                if (pair.size == 1) {
-                    // `.wide { grid-column: 1 / -1 }`: a lone last feature spans the full width.
-                    rootCol.addView(pair[0], featureLp())
-                } else {
-                    pair.filterIsInstance<TileLightColor>().forEach { it.featureColumns = 2 }
-                    val gutter = MirrorFrameLayout(ctx.context).apply {
-                        addView(
-                            View(ctx.context).apply { setBackgroundColor(dividerColor) },
-                            LayoutParams(dividerW, MATCH_PARENT, Gravity.START).apply { marginStart = gapBefore },
-                        )
-                    }
-                    // `.divided` uses `box-sizing: border-box`, so `border-inline-start: 1px solid` shrinks column 2's
-                    // content box by `dividerW` and leaves `calc(12px + var(--column-gap, 0px) / 2)` empty on both
-                    // sides of the divider (16 px in grid, 12 px in masonry).
-                    val rightWrap = MirrorFrameLayout(ctx.context).apply {
-                        setPaddingRelative(dividerW, 0, 0, 0)
-                        addView(pair[1], LayoutParams(MATCH_PARENT, MATCH_PARENT))
-                    }
-                    val line = MirrorLinearLayout(ctx.context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        addView(pair[0], LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                        addView(gutter, LinearLayout.LayoutParams(gutterW, MATCH_PARENT))
-                        addView(rightWrap, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                    }
-                    inlinePairs += InlineFeaturePair(line, pair[0], gutter, rightWrap, pair[1], dividerW, gapCss * ctx.dp)
-                    rootCol.addView(line, featureLp())
-                }
-            }
-        }
-        val slot = MirrorFrameLayout(ctx.context).apply {
-            setPaddingRelative(0, 0, ctx.px(12f), 0)
-            addView(first, LayoutParams(MATCH_PARENT, inlineHeight, Gravity.CENTER_VERTICAL))
-        }
+    val inline = !vertical && config.raw.text("features_position") == "inline"
+    val fixedHeight = ctx.cardLayout == "grid" && config.raw.optJSONObject("grid_options")?.opt("rows") != "auto"
+    val inlinePairs = addFeatureRows(ctx, rootCol, row, built, inline, fixedHeight) { slot ->
         onInline()
-        row.addView(slot, LinearLayout.LayoutParams(0, inlineHeight))
         inlineFeatures = slot
-    } else {
-        for (v in built) rootCol.addView(v, featureLp())
     }
     val views = TileFeatureViews(rootCol, inlinePairs)
     if (built.any { it is TileLightColor || (isTile && it is CoverRow) }) featureTracks = views
@@ -777,20 +714,3 @@ internal fun TileCardView.featureColor(s: EntityState?): Int =
 
 /** [c] as an `rgb_color` attribute: `[r, g, b]`. */
 internal fun rgbList(c: Int): List<Int> = listOf(LightColor.red(c), LightColor.green(c), LightColor.blue(c))
-
-/** A 2-column row under an inline feature so [bindFeatures] can hide the divider or row when children hide. */
-internal class InlineFeaturePair(
-    val line: LinearLayout,
-    val left: View,
-    val gutter: View,
-    val rightWrap: FrameLayout,
-    val right: View,
-    val dividerW: Int,
-    val gapPx: Float,
-)
-
-/** What [buildFeatures] made: the card's column and any inline 2-column feature rows. */
-internal class TileFeatureViews(
-    val rootCol: LinearLayout,
-    val inlinePairs: List<InlineFeaturePair>,
-)

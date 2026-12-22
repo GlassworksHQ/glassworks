@@ -64,7 +64,7 @@ import kotlin.math.roundToInt
  * While the entity doesn't exist HA draws `hui-warning-element`: a 24 px `mdi:alert-outline` in `--warning-color`.
  */
 @SuppressLint("ViewConstructor")
-internal class PictureStateBadge(private val ctx: VitroCardContext, private val raw: JSONObject) : View(ctx.context) {
+internal class PictureStateBadge(private val ctx: VitroCardContext, private val raw: JSONObject) : View(ctx.context), DrawnTextSource {
     private val dp = ctx.dp
     private var state: EntityState? = null
     private var missing = false
@@ -129,7 +129,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
      * them ("Temperat…"). The value and the label are read by their ink (#3414's device run: HA's cut name had nothing
      * to match while the badge drew its name on its canvas, out of the dump's reach).
      */
-    internal fun drawnTexts(): List<EntityRowView.DrawnText> {
+    override fun drawnTexts(): List<EntityRowView.DrawnText> {
         val t = title() ?: return emptyList()
         val left = ((width - t.width) / 2f).roundToInt()
         val top = (OUTER * dp + TITLE_GAP * dp + titleLine()[1] - t.getLineBaseline(0)).roundToInt()

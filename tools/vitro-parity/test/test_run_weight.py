@@ -159,7 +159,14 @@ class RunWeightTest(unittest.TestCase):
         plain, heavier = field(45), field(51)
         ratio = self.ratio(plain, heavier)
         self.assertGreater(ratio, 1.06)
-        for rect in [(10, 4, 1), (10, 4, 2), (10, 0, 2), (10, 8, 2), (6, 4, 2), (11, 4, 2),
+        for x, width, level in ((10, 2, 130), (10, 3, 135), (6, 3, 135), (0, 2, 130), (36, 3, 135)):
+            with self.subTest(x=x, width=width, level=level):
+                marked = field(45, x, 4, width, 2, level)
+                for a, b in ((plain, marked), (marked, plain)):
+                    left, right = reader["paired"](a, b, details=True)
+                    self.assertAlmostEqual(2 * width * (level - 28) / 227, abs(right[0] - left[0]))
+        for rect in [(10, 4, 2, 2, 130), (10, 4, 3, 2, 135), (6, 4, 3, 2, 135),
+                     (10, 4, 1), (10, 4, 2), (10, 0, 2), (10, 8, 2), (6, 4, 2), (11, 4, 2),
                      (6, 4, 1), (12, 4, 1), (10, 4, 3, 2), (9, 4, 4, 2), (10, 10, 2, 1), (6, 2, 2, 16), (11, 2, 2, 16),
                      (10, 4, 2, 2), (6, 0, 2, 2), (11, 18, 2, 2), (0, 4, 1), (47, 4, 1), (48, 4, 1), (49, 4, 1)]:
             with self.subTest(rect=rect):
@@ -298,6 +305,33 @@ class RunWeightTest(unittest.TestCase):
                         self.assertGreater(change, .06)
                     else:
                         self.assertLess(change, .001)
+
+    def test_crossbar_thick_enough_to_look_like_paper(self):
+        def field(left, right, height, level):
+            def shade(x, y):
+                if left <= x <= right and 9 <= y < 9 + height:
+                    return level
+                if x >= 20 or not 2 <= y <= 17:
+                    return 28
+                return {3: 130, 4: 255, 5: 130}.get(x % 10, 28)
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        plain = field(6, 12, 0, 28)
+        for height, level in product((3, 4), (130, 135, 142)):
+            with self.subTest(height=height, level=level):
+                marked = field(6, 12, height, level)
+                a, b = reader["paired"](plain, marked, details=True)
+                self.assertEqual((3, 15), a[1:3])
+                self.assertEqual(a[1:3], b[1:3])
+                self.assertAlmostEqual(7 * height * (level - 28) / 227, b[0] - a[0])
+                self.assertAlmostEqual(b[0] / a[0], b[-1] / a[-1])
+                self.assertLess(a[-1] / b[-1], .94)
+                self.assertEqual((b, a), reader["paired"](marked, plain, details=True))
+        for left, right, level in ((7, 11, 130), (6, 11, 130), (7, 12, 130), (6, 12, 96)):
+            with self.subTest(left=left, right=right, level=level):
+                patch = field(left, right, 3, level)
+                self.assertAlmostEqual(1, self.ratio(plain, patch))
+                self.assertAlmostEqual(1, self.ratio(patch, plain))
 
     def test_longer_bar_keeps_the_ink_it_shares_with_a_shorter_one(self):
         def bar(left, right, dy, level):
@@ -516,3 +550,25 @@ class RunWeightTest(unittest.TestCase):
         self.assertAlmostEqual(mass, 2 + 192 / 255)
         self.assertAlmostEqual(weight, 1.0)
         self.assertEqual(summary["weight"], weight)
+
+    def test_crossbar_restoration_never_lowers_valid_local_coverage(self):
+        # #3466 review: local paper 28 beside stems (core 39, fringe 33) under a crop whose modal background is 31.
+        pixels = [(31,) * 3] * (50 * 20)
+        for y in range(2, 7):
+            for x in range(20):
+                pixels[y * 50 + x] = (28,) * 3
+            for x in (4, 14):
+                pixels[y * 50 + x] = (39,) * 3
+            for x in (3, 5, 13, 15):
+                pixels[y * 50 + x] = (33,) * 3
+        for y in range(3, 6):
+            for x in range(6, 13):
+                pixels[y * 50 + x] = (34 if x % 2 == 0 else 37,) * 3
+        for y in range(15, 20):
+            for x in range(40, 50):
+                pixels[y * 50 + x] = (90,) * 3
+        profile = reader["profile"](*self.crop(pixels, (39,) * 3))
+        self.assertEqual("local", profile["paper"])
+        self.assertEqual(13, profile["width"])
+        # Local paper 28 gives mass 33.0 over effective width 11 + 2 * (5 / 11) = 131 / 11 -> weight 2.770992 (not 2.577608 from paper 30).
+        self.assertAlmostEqual(33.0 / (13 - 2 + 2 * (5 / 11)), profile["weight"], places=6)

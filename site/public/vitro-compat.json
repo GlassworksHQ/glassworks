@@ -2699,10 +2699,14 @@
               "orange",
               "deep-orange",
               "brown",
+              "light-grey",
               "grey",
+              "dark-grey",
               "blue-grey",
               "black",
               "white",
+              "primary-text",
+              "secondary-text",
               "disabled"
             ]
           },
@@ -6208,7 +6212,28 @@
           },
           "features": {
             "list": {
-              "gap": "area card features aren't drawn yet"
+              "by": "type",
+              "cases": {
+                "area-controls": {
+                  "keys": {
+                    "type": "any",
+                    "controls": {
+                      "list": {
+                        "anyOf": [
+                          "text",
+                          {
+                            "keys": {
+                              "entity_id": "text"
+                            }
+                          }
+                        ]
+                      },
+                      "array": true,
+                      "why": "HA maps the controls array and cannot map a single string or object"
+                    }
+                  }
+                }
+              }
             }
           },
           "features_position": {
@@ -6289,9 +6314,12 @@
                 "values": [
                   ""
                 ]
+              },
+              {
+                "pattern": "^var\\(--(primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled)-color\\)$"
               }
             ],
-            "why": "an empty color is none, the icon in --secondary-text-color"
+            "why": "HA's computeCssColor: a theme color name or its color variable, hex, comma rgb()/hsl(), or empty for --secondary-text-color"
           },
           "title": "text",
           "content": "text",
@@ -6304,15 +6332,18 @@
                   "values": [
                     "accent",
                     "filled",
+                    "outlined",
                     "plain"
-                  ],
-                  "why": "Vitro draws HA's accent (the default), filled and plain buttons"
+                  ]
                 },
                 "variant": {
                   "values": [
-                    "brand"
-                  ],
-                  "why": "Vitro draws HA's brand buttons"
+                    "brand",
+                    "neutral",
+                    "success",
+                    "warning",
+                    "danger"
+                  ]
                 },
                 "icon": {
                   "anyOf": [

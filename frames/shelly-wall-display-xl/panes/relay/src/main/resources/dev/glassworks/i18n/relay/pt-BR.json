@@ -12,6 +12,7 @@
   "relay.button": "Botão {n}",
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relé",
+  "relay.relay_n": "Relé {n}",
   "relay.on": "Ligado",
   "relay.off": "Desligado",
   "relay.relay.unknown": "Desconhecido: o relé não pode ser lido",

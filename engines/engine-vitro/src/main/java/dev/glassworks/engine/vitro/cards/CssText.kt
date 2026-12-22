@@ -243,14 +243,14 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
         madeTypeface = p.typeface
         madeSpacing = p.letterSpacing
         val mark = mark()
-        if (box <= 0 || whole.isEmpty() || rtl || GeckoWrap.breaksBetweenChars(whole)) {
+        if (whole.isEmpty() || rtl || GeckoWrap.breaksBetweenChars(whole)) {
             showWhole(mark)
             return
         }
         val text = GeckoWrap.collapse(whole, preLine = false)
         val au = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
         val adv = GeckoTextCut.advances(text, p, au)
-        val boxAu = GeckoTextCut.toAppUnits(box.toFloat(), au)
+        val boxAu = GeckoTextCut.toAppUnits(maxOf(box, 0).toFloat(), au) // paddings wider than the column leave it none
         val lines = GeckoWrap.breakLines(text, adv, boxAu, preLine = false, nowrap = false)
         if (lines.none { line -> (line.start until line.end).sumOf { adv[it].toLong() } > boxAu }) {
             showWhole(mark)
@@ -269,7 +269,7 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
         }
         // The line boxes the caller gave the whole text, over every line.
         for (span in GeckoWrap.wholeSpans(whole)) built.setSpan(span, 0, built.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-        var w = box.toFloat()
+        var w = maxOf(box, 0).toFloat()
         for (i in lines.indices) {
             val end = if (i + 1 < starts.size) starts[i + 1] - 1 else built.length
             w = kotlin.math.max(w, Layout.getDesiredWidth(built, starts[i], end, p))

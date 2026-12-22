@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import dev.glassworks.engine.vitro.useTestSession
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -166,6 +167,29 @@ class ParityHarnessSelfTest {
         val c = ParityDiff.crop(b, 5, 5, 10, 10)
         assertEquals(Color.BLUE, c.getPixel(0, 0))
         assertEquals(Color.MAGENTA, c.getPixel(9, 9))
+    }
+
+    @Test
+    fun aCasesOwnThemeIsItsThemeVarsOverItsNamedTheme() {
+        // #3438: capture.mjs has the fake HA serve the case's own theme (lib/batches.mjs caseTheme); the host render adds
+        // the same one to the shared themes, and the case's view names it.
+        val shared = JSONObject("""{"themes": {"Glass": {"primary-color": "red", "ha-section-grid-row-gap": "4px"}}, "default_theme": "default"}""")
+        val vars = JSONObject("""{"ha-section-grid-row-height": "64px", "ha-section-grid-row-gap": "12px"}""")
+        val plain = case("c")
+        assertTrue("no theme of its own: the shared themes as they are", plain.themesFor(shared) === shared)
+        assertFalse(plain.dashboardJson(File(".")).getJSONArray("views").getJSONObject(0).has("theme"))
+        val own = plain.copy(themeVars = vars)
+        val themes = own.themesFor(shared)
+        assertEquals("""{"ha-section-grid-row-height":"64px","ha-section-grid-row-gap":"12px"}""", themes.getJSONObject("themes").getJSONObject("Parity case c").toString())
+        assertEquals("default", themes.getString("default_theme"))
+        assertFalse("the shared themes are a copy", shared.getJSONObject("themes").has("Parity case c"))
+        assertEquals("Parity case c", own.dashboardJson(File(".")).getJSONArray("views").getJSONObject(0).getString("theme"))
+        // Over a named theme's variables: the case's win, the rest stay.
+        val over = own.copy(theme = "Glass").themesFor(shared).getJSONObject("themes").getJSONObject("Parity case c")
+        assertEquals("red", over.getString("primary-color"))
+        assertEquals("12px", over.getString("ha-section-grid-row-gap"))
+        assertEquals("Parity case c", own.copy(theme = "Glass").viewTheme)
+        assertEquals("Glass", plain.copy(theme = "Glass").viewTheme)
     }
 
     // ---- verdicts and the baseline ----
@@ -465,6 +489,27 @@ class ParityHarnessSelfTest {
         val ids = setOf("s1", "tablet", "mirror")
         assertEquals(listOf("sl"), ParityCase.parse("x", JSONObject().put("frames", org.json.JSONArray().put("sl").put("tablet"))).unknownFrames(ids))
         assertTrue(ParityCase.parse("x", JSONObject()).unknownFrames(ids).isEmpty())
+    }
+
+    @Test
+    fun themeVarsValidationMatchesBatchesJs() {
+        // #3466 review: absent theme_vars is valid, while a present non-object (such as []), non-string value, empty
+        // object or key starting with `--` must be rejected just as batches.mjs does.
+        val card = JSONObject().put("type", "tile").put("entity", "sensor.a")
+        assertEquals(null, ParityCase.parse("plain", JSONObject().put("card", card)).themeVars)
+        assertEquals(
+            "64px",
+            ParityCase.parse("ok", JSONObject().put("card", card).put("theme_vars", JSONObject().put("ha-section-grid-row-height", "64px")))
+                .themeVars?.getString("ha-section-grid-row-height"),
+        )
+        fun refused(o: JSONObject) = runCatching { ParityCase.parse("bad", o) }.isFailure
+        assertTrue("array", refused(JSONObject().put("card", card).put("theme_vars", org.json.JSONArray())))
+        assertTrue("string", refused(JSONObject().put("card", card).put("theme_vars", "red")))
+        assertTrue("empty object", refused(JSONObject().put("card", card).put("theme_vars", JSONObject())))
+        assertTrue("leading --", refused(JSONObject().put("card", card).put("theme_vars", JSONObject().put("--primary-color", "red"))))
+        assertTrue("non-string value", refused(JSONObject().put("card", card).put("theme_vars", JSONObject().put("primary-color", 42))))
+        assertTrue("boolean value", refused(JSONObject().put("card", card).put("theme_vars", JSONObject().put("primary-color", true))))
+        assertTrue("non-card case", refused(JSONObject().put("view_config", JSONObject().put("cards", org.json.JSONArray())).put("theme_vars", JSONObject().put("primary-color", "red"))))
     }
 
     @Test
@@ -1068,6 +1113,81 @@ class ParityHarnessSelfTest {
         assertTrue("no reference for: $missing (run tools/vitro-parity/run.sh)", missing.isEmpty())
         assertTrue(File(root, "refs/shared.json").isFile)
         assertTrue(JSONObject(File(root, "refs/shared.json").readText()).has("themes"))
+    }
+
+    /**
+     * #3441: host parity's [ParityViews.drawnTexts] reads canvas-drawn text sources beyond TextView and EntityRowView
+     * (such as `PictureStateBadge` since #3414), so a cut badge name ("Temperat…") is measured as a drawn text rather
+     * than falling back to `describedViews` (its uncut contentDescription).
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun hostDrawnTextsReadsACutStateBadgeName() {
+        org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().use { activity ->
+            val store = dev.glassworks.engine.vitro.data.EntityStore().apply {
+                putLocal(dev.glassworks.engine.vitro.data.EntityState("sensor.temp", "21.4", mapOf("friendly_name" to "Temperature", "unit_of_measurement" to "°C")))
+            }
+            val view = dev.glassworks.engine.vitro.ui.VitroView(activity.get(), store, 0xFF000000.toInt())
+            view.useTestSession(accessToken = { dev.glassworks.engine.vitro.FakeHaServer.TOKEN })
+            activity.get().setContentView(view)
+            view.holdFirstBuildForStatesMs = 0
+            val card = JSONObject("""{"type": "picture-elements", "image": "/x.png",
+                "elements": [{"type": "state-badge", "entity": "sensor.temp", "style": {"left": "50%", "top": "50%"}}]}""")
+            view.setDashboard(dev.glassworks.engine.vitro.model.LovelaceParser.parseDashboard(
+                JSONObject().put("views", org.json.JSONArray().put(JSONObject().put("type", "panel").put("cards", org.json.JSONArray().put(card))))
+            ), null)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            view.measure(android.view.View.MeasureSpec.makeMeasureSpec(960, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(480, android.view.View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, 960, 480)
+            val d = view.resources.displayMetrics.density
+            val slotView = ParityViews.all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.PictureElementsCardView>().single()
+            val slotCss = CssRect(0.0, 0.0, slotView.width / d.toDouble(), slotView.height / d.toDouble())
+            val render = VitroRender(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), d, listOf(slotCss), listOf(slotView), view, emptyList(), emptyList(), emptyList())
+            val runs = render.texts(0)
+            assertTrue("host drawnTexts reads the badge's cut name: ${runs.map { it.normalized }}", runs.any { it.normalized == "Temperat…" })
+            val badgeText = runs.single { it.normalized == "Temperat…" }
+            val (_, centerY, size) = render.rangeMetrics(badgeText, 0, badgeText.offsets.last())
+            val yCss = centerY - slotCss.y - size / 2.0
+            val pCase = ParityCase.parse("badge-cut", JSONObject().put("card", card))
+            fun ref(y: Double, cut: Int? = null): ParityReference {
+                val text = JSONObject().put("slot", 0).put("text", "Temperature").put("clipped", true)
+                    .put("x", 200.0).put("y", y).put("w", 71.0).put("h", size).put("size", 12.6).put("weight", 400).put("transform", "none")
+                if (cut != null) text.put("cut", cut)
+                return ParityReference(File("x.png"), JSONObject().put("textRev", ParityReference.TEXT_REV_ONE_LINE_CUT)
+                    .put("slots", org.json.JSONArray().put(JSONObject().put("x", slotCss.x).put("y", slotCss.y).put("w", slotCss.w).put("h", slotCss.h)))
+                    .put("texts", org.json.JSONArray().put(text)))
+            }
+            val ok = ParityCompare.measureStructure(pCase, ref(yCss, cut = 8), render)
+            assertEquals("matched as drawn text, not described fallback", false, ok.texts.single().described)
+            assertEquals("no false extra text for the cut badge name", emptyList<String>(), ok.extraTexts)
+            assertEquals("no wrap/cut diff when HA cuts at the same spot", null, ok.texts.single().wrap)
+            assertTrue("actual y offset measured: ${ok.texts.single().dy}", kotlin.math.abs(ok.texts.single().dy!!) < 2.0)
+            val shifted = ParityCompare.measureStructure(pCase, ref(yCss + 40.0, cut = 8), render)
+            assertTrue("a misplaced badge name is caught instead of falling back to description: ${shifted.texts.single().dy}",
+                kotlin.math.abs(shifted.texts.single().dy!!) > 30.0)
+            val wrongCut = ParityCompare.measureStructure(pCase, ref(yCss, cut = 4), render)
+            assertTrue("a differently cut badge name is caught: ${wrongCut.texts.single().wrap}", wrongCut.texts.single().wrap != null)
+        }
+    }
+
+    /** #3441: any custom [dev.glassworks.engine.vitro.cards.DrawnTextSource] is read by both host and device readers. */
+    @Test
+    fun hostAndDeviceReadersShareOneDrawnTextSourceContract() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val paint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14f }
+        val custom = object : android.view.View(ctx), dev.glassworks.engine.vitro.cards.DrawnTextSource {
+            override fun drawnTexts(): List<dev.glassworks.engine.vitro.cards.EntityRowView.DrawnText> {
+                val layout = android.text.StaticLayout.Builder.obtain("Canvas run", 0, 10, paint, 120).build()
+                return listOf(dev.glassworks.engine.vitro.cards.EntityRowView.DrawnText("Canvas run", layout, 4, 2, paint, 120, 24))
+            }
+        }
+        val slot = android.widget.FrameLayout(ctx).apply { addView(custom, android.widget.FrameLayout.LayoutParams(140, 40)) }
+        slot.measure(android.view.View.MeasureSpec.makeMeasureSpec(140, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(40, android.view.View.MeasureSpec.EXACTLY))
+        slot.layout(0, 0, 140, 40)
+        assertEquals(listOf("Canvas run"), ParityViews.drawnTexts(slot).map { it.second.text.toString() })
+        assertEquals(listOf("Canvas run"), dev.glassworks.engine.vitro.device.VitroDump.drawnTextStrings(slot))
     }
 }
 
