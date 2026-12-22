@@ -5328,9 +5328,10 @@
           },
           "minmax": {
             "values": [
+              "outside",
+              "inside",
               "off"
-            ],
-            "why": "Vitro doesn't draw bar-card's min and max"
+            ]
           }
         }
       },
@@ -5380,12 +5381,12 @@
               "direction": {
                 "values": [
                   "right",
+                  "up",
                   "right-reverse",
                   "left-reverse",
                   "up-reverse",
                   "down-reverse"
-                ],
-                "why": "Vitro draws bar-card's horizontal bars only (`direction: up` stands them up)"
+                ]
               },
               "attribute": "text",
               "limit_value": "any",
@@ -5394,9 +5395,9 @@
                 "keys": {
                   "state": {
                     "values": [
+                      "on",
                       "off"
-                    ],
-                    "why": "Vitro doesn't run bar-card's change animation"
+                    ]
                   },
                   "speed": "any"
                 }
@@ -8596,7 +8597,7 @@
         }
       },
       "custom:bar-card": {
-        "note": "bar-card 3.2.0 (BarCardView, cards/BarCard.kt and cards/BarCardModel.kt, ported from its source at the 3.2.0 tag): the header, the bars in rows of `columns`, each with its icon, indicator, name and value inside, outside or off, the value as bar-card keeps it (the state's own digits, `decimal`'s toFixed, `limit_value`, `complementary`, a space before the unit), the last matching severity range's color, icon and `hide`, and a full bar for a state that isn't a number. Parity cases bar-card*. `animation`, `target`, `minmax`, `width`, `stack`, `entity_row` and `direction: up` go to the island. `align`, `title_position`, `padding`, `show_icon`, `rounding` and `entity_config` are bar-card 1.x keys 3.2.0 doesn't read",
+        "note": "bar-card 3.2.0 (BarCardView, cards/BarCard.kt and cards/BarCardModel.kt, ported from its source at the 3.2.0 tag): the header, the bars in rows of `columns`, horizontal or vertical (`direction: up`), each with its icon, indicator, name, min/max and value inside, outside or off, the value as bar-card keeps it (the state's own digits, `decimal`'s toFixed, `limit_value`, `complementary`, a space before the unit), the last matching severity range's color, icon and `hide`, change animation (`animation.state: on`, throttled for low panel CPU), and a full bar for a state that isn't a number. Parity cases bar-card*. `target`, `width`, `stack` and `entity_row` go to the island. `align`, `title_position`, `padding`, `show_icon`, `rounding` and `entity_config` are bar-card 1.x keys 3.2.0 doesn't read",
         "keys": {
           "entity": {
             "entity": [
@@ -8635,12 +8636,12 @@
           "direction": {
             "values": [
               "right",
+              "up",
               "right-reverse",
               "left-reverse",
               "up-reverse",
               "down-reverse"
-            ],
-            "why": "Vitro draws bar-card's horizontal bars only (`direction: up` stands them up)"
+            ]
           },
           "attribute": "text",
           "limit_value": "any",
@@ -8649,9 +8650,9 @@
             "keys": {
               "state": {
                 "values": [
+                  "on",
                   "off"
-                ],
-                "why": "Vitro doesn't run bar-card's change animation"
+                ]
               },
               "speed": "any"
             }

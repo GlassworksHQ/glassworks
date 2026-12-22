@@ -225,7 +225,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `clock` — `border`, `clock_size: small | medium | large`, `clock_style: digital`, `date_format`, `face_style`, `no_background: true | false`, `seconds_motion`, `show_seconds: true | false`, `ticks`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
 - `conditional` — `card`, `conditions`
 - `custom:auto-entities` — `card`, `card_param`, `entities`, `filter`, `show_empty: true | false`, `sort`, `unique: true | false`
-- `custom:bar-card` — `align`, `animation`, `attribute`, `color`, `columns: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8`, `complementary`, `decimal`, `direction: right | right-reverse | left-reverse | up-reverse | down-reverse`, `double_tap_action`, `entities`, `entity`, `entity_config`, `height`, `hold_action`, `icon`, `limit_value`, `max`, `min`, `name`, `padding`, `positions`, `rounding`, `severity`, `show_icon`, `tap_action`, `title`, `title_position`, `unit_of_measurement`
+- `custom:bar-card` — `align`, `animation`, `attribute`, `color`, `columns: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8`, `complementary`, `decimal`, `direction: right | up | right-reverse | left-reverse | up-reverse | down-reverse`, `double_tap_action`, `entities`, `entity`, `entity_config`, `height`, `hold_action`, `icon`, `limit_value`, `max`, `min`, `name`, `padding`, `positions`, `rounding`, `severity`, `show_icon`, `tap_action`, `title`, `title_position`, `unit_of_measurement`
 - `custom:bubble-card` when `card_type: button` and `button_type: name | state | switch` — `attribute`, `button_action`, `card_layout: normal | large`, `double_tap_action`, `entity`, `force_icon: true | false`, `grid_options`, `hold_action`, `icon`, `modules`, `name`, `rows`, `scrolling_effect: true | false`, `show_attribute: true | false`, `show_icon: true | false`, `show_last_changed: true | false`, `show_last_updated: true | false`, `show_name: true | false`, `show_state: true | false`, `sub_button`, `tap_action`, `use_accent_color: true | false`
 - `custom:bubble-card` when `card_type: pop-up` — `attribute`, `backdrop_blur`, `bg_blur`, `bg_color`, `bg_opacity`, `button_action`, `button_type: switch | state | name`, `buttons_position: left | right`, `card_layout: normal | large`, `cards`, `close_by_clicking_outside: true | false`, `double_tap_action`, `entity`, `force_icon: true | false`, `grid_options`, `hash`, `hide_backdrop: true | false`, `hold_action`, `icon`, `margin`, `margin_top_desktop`, `margin_top_mobile`, `modules`, `name`, `rows`, `scrolling_effect: true | false`, `show_attribute: true | false`, `show_close_button: true | false`, `show_header: true | false`, `show_icon: true | false`, `show_last_changed: true | false`, `show_last_updated: true | false`, `show_name: true | false`, `show_state: true | false`, `slide_to_close: true | false | header`, `sub_button`, `tap_action`, `use_accent_color: true | false`, `width_desktop`
 - `custom:bubble-card` when `card_type: separator` — `card_layout: normal | large`, `grid_options`, `icon`, `modules`, `name`, `rows`, `sub_button`
@@ -430,10 +430,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.cwcList.keys.animated_icons.why` | Vitro draws clock-weather-card's still icons, not its animated ones |
 | `defs.barCardColor.why` | bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme |
 | `defs.barCardHeight.why` | a bar's height as a number or in px |
-| `defs.barCardPositions.keys.minmax.why` | Vitro doesn't draw bar-card's min and max |
 | `defs.barCardEntity.anyOf[1].keys.severity.why` | bar-card calls severity.forEach: a single range isn't a list |
-| `defs.barCardEntity.anyOf[1].keys.direction.why` | Vitro draws bar-card's horizontal bars only (`direction: up` stands them up) |
-| `defs.barCardEntity.anyOf[1].keys.animation.keys.state.why` | Vitro doesn't run bar-card's change animation |
 | `defs.modCardChild.keys.visibility.gap` | mod-card builds its card without hui-card, so HA shows it whatever its visibility says |
 | `defs.vsicCard.anyOf[1].keys.visibility.gap` | vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says |
 | `defs.vsicRowCard.anyOf[0].keys.grid_options.keys.columns.why` | vertical-stack-in-card weighs a card's width by a number of columns |
@@ -484,8 +481,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:modern-circular-gauge.keys.max.why` | a number, not a template |
 | `cards.custom:modern-circular-gauge.keys.gauge_type.why` | Vitro draws the standard 270° gauge only |
 | `cards.custom:bar-card.keys.severity.why` | bar-card calls severity.forEach: a single range isn't a list |
-| `cards.custom:bar-card.keys.direction.why` | Vitro draws bar-card's horizontal bars only (`direction: up` stands them up) |
-| `cards.custom:bar-card.keys.animation.keys.state.why` | Vitro doesn't run bar-card's change animation |
 | `cards.custom:bar-card.keys.entities.why` | bar-card loops over entities: a single entity there isn't a list |
 | `cards.custom:bar-card.keys.columns.why` | a whole number of bars per row |
 | `cards.custom:mini-media-player.keys.scale.why` | a larger unit grows HA's icon buttons past 48 px, which Vitro doesn't follow yet |
