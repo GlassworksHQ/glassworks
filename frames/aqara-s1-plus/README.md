@@ -99,7 +99,7 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 | 👋 **Smart wake and dimming** | Wakes smoothly as you approach, sleeps when the room is empty, and adapts brightness to ambient light using the built-in sensors. Pair it with [Panel night mode](../../docs/blueprints.md) to dim at night ([Sensors guide](docs/sensors.md)). |
 | 📡 **Local Zigbee/Thread radio** | Use the built-in Silicon Labs radio as a Zigbee coordinator (ZHA or Zigbee2MQTT), a Thread border router, or a mesh repeater ([Radio guide](docs/radio-guide.md)). |
 | 🔄 **One-click HA updates** | New Glassworks versions appear under *Settings → Updates* in Home Assistant and install hands-free, including radio helper updates ([Updates](#updates)). |
-| 🔌 **Wall base relays** | Direct local UART driver for the mains relay base without Aqara's daemon, verified on a physical wall base—relays, buttons, and live power and energy readings ([Wall bases](research/bases.md)). |
+| 🔌 **Wall base relays** | Direct local UART driver for the mains relay base without Aqara's daemon, verified on a physical wall base—relays, buttons, and live power and energy readings ([Wall bases](research/bases.md)). If Home Assistant stops answering, a **Relays** button appears on the panel so you can still switch them. |
 | 🔒 **No Aqara cloud** | Disables Aqara's launcher, apps, updater, and cloud daemon reversibly. Normal operation stays local; the panel only contacts GitHub to download wake-word models on first use, check for Glassworks updates, or fetch the optional Silicon Labs Zigbee stack. |
 | ✨ **Custom boot branding** | Displays the Glassworks splash and animated glass-tile boot sequence ([Boot branding](../../branding/glass-tile/README.md)). |
 
