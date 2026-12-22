@@ -337,6 +337,9 @@ FIELD_SAMPLES = {
     ("card:custom:bubble-card", "scrolling_effect"): False,
     ("card:custom:bubble-card", "use_accent_color"): True,
     ("card:custom:bubble-card", "force_icon"): True,
+    # components/slider: read with no literal to compare with (FIELD_CONTEXT makes the button a slider)
+    ("card:custom:bubble-card", "invert_slider_value"): True,
+    ("card:custom:bubble-card", "slider_fill_orientation"): "right",
     # hui-entity-filter-card.ts: the card the matching entities go to, over its `entities` base
     ("card:entity-filter", "card"): {"type": "glance"},
     # hui-image.ts: a picture per state and a CSS filter per state, keyed by the state of the card's `entity`
@@ -484,6 +487,8 @@ FIELD_WITH = {
     ("card:area", "exclude_entities", None): {"alert_classes": ["motion"]},
 }
 
+BUBBLE_SLIDER = {"button_type": "slider", "show_state": True}
+
 # Other fields every arm of a field is drawn with, by (target, field), where the field changes the drawing only in their
 # presence: its arm left out, drawn with them too, is then the case its other arms compare with (unchanged_drawings).
 FIELD_CONTEXT = {
@@ -499,6 +504,11 @@ FIELD_CONTEXT = {
     },
     # icon.js getImage: force_icon draws the icon instead of the entity's picture, and the base light has none
     ("card:custom:bubble-card", "force_icon"): {"entity": E("person", "picture")},
+    # components/slider: only a slider reads these, on a light that has a color and a white, or on a cover
+    **{("card:custom:bubble-card", f): dict(BUBBLE_SLIDER, entity=E("light", "on-color")) for f in (
+        "allow_light_slider_to_0", "hue_force_saturation", "invert_slider_value", "light_slider_type", "light_transition_time", "max_value",
+        "min_value", "slider_fill_orientation", "slider_value_position", "step", "tap_to_slide")},
+    ("card:custom:bubble-card", "cover_slider_type"): dict(BUBBLE_SLIDER, entity=E("cover", "open-position")),
     # hui-sensor-card.ts: limits are read only for `graph: line`
     ("card:sensor", "limits"): {"graph": "line"},
     # hui-image.ts: the state keys are the card's `entity`'s state (FIELD_SAMPLES)

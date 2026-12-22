@@ -42,7 +42,15 @@
    "arm": "unset"
   },
   {
+   "field": "hue_force_saturation_value",
+   "arm": "unset"
+  },
+  {
    "field": "icon",
+   "arm": "unset"
+  },
+  {
+   "field": "light_transition",
    "arm": "unset"
   },
   {
@@ -58,11 +66,27 @@
    "arm": "unset"
   },
   {
+   "field": "max_volume",
+   "arm": "unset"
+  },
+  {
+   "field": "min_volume",
+   "arm": "unset"
+  },
+  {
    "field": "modules",
    "arm": "unset"
   },
   {
    "field": "name",
+   "arm": "unset"
+  },
+  {
+   "field": "read_only_slider",
+   "arm": "unset"
+  },
+  {
+   "field": "relative_slide",
    "arm": "unset"
   },
   {
@@ -90,7 +114,15 @@
    "arm": "unset"
   },
   {
+   "field": "slider_live_update",
+   "arm": "unset"
+  },
+  {
    "field": "state_content",
+   "arm": "unset"
+  },
+  {
+   "field": "styles",
    "arm": "unset"
   },
   {

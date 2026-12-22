@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -17,6 +18,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.BubbleSlider
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -265,7 +267,9 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             50f
         }
         val radius = palette.buttonRadius(rowHeightVar ?: 56f) * ctx.dp
-        val container = FrameLayout(ctx.context).apply {
+        val slider = if (buttonType == "slider" && eid != null) BubbleSlider(raw, eid, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C") else null
+        val sliderFrame = slider?.let { BubbleSliderFrame(ctx, raw, it, palette, radius) { c -> ctx.callService(c.domain, c.service, c.data.put("entity_id", eid), null) } }
+        val container = (sliderFrame ?: FrameLayout(ctx.context)).apply {
             background = GradientDrawable().apply {
                 cornerRadius = radius
                 setColor(palette.mainBackground())
@@ -274,7 +278,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         }
         // `.bubble-background`: the switch's on color, at the opacity `changeButton` gives it.
         val backgroundLayer = View(ctx.context)
-        container.addView(backgroundLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        container.addView(backgroundLayer, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         val row = BubbleRow(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -325,8 +329,9 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         })
         // `.fixed-top`: the icon and the text centered in 54 px, 1 px down, the sub-buttons at the end 10 px down.
         val rowParams = if (pinned) FrameLayout.LayoutParams(MATCH_PARENT, (56f * ctx.dp).roundToInt() - 2 * dpx(1f)).apply { topMargin = dpx(1f) } else FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-        if (subs == null) container.addView(row, rowParams)
-        else container.addView(withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = (if (!showIcon) 16f else if (large) 60f else 54f) + 8f), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        fun put(v: View, lp: FrameLayout.LayoutParams) = if (sliderFrame != null) sliderFrame.setContent(v, lp) else container.addView(v, lp)
+        if (subs == null) put(row, rowParams)
+        else put(withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = (if (!showIcon) 16f else if (large) 60f else 54f) + 8f), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addBlock(container, height)
 
         // Actions (`createStructure`): the icon runs the card's own tap/hold, the background `button_action`, each
@@ -339,14 +344,17 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         val buttonDefaults = when (buttonType) {
             "switch" -> Triple("toggle", "more-info", "none")
             "state" -> Triple("more-info", "more-info", "none")
+            "slider" -> Triple(if (eid?.startsWith("sensor.") == true) "more-info" else "toggle", "none", "none")
             else -> Triple("none", "none", "none")
         }
         val iconTap = bubbleAction(raw.optJSONObject("tap_action"), iconDefaults.first, eid)
         val iconHold = bubbleAction(raw.optJSONObject("hold_action"), iconDefaults.second, eid)
         val iconDouble = bubbleDoubleTap(raw.optJSONObject("double_tap_action"), iconDefaults.third, eid)
-        val buttonAction = raw.optJSONObject("button_action")
+        // A slider that a tap moves has no actions of its own under it.
+        val buttonAction = if (slider != null && raw.optBoolean("tap_to_slide", false)) NO_ACTIONS else raw.optJSONObject("button_action")
         val buttonTap = bubbleAction(buttonAction?.optJSONObject("tap_action"), buttonDefaults.first, eid)
-        val buttonHold = bubbleAction(buttonAction?.optJSONObject("hold_action"), buttonDefaults.second, eid)
+        // A hold is the slide's, but on a slider nobody moves.
+        val buttonHold = bubbleAction(buttonAction?.optJSONObject("hold_action").takeIf { slider == null || raw.optBoolean("read_only_slider", false) }, buttonDefaults.second, eid)
         val buttonDouble = bubbleDoubleTap(buttonAction?.optJSONObject("double_tap_action"), buttonDefaults.third, eid)
         // A target's name: the card's name, else its entity's, else what its tap does (an icon-only `name` button).
         fun label(tap: ActionConfig): () -> CharSequence? = {
@@ -356,6 +364,13 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             iconTarget = iconContainer
         }
         if (wireActions(backgroundLayer, buttonTap, buttonHold, buttonDouble, eid, oval = false, radius = radius, label(buttonTap))) buttonTarget = backgroundLayer
+
+        sliderFrame?.holdsAt = { x, y ->
+            // Where a press has a hold of its own; where a tap slides, anything that has a tap of its own.
+            val own = listOfNotNull(iconContainer.takeIf { showIcon && (iconHold.action != "none" || raw.optBoolean("tap_to_slide", false)) }) +
+                subLayer?.views?.values.orEmpty().filter { it.visibility == VISIBLE && (it.holds || raw.optBoolean("tap_to_slide", false)) }
+            own.any { v -> Rect(0, 0, v.width, v.height).also { sliderFrame.offsetDescendantRectToMyCoords(v, it) }.contains(x.toInt(), y.toInt()) }
+        }
 
         val ticking: (EntityState, Long) -> String? = { s, now -> stateText(s, now)?.takeIf { hasTimestamps(s) } }
         val render: (EntityState?) -> Unit = { s ->
@@ -394,6 +409,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             // `.is-off .bubble-main-icon { opacity: .6 }`: the class is set only for a known state without a degree unit.
             val classed = s != null && s.unit?.contains('°') != true
             icon.alpha = if (classed && !on) 0.6f else 1f
+            sliderFrame?.render(s)
             if (buttonType != "name") {
                 val (color, opacity) = palette.buttonBackground(buttonType, s, raw)
                 backgroundLayer.background = GradientDrawable().apply {
@@ -408,8 +424,10 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         if (eid != null) observe(eid) { s -> render(s) } else render(null)
         // `--bubble-button-background-color`, which a button card's sub-buttons step away from: a transparent black while it's off.
         followSubButtons {
+            val s = eid?.let { ctx.store[it] }
             if (raw.optString("card_type", "button") != "button") null
-            else palette.buttonBackground(buttonType, eid?.let { ctx.store[it] }, raw).first
+            else if (buttonType == "slider") palette.behindOnSlider(s, raw)
+            else palette.buttonBackground(buttonType, s, raw).first
         }
     }
 
@@ -545,3 +563,6 @@ internal object BubbleCardSpec : CardSpec(
         }
     },
 )
+
+/** `buttonActions: false`: nothing happens on a tap. */
+private val NO_ACTIONS = JSONObject("""{"tap_action": {"action": "none"}}""")

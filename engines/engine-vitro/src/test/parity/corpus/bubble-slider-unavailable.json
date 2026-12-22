@@ -1,0 +1,28 @@
+{
+ "title": "Bubble Card slider button: unavailable (#3363)",
+ "frames": [
+  "s1"
+ ],
+ "dark": true,
+ "expect": {
+  "light.garage": "unavailable"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "slider",
+  "entity": "light.garage",
+  "show_state": true
+ },
+ "fixture": {
+  "states": {
+   "light.garage": {
+    "state": "unavailable",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Garage"
+    }
+   }
+  }
+ }
+}
