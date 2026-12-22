@@ -4,26 +4,22 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.content.Context
 import dev.glassworks.engine.vitro.energy.EnergyRanges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.auth.OAuth
+import dev.glassworks.web.HaPageStorage
 
 /**
  * The preset last picked in the energy date picker, per collection, which the collection starts from the next time (HA's
  * `localStorage["energy-default-period-_<key>"]`): the one picked in Vitro, else the one Home Assistant's web UI holds on
- * this panel ([VitroCardContext.pageStorage], which Vitro reads and never writes), else none.
+ * this panel ([VitroCardContext.pageStorage], which picking one here leaves as it is), else none.
  */
 internal class EnergyPresets(private val ctx: VitroCardContext) {
-    private val prefs = ctx.context.getSharedPreferences("vitro-energy-presets", Context.MODE_PRIVATE)
+    private val storage by lazy { HaPageStorage.of(ctx.context) }
 
-    /** Per Home Assistant, by its origin: never with a URL's credentials in it. */
-    private fun at(key: String): String? = OAuth.origin(ctx.haBase)?.let { "$it/$key" }
+    private fun item(key: String) = "energy-default-period-_$key"
 
-    fun get(key: String): String? = at(key)?.let { prefs.getString(it, null) }
-        ?: (runCatching { ctx.pageStorage() }.getOrNull()?.opt("energy-default-period-_$key") as? String)?.ifEmpty { null }
+    fun get(key: String): String? = storage.kept(ctx.haBase, item(key))
+        ?: (runCatching { ctx.pageStorage() }.getOrNull()?.opt(item(key)) as? String)?.ifEmpty { null }
 
-    fun put(key: String, preset: EnergyRanges.Preset) {
-        at(key)?.let { prefs.edit().putString(it, preset.key).apply() }
-    }
+    fun put(key: String, preset: EnergyRanges.Preset) = storage.keep(ctx.haBase, item(key), preset.key)
 }

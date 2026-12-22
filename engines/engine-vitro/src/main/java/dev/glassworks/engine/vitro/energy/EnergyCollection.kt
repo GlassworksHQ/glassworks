@@ -60,6 +60,12 @@ class EnergyCollection(
     var prefs: EnergyPrefs? = null
         private set
 
+    /**
+     * Whether the next fetch reads [prefs] again. HA keeps them until the page is loaded again, which a wall panel's never
+     * is: here a new connection reads them again, and so does the first subscriber after a teardown.
+     */
+    private var prefsStale = false
+
     /** The data last handed out. */
     var state: EnergyData? = null
         private set
@@ -191,7 +197,10 @@ class EnergyCollection(
                 connection = watchConnection { connected ->
                     scheduler.schedule(0) {
                         if (connected) {
-                            if (connection != null) refresh()
+                            if (connection != null) {
+                                prefsStale = true
+                                refresh()
+                            }
                         } else {
                             teardown?.let { it(); teardown = null; tearDown() }
                         }
@@ -237,6 +246,7 @@ class EnergyCollection(
         connection = null
         revision++
         state = null
+        prefs = null
         endWait()
     }
 
@@ -255,7 +265,7 @@ class EnergyCollection(
         private val ENTITY_ID = Regex("[a-z0-9_]+\\.[a-z0-9_]+")
     }
 
-    /** HA's `refresh`: the preferences (once), then the data for the period, handed to every subscriber. */
+    /** HA's `refresh`: the preferences (once a connection), then the data for the period, handed to every subscriber. */
     fun refresh() {
         val requestRevision = ++revision
         pendingRevision = requestRevision
@@ -281,7 +291,7 @@ class EnergyCollection(
             }
         }
         val known = prefs
-        if (known != null) return withPrefs(known, false)
+        if (known != null && !prefsStale) return withPrefs(known, false)
         callWs(EnergyRequests.prefs()) { ok, result, error ->
             scheduler.schedule(0) {
                 when {
@@ -289,9 +299,15 @@ class EnergyCollection(
                         val p = EnergyPrefs.parse(result as? JSONObject)
                         // Preferences don't depend on the period.
                         prefs = p
+                        prefsStale = false
                         withPrefs(p, false)
                     }
-                    error?.optString("code") == "not_found" -> withPrefs(EnergyPrefs.EMPTY, true)
+                    error?.optString("code") == "not_found" -> {
+                        prefs = null
+                        withPrefs(EnergyPrefs.EMPTY, true)
+                    }
+                    // Home Assistant is still starting, say: those it had, until a fetch can read them again.
+                    known != null -> withPrefs(known, false)
                     // HA's refresh throws: nothing is handed out, and the next fetch tries again.
                     else -> finish(null)
                 }

@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HidesItself
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.SafeAreaHost
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -76,7 +77,14 @@ class EnergyCompareCardView internal constructor(ctx: VitroCardContext, config: 
         visibility = View.GONE
     }
 
-    override fun inView(): Boolean = (parent as? View)?.isShown == true
+    /**
+     * `connectedWhileHidden`: it follows its collection while its view is shown, also when it's what hides the section
+     * it's in (a section of only this card without a comparison). Outside a dashboard's view, by what holds it.
+     */
+    override fun inView(): Boolean {
+        val around = generateSequence(parent as? View) { it.parent as? View }
+        return (around.firstOrNull { it.parent is SafeAreaHost } ?: parent as? View)?.isShown == true
+    }
 
     override fun show(d: EnergyData) {
         val other = d.compared

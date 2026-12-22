@@ -55,9 +55,23 @@ class HaPageStorage(private val prefs: SharedPreferences) {
         return copy.optJSONObject("items")
     }
 
+    /**
+     * Keeps [value] as [url]'s origin's item [key] when a card outside Home Assistant's page set it (a period picked in
+     * Vitro's energy date picker). It's beside the page's copy, which the page's next report replaces whole, and goes
+     * with it at a reset. A key that names a credential is never kept here either.
+     */
+    fun keep(url: String, key: String, value: String) {
+        val origin = OAuth.origin(url) ?: return
+        if (!closed && !secret(key)) prefs.edit().putString("$KEY_KEPT$origin/$key", value).apply()
+    }
+
+    /** What [keep] kept for [url]'s origin's item [key], or null. */
+    fun kept(url: String, key: String): String? = OAuth.origin(url)?.let { prefs.getString("$KEY_KEPT$it/$key", null) }
+
     companion object {
         private const val PREFS = "ha_page_storage"
         private const val KEY_COPY = "copy"
+        private const val KEY_KEPT = "kept:"
 
         /** One writer for every report, so copies are kept in the order the page sent them. */
         private val writes = java.util.concurrent.Executors.newSingleThreadExecutor { r ->

@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildCard
@@ -125,7 +126,7 @@ class EnergyDateSelectionTest {
         HaLocale.deviceZoneChanged(null)
     }
 
-    private fun prefs() = RuntimeEnvironment.getApplication().getSharedPreferences("vitro-energy-presets", Context.MODE_PRIVATE)
+    private fun prefs() = RuntimeEnvironment.getApplication().getSharedPreferences("ha_page_storage", Context.MODE_PRIVATE)
     private fun idle() = repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
@@ -186,10 +187,10 @@ class EnergyDateSelectionTest {
             assertEquals(said + "Now", texts(other))
         }
         val base = dev.glassworks.auth.OAuth.origin(FakeHaServer.BASE)
-        assertEquals(mapOf("$base/energy_lovelace" to "yesterday"), prefs().all)
+        assertEquals(mapOf("kept:$base/energy-default-period-_energy_lovelace" to "yesterday"), prefs().all)
         // Yesterday never has today in it: Now forgets it.
         tap(card, "Now")
-        assertEquals(mapOf("$base/energy_lovelace" to "today"), prefs().all)
+        assertEquals(mapOf("kept:$base/energy-default-period-_energy_lovelace" to "today"), prefs().all)
     }
 
     @Test
@@ -362,6 +363,43 @@ class EnergyDateSelectionTest {
             assertTrue("$layout", it is EnergyCompareCardView && it.isShown && it.height > 0 && it.alpha == 1f)
             tap(it, "Dismiss alert")
             assertEquals(View.GONE, it.visibility)
+        }
+    }
+
+    /** A section of only the compare card is hidden with it, and the card still follows its collection (`connectedWhileHidden`). */
+    @Test
+    fun theComparisonComesBackInASectionOfItsOwnThatItHides() {
+        fun section(vararg cards: String) = JSONObject().put("type", "grid").put("cards", JSONArray().also { a -> cards.forEach { a.put(JSONObject(it)) } })
+        val own = section("{type:'energy-compare'}")
+        // The other card there is hidden by its condition, and the comparison's own view is one of two.
+        val besideAHiddenCard = section("{type:'tile',entity:'light.a',visibility:[{condition:'state',entity:'light.a',state:'off'}]}", "{type:'energy-compare'}")
+        for (lone in listOf(own, besideAHiddenCard)) {
+            val owner = VitroView(activity, ctx.store, android.graphics.Color.BLACK)
+            owner.useTestSession(haConfig = { JSONObject().put("time_zone", "America/Chicago") }, callWs = ::answer, now = { now })
+            val view = JSONObject().put("type", "sections").put("title", "Energy").put("path", "energy").put("sections", JSONArray().put(section("{type:'energy-date-selection'}")).put(lone))
+            val other = JSONObject().put("type", "sections").put("title", "Other").put("path", "other").put("sections", JSONArray().put(section("{type:'tile',entity:'light.a'}")))
+            owner.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view).put(other))), null)
+            activity.setContentView(owner)
+            idle()
+            val picker = all(owner).filterIsInstance<EnergyDateSelectionCardView>().single()
+            val card = all(owner).filterIsInstance<EnergyCompareCardView>().single()
+            val cell = generateSequence(card.parent) { it.parent }.filterIsInstance<HaGridLayout>().first()
+            assertEquals("the section isn't there without a comparison", View.GONE, cell.visibility)
+            for (time in 1..2) {
+                tap(menu(picker), "Compare data")
+                assertTrue("$time: the card and its section are there", card.isShown && cell.isShown && card.height > 0)
+                tap(card, "Dismiss alert")
+                assertEquals("$time: both are gone", listOf(View.GONE, View.GONE), listOf(card.visibility, cell.visibility))
+            }
+            // Behind another view it lets the collection go, like every energy card.
+            owner.navigateToView("other")
+            idle()
+            assertEquals(null, card.collection)
+            owner.navigateToView("energy")
+            idle()
+            tap(menu(picker), "Compare data")
+            assertTrue("after another view", card.isShown)
+            tap(card, "Dismiss alert")
         }
     }
 

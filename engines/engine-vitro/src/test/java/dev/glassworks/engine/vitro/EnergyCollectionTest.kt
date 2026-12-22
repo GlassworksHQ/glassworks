@@ -61,12 +61,17 @@ class EnergyCollectionTest {
     private var hold = false
     private var failInfo = false
     private var prefsNotFound = false
+    private var prefsFail = false
+
+    /** The grid's meter in the energy settings. */
+    private var meter = "sensor.grid_in"
 
     private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) {
         when (msg.getString("type")) {
             "energy/get_prefs" ->
                 if (prefsNotFound) done(false, null, JSONObject().put("code", "not_found"))
-                else done(true, JSONObject().put("energy_sources", JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.grid_in")
+                else if (prefsFail) done(false, null, JSONObject().put("code", "unknown_command"))
+                else done(true, JSONObject().put("energy_sources", JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", meter)
                     .put("stat_energy_to", JSONObject.NULL).put("stat_cost", JSONObject.NULL)))
                     .put("device_consumption", JSONArray()).put("device_consumption_water", JSONArray()).put("device_consumption_gas", JSONArray()), null)
             "energy/info" -> if (failInfo) done(false, null, JSONObject().put("code", "unknown_error"))
@@ -345,6 +350,37 @@ class EnergyCollectionTest {
         onConnection?.invoke(true)
         runDue()
         assertEquals(2, statisticsCalls().size)
+    }
+
+    /** A wall panel's page is never loaded again: the settings changed in Home Assistant come with a new connection. */
+    @Test fun changedEnergySettingsAreReadOnANewConnectionAndAfterATeardown() {
+        fun meters() = statisticsCalls().map { it.getJSONArray("statistic_ids").getString(0) }
+        val c = collection()
+        val unsubscribe = c.subscribe {}
+        runDue()
+        meter = "sensor.new_meter"
+        c.refresh()
+        runDue()
+        assertEquals("one connection reads them once", listOf("sensor.grid_in", "sensor.grid_in"), meters())
+        // Home Assistant is starting: those it had, and the next fetch asks again.
+        prefsFail = true
+        onConnection!!.invoke(false)
+        onConnection!!.invoke(true)
+        runDue()
+        assertEquals("sensor.grid_in", meters().last())
+        prefsFail = false
+        advanceTo(ms("2026-11-12T15:20:00Z"))
+        assertEquals("sensor.new_meter", meters().last())
+        val asked = types().count { it == "energy/get_prefs" }
+        advanceTo(ms("2026-11-12T16:20:00Z"))
+        assertEquals("and then no more", asked, types().count { it == "energy/get_prefs" })
+        // Every energy card gone for longer than the grace, and one back.
+        unsubscribe()
+        advanceTo(clock + EnergyCollection.UNSUB_GRACE_MS)
+        meter = "sensor.third_meter"
+        c.subscribe {}
+        runDue()
+        assertEquals("sensor.third_meter", meters().last())
     }
 
     @Test fun aFetchANewPeriodOvertookIsDropped() {
