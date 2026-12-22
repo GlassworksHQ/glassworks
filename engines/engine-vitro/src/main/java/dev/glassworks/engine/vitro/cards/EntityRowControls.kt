@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.rtlByHand
+import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
@@ -1062,6 +1063,9 @@ internal object EntityRowControls {
         private var edited = false
         private var settingText = false
 
+        /** The user leaving the field sends it; a field that leaves the page forgets what was typed ([FieldLeave]). */
+        private val leave = FieldLeave(this, left = ::commit, dropped = { show(shown) })
+
         init {
             setWillNotDraw(false)
             // A number's field draws past the box's start ([keepsField]).
@@ -1072,10 +1076,10 @@ internal object EntityRowControls {
             fill.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             fill.setColor(formBackground(ctx))
             input.setOnEditorActionListener { _, action, _ ->
-                if (action == EditorInfo.IME_ACTION_DONE) { commit(); input.clearFocus() }
+                if (action == EditorInfo.IME_ACTION_DONE) runGuarded("change") { commit(); input.clearFocus() }
                 false
             }
-            input.setOnFocusChangeListener { _, focused -> if (!focused) commit() }
+            input.setOnFocusChangeListener { _, focused -> if (!focused) leave.lostFocus() }
             input.addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(t: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(t: CharSequence?, start: Int, before: Int, count: Int) { if (!settingText) edited = true }
@@ -1114,12 +1118,18 @@ internal object EntityRowControls {
             val disabled = s == null || s.state == "unavailable"
             shown = jsNumberText(s?.state?.toDoubleOrNull() ?: Double.NaN)
             if (!input.hasFocus()) show(shown)
+            isEnabled = !disabled
             input.isEnabled = !disabled
             input.contentDescription = name()
             alpha = if (disabled) 0.5f else 1f
             fill.setColor(if (disabled) formBackgroundDisabled(ctx) else formBackground(ctx))
             requestLayout()
             invalidate()
+        }
+
+        override fun onDetachedFromWindow() {
+            super.onDetachedFromWindow()
+            leave.detached()
         }
 
         /** The input's width in px: [chars] columns of [geckoColumnPx], and Gecko's slop for a proportional font. */

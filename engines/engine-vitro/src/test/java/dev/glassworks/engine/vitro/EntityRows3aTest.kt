@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowSupport
 import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.EventEndBox
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.compat.NativeOptions
@@ -443,6 +444,19 @@ class EntityRows3aTest {
     }
 
     @Test fun attributeRowTimeFormatWrapsAndLeftAlignsOnNarrowInputRow() {
+        // The brightness is read as milliseconds after 1970: "4:00 PM" the day before in Los Angeles, midnight in UTC.
+        val zone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
+        HaLocale.deviceZoneChanged(null)
+        try {
+            anAttributesTimeWraps()
+        } finally {
+            TimeZone.setDefault(zone)
+            HaLocale.deviceZoneChanged(null)
+        }
+    }
+
+    private fun anAttributesTimeWraps() {
         put("light.desk", "on", "friendly_name" to "Kitchen Pendant", "brightness" to 166)
         val dp = activity.resources.displayMetrics.density
         val timeCard = entities("""{"type": "attribute", "entity": "light.desk", "attribute": "brightness", "time_format": "time"}""")
@@ -450,7 +464,7 @@ class EntityRows3aTest {
         val timeRow = all(timeCard).filterIsInstance<EntityRowView>().single()
         val timeState = timeRow.drawnTexts().last()
         assertEquals("input-row attribute timestamp is left-aligned (ALIGN_NORMAL)", Layout.Alignment.ALIGN_NORMAL, timeState.layout.alignment)
-        assertTrue("row keeps HaFormat U+202F in text while layout wraps it (text='${timeState.text}')", timeState.text.toString().contains('\u202F'))
+        assertEquals("the browser's plain space before PM, where the row wraps", "4:00 PM", timeState.text.toString())
         assertTrue("time wraps to 2 lines at w150 (lines=${timeState.layout.lineCount}, text=${timeState.text})", timeState.layout.lineCount >= 2)
         assertTrue("2-line time row grows past 40dp (h=${timeRow.height / dp})", timeRow.height / dp >= 44f)
 
@@ -709,6 +723,21 @@ class EntityRows3aTest {
         }.map { l.text[it] }.joinToString("").trim()
         assertEquals("squeezed secondary_info toggle row shows 'Kitc' (lineCount=${l.lineCount}, nameW=${nameView.width}, labelsW=${labels.width}, line0='${l.text.subSequence(l.getLineStart(0), l.getLineEnd(0))}')",
             "Kitc", shown)
+    }
+
+    /** `white-space: nowrap`: GeckoView runs "Heating (Heat) - eco 21 °C" on out of a 150 px card, each line right-aligned to it. */
+    @Test fun aClimatesLinesDontWrapInAVeryNarrowRow() {
+        put("climate.room", "heat", "friendly_name" to "Living room", "current_temperature" to 19.5, "temperature" to 21, "preset_mode" to "eco", "hvac_action" to "heating")
+        fun end(width: Int): EventEndBox {
+            val c = entities("\"climate.room\"")
+            layout(c, width)
+            return all(c).filterIsInstance<EventEndBox>().single()
+        }
+        val wide = end(480)
+        val narrow = end(150)
+        assertEquals(wide.width, narrow.width)
+        assertEquals(wide.height, narrow.height)
+        assertEquals(listOf(1, 1), narrow.shownLines.map { it.lineCount })
     }
 
     @Test fun climateRowsSayTheirStateAndTargetOverWhatTheyAreAt() {
@@ -990,11 +1019,11 @@ class EntityRows3aTest {
             for ((fmt, want) in expected) {
                 val sc = entities("""{"type": "simple-entity", "entity": "button.restart", "time_format": "$fmt"}""")
                 layout(sc)
-                val gotSimple = all(sc).filterIsInstance<EntityRowView>().single().stateText.toString().replace('\u202F', ' ')
+                val gotSimple = all(sc).filterIsInstance<EntityRowView>().single().stateText.toString()
                 assertEquals("simple-entity time_format=$fmt", want, gotSimple)
                 val tc = entities("""{"type": "toggle-entity", "entity": "light.desk", "secondary_info": "last_changed", "time_format": "$fmt"}""")
                 layout(tc)
-                val gotToggle = all(tc).filterIsInstance<TextView>().filter { shown(it, tc) }.last { it.text.toString() != "Desk" }.text.toString().replace('\u202F', ' ')
+                val gotToggle = all(tc).filterIsInstance<TextView>().filter { shown(it, tc) }.last { it.text.toString() != "Desk" }.text.toString()
                 assertEquals("toggle-entity time_format=$fmt", want, gotToggle)
             }
             // button is in DOMAINS_INPUT_ROW, so hui-generic-entity-row skips .state { text-align: end } -> start-aligned.

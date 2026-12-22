@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Path
 import android.text.InputFilter
 import android.text.InputType
+import android.text.Layout
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -163,7 +164,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
 
     /** `ha-select` of AM and PM, the last 3 px of its end behind the field's (`overflow: hidden`). */
     private inner class Half : ViewGroup(ctx.context) {
-        private val text = cssText(ctx, 14f, ctx.theme.primaryTextColor)
+        val text = cssText(ctx, 14f, ctx.theme.primaryTextColor)
         private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.secondaryTextColor) }
         var shown = "AM"
             private set
@@ -174,6 +175,9 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
             applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             setGuardedClickListener { if (!disabled) popup.options(this, ctx.theme, listOf("AM" to "AM", "PM" to "PM"), shown) { changed(picked = it) } }
         }
+
+        /** The text's own width: `measureText` rounds it up to a whole px. */
+        val textWidth: Float get() = Layout.getDesiredWidth(shown, text.paint)
 
         fun show(half: String) {
             shown = half
@@ -192,7 +196,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             text.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             arrow.measure(MeasureSpec.makeMeasureSpec(ctx.px(20f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ctx.px(20f), MeasureSpec.EXACTLY))
-            setMeasuredDimension(ceil(HALF_SIDES * ctx.dp + text.paint.measureText(shown)).toInt(), ctx.px(HaInputLook.HEIGHT))
+            setMeasuredDimension(ceil(HALF_SIDES * ctx.dp + textWidth).toInt(), ctx.px(HaInputLook.HEIGHT))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -208,9 +212,22 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
     val naturalWidth: Int
         get() {
             val h = half ?: return ctx.px(HALF_START + 4f + 3f)
-            h.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
-            return ctx.px(HALF_START) + h.measuredWidth - ctx.px(1f)
+            // The nearest px: one too many can take the room of the name's first letter and its "…".
+            return ((HALF_START + HALF_SIDES - 1f) * ctx.dp + h.textWidth).roundToInt()
         }
+
+    /** [naturalWidth] before rounding. */
+    val exactWidth: Float get() = half?.let { (HALF_START + HALF_SIDES - 1f) * ctx.dp + it.textWidth } ?: ((HALF_START + 4f + 3f) * ctx.dp)
+
+    /** How far right of the view, a fraction of a px, the texts are drawn: where GeckoView has them. */
+    var textShift = 0f
+        set(v) { field = v; shiftTexts() }
+
+    private fun shiftTexts() {
+        for (v in inputs + labels + listOfNotNull(half?.text)) v.translationX = textShift
+        // The ":" is centered by its own width, not its view's whole px.
+        separator.translationX = 62f * ctx.dp - Layout.getDesiredWidth(separator.text, separator.paint) / 2f + textShift - separator.left
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         fun exactly(size: Int) = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
@@ -220,7 +237,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
             v.setPadding(ctx.px(if (i == 0) 16f else 4f), ctx.px(12f), ctx.px(if (i == 1 && half == null) 16f else 4f), 0)
             v.measure(exactly(ctx.px(FIELD)), exactly(ctx.px(HaInputLook.HEIGHT)))
         }
-        (labels + separator).forEach { it.measure(free, free) }
+        (labels + separator + listOfNotNull(half)).forEach { it.measure(free, free) }
         setMeasuredDimension(naturalWidth, ctx.px(HaInputLook.HEIGHT))
     }
 
@@ -230,6 +247,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         val x = (62f * ctx.dp - separator.measuredWidth / 2f).roundToInt()
         val y = (ctx.px(HaInputLook.HEIGHT) - separator.measuredHeight) / 2
         separator.layout(x, y, x + separator.measuredWidth, y + separator.measuredHeight)
+        shiftTexts()
         half?.let { val s = ctx.px(HALF_START); it.layout(s, 0, s + it.measuredWidth, it.measuredHeight) }
         clip.reset()
         val c = 4f * ctx.dp

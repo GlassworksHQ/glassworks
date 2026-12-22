@@ -1,0 +1,169 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.view.Gravity
+import android.view.View
+import android.view.View.GONE
+import android.view.View.OnAttachStateChangeListener
+import android.view.View.VISIBLE
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.HaStateActive
+import dev.glassworks.engine.vitro.cards.HaStateColor
+import dev.glassworks.engine.vitro.cards.HaStateDisplay
+import dev.glassworks.engine.vitro.cards.cssText
+import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.defaultOn
+import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.ui.Inter
+import kotlin.math.roundToInt
+import org.json.JSONObject
+
+/** What HA's `hui-entity-badge` (frontend 20261125.5) says and in what color, apart from how [buildBadge] draws it. */
+internal object ViewBadge {
+    /** The badge's `(name, state)`: the name only with `show_name`, whatever `name` is; no state with `show_state: false`. */
+    fun lines(badge: CardConfig, s: EntityState?, nowMs: Long = 0L, haConfig: JSONObject = JSONObject()): Pair<String?, String?> {
+        val name = badge.name(s)?.ifEmpty { null } ?: s?.displayName ?: badge.entity.orEmpty()
+        return name.takeIf { badge.raw.optBoolean("show_name", false) } to
+            if (badge.raw.defaultOn("show_state")) state(badge, s, nowMs, haConfig)?.text ?: "…" else null
+    }
+
+    /** Its `<state-display>`: the domain's own content (a climate's state and temperature, a timer's countdown), as a tile's. */
+    fun state(badge: CardConfig, s: EntityState?, nowMs: Long, haConfig: JSONObject): HaStateDisplay.Display? =
+        s?.let { HaStateDisplay.of(it, HaStateDisplay.contentOf(badge.raw.opt("state_content")), nowMs, haConfig, name = badge.name(it) ?: it.displayName) }
+
+    /**
+     * `--badge-color`: the badge's own [color] while the entity is active; else a light's own, else the state's, else the
+     * primary color while active. Grey for the rest.
+     */
+    fun iconColor(ctx: VitroCardContext, s: EntityState, color: String?): Int {
+        if (color != null) return (if (HaStateActive.of(s)) HaStateColor.cssColor(ctx, color) else null) ?: ctx.theme.stateInactiveColor
+        val rgb = (s.attributes["rgb_color"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() }
+        if (s.domain == "light" && rgb != null && rgb.size >= 3) return HaStateColor.contrastLightColor(rgb[0], rgb[1], rgb[2])
+        return HaStateColor.of(ctx, s) ?: if (HaStateActive.of(s)) ctx.theme.primaryColor else ctx.theme.stateInactiveColor
+    }
+}
+
+/**
+ * One badge of a view, HA's `hui-entity-badge` in an `ha-badge`: a 36 px pill with 12 px sides inside its border, its 18 px icon 4 px into
+ * them and 8 px before the text, which is the name (10 px on a 10 px line) over the state (12 px on 14.4), either alone,
+ * or neither. An entity HA doesn't have is a red alert icon, its id and "Entity not found".
+ */
+internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): View? {
+    val eid = badge.entity ?: return null
+    val theme = ctx.theme
+    val showIcon = badge.raw.defaultOn("show_icon")
+    val color = badge.raw.text("color")?.ifEmpty { null }
+    val icon = MdiIconView(context)
+    // The badge sets no `direction`: its text takes the page's.
+    fun line(size: Float, color: Int) = cssText(ctx, size, color, Inter.MEDIUM).apply {
+        maxLines = 1
+        setCssLetterSpacing(0.1f / size)
+        transformationMethod = PageParagraph
+    }
+    val name = line(10f, theme.secondaryTextColor)
+    val state = line(12f, theme.primaryTextColor).apply { gravity = Gravity.CENTER_VERTICAL }
+    val texts = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+        // The name's letters are taller than its line: the tails of a "g" run into the state's line, as in a browser.
+        name.setPadding(0, 0, 0, px(2f))
+        addView(name, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = -px(2f) })
+        addView(state, LinearLayout.LayoutParams(WRAP_CONTENT, (14.4f * dp * theme.fontScale).roundToInt()))
+    }
+    val pill = MirrorLinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        minimumHeight = px(36f)
+        minimumWidth = px(36f)
+        clipToPadding = false // the icon starts 4 px into it
+        // ha-badge's `.badge`: ha-card's background and border, painted as ha-card's are (HaCardDrawable).
+        background = HaCardDrawable().apply {
+            cornerRadius = 18f * dp
+            setColor(theme.cardBackgroundColor)
+            setStroke(px(1f).coerceAtLeast(1), theme.cardBorderColor)
+        }
+        isClickable = true
+        addView(icon, LinearLayout.LayoutParams(px(18f), px(18f)))
+        addView(texts, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+    }
+    val ticking: (EntityState, Long) -> String? = { s, now -> ViewBadge.state(badge, s, now, ctx.haConfig())?.takeIf { it.tickMs != null }?.text }
+    fun place(iconShown: Boolean, textShown: Boolean) {
+        icon.visibility = if (iconShown) VISIBLE else GONE
+        texts.visibility = if (textShown) VISIBLE else GONE
+        // Its padding inside its border, which its 36 px of height hold too but its width adds to.
+        val side = if (textShown) px(12f) + CardSurface.borderPx(1f, dp) else 0
+        if (pill.paddingLeft != side) pill.setPadding(side, 0, side, 0)
+        icon.layoutParams = (icon.layoutParams as LinearLayout.LayoutParams).apply {
+            marginStart = if (textShown) -px(4f) else 0
+            marginEnd = if (textShown) px(8f) else 0
+        }
+    }
+    fun nameLine(text: String?) {
+        name.visibility = if (text == null) GONE else VISIBLE
+        name.text = text.orEmpty()
+        if (text != null) lineBox(ctx, name, 10f, 1f, gecko = true)
+    }
+    fun render(s: EntityState?) {
+        if (s == null && ctx.store.isMissing(eid)) {
+            place(iconShown = true, textShown = true)
+            icon.setIcon("mdi:alert-circle", HaStateColor.property(ctx, "red-color") ?: theme.color("red-color"))
+            nameLine(eid)
+            ctx.showRelativeOr(state, null, HaText.ui("ui.badge.entity.not_found"), ticking)
+            pill.contentDescription = null
+            return
+        }
+        val (label, value) = ViewBadge.lines(badge, s, ctx.now(), ctx.haConfig())
+        place(showIcon, label != null || value != null)
+        // The name is over the state, or in its place without one.
+        nameLine(label.takeIf { value != null })
+        ctx.showRelativeOr(state, s.takeIf { value != null }, value ?: label.orEmpty(), ticking)
+        // An icon-only badge is still a button: named after its entity for TalkBack.
+        pill.contentDescription = if (label == null && value == null) s?.displayName ?: eid else null
+        if (showIcon) icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), s?.let { ViewBadge.iconColor(ctx, it, color) } ?: theme.stateInactiveColor)
+    }
+    // What it last drew: the state, and HA's display data then (a renotify re-sends the same state object).
+    var rendered = store[eid]
+    var renderedDisplay = store.displayGeneration
+    render(rendered)
+    val tap = ActionConfig.parse(badge.raw.optJSONObject("tap_action"), "more-info")
+    pill.setGuardedClickListener { ctx.performAction(tap, eid) }
+    pill.bindHoldAction(ctx, ActionConfig.parse(badge.raw.optJSONObject("hold_action"), "none"), eid)
+    pill.bindDoubleTapAction(ctx, ActionConfig.doubleTap(badge.raw), eid)
+    fun redraw() {
+        rendered = store[eid]
+        renderedDisplay = store.displayGeneration
+        render(rendered)
+    }
+    fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { redraw() } }
+    // Listening from the build, ended by a detach or by a drop before any attach ([wrapConditions] says why).
+    var unsub: (() -> Unit)? = subscribe()
+    pill.endOnDrop {
+        unsub?.invoke()
+        unsub = null
+    }
+    object : OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            // Back after a detach: listen again. Show what changed since it last drew, if anything did: its state, or
+            // HA's names and icons for the same state (a renotify that came while it heard nothing).
+            if (unsub == null) unsub = subscribe()
+            if (store[eid] !== rendered || store.displayGeneration != renderedDisplay) redraw()
+        }
+        override fun onViewDetachedFromWindow(v: View) {
+            unsub?.invoke()
+            unsub = null
+        }
+    }.let { l ->
+        pill.addOnAttachStateChangeListener(l)
+        // Already in the window (wrapped where it stands): it listens now.
+        if (pill.isAttachedToWindow) l.onViewAttachedToWindow(pill)
+    }
+    return pill
+}

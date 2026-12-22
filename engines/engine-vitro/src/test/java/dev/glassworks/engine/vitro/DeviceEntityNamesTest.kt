@@ -21,7 +21,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.ViewBadge
 import org.junit.Assert.assertEquals
 import org.json.JSONArray
 import org.json.JSONObject
@@ -99,8 +99,7 @@ class DeviceEntityNamesTest {
         val weather = texts(WeatherCardView(ctx(), card("""{"type": "weather-forecast", "entity": "weather.hall", "show_forecast": false}""")))
         assertTrue(weather.toString(), "Hallway Forecast" in weather)
         val badge = badge("""{"type": "entity", "entity": "sensor.hall_t", "show_name": true}""")
-        assertEquals("Hallway Temperature", VitroView.badgeLines(badge, store["sensor.hall_t"]).first)
-        assertTrue(VitroView.badgeText(badge, store["sensor.hall_t"]).startsWith("Hallway Temperature · "))
+        assertEquals("Hallway Temperature", ViewBadge.lines(badge, store["sensor.hall_t"]).first)
         // A configured name still wins.
         assertTrue("Hall" in texts(AlarmPanelCardView(ctx(), card("""{"type": "alarm-panel", "entity": "alarm_control_panel.hall", "name": "Hall"}"""))))
     }

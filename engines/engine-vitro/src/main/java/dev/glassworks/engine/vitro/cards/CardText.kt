@@ -89,13 +89,16 @@ internal fun TextView.setTextIfChanged(text: CharSequence) {
 }
 
 internal fun textView(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR): TextView =
-    TextView(ctx.context).apply {
-        val scaled = ctx.scaledSp(sp)
-        textSize = scaled
-        setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
-        includeFontPadding = false
-    }
+    TextView(ctx.context).apply { cssStyle(ctx, sp, color, weight) }
+
+/** [textView]'s look, for a view of another class. */
+internal fun TextView.cssStyle(ctx: VitroCardContext, sp: Float, color: Int, weight: Int) {
+    val scaled = ctx.scaledSp(sp)
+    textSize = scaled
+    setTextColor(color)
+    cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
+    includeFontPadding = false
+}
 
 /** Keep both lines at the CSS origin without a View transform, which would force an outline clip on every tile. */
 internal class TileLabelColumn(context: Context) : LinearLayout(context) {

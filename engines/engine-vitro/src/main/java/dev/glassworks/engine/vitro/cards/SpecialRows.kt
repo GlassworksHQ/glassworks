@@ -483,6 +483,10 @@ internal object SpecialRows {
 
         override fun fractionalHeight(): Float = measuredHeight.toFloat()
 
+        // As tall as its rows, whatever the card has room for.
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+
         override fun placeAt(exactTop: Float, top: Int) {
             val dp = ctx.dp
             val rowAu = GeckoSnap.au(exactTop, dp)

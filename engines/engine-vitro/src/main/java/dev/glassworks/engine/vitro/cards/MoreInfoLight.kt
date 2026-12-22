@@ -356,7 +356,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     /** The light's color for the brightness slider (`ha-state-control-light-brightness`). */
     private fun brightnessColor(s: EntityState): Int {
         val rgb = (s.attributes["rgb_color"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() }
-        if (rgb != null && rgb.size >= 3) return TileCardView.contrastLightColor(rgb[0], rgb[1], rgb[2])
+        if (rgb != null && rgb.size >= 3) return HaStateColor.contrastLightColor(rgb[0], rgb[1], rgb[2])
         return HaStateColor.of(ctx, s) ?: ctx.theme.activeColor("light")
     }
 

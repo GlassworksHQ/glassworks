@@ -1,0 +1,34 @@
+{
+ "title": "Entities: a media player's cover, with its small corners, over a person's picture",
+ "card": {
+  "type": "entities",
+  "entities": [
+   "media_player.den",
+   "person.alex"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.den": {
+    "state": "playing",
+    "last_changed": "-5m",
+    "attributes": {
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png",
+     "media_content_type": "music",
+     "media_artist": "The Example Band",
+     "volume_level": 0.4,
+     "supported_features": 37,
+     "friendly_name": "Den"
+    }
+   },
+   "person.alex": {
+    "state": "home",
+    "last_changed": "-5m",
+    "attributes": {
+     "entity_picture": "/local/vitro-harness-fixtures/images/person.png",
+     "friendly_name": "Alex"
+    }
+   }
+  }
+ }
+}

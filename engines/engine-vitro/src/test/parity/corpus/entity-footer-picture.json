@@ -5,7 +5,7 @@
   "entity": "sensor.living_room_temperature",
   "footer": {
    "type": "picture",
-   "image": "/local/vitro-harness-fixtures/images/album.png"
+   "image": "/local/vitro-harness-fixtures/images/banner.png"
   }
  },
  "fixture": {

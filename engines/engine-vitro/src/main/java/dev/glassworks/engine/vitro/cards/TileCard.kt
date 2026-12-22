@@ -903,7 +903,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (s.domain == "person" || s.domain == "device_tracker") return fallback
         if (s.domain == "light") {
             val rgb = (s.attributes["rgb_color"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() }
-            if (rgb != null && rgb.size >= 3) return contrastLightColor(rgb[0], rgb[1], rgb[2])
+            if (rgb != null && rgb.size >= 3) return HaStateColor.contrastLightColor(rgb[0], rgb[1], rgb[2])
         }
         return HaStateColor.of(ctx, s) ?: fallback
     }
@@ -1230,26 +1230,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
         /** HA's `HUMIDIFIER_ACTION_MODE`. */
         private val HUMIDIFIER_ACTION_MODE = mapOf("drying" to "on", "humidifying" to "on", "idle" to "off", "off" to "off")
-
-        /**
-         * `hui-tile-card`'s light color: the light's `rgb_color` with a pale one lifted for contrast (HSV saturation
-         * under 0.1 drawn at value 225, under 0.4 raised to 0.4), as `rgb2hex(hsv2rgb(...))` rounds it.
-         */
-        internal fun contrastLightColor(r: Double, g: Double, b: Double): Int {
-            val v = maxOf(r, g, b)
-            val c = v - minOf(r, g, b)
-            val h0 = if (c == 0.0) 0.0 else when (v) { r -> (g - b) / c; g -> 2 + (b - r) / c; else -> 4 + (r - g) / c }
-            val h = 60 * (if (h0 < 0) h0 + 6 else h0)
-            var sat = if (v == 0.0) 0.0 else c / v
-            var value = v
-            if (sat < 0.4) { if (sat < 0.1) value = 225.0 else sat = 0.4 }
-            fun f(n: Int): Double {
-                val k = (n + h / 60) % 6
-                return value - value * sat * maxOf(minOf(k, 4 - k, 1.0), 0.0)
-            }
-            fun ch(x: Double) = Math.round(x.coerceIn(0.0, 255.0)).toInt()
-            return dev.glassworks.engine.vitro.data.LightColor.pack(ch(f(5)), ch(f(3)), ch(f(1)))
-        }
 
         /** HA's `cameraUrlWithWidthHeight`: the size appended to the proxy URL's query (it always has a token). */
         private fun cameraUrl(url: String, width: Int): String = "$url&width=$width&height=$width"
