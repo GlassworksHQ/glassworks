@@ -282,7 +282,7 @@ internal class HaGridLayout(
         for (j in k until cells.size) if (cells[j].first < row) return
         for (j in items.indices) {
             val it = items[j]
-            if (it.row < row && (it.row + it.span > row || j in unreported)) return
+            if (it.row < row && (it.row + it.span > row || j in unreported && maySetItsRow(j, items))) return
         }
         val above = items.filter { it.row < row }
         val exact = HaCssGrid.rowsExact(row, above, rowGap)
@@ -296,6 +296,17 @@ internal class HaGridLayout(
         val fy = ExactOrigin.ofY(this)
         if (ExactOrigin.snap(fy, top) != wholeTop) return
         lp.originFractionY = ExactOrigin.fraction(fy + paddingTop + top)
+    }
+
+    /**
+     * Whether the cell [k] of [items], which reports no exact height, could be the one its row is as tall as. Not when a
+     * card beside it reports at least a px more: the row is that card's then, whatever this one's fraction is (#3382).
+     */
+    private fun maySetItsRow(k: Int, items: List<HaCssGrid.Item>): Boolean {
+        val own = items[k]
+        return own.span > 1 || items.indices.none { j ->
+            j !in unreported && items[j].row == own.row && items[j].span == 1 && items[j].exact >= own.height + 1
+        }
     }
 
     /** Whether the cell [i]'s [exact] height, more than its whole px, is its one exact row's own height ([rowExactHeight]). */
@@ -389,7 +400,7 @@ internal class HaGridLayout(
             // Exact only through a fully exact prefix (#3007): the rows down to the first one a card that reports no exact
             // height sets. From there down the rows are main's whole px, so a card made exact never unmasks another's.
             exactPrefix = rowCount
-            for (k in unreported) exactPrefix = minOf(exactPrefix, items[k].row)
+            for (k in unreported) if (maySetItsRow(k, items)) exactPrefix = minOf(exactPrefix, items[k].row)
             var y = paddingTop
             rowHeight = HaCssGrid.rows(rowCount, items, rowGap)
             rowTop = IntArray(rowHeight.size)
