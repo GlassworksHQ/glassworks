@@ -38,8 +38,8 @@
       "total": "environ 10 minutes"
     },
     "recoveryNote": {
-      "title": "Utilise un câble USB-C vers USB-A",
-      "body": "Évite les câbles USB-C vers USB-C, qui risquent de provoquer une chute de tension pendant l’installation."
+      "title": "Utilise un câble USB-C vers USB-A et un port USB assez puissant",
+      "body": "Évite les câbles USB-C vers USB-C, qui risquent de provoquer une chute de tension pendant l’installation. De nombreux ports USB d’ordinateur sont aussi trop faibles dès qu’Android allume l’écran. Si le panneau redémarre en boucle à ce moment-là, branche-le sur un hub USB alimenté qui fournit 5 V / 3 A, ou remets-le sur sa base murale sous tension en laissant l’USB-C branché."
     },
     "recoverySteps": [
       "**Éteins le panneau** — détache-le de la base murale et débranche le câble USB-C.",
@@ -90,7 +90,7 @@
   },
   "picker": {
     "needs": [
-      "Un câble de données USB-C vers USB-A (les câbles USB-C vers USB-C peuvent provoquer une chute de tension sur le panneau)",
+      "Un câble de données USB-C vers USB-A (les câbles USB-C vers USB-C peuvent provoquer une chute de tension sur le panneau), de préférence via un hub USB alimenté de 5 V / 3 A",
       "Rien à ouvrir : le bouton supérieur du cadre lance le programme d’installation"
     ],
     "wayBack": "Kiln effectue une sauvegarde du panneau avant d’écrire quoi que ce soit, et Annuler restaure son logiciel d’origine."

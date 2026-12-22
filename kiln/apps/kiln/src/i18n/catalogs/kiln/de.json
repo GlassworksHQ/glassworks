@@ -252,6 +252,8 @@
   "done.backup.dumpHint": "Diese ZIP-Datei kann nicht für „Rückgängig“ verwendet werden. Sie kann private Gerätedaten enthalten. Behalte sie für dich. Wenn du diesen Bildschirm verlässt, wird die Diagnosekopie verworfen.",
   "done.next.title": "Dann in Home Assistant",
   "done.undo": "Rückgängig machen",
+  "done.launchers.title": "Eine andere App könnte {app} verdecken",
+  "done.launchers.body": "{apps} kann sich beim Start des Panels selbst öffnen. Kiln hat daran nichts geändert. Übernimmt die App den Bildschirm, deinstalliere sie oder schalte ihren Autostart aus.",
   "done.backToKiln": "Zurück zu Kiln",
   "undo.title": "Originalsoftware wiederherstellen",
   "undo.lede": "Wähle, wie {the} wiederhergestellt werden soll und welches Backup du verwendest. Auf {the.dat} ändert sich noch nichts.",

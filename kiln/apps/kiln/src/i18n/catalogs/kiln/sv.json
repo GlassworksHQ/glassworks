@@ -252,6 +252,8 @@
   "done.backup.dumpHint": "Den här ZIP-filen kan inte användas för att ångra. Den kan innehålla privata enhetsdata, så håll den privat. Om du lämnar skärmen tas diagnostikkopian bort.",
   "done.next.title": "Sedan, i Home Assistant",
   "done.undo": "Ångra",
+  "done.launchers.title": "En annan app kan täcka {app}",
+  "done.launchers.body": "{apps} kan öppnas av sig själv när panelen startar. Kiln har inte ändrat något i den. Om den tar över skärmen, avinstallera den eller stäng av dess autostart.",
   "done.backToKiln": "Tillbaka till Kiln",
   "undo.title": "Återställ ursprunglig programvara",
   "undo.lede": "Välj hur {the} ska återställas och vilken säkerhetskopia som ska användas. Inget ändras på {the} än.",

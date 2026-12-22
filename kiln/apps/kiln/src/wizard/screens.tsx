@@ -446,6 +446,11 @@ export function Done({ s, session, frame, children }: SP & { children?: ReactNod
         </div>
       </> : <p className="lede">{tx(d.body)}</p>}
       {d.updates && <SilentUpdates words={shownUpdates(d, frame.silent) ?? null} />}
+      {!!d.otherLaunchers?.length && (
+        <Note tone="turn" title={t('done.launchers.title', { app: frame.app })}>
+          {rich(t, 'done.launchers.body', { apps: <code>{d.otherLaunchers.join(', ')}</code> })}
+        </Note>
+      )}
       {children}
       {d.managePage && <ManagePageRow href={d.managePage} the={`the ${frame.short}`} />}
       {s.flow === 'install' && <BuiltOn credits={stepCredits(frame.id, frame.credits)} />}

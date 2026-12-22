@@ -252,6 +252,8 @@
   "done.backup.dumpHint": "Tego pliku ZIP nie można użyć do cofnięcia. Może zawierać prywatne dane urządzenia, więc zachowaj go dla siebie. Opuszczenie tego ekranu usuwa kopię diagnostyczną.",
   "done.next.title": "Potem w Home Assistant",
   "done.undo": "Cofnij",
+  "done.launchers.title": "Inna aplikacja może zasłonić {app}",
+  "done.launchers.body": "{apps} może otwierać się samoczynnie po uruchomieniu panelu. Kiln niczego w niej nie zmienił. Jeśli przejmie ekran, odinstaluj ją lub wyłącz jej automatyczne uruchamianie.",
   "done.backToKiln": "Wróć do Kiln",
   "undo.title": "Przywróć oryginalne oprogramowanie",
   "undo.lede": "Wybierz sposób przywrócenia {the.gen} i kopię zapasową. Na {the.loc} jeszcze nic się nie zmienia.",

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
-import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, kioskVersion, q, readApiKey, readSignIn, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
+import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, kioskVersion, otherLaunchers, q, readApiKey, readSignIn, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
 import { FakeKeySocket, HOME_ACTIVITY, app, fakeApk, filter, zip, type FakeEl } from './fakes';
 
 /** An app with the S1 app's ids, as the S1's provisioning passes it (its commands are pinned there too). */
@@ -463,6 +463,39 @@ describe('applySettings', () => {
     await applySettings(new Steps(prop.p), { timezone: 'America/Los_Angeles', useTimeZoneAgent: true }, APP);
     expect(prop.cmds).toContain("setprop persist.glassworks.timezone 'America/Los_Angeles'");
     expect(bad.cmds).toEqual([]);
+  });
+});
+
+describe('otherLaunchers', () => {
+  // as Android 11 prints them (read on a Wall Display XL): details lines around `pkg/.Cls`
+  const item = (c: string, i: number) => `  Activity #${i}:\n    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n    ${c}`;
+  const list = (...c: string[]) => `${c.length} activities found:\n${c.map(item).join('\n')}\n`;
+  const device = (over: Record<string, string> = {}) => new Shell((c) => {
+    const key = c.startsWith('pm list') ? 'own' : c.includes('query-activities') ? 'homes' : c.includes('query-receivers') ? 'boots' : 'overlays';
+    return { code: 0, out: { own: 'package:sh.edm.s1kiosk\n', homes: list('sh.edm.s1kiosk/.Launcher', 'com.android.settings/.FallbackHome'), boots: list('sh.edm.s1kiosk/.BootReceiver'), overlays: 'sh.edm.s1kiosk\n', ...over }[key]! };
+  });
+
+  it('finds none on a panel with only our app and the system\'s', async () => {
+    const s = device();
+    expect(await otherLaunchers(new Steps(s), S1)).toEqual([]);
+    expect(s.cmds.every((c) => /^(pm list packages|cmd package query-|cmd appops query-op) ?/.test(c))).toBe(true);
+  });
+
+  it('names an installed home screen, and an app that starts at boot and draws over others, and changes neither', async () => {
+    const s = device({
+      own: ['sh.edm.s1kiosk', 'com.example.home', 'com.example.kiosk', 'com.example.alarm', 'com.example.bubble', 'com.vendor.launcher'].map((p) => `package:${p}`).join('\r\n'),
+      homes: list('com.example.home/.Home', 'com.vendor.launcher/com.vendor.launcher.Main$Home', 'com.android.settings/.FallbackHome'),
+      boots: list('com.example.kiosk/.Boot', 'com.example.alarm/.Boot', 'android/com.android.server.BootReceiver'),
+      overlays: 'com.example.kiosk\r\ncom.example.bubble\r\n',
+    });
+    const details: string[] = [];
+    expect(await otherLaunchers(new Steps(s, (_, d) => { if (d) details.push(d); }), S1, ['com.vendor.launcher'])).toEqual(['com.example.home', 'com.example.kiosk']);
+    expect(details).toEqual(['home screen: com.example.home (left as it is)', 'starts at boot: com.example.kiosk (left as it is)']);
+    expect(s.cmds.some((c) => /disable|uninstall|force-stop/.test(c))).toBe(false);
+  });
+
+  it('says nothing when Android doesn\'t know a command', async () => {
+    expect(await otherLaunchers(new Steps(new Shell(() => ({ out: 'Unknown command: query-op', code: 255 }))), S1)).toEqual([]);
   });
 });
 

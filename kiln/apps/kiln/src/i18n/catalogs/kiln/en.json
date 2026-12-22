@@ -252,6 +252,8 @@
   "done.backup.dumpHint": "This ZIP cannot be used for Undo. It may contain private device data. Keep it private. Leaving this screen discards the diagnostic copy.",
   "done.next.title": "Then, in Home Assistant",
   "done.undo": "Undo",
+  "done.launchers.title": "Another app may cover {app}",
+  "done.launchers.body": "{apps} can open by itself when the panel starts. Kiln left it as it is. If it takes over the screen, uninstall it or turn off its start at boot.",
   "done.backToKiln": "Back to Kiln",
   "undo.title": "Restore original software",
   "undo.lede": "Choose how to restore {the} and which backup to use. Nothing changes on {the} yet.",

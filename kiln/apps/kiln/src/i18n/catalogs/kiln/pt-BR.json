@@ -252,6 +252,8 @@
   "done.backup.dumpHint": "Este ZIP não serve para desfazer. Ele pode conter dados privados do dispositivo, então não o compartilhe. Sair desta tela descarta a cópia de diagnóstico.",
   "done.next.title": "Depois, no Home Assistant",
   "done.undo": "Desfazer",
+  "done.launchers.title": "Outro app pode cobrir o {app}",
+  "done.launchers.body": "{apps} pode abrir sozinho quando o painel inicia. O Kiln não mexeu nele. Se ele ocupar a tela, desinstale-o ou desative a inicialização automática.",
   "done.backToKiln": "Voltar para o Kiln",
   "undo.title": "Restaurar software original",
   "undo.lede": "Escolha como restaurar {the} e qual backup usar. Nada muda {the.em} ainda.",

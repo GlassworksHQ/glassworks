@@ -38,8 +38,8 @@
       "total": "cerca de 10 minutos"
     },
     "recoveryNote": {
-      "title": "Use um cabo USB-C para USB-A",
-      "body": "Evite cabos USB-C para USB-C. Eles podem causar uma queda de tensão no painel durante a instalação."
+      "title": "Use um cabo USB-C para USB-A e uma porta USB potente",
+      "body": "Evite cabos USB-C para USB-C. Eles podem causar uma queda de tensão no painel durante a instalação. Muitas portas USB de computador também são fracas demais quando o Android liga a tela. Se o painel ficar reiniciando nesse momento, conecte-o por um hub USB com alimentação própria de 5 V / 3 A ou coloque-o na base de parede energizada e deixe o USB-C conectado."
     },
     "recoverySteps": [
       "**Desligue o painel**. Retire-o da base de parede e desconecte o cabo USB-C.",
@@ -92,7 +92,7 @@
   },
   "picker": {
     "needs": [
-      "Um cabo de dados USB-C para USB-A (cabos USB-C para USB-C podem causar queda de tensão no painel)",
+      "Um cabo de dados USB-C para USB-A (cabos USB-C para USB-C podem causar queda de tensão no painel), de preferência por um hub USB com alimentação própria de 5 V / 3 A",
       "Não é preciso abrir nada. O botão superior da moldura inicia a instalação."
     ],
     "wayBack": "O Kiln faz um backup do painel antes de gravar algo, e Desfazer restaura o software original."

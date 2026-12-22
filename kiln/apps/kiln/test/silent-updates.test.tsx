@@ -42,7 +42,7 @@ const until = async (what: string, f: () => boolean) => {
 };
 
 describe('the S1', () => {
-  const s1 = async (demo: 'done' | 'done-old-boot') => {
+  const s1 = async (demo: 'done' | 'done-old-boot' | 'done-launchers') => {
     const s = demoSession(s1Demo, demo);
     sessions.push(s);
     render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
@@ -59,6 +59,15 @@ describe('the S1', () => {
   it('Done: a tap each on a boot image from before the service, and how to add it', async () => {
     await s1('done-old-boot');
     expect(block()).toBe('Silent updatesA tap eachEach update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates.');
+  });
+
+  it('Done names another app that may take the screen, and says nothing of it when there is none', async () => {
+    await s1('done-launchers');
+    expect(screen.getByText('Another app may cover Glassworks')).toBeTruthy();
+    expect(screen.getByText('com.example.kiosk').closest('.note')?.textContent).toContain('Kiln left it as it is.');
+    cleanup();
+    await s1('done');
+    expect(screen.queryByText('Another app may cover Glassworks')).toBeNull();
   });
 
   it("Done in German: the frame's own word for the read-back, in the block and the live region", async () => {

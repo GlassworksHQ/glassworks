@@ -133,6 +133,8 @@ export interface DoneState {
   updates?: SilentWords;
   /** The read-back's state (the key of [updates] in the frame's `silent`), so Done can say it in the page's language. */
   updatesState?: string;
+  /** Apps left on the device that may take the screen from ours, by package (AppResult). */
+  otherLaunchers?: string[];
 }
 
 /**

@@ -20,7 +20,7 @@ import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'ask-fastboot', 'install', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'undo', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written',
+  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -376,13 +376,15 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       await session.applyRadio('thread_router');
       return;
     case 'done':
+    case 'done-launchers': // another kiosk app was on the panel before
     case 'done-old-boot': { // set up on a panel whose boot image is from before the root update service
-      const updates = (await frame.updates(simulatedPanel(d, false, true, undefined, which === 'done'))).state;
+      const updates = (await frame.updates(simulatedPanel(d, false, true, undefined, which !== 'done-old-boot'))).state;
       dispatch({ type: 'done', done: {
         title: t('done.title'), body: cap(t('done.body.onWifi', { the: 'the panel', ssid: 'Home Net' })),
         backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: t('backup.demoHint') },
         managePage: `http://${IP}:8099/`,
         updates: frame.silent[updates], updatesState: updates,
+        ...(which === 'done-launchers' ? { otherLaunchers: ['com.example.kiosk'] } : {}),
       } });
       return;
     }

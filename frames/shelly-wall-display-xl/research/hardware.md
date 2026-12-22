@@ -123,6 +123,10 @@ and one SHA-256 updated to match, is the entire patch: 36 bytes, in Copy A only.
    screen lights up. A USB-A→USB-C cable on a 5 V/3 A-capable powered USB chain holds steady; with
    the screen off (Loader/MaskROM), draw is only ~200–400 mA. Rules out a bad cable or a panel fault;
    it's a current budget problem specific to the backlight turning on.
+   A person installing with Kiln hit the same restarts before the first boot finished (reported 2026-12-22), so Kiln's
+   Connect step now names two ways out: a powered 5 V / 3 A USB hub, or the powered wall base with USB-C still connected.
+   The USB-C port is meant for charging while the panel sits on its wall base (the maintainer's knowledge of the panel).
+   Curing the restarts that way is **untested**.
 
 3. **Exposed `/sys` and `/dev` nodes over adb** (2026-11-30, verified)
    ```
@@ -798,6 +802,79 @@ disabled.
 - **Real-panel verification (2026-12-14, `verified`):** Reproduced #2346 on a Wall Display XL running Shelly `2.8.6`,
   then ran local Kiln Install → Undo (*Keep your settings*) with this fix; the panel booted straight back into stock
   Shelly `2.8.6` with no reboot loop.
+
+### The panel shows as `localhost` in Home Assistant (2026-12-22)
+
+**Question.** A person's freshly installed XL showed up in Home Assistant's Discovered list as `localhost-2`, not as
+`shelly-wall-display-xl-<id>`. Our dev XL never did.
+
+**How we got here.** The app names the mDNS *service* `shelly-wall-display-xl-<id>`, so the first suspects were our node
+name and an NSD rename after a collision. Neither can print `localhost`. Home Assistant doesn't show the service name,
+though: `async_step_zeroconf` in its ESPHome config flow takes the device name from the SRV record's *target*
+(`discovery_info.hostname.removesuffix(".local.")`), and Android fills that with its own host name. So the question
+became who names the panel.
+
+1. **What goes out on the network** (verified, dev XL on 1.1.8; an mDNS PTR query for `_esphomelib._tcp.local` from a
+   computer on the same network, IDs redacted):
+   ```
+   shelly-wall-display-xl-<id>._esphomelib._tcp.local  SRV  ShellyWallDisplay-<id>.local
+   ```
+   `getprop net.hostname`, `hostname` and `/proc/sys/kernel/hostname` all said `ShellyWallDisplay-<id>` too.
+2. **Who sets it** (read, on the panel):
+   ```
+   /system/etc/init/hw/init.rc:839    hostname localhost
+   /system/etc/init/stargate.rc       on property:persist.mdns.hostname=*
+                                          hostname ${persist.mdns.hostname}
+                                          setprop net.hostname ${persist.mdns.hostname}
+   ```
+   Nothing else in `/system/etc/init`, `/vendor/etc/init` or the shell scripts there sets a host name, and nothing in
+   init sets `persist.mdns.hostname`. The likely writer is Stargate, Shelly's launcher (not read in its code).
+
+**Result.** Stock Android calls the panel `localhost` until `persist.mdns.hostname` has a value. The dev XL ran
+Stargate for days before Glassworks, so the property was already there. An install that disables Stargate before it has
+set the property leaves the panel as `localhost`. The `-2` is mDNSResponder's own suffix for a host name another device
+on the network already uses (its binary has `Local Hostname %#s.local already in use; will try %#s.local instead`).
+That a panel without the property ends up as `localhost` is **read**, not reproduced on the reporter's panel.
+
+**Fix.** At start the app sets `persist.mdns.hostname` to its ESPHome node name when the property is empty
+(`ShellyXlAgent.nameHost`). A name Shelly gave the panel stays. mDNSResponder reads the host name when it starts, so a
+panel whose `mdnsd` already runs shows the new name after its next restart.
+
+**Other frames.** A host name only helps on Shelly's Android. AOSP's mDNSResponder ignores it: `mDNSPosix.c`,
+`GetUserSpecifiedRFC1034ComputerName`, copies a fixed `"Android"` (read, `android10-release`, `android11-release` and
+`android13-release`). Newer Android's own advertiser makes up `Android_<random>` (read, `MdnsAdvertiser.generateHostname`),
+and `NsdServiceInfo.setHostname` is hidden from apps. The same PTR query on 2026-12-22 found (verified):
+
+| Frame | SRV target |
+|---|---|
+| `aqara-s1-plus` | `Android.local` |
+| `lululemon-mirror` | `mirror-<id>.local` |
+| `sonoff-nspanel-pro-120` | `NSPanelPro.local` |
+| `shelly-wall-display-xl` | `ShellyWallDisplay-<id>.local` |
+
+The X1i has Shelly's Android 11 and a `stargate.rc` too, so its app sets the property the same way; that its
+`stargate.rc` reads it is **untested**. A name for every frame needs an mDNS responder in the app.
+
+**Doesn't matter for:** adding the panel. Home Assistant connects by address, keys the entry by the MAC, and takes the
+node name from the API once connected.
+
+### Another kiosk app comes back after an install (2026-12-22)
+
+A person's panel had another kiosk app from before Glassworks. Kiln disables Shelly's launchers and sets Glassworks as
+the home screen, but the other app has a `BOOT_COMPLETED` receiver and opened itself over Glassworks.
+
+Kiln can't know whether that app is still wanted, so it doesn't disable it. It looks for apps like it with read-only
+commands and names them on Done:
+
+- `pm list packages -3 -e`: apps a person installed that are enabled. Shelly's launchers count as installed too, so
+  they are left out by name.
+- `cmd package query-activities --brief … HOME`: those that are a home screen.
+- `cmd package query-receivers --brief … BOOT_COMPLETED` together with `cmd appops query-op SYSTEM_ALERT_WINDOW allow`:
+  those that start at boot and may draw over other apps. Android 10 and later stop a boot receiver from opening a screen
+  without that permission, so an app that only reschedules its alarms isn't named.
+
+The commands and their output format are **verified** on the dev XL, which has no such app and gets no warning. Finding
+one is tested against that format only, not with a second kiosk app installed.
 
 ### Shelly 2.8.7 compatibility
 

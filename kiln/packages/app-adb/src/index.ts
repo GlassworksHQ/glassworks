@@ -108,6 +108,27 @@ export async function grantPermissions(r: Steps, app: AppId): Promise<void> {
   if (app.admin) await r.try(`dpm set-active-admin ${app.admin}`);
 }
 
+/**
+ * Apps that may take the screen from ours, by package: installed by a person (not in the system image), and either a
+ * home screen or one that starts at boot and may draw over other apps (from Android 10 a boot receiver needs that to
+ * open a screen). Read-only, and never fails: `known` (ours and the maker's) are left out. Nothing here disables them,
+ * since only the person knows whether they still want one.
+ */
+export async function otherLaunchers(r: Steps, app: AppId, known: readonly string[] = []): Promise<string[]> {
+  const lines = async (cmd: string) => (await r.try(cmd)).split(/\r?\n/).map((l) => l.trim());
+  const components = async (cmd: string) => new Set((await lines(cmd)).flatMap((l) => /^([\w.]+)\/[\w.$]+$/.exec(l)?.[1] ?? []));
+  const own = (await lines('pm list packages -3 -e')).flatMap((l) => /^package:([\w.]+)$/.exec(l)?.[1] ?? []);
+  const homes = await components('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME');
+  const boots = await components('cmd package query-receivers --brief -a android.intent.action.BOOT_COMPLETED');
+  const overlays = new Set(await lines('cmd appops query-op SYSTEM_ALERT_WINDOW allow'));
+  const found = own.filter((p) => p !== app.package && !known.includes(p) && (homes.has(p) || (boots.has(p) && overlays.has(p)))).sort();
+  if (found.length) {
+    r.step('Other launchers');
+    for (const p of found) r.detail(`${homes.has(p) ? 'home screen' : 'starts at boot'}: ${p} (left as it is)`);
+  }
+  return found;
+}
+
 /** Starts the app, handing it the Home Assistant URL and the language when given. */
 export async function startApp(r: Steps, opts: { haUrl?: string; locale?: string }, app: AppId): Promise<void> {
   const extras = [opts.haUrl ? `--es url ${q(opts.haUrl)}` : '', opts.locale ? `--es set_locale ${q(opts.locale)}` : ''].filter(Boolean);
