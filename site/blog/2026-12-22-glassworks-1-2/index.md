@@ -23,7 +23,7 @@ Along the way, Glassworks learned eight more languages, **Vitro graduated out of
 
 ## Shards (beta): add-ons you actually opt into
 
-Shards are signed `.gwp` add-ons you install from the **Shards** page on the panel or in Manage. Every shard installs **turned off** until you flip it on. Official builds show **From Glassworks**, checked against our signing key, and can be installed straight from the catalog (the Google Play build bundles them right in).
+Shards are signed `.gwp` add-ons you install from the **Shards** page on the panel or in Manage. Photos and Intercom turn on when you install them; a shard from anyone else stays **off** until you flip it on. Official builds show **From Glassworks**, checked against our signing key, and can be installed straight from the catalog (the Google Play build bundles them right in).
 
 ![Side-by-side overview of the official Photos screensaver shard and Intercom incoming-call card on Glassworks panels.](./shards.webp)
 
