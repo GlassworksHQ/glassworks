@@ -300,6 +300,17 @@ class AutoEntitiesCardView(
         private set
 
     /**
+     * When true (default), hides with [GONE] when empty with `show_empty: false`, collapsing stack gaps as `hui-card`
+     * does. Inside a `horizontal: true` `custom:vertical-stack-in-card` (which builds cards without `hui-card`), HA's
+     * `<auto-entities>` stays `display: block` and holds its flex slot blank, so the stack sets this to false (#3377).
+     */
+    internal var collapseWhenEmpty: Boolean = true
+        set(v) {
+            field = v
+            if (signature == "hidden") visibility = if (v) GONE else VISIBLE
+        }
+
+    /**
      * Runs on every inner card built from now on, and on the one shown now: an enclosing stack-in-card takes its
      * surface off a replacement as it did the first.
      */
@@ -364,7 +375,7 @@ class AutoEntitiesCardView(
             releaseBuildListeners(it)
         }
         if (hidden) {
-            visibility = GONE
+            visibility = if (collapseWhenEmpty) GONE else VISIBLE
             return
         }
         visibility = VISIBLE

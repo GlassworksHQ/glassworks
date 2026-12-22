@@ -945,7 +945,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   });
 
   it("routes the options of the custom cards Vitro draws", () => {
-    island({ type: "custom:mushroom-chips-card", chips: [{ type: "alarm-control-panel", entity: "alarm_control_panel.a" }] }, "`chips[0].type: alarm-control-panel`");
+    island({ type: "custom:mushroom-chips-card", chips: [{ type: "quickbar" }] }, "`chips[0].type: quickbar`");
     island({ type: "custom:mushroom-chips-card", chips: [{ type: "conditional", chip: { type: "conditional" } }] }, "`chips[0]");
     island({ type: "custom:bubble-card", card_type: "pop-up", hash: "#k" }, "`card_type: pop-up`");
     island({ type: "custom:mushroom-entity-card", entity: "light.a", icon_color: "amber" }, "`icon_color`");

@@ -1,0 +1,28 @@
+{
+ "title": "An unavailable vacuum keeps its buttons, disabled",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-vacuum-card",
+  "entity": "vacuum.rover",
+  "commands": [
+   "return_home",
+   "stop",
+   "start_pause",
+   "on_off"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "vacuum.rover": {
+    "state": "unavailable",
+    "attributes": {
+     "friendly_name": "Rover",
+     "supported_features": 8220
+    }
+   }
+  },
+  "entities": []
+ }
+}
