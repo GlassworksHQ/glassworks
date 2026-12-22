@@ -147,48 +147,82 @@ private fun containsHost(text: String, host: String): Boolean {
 }
 
 /**
- * True when [raw] would leak the island server's loopback origin, internal `__vitro/` path, or capability token
- * (raw, case-folded, or percent-encoded) outside the island (#3506). A single leading `capPath/` prefix on a normal
- * HA path (`/<cap>/lovelace/1`) is stripped before checking the capability token.
+ * [url] on the ingress loopback server as its `/api/hassio_ingress/…` path on Home Assistant, or null for any
+ * other origin or path (#3506).
  */
-internal fun islandLeaks(raw: String, server: VitroIslandServer?, allowLeadingCap: Boolean = false): Boolean {
+internal fun ingressHaPath(url: String, server: VitroIslandServer?): String? {
+    val o = server?.ingressOrigin ?: return null
+    if (!url.startsWith("$o/api/hassio_ingress/", ignoreCase = true)) return null
+    return url.substring(o.length)
+}
+
+/**
+ * Rewrites a URL on the island server's own loopback origin (e.g. from `hass.hassUrl('/local/x.pdf')`), an ingress
+ * `/api/hassio_ingress/…` URL, or a path carrying a single leading capability prefix (`/<cap>/lovelace/1`) to its
+ * plain HA path before checking for accidental leaks (#3506). Other URLs and paths are returned trimmed unchanged.
+ */
+internal fun stripIslandOrigin(raw: String, server: VitroIslandServer?): String {
+    val s = raw.trim()
+    if (s.isEmpty() || server == null) return s
+    val o = server.origin
+    if (o != null && s.startsWith(o, ignoreCase = true)) {
+        val rest = s.substring(o.length)
+        if (rest.isEmpty()) return "/"
+        if (rest[0] == '/' || rest[0] == '?' || rest[0] == '#') {
+            return server.withoutCap(if (rest[0] == '/') rest else "/$rest")
+        }
+    }
+    ingressHaPath(s, server)?.let { return it }
+    return server.withoutCap(s)
+}
+
+/**
+ * True when [raw] accidentally carries the island server's loopback origin, internal `__vitro/` path, or capability
+ * token (raw, case-folded, or percent-encoded) outside the island (#3506). This prevents accidental leaks rather than
+ * acting as a security boundary (cards run in the same page as the token).
+ */
+internal fun islandLeaks(raw: String, server: VitroIslandServer?): Boolean {
     val s = raw.trim()
     if (s.isEmpty()) return false
     val d1 = decodePercentRuns(s)
     val d2 = decodePercentRuns(d1)
     val host = server?.origin?.lowercase()?.removePrefix("http://")?.removePrefix("https://")
     val ingressHost = server?.ingressOrigin?.lowercase()?.removePrefix("http://")?.removePrefix("https://")
+    val cap = server?.capPath?.removePrefix("/")?.lowercase().orEmpty()
     for (form in arrayOf(s.lowercase(), d1.lowercase(), d2.lowercase())) {
         if ("__vitro/" in form) return true
         if (host != null && containsHost(form, host)) return true
         if (ingressHost != null && containsHost(form, ingressHost)) return true
-    }
-    val cap = server?.capPath?.removePrefix("/")?.lowercase().orEmpty()
-    if (cap.isNotEmpty()) {
-        val checked = if (allowLeadingCap) server!!.withoutCap(s) else s
-        val sd1 = decodePercentRuns(checked)
-        val sd2 = decodePercentRuns(sd1)
-        for (form in arrayOf(checked.lowercase(), sd1.lowercase(), sd2.lowercase())) {
-            if (cap in form) return true
-        }
+        if (cap.isNotEmpty() && cap in form) return true
     }
     return false
 }
 
-/** True when a card's `navigate` or `url` action payload contains a leaky island address or capability. */
-internal fun islandActionLeaks(action: JSONObject, server: VitroIslandServer?): Boolean =
-    islandLeaks(action.optString("navigation_path", ""), server) || islandLeaks(action.optString("url_path", ""), server)
+/**
+ * Strips the island server's own origin / leading capability prefix from a card `action` payload's `navigation_path`
+ * or `url_path`, returning null if either still accidentally carries an island address or capability token.
+ */
+internal fun sanitizeIslandAction(action: JSONObject, server: VitroIslandServer?): JSONObject? {
+    val copy = JSONObject(action.toString())
+    for (key in arrayOf("navigation_path", "url_path")) {
+        val raw = copy.optString(key, "")
+        if (raw.isEmpty()) continue
+        val clean = stripIslandOrigin(raw, server)
+        if (islandLeaks(clean, server)) return null
+        if (clean != raw) copy.put(key, clean)
+    }
+    return copy
+}
 
 /**
- * Resolves an island `navigate` message's [raw] path against the current [pageUrl], stripping a leading capability
- * segment and rejecting any island address/capability leak. Returns null when nothing should navigate.
+ * Resolves an island `navigate` message's [raw] path against the current [pageUrl], turning an island-origin URL or
+ * leading capability prefix into an HA path first and dropping accidental island address/capability leaks.
  */
 internal fun islandNavigateTarget(raw: String, pageUrl: String?, server: VitroIslandServer?): String? {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty() || islandLeaks(trimmed, server, allowLeadingCap = true)) return null
-    val stripped = server?.withoutCap(trimmed) ?: trimmed
-    if (stripped.startsWith("http://") || stripped.startsWith("https://")) return stripped
-    return navigationPath(stripped, pageUrl)?.takeUnless { islandLeaks(it, server) }
+    val clean = stripIslandOrigin(raw, server)
+    if (clean.isEmpty() || islandLeaks(clean, server)) return null
+    if (clean.startsWith("http://") || clean.startsWith("https://")) return clean
+    return navigationPath(clean, pageUrl)?.takeUnless { islandLeaks(it, server) }
 }
 
 /**

@@ -521,18 +521,26 @@ test('a navigate with replace leaves no step in the history, as HA\'s navigate(p
     [['/lovelace/1', true], ['/lovelace/2', false], ['/lovelace/3', true], ['/lovelace/4', false]]);
 });
 
-test('location-changed without detail.path keeps fragments and restores the island address (#3506)', async () => {
+test('location-changed without detail.path keeps pop-up fragments, preserves card hashes, and restores the island address (#3506)', async () => {
   const cap = '/0123456789abcdef0123456789abcdef';
   const islandPath = `${cap}/__vitro/island/s0`;
   const page = await openPage({ card: plainCard, initialPathname: islandPath });
   const fire = (type, ev) => { for (const fn of page.listeners[type] || []) fn(ev); };
+  page.ws().push({ type: 'popUpHashes', hashes: ['#lights'] });
+  await settle();
+
+  // M1: a card's own non-pop-up hash (or an in-card TOC hash) is neither cleared nor forwarded when path & query are unchanged.
+  page.sandbox.history.replaceState(null, '', '#tab2');
+  fire('location-changed', { detail: { replace: true } });
+  assert.equal(page.sandbox.location.hash, '#tab2', 'non-pop-up card hash must stay intact');
+  assert.deepEqual(page.sent('navigate'), [], 'non-pop-up card hash must not navigate Vitro');
 
   // Bubble Card 3.4.3 addHash (src/cards/pop-up/helpers.js:1420-1426):
   // history.pushState(null, "", window.location.href.split('#')[0] + '#lights') + location-changed without detail.path.
   page.sandbox.history.pushState(null, '', page.sandbox.location.href.split('#')[0] + '#lights');
   fire('location-changed', { detail: { source: 'bubble-popup-add-hash', sameHash: false, replace: false } });
   assert.equal(page.sandbox.location.pathname, islandPath, 'island path restored');
-  assert.equal(page.sandbox.location.hash, '', 'island fragment cleared after pushState');
+  assert.equal(page.sandbox.location.hash, '', 'pop-up fragment cleared after pushState so a second tap works');
 
   // Bubble Card 3.4.3 navigate (src/tools/utils.js:59-68): history.replaceState(null, "", path) + location-changed({ replace }).
   page.sandbox.history.replaceState(null, '', '/lovelace/1#climate');
@@ -562,13 +570,15 @@ test('island address and capability never leave via navigate, location-changed, 
   const bad = [
     `/${cap}/__vitro/island/s0`,
     `/__vitro/island/s0`,
+    `http://127.0.0.1:5/__vitro/island/s0`,
+    `http://127.0.0.1:5/${cap}/__vitro/island/s0`,
     `/lovelace/1#${cap}`,
     `/lovelace/1?cap=${cap}`,
     `/lovelace/1?cap=%30${cap.slice(1)}`,
     `/lovelace/1?ref=http://127.0.0.1:5/__vitro/ws/s0`,
+    `/lovelace/1?ref=http://127.0.0.1:5/lovelace/1`,
     `#/__vitro/island/s0`,
     `https://evil.example/#${cap}`,
-    `http://127.0.0.1:5/lovelace/1`,
   ];
   for (const p of bad) {
     fire('hass-action', { detail: { config: { tap_action: { action: 'navigate', navigation_path: p } }, action: 'tap' } });
@@ -585,9 +595,30 @@ test('island address and capability never leave via navigate, location-changed, 
   assert.equal(ev.prevented, true, 'leaky link must not navigate the island window either');
   assert.deepEqual(page.sent('navigate'), []);
   assert.deepEqual(page.sent('action'), []);
+
+  // L3: absolute links built from the island's own origin (e.g. hass.hassUrl('/local/x.pdf')) rewrite to HA paths.
+  const hassLocal = 'http://127.0.0.1:5/local/x.pdf';
+  const hassLocalCap = `http://127.0.0.1:5/${cap}/local/y.pdf`;
+  fire('hass-action', { detail: { config: { tap_action: { action: 'navigate', navigation_path: hassLocal } }, action: 'tap' } });
+  fire('hass-action', { detail: { config: { tap_action: { action: 'url', url_path: hassLocal } }, action: 'tap' } });
+  fire('location-changed', { detail: { path: hassLocalCap } });
+
+  // L4: a capability-prefixed path with `confirmation` strips the prefix cleanly instead of being dropped.
+  fire('hass-action', {
+    detail: {
+      config: { tap_action: { action: 'navigate', navigation_path: `/${cap}/lovelace/1`, confirmation: { text: 'Go?' } } },
+      action: 'tap',
+    },
+  });
+  await settle();
+  assert.deepEqual(page.sent('navigate').map((m) => m.path), ['/local/x.pdf', '/local/y.pdf']);
+  assert.deepEqual(page.sent('action').map((m) => m.action), [
+    { action: 'url', url_path: '/local/x.pdf' },
+    { action: 'navigate', navigation_path: '/lovelace/1', confirmation: { text: 'Go?' } },
+  ]);
 });
 
-test('plain <a href="#popup"> routes to Vitro only when the fragment matches a view pop-up (#3506)', async () => {
+test('plain <a href="#popup"> and same-page query links route to Vitro cleanly (#3506)', async () => {
   const cap = '/0123456789abcdef0123456789abcdef';
   const islandPath = `${cap}/__vitro/island/s0`;
   const page = await openPage({ card: plainCard, initialPathname: islandPath });
@@ -595,26 +626,30 @@ test('plain <a href="#popup"> routes to Vitro only when the fragment matches a v
   page.ws().push({ type: 'popUpHashes', hashes: ['#lights'] });
   await settle();
 
-  // Matching pop-up fragment: intercepted and sent to Vitro as `#lights`.
-  const popEv = {
-    button: 0, defaultPrevented: false, prevented: false,
-    composedPath: () => [{ localName: 'a', href: `${page.sandbox.location.origin}${islandPath}#lights` }],
-    preventDefault() { this.prevented = true; },
+  const clickHref = (href) => {
+    const ev = {
+      button: 0, defaultPrevented: false, prevented: false,
+      composedPath: () => [{ localName: 'a', href }],
+      preventDefault() { this.prevented = true; },
+    };
+    fire('click', ev);
+    return ev;
   };
-  fire('click', popEv);
 
+  // Matching pop-up fragment: intercepted and sent to Vitro as `#lights`.
+  const popEv = clickHref(`${page.sandbox.location.origin}${islandPath}#lights`);
   // Unmatched fragment (card's own TOC anchor): NOT intercepted; browser scrolls in-card.
-  const tocEv = {
-    button: 0, defaultPrevented: false, prevented: false,
-    composedPath: () => [{ localName: 'a', href: `${page.sandbox.location.origin}${islandPath}#toc-section` }],
-    preventDefault() { this.prevented = true; },
-  };
-  fire('click', tocEv);
+  const tocEv = clickHref(`${page.sandbox.location.origin}${islandPath}#toc-section`);
+  // L2: same-page query links (`?edit=1`, `?x=1#lights`) forward their query+hash instead of becoming /__vitro/island/s0.
+  const editEv = clickHref(`${page.sandbox.location.origin}${islandPath}?edit=1`);
+  const queryHashEv = clickHref(`${page.sandbox.location.origin}${islandPath}?x=1#lights`);
 
   await settle();
   assert.equal(popEv.prevented, true, 'matching pop-up anchor is intercepted');
   assert.equal(tocEv.prevented, false, 'non-pop-up in-card anchor stays with browser');
-  assert.deepEqual(page.sent('navigate').map((m) => m.path), ['#lights']);
+  assert.equal(editEv.prevented, true, 'same-page ?edit=1 anchor is intercepted');
+  assert.equal(queryHashEv.prevented, true, 'same-page ?x=1#lights anchor is intercepted');
+  assert.deepEqual(page.sent('navigate').map((m) => m.path), ['#lights', '?edit=1', '?x=1#lights']);
 });
 
 test('formatEntityState writes a duration as HA does, at the entity\'s display precision', async () => {

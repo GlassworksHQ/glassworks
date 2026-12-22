@@ -7,8 +7,8 @@ package dev.glassworks.engine.vitro.cards
 import dev.glassworks.engine.vitro.cards.WebIslandPage.islandUser
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.island.VitroIslandServer
-import dev.glassworks.engine.vitro.islandActionLeaks
 import dev.glassworks.engine.vitro.islandNavigateTarget
+import dev.glassworks.engine.vitro.sanitizeIslandAction
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -414,17 +414,17 @@ abstract class WebIslandBridge internal constructor(
             }
             "action" -> {
                 // An action with a `confirmation`: the native dialog asks first, as it does for native cards.
-                val action = msg.optJSONObject("action") ?: return
-                if (islandActionLeaks(action, ctx.islandServer)) return
+                val raw = msg.optJSONObject("action") ?: return
+                val action = sanitizeIslandAction(raw, ctx.islandServer) ?: return
                 val entity = msg.optString("entity", "").ifEmpty { null }
                 ctx.main.post { ctx.performAction(ActionConfig.parse(action), entity) }
             }
             "navigate" -> {
                 // A card's `navigate` action / `history.pushState` + `location-changed` / pop-up anchor inside the island:
-                // resolves relative & fragment paths against the view URL and rejects any island address or capability leak.
-                val target = islandNavigateTarget(msg.optString("path", ""), ctx.pageUrl(), ctx.islandServer) ?: return
+                // resolved on the main thread against the current view URL, dropping accidental island leaks.
+                val raw = msg.optString("path", "")
                 val go = if (msg.optBoolean("replace", false)) ctx.navigateReplace else ctx.navigate
-                ctx.main.post { go(target) }
+                ctx.main.post { islandNavigateTarget(raw, ctx.pageUrl(), ctx.islandServer)?.let(go) }
             }
             else -> handlePageMessage(msg, send)
         }

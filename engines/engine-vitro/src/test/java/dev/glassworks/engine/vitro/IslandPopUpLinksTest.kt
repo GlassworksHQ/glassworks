@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
@@ -144,15 +145,20 @@ class IslandPopUpLinksTest {
     }
 
     @Test
-    fun islandAddressAndCapabilityNeverLeaveBridge() {
+    fun islandAddressAndCapabilityNeverLeaveBridgeAndLegitimateIslandOriginPathsWork() {
         val isrv = VitroIslandServer(haBase = { base }, accessToken = { FakeHaServer.TOKEN }).also { islandServers += it }
         val origin = isrv.ensureStarted()
         val capPath = isrv.capPath
         val capHex = capPath.removePrefix("/")
         val capUpper = capHex.uppercase()
-        val capEncoded = "%${capHex.substring(0, 2).uppercase()}${capHex.substring(2)}"
-        val encodedHex = "%${capHex[0].code.toString(16)}${capHex.substring(1)}"
+        // L6: real single- and double-percent-encoding of a middle character (neither contains raw capHex).
+        val midHex = capHex[4].code.toString(16).uppercase().padStart(2, '0')
+        val capEncoded = "${capHex.substring(0, 4)}%$midHex${capHex.substring(5)}"
+        val capDoubleEncoded = "${capHex.substring(0, 4)}%25$midHex${capHex.substring(5)}"
+        assertFalse("single-encoded token must not contain raw token", capEncoded.contains(capHex, ignoreCase = true))
+        assertFalse("double-encoded token must not contain raw token", capDoubleEncoded.contains(capHex, ignoreCase = true))
         val navigated = ArrayList<String>()
+        var currentPage = start
         val ctx = VitroCardContext(
             context = activity,
             haBase = base,
@@ -161,12 +167,15 @@ class IslandPopUpLinksTest {
             resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
             callService = { _, _, _, _ -> },
-            navigate = { navigated += it },
+            navigate = { path ->
+                navigated += path
+                if (path.startsWith("/")) currentPage = "$base$path"
+            },
             openMoreInfo = {},
             fetchHistory = { _, _, _ -> },
             subscribeTemplate = { _, _ -> {} },
             islandServer = isrv,
-            pageUrl = { start },
+            pageUrl = { currentPage },
         )
         val island = WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:acme-island-card"}""")))
         val noReply: (JSONObject) -> Unit = { throw AssertionError("no reply expected") }
@@ -174,16 +183,18 @@ class IslandPopUpLinksTest {
         val leakyPaths = listOf(
             "$capPath/__vitro/island/s1",
             "/__vitro/island/s1",
+            "$origin/__vitro/island/s1",
+            "$origin$capPath/__vitro/island/s1",
             "/lovelace/1#$capHex",
             "/lovelace/1#$capUpper",
-            "/lovelace/1#$encodedHex",
+            "/lovelace/1#$capEncoded",
+            "/lovelace/1#$capDoubleEncoded",
             "/lovelace/1?cap=$capHex",
             "/lovelace/1?cap=$capEncoded",
             "/lovelace/1?ref=$origin/lovelace/1",
             "#/$capHex/__vitro/island/s1",
             "#/__vitro/island/s1",
             "/lovelace/1?x=%2F__vitro%2Fws%2Fs1",
-            "$origin/lovelace/1",
             "https://evil.example/?leak=$origin$capPath/__vitro/island/s1",
             "https://evil.example/#$capHex",
         )
@@ -201,16 +212,135 @@ class IslandPopUpLinksTest {
         idle()
         assertEquals("island address/capability must never leave via navigate or action", emptyList<String>(), navigated)
 
-        // Legitimate paths (including a bare fragment resolved against start and a path with leading capPath stripped) still pass.
+        // L1: `/wall-test/other` followed immediately on the socket thread by `#lights` resolves `#lights` on the main
+        // thread AFTER `/wall-test/other` updates `currentPage`, never against the stale `start` view.
+        island.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "/wall-test/other"), noReply)
         island.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "#lights"), noReply)
-        island.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "$capPath/lovelace/1"), noReply)
-        // An action payload never strips capPath, so a leading capPath in action.navigation_path is also rejected.
+        // L3: absolute URLs on the island's own origin (e.g. from `hass.hassUrl('/local/x.pdf')`) rewrite to HA paths.
+        island.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "$origin/local/x.pdf"), noReply)
+        island.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "$origin$capPath/local/y.pdf"), noReply)
         island.handleIslandMessage(
-            JSONObject().put("type", "action").put("action", JSONObject().put("action", "navigate").put("navigation_path", "$capPath/lovelace/1")),
+            JSONObject().put("type", "action").put("action", JSONObject().put("action", "url").put("url_path", "$origin/local/z.pdf")),
+            noReply,
+        )
+        // L4: capability-prefixed path works consistently with and without `confirmation`.
+        island.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "$capPath/lovelace/1"), noReply)
+        island.handleIslandMessage(
+            JSONObject().put("type", "action").put("action", JSONObject().put("action", "navigate").put("navigation_path", "$capPath/lovelace/2")),
             noReply,
         )
         idle()
-        assertEquals(listOf("/wall-test/start#lights", "/lovelace/1"), navigated)
+        assertEquals(
+            listOf("/wall-test/other", "/wall-test/other#lights", "/local/x.pdf", "/local/y.pdf", "/local/z.pdf", "/lovelace/1", "/lovelace/2"),
+            navigated,
+        )
+    }
+
+    @Test
+    fun allowsLoadMapsIslandAndIngressPathsAndDropsAccidentalLeaks() {
+        val (fb, _, _) = openLoaded()
+        val eng = engines.single()
+        val isrv = eng.islandServer
+        val origin = isrv.ensureStarted()
+        val capPath = isrv.capPath
+        val capHex = capPath.removePrefix("/")
+        // Start the ingress server so ingressOrigin is active.
+        val ingressField = VitroIslandServer::class.java.getDeclaredField("ingress").apply { isAccessible = true }
+        val ingress = ingressField.get(isrv)
+        val ingressOrigin = ingress.javaClass.getDeclaredMethod("ensureStarted").invoke(ingress) as String
+
+        val islandOpen = fb.opens.first { it.background == Color.TRANSPARENT }
+        val islandHost = islandOpen.host
+        val islandUrl = fb.pages[fb.opens.indexOf(islandOpen)].loads.first()
+
+        // Island's own page and about:blank load inside the island.
+        assertTrue(islandHost.allowsLoad("about:blank"))
+        assertTrue(islandHost.allowsLoad(islandUrl))
+
+        val before = host.locations.size
+        // Leaky URLs must be dropped without navigating.
+        for (bad in listOf(
+            "$origin$capPath/__vitro/ws/s1",
+            "$origin/__vitro/island/s9",
+            "$origin/lovelace/1#$capHex",
+            "https://evil.example/?leak=$origin/x",
+            "https://evil.example/#$capHex",
+            "$ingressOrigin/not-ingress",
+        )) {
+            assertFalse("allowsLoad must never load $bad inside the island", islandHost.allowsLoad(bad))
+        }
+        idle()
+        assertEquals("leaky allowsLoad URLs must not navigate", before, host.locations.size)
+
+        // L5: ingress add-on target=_blank link maps to HA's /api/hassio_ingress/... path (opens in fallback).
+        assertFalse(islandHost.allowsLoad("$ingressOrigin/api/hassio_ingress/sess1/page"))
+        awaitMain("ingress target=_blank navigated to HA path") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.pages[fb.opens.indexOf(fb.opens.single { it.background == Color.BLACK })]
+        assertEquals("$base/api/hassio_ingress/sess1/page", fp.loads.last())
+
+        // Island-origin proxied HA document strips island origin and capPath cleanly.
+        assertFalse(islandHost.allowsLoad("$origin$capPath/local/help.pdf"))
+        awaitMain("proxied HA document navigated cleanly") { fp.loads.lastOrNull() == "$base/local/help.pdf" }
+
+        // Ordinary external URL navigates in place.
+        assertFalse(islandHost.allowsLoad("https://example.com/docs"))
+        awaitMain("external URL navigated cleanly") { fp.loads.lastOrNull() == "https://example.com/docs" }
+    }
+
+    @Test
+    fun adoptedIslandSendsUpdatedPopUpHashesBeforeSnapshot() {
+        val isrv = VitroIslandServer(haBase = { base }, accessToken = { FakeHaServer.TOKEN }).also { islandServers += it }
+        isrv.ensureStarted()
+        val card = LovelaceParser.parseCard(JSONObject("""{"type":"custom:acme-island-card"}"""))
+        val fakePage = RecordingPage(activity)
+        fun makeCtx(hashes: Set<String>): VitroCardContext {
+            val baseCtx = VitroCardContext(
+                context = activity,
+                haBase = base,
+                store = EntityStore(),
+                theme = ThemeResolver.resolve(ThemeCatalog(), true),
+                resources = emptyList(),
+                accessToken = { FakeHaServer.TOKEN },
+                callService = { _, _, _, _ -> },
+                navigate = {},
+                openMoreInfo = {},
+                fetchHistory = { _, _, _ -> },
+                subscribeTemplate = { _, _ -> {} },
+                islandServer = isrv,
+                openIslandPage = { fakePage },
+            )
+            return VitroCardContext(baseCtx.session, baseCtx.scope.copy(popUpHashes = hashes))
+        }
+
+        val root = FrameLayout(activity)
+        activity.setContentView(root)
+        val first = WebIslandCardView(makeCtx(setOf("#old")), card)
+        root.addView(first)
+        idle()
+        val handed = first.handOff()
+        assertTrue("first island handed off cleanly", handed != null)
+        root.removeAllViews()
+
+        val second = WebIslandCardView(makeCtx(setOf("#lights", "#kitchen")), card, adopted = handed)
+        root.addView(second)
+        idle()
+
+        val slotField = WebIslandCardView::class.java.getDeclaredField("slotId").apply { isAccessible = true }
+        val slotId = slotField.get(second) as String
+        val slotsField = VitroIslandServer::class.java.getDeclaredField("slots").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val slots = slotsField.get(isrv) as Map<String, VitroIslandServer.SlotHandler>
+        val handler = slots[slotId]!!
+
+        val sent = ArrayList<JSONObject>()
+        handler.onConnected { sent += it }
+        val popUpIdx = sent.indexOfFirst { it.optString("type") == "popUpHashes" }
+        val snapIdx = sent.indexOfFirst { it.optString("type") == "snapshot" }
+        assertTrue("adopted island sends popUpHashes on connect", popUpIdx >= 0)
+        assertTrue("popUpHashes arrives before snapshot", popUpIdx < snapIdx)
+        val hashes = sent[popUpIdx].getJSONArray("hashes")
+        assertEquals(listOf("#kitchen", "#lights"), (0 until hashes.length()).map { hashes.getString(it) })
+        second.release()
     }
 
     @Test
