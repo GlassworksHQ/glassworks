@@ -87,6 +87,11 @@ class ShellyX1iFrame(
                 onValue = SysfsRelayDriver.ACTIVE_HIGH_ON,
                 offValue = SysfsRelayDriver.ACTIVE_HIGH_OFF,
             ),
+            relay2 = SysfsRelayDriver(
+                File(SysfsRelayDriver.PATH_2),
+                onValue = SysfsRelayDriver.ACTIVE_HIGH_ON,
+                offValue = SysfsRelayDriver.ACTIVE_HIGH_OFF,
+            ),
             hasButtons = false,
         )
     }

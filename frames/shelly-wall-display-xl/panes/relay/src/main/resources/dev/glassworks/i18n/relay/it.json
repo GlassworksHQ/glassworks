@@ -12,6 +12,7 @@
   "relay.button": "Pulsante {n}",
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relè",
+  "relay.relay_n": "Relè {n}",
   "relay.on": "Attivo",
   "relay.off": "Disattivato",
   "relay.relay.unknown": "Sconosciuto: il relè non può essere letto",

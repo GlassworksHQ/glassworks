@@ -14,7 +14,7 @@
  "frames/generic-android/android": 2,
  "frames/shelly-wall-display-x1i/android": 14,
  "frames/shelly-wall-display-xl/android": 16,
- "frames/shelly-wall-display-xl/panes/relay": 21,
+ "frames/shelly-wall-display-xl/panes/relay": 20,
  "frames/sonoff-nspanel-pro-120/android": 17,
  "frames/sonoff-nspanel-pro-gen2/android": 28,
  "kiln/apps/kiln": 199,
