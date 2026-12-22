@@ -78,17 +78,25 @@ test('webWholeTopsFromDump says which slots were at a whole pixel, in order', ()
 test('webScreenKey ignores batch.id but changes on render inputs', () => {
   const casesById = new Map([['tile-light', { id: 'tile-light', dark: true }]]);
   const base = { casesById, release: '2026.12.2', fakeApp: 'app.123.js', dashboardTemplates: { t1: { name: 'a' } }, home: {}, globalHash: 'g'.repeat(32) };
-  const k1 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b001' }) });
-  const k2 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b999' }) });
+  const k1 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b001', view: { title: 'b001', path: 'b001', sections: [{ cards: [{ type: 'tile', entity: 'light.a' }] }] } }) });
+  const k2 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b999', view: { title: 'b999', path: 'b999', sections: [{ cards: [{ type: 'tile', entity: 'light.a' }] }] } }) });
   assert.equal(k1, k2);
+  // Real custom titles/paths still affect the key
+  assert.notEqual(k1, webScreenKey({ ...base, batch: sampleBatch({ id: 'b001', view: { title: 'Custom', path: 'b001', sections: [{ cards: [{ type: 'tile', entity: 'light.a' }] }] } }) }));
+  // Synthetic chrome_dashboard.views[0].path matching batch.id is normalized too
+  const cd1 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b008', chrome_dashboard: { title: 'HA', views: [{ title: 'Home', path: 'b008' }] } }) });
+  const cd2 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b009', chrome_dashboard: { title: 'HA', views: [{ title: 'Home', path: 'b009' }] } }) });
+  assert.equal(cd1, cd2);
+  assert.notEqual(cd1, webScreenKey({ ...base, batch: sampleBatch({ id: 'b008', chrome_dashboard: { title: 'HA', views: [{ title: 'Other', path: 'b008' }] } }) }));
+  const baseBatch = () => sampleBatch({ id: 'b001', view: { title: 'b001', path: 'b001', sections: [{ cards: [{ type: 'tile', entity: 'light.a' }] }] } });
   // Changing fixture changes key
   const k3 = webScreenKey({ ...base, batch: sampleBatch({ fixture: { states: { 'light.a': { state: 'off' } } } }) });
   assert.notEqual(k1, k3);
   // Changing release or fakeApp changes key
-  assert.notEqual(k1, webScreenKey({ ...base, release: '2026.11.3', batch: sampleBatch() }));
-  assert.notEqual(k1, webScreenKey({ ...base, fakeApp: 'app.456.js', batch: sampleBatch() }));
+  assert.notEqual(k1, webScreenKey({ ...base, release: '2026.11.3', batch: baseBatch() }));
+  assert.notEqual(k1, webScreenKey({ ...base, fakeApp: 'app.456.js', batch: baseBatch() }));
   // Changing unrelated button-card templates does NOT invalidate a tile batch
-  assert.equal(k1, webScreenKey({ ...base, dashboardTemplates: { t1: { name: 'b' } }, batch: sampleBatch() }));
+  assert.equal(k1, webScreenKey({ ...base, dashboardTemplates: { t1: { name: 'b' } }, batch: baseBatch() }));
   // ... but DOES invalidate a button-card batch
   const btnBatch = sampleBatch({ view: { sections: [{ cards: [{ type: 'custom:button-card', template: 't1' }] }] } });
   const kb1 = webScreenKey({ ...base, batch: btnBatch });

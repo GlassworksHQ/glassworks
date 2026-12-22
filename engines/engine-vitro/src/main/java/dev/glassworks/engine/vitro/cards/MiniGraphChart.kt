@@ -150,17 +150,17 @@ internal class MiniGraphChart(
         return LinearGradient(0f, 0f, 0f, bottom, colors, positions, Shader.TileMode.CLAMP)
     }
 
-    /** [p] at [s] device px an SVG unit, what lies on the SVG's bottom edge at [floor]. */
+    /** [p] at [s] device px an SVG unit, a fill's closing edge at [floor]: a point of the curve that low stays on its line. */
     private fun scaled(p: MiniGraphGraph.Path, s: Double, floor: Float = (svgHeight * s).toFloat()): Path {
         val out = Path()
-        fun y(v: Double) = if (kotlin.math.abs(v - svgHeight) < 1e-6) floor else (v * s).toFloat()
         var a = 0
+        fun y(i: Int) = if (i >= p.closesAt) floor else (p.args[i] * s).toFloat()
         for (op in p.ops) {
             when (op) {
-                MiniGraphGraph.MOVE -> { out.moveTo((p.args[a] * s).toFloat(), y(p.args[a + 1])); a += 2 }
-                MiniGraphGraph.LINE -> { out.lineTo((p.args[a] * s).toFloat(), y(p.args[a + 1])); a += 2 }
+                MiniGraphGraph.MOVE -> { out.moveTo((p.args[a] * s).toFloat(), y(a + 1)); a += 2 }
+                MiniGraphGraph.LINE -> { out.lineTo((p.args[a] * s).toFloat(), y(a + 1)); a += 2 }
                 MiniGraphGraph.QUAD -> {
-                    out.quadTo((p.args[a] * s).toFloat(), y(p.args[a + 1]), (p.args[a + 2] * s).toFloat(), y(p.args[a + 3]))
+                    out.quadTo((p.args[a] * s).toFloat(), y(a + 1), (p.args[a + 2] * s).toFloat(), y(a + 3))
                     a += 4
                 }
                 MiniGraphGraph.CLOSE -> out.close()

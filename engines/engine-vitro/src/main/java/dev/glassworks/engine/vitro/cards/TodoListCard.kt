@@ -100,7 +100,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         titleView.visibility = if (config.title != null) VISIBLE else GONE
         titleView.text = config.title.orEmpty()
         titleView.setCssLetterSpacing(-0.012f)
-        if (config.title != null) lineBox(ctx, titleView, 24f, 1.2f)
+        if (config.title != null) lineBox(ctx, titleView, 24f, 1.2f, gecko = true)
         col.addView(titleView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         addRow = LinearLayout(ctx.context).apply {

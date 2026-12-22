@@ -7,14 +7,22 @@ package dev.glassworks.engine.vitro.cards
 import android.app.Activity
 import android.app.Application
 import android.view.View
+import android.view.ViewGroup
 import dev.glassworks.engine.vitro.FakeHaServer
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.testContext
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,6 +104,55 @@ class TileExactHeightTest {
         // 102.8 * 2.625 = 269.85; borderNet = 2 + 2 - 2 * 2.625 = -1.25 -> 268.60 (not 267.85).
         val t = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true}""")
         assertEquals(268.6f, t.exactHeightPx, 1e-3f)
+    }
+
+    @After
+    fun close() = HaDisplay.reset()
+
+    @Test
+    fun aVerticalTilesStateHasALineOfItsOwnWhileItsNameIsEmpty() {
+        val store = EntityStore()
+        var reading = 20
+        HaDisplay.applyAreas(JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]"""))
+        // The name is the area's: empty while the entity is in none.
+        fun name(text: String) {
+            val area = if (text.isEmpty()) "" else """, "ai": "lounge""""
+            HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "sensor.lounge"$area}]}"""))
+            store.putLocal(EntityState("sensor.lounge", "${reading++}", mapOf("friendly_name" to "Sensor")))
+        }
+        name("")
+        val tile = TileCardView(testContext(activity, store, cardLayout = null), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.lounge", "name": [{"type": "area"}], "vertical": true}""")))
+        class Block(override val exactHeightPx: Float) : View(activity), ExactHeight {
+            override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), Math.round(exactHeightPx))
+        }
+        fun top(v: View, grid: View): Int = generateSequence(v) { it.parent as? View }.takeWhile { it !== grid }.sumOf { it.top }
+        fun rhu(y: Double) = ExactOrigin.roundHalfUp(y)
+        for ((step, text) in listOf("", "Lounge", "").withIndex()) {
+            name(text)
+            ShadowLooper.idleMainLooper()
+            // HA's 153.2 px with both lines (its name's baseline 107.3, its state's 133.9): 33.6 less without the name.
+            val gone = if (text.isEmpty()) 33.6 else 0.0
+            assertEquals("step $step", text, tile.titleView.text.toString())
+            for (tenth in 0..9) {
+                (tile.parent as? ViewGroup)?.removeView(tile)
+                val under = Block(20f)
+                val grid = HaGridLayout(activity, 1, 0, 0, false)
+                for (v in listOf(Block(100 + tenth / 10f), tile, under)) grid.addView(v, HaGridLayout.LayoutParams(1))
+                activity.setContentView(grid, ViewGroup.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT))
+                repeat(2) {
+                    grid.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    grid.layout(0, 0, 300, grid.measuredHeight)
+                }
+                val at = "step $step at .$tenth"
+                val from = 100 + tenth / 10.0
+                assertEquals(at, 153.2 - gone, tile.exactHeightPx.toDouble(), 1e-3)
+                assertEquals("$at, its height", rhu(153.2 - gone), tile.measuredHeight)
+                assertEquals("$at, what's under it", rhu(from + 153.2 - gone), under.top)
+                val state = tile.stateView
+                assertEquals("$at, its state's line", rhu(from + 133.9 - gone), top(state, grid) + state.baseline + state.translationY.toInt())
+                if (gone == 0.0) assertEquals("$at, its name's line", rhu(from + 107.3), top(tile.titleView, grid) + tile.titleView.baseline + tile.titleView.translationY.toInt())
+            }
+        }
     }
 
     @Test

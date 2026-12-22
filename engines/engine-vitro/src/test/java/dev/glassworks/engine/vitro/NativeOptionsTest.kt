@@ -333,10 +333,11 @@ class NativeOptionsTest {
     fun aRangeTakesFiniteNumbersOnlyAndARequiredKeyMustBeThere() {
         assertTrue(NativeOptions.cardReasons("logbook", JSONObject("""{"type": "logbook", "hours_to_show": "NaN"}""")).isNotEmpty())
         assertTrue(NativeOptions.cardReasons("logbook", JSONObject("""{"type": "logbook", "hours_to_show": 24}""")).isEmpty())
-        // stack-in-card keeps a child's box-shadow only with its background: an omitted background is `false`.
+        // stack-in-card's flags don't depend on each other.
         fun keep(k: String) = NativeOptions.cardReasons("custom:stack-in-card", JSONObject("""{"type": "custom:stack-in-card", "cards": [], "keep": $k}"""))
-        assertFalse(keep("""{"box_shadow": true}""").isEmpty())
-        assertEquals(keep("""{"box_shadow": true}""").isEmpty(), keep("""{"background": false, "box_shadow": true}""").isEmpty())
+        assertTrue(keep("""{"box_shadow": true}""").isEmpty())
+        assertTrue(keep("""{"background": false, "box_shadow": true}""").isEmpty())
+        assertFalse(keep("""{"box_shadow": "yes"}""").isEmpty())
         assertTrue(keep("""{"background": true, "box_shadow": true}""").isEmpty())
         assertTrue(keep("""{"border_radius": true}""").isEmpty())
         // An auto-entities entry without `entity` (a divider row) is one Vitro drops.

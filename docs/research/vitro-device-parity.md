@@ -1282,6 +1282,11 @@ week row is short, says it doesn't fit and draws "+1 more" there (the "extra in 
 partner has no weight to compare, and the 81.9% is the gate pairing it with a neighbor. That row's fit rule is off by
 under a CSS pixel at that width (**not fixed**; **read** from the screenshot and the dump's boxes).
 
+Update 2026-12-21 (#3495, **verified** on 244 weeks of its device dumps): a week's events have the week's height less its
+day top, 1 px **and the week's own bottom line** (FullCalendar's `computeFgDims`: the shortest day's `main` box); the last
+week's line is the box's. Vitro counted that line in. Weeks at their minimum height come out at 0.000 px of room only with
+it taken off, and a 672 px week with 46.98 px hides the two events that need 47.07.
+
 ### Result
 
 No device run, so the effects are **verified** only by the gate's arithmetic on the saved screenshots and dumps, with

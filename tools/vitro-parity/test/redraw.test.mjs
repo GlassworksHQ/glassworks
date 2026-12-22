@@ -9,7 +9,7 @@ test('an overflow retry keeps the other half out of an auto-entities glob (#2708
     const path = new URL(`../../../engines/engine-vitro/src/test/parity/corpus/${id}.json`, import.meta.url);
     return { id, ...JSON.parse(readFileSync(path, 'utf8')) };
   });
-  const [parent] = planBatches(cases, { heightOf: () => 100 });
+  const [parent] = planBatches(cases, { heightOf: () => 100, groupBy: () => '' });
   const byId = new Map(cases.map((c) => [c.id, c]));
   const [tile, glob] = splitBatch(parent, byId, 'overflow');
   assert.ok(parent.fixture.states['sensor.garden_temperature']);
@@ -23,7 +23,7 @@ test('both halves keep the profile language and non-admin user after a split', (
     id, card: { type: 'tile', entity: `sensor.${id}` },
     fixture: { user_data: profile, admin: false, states: { [`sensor.${id}`]: { state: '1' } } },
   }));
-  const [parent] = planBatches(cases, { heightOf: () => 100 });
+  const [parent] = planBatches(cases, { heightOf: () => 100, groupBy: () => '' });
   const byId = new Map(cases.map((c) => [c.id, c]));
   const parts = splitBatch(parent, byId, 'overflow');
   assert.equal(parts.length, 2);
@@ -56,7 +56,7 @@ test('a split preserves parent order for shared entities and isolates logbook en
     };
   });
   cases[1].fixture.logbook = [{ entity_id: 'sensor.left', state: '1' }];
-  const [parent] = planBatches(cases, { heightOf: () => 100 });
+  const [parent] = planBatches(cases, { heightOf: () => 100, groupBy: () => '' });
   const byId = new Map(cases.map((c) => [c.id, c]));
   const [left, right] = splitBatch(parent, byId, 'overflow');
   assert.deepEqual(Object.keys(right.fixture.states), ['sensor.shared', 'sensor.right']);
@@ -73,7 +73,7 @@ test('nested retries keep only their own states and transitions, including share
     transition: { states: { [`sensor.${id}`]: { state: '2' } } },
   }));
   const byId = new Map(cases.map((c) => [c.id, c]));
-  const [parent] = planBatches(cases, { heightOf: () => 100 });
+  const [parent] = planBatches(cases, { heightOf: () => 100, groupBy: () => '' });
   const [rest, named] = splitBatch(parent, byId, 'frontend', ['b']);
   assert.deepEqual(Object.keys(rest.fixture.states), ['sensor.shared', 'sensor.a', 'sensor.c']);
   assert.deepEqual(named.fixture, cases[1].fixture);

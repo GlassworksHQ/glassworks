@@ -91,14 +91,14 @@ class VerticalStackInCardView(
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
                 lineBox(ctx, this, 24f, 1.2f, gecko = true)
             }
-            column.addView(ExactTextBlock(ctx.context, header, 20f + 24f, 1.2f * header.textSize), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            column.addView(ExactTextBlock(ctx.context, header, 20f, 24f, 1.2f * header.textSize), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         // A row of one card wraps it (as HA's horizontal stack does here): MATCH_PARENT alone in a WRAP_CONTENT row.
         val childHeight = if (horizontal && config.childCards.size >= 2) MATCH_PARENT else WRAP_CONTENT
         children = config.childCards.map { child ->
             val v = if (child.type == CardRouter.DIVIDER_ROW) dividerView(ctx, horizontal) else build(child)
             findAutoEntities(v)?.collapseWhenEmpty = !horizontal
-            if (child.type != CardRouter.DIVIDER_ROW && child.type !in UNSTYLED_CHILDREN) styleCard(v)
+            if (shouldStyle(child.type)) styleCard(v)
             val lp = if (horizontal) LinearLayout.LayoutParams(0, childHeight, columnsOf(child)) else LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
             content.addView(v, lp)
             v
@@ -181,23 +181,39 @@ class VerticalStackInCardView(
             child.raw.optJSONObject("grid_options")?.opt("columns")?.toString()?.trim()?.toFloatOrNull()?.takeIf { it >= 0f } ?: 1f
 
         /**
-         * Children whose inner cards `_styleCard` (vertical-stack-in-card.js:229-278) leaves with their own borders
-         * and shadows on HA's page:
-         * - HA's stacks and grid: `_styleCard` runs once the stack renders, before its `hui-card`s build their cards
-         *   (parity case `vertical-stack-in-card-nested`).
-         * - `conditional` and `entity-filter`: both are in HA's `LAZY_LOAD_TYPES` (`create-card-element.ts`), so on a
-         *   fresh page load `_styleCard` runs on the un-upgraded element before its chunk loads (`ll-upgrade` doesn't
-         *   re-run `_styleCard`), and dynamic changes after first draw never re-run `_styleCard` either.
+         * Built-in HA card types pre-registered in `ALWAYS_LOADED_TYPES` (`create-card-element.ts`, pinned frontend
+         * 20261125.6) whose own `ha-card` `_styleCard` (vertical-stack-in-card.js:229-278) strips to
+         * `border: none; box-shadow: none` on a fresh page load (all 13 except `grid`, whose inner `hui-card`s build
+         * after `_styleCard` runs). Every other built-in card is in `LAZY_LOAD_TYPES`: on a fresh load
+         * `helpers.createCardElement` returns an un-upgraded element without `updateComplete`, so `_styleCard` runs on
+         * an empty element before its chunk loads (`ll-upgrade` does not re-run `_styleCard`) and leaves its border
+         * and shadow alone (#3480). Naming the short always-loaded list keeps future lazy built-in cards (such as
+         * energy cards) bordered automatically.
+         */
+        val ALWAYS_LOADED_STYLED_CORE = setOf(
+            "button", "entities", "entity", "entity-button", "glance", "heading",
+            "light", "section", "sensor", "thermostat", "tile", "weather-forecast",
+        )
+
+        /**
+         * Custom container cards whose inner cards `_styleCard` leaves alone:
          * - `custom:auto-entities`: builds its inner card asynchronously after its first `updateComplete`, so
          *   `_styleCard` sees only empty comment nodes and never styles its initial or rebuilt inner cards.
          * - `custom:layout-card`: its shadow root holds `<grid-layout>` / `<masonry-layout>` (no `ha-card`, `#root`,
          *   or `#card`), so `_styleCard` returns without touching any child card.
          */
-        val UNSTYLED_CHILDREN = setOf(
-            "vertical-stack", "horizontal-stack", "grid",
-            "conditional", "entity-filter",
-            "custom:auto-entities", "custom:layout-card",
-        )
+        val UNSTYLED_CUSTOM = setOf("custom:auto-entities", "custom:layout-card")
+
+        /**
+         * True when `_styleCard` strips this child's border and shadow on a fresh page load.
+         * `divider` ([CardRouter.DIVIDER_ROW]) is a 1 px bar with no `ha-card`; a card with no `type` is parsed as
+         * `"entities"` by [dev.glassworks.engine.vitro.model.LovelaceParser.parseCard] (in [ALWAYS_LOADED_STYLED_CORE]).
+         */
+        fun shouldStyle(type: String): Boolean = when {
+            type == CardRouter.DIVIDER_ROW -> false
+            type.startsWith("custom:") -> type !in UNSTYLED_CUSTOM
+            else -> type in ALWAYS_LOADED_STYLED_CORE
+        }
 
         /**
          * `vertical-stack-in-card.js:201-204`: `type: divider` is built with `helpers.createRowElement(cardConfig)`
@@ -227,8 +243,8 @@ class VerticalStackInCardView(
 
         /**
          * `_styleCard` (l. 229-278): a card whose shadow root holds an `ha-card` loses its shadow and border there.
-         * Children in [UNSTYLED_CHILDREN] are left alone. In Vitro, a card that draws an `ha-card` is a [CardSurface],
-         * reached through any one-child wrapper around it.
+         * Children excluded by [shouldStyle] are left alone. In Vitro, a card that draws an `ha-card` is a
+         * [CardSurface], reached through any one-child wrapper around it.
          */
         fun styleCard(v: View) {
             when {

@@ -543,7 +543,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // 48 px block, not 8.
             val emptySecondary = fixedInfo && config.raw.optBoolean("hide_state", false)
             addView(stateView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
-                if (emptySecondary) 0 else tileLinePx(ctx, null).second.roundToInt()).apply {
+                if (emptySecondary) 0 else tileSecondaryBoxPx(ctx, tileVertical && !fixedInfo)).apply {
                 if (fixedInfo) topMargin = ctx.px(2f)
             })
         }
@@ -695,6 +695,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val hideState = config.raw.optBoolean("hide_state", false)
         // A fixed info height keeps the empty secondary in the layout (0 px tall, its 2 px gap): see [buildTile].
         stateView.visibility = if (!hideState) VISIBLE else if (fixedInfoTitle) INVISIBLE else GONE
+        fitStateLine()
         when {
             // HA's <state-display>: the `state_content` parts (or the domain's own), joined by " · ". A relative time
             // ("In 3 hours") or a running timer is drawn again each second, while on screen.

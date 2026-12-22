@@ -81,12 +81,14 @@ internal object DataImageLoader {
         val h = Math.round(h0 * scale).coerceIn(1, maxDim)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         svg.draw(Canvas(bmp), w.toFloat(), h.toFloat(), context)
+        // CSS Images 3 §5.3.1: explicit width/height attributes give the intrinsic size; viewBox-only defaults to 300px wide.
+        val natW = Math.round(iw ?: ih?.let { it * svg.ratio } ?: 300f).coerceAtLeast(1)
+        val natH = Math.round(ih ?: iw?.let { it / svg.ratio } ?: (300f / svg.ratio)).coerceAtLeast(1)
         if (naturalSizeOut != null && naturalSizeOut.size >= 2) {
-            val natW = iw ?: ih?.let { it * svg.ratio } ?: 300f
-            val natH = ih ?: iw?.let { it / svg.ratio } ?: (300f / svg.ratio)
-            naturalSizeOut[0] = Math.round(natW).coerceAtLeast(1)
-            naturalSizeOut[1] = Math.round(natH).coerceAtLeast(1)
+            naturalSizeOut[0] = natW
+            naturalSizeOut[1] = natH
         }
+        VitroImageCache.recordNaturalSize(bmp, natW, natH)
         return bmp
     }
 }

@@ -114,6 +114,8 @@ data class CardModStyle(
     val marginInsets: EdgeInsetsDp? = null,
     /** `box-shadow` on the card as a native elevation in dp (`none` is 0), or null to keep the theme's. */
     val elevationDp: Float? = null,
+    /** That `box-shadow` itself, for a card nothing fills. */
+    val boxShadow: String? = null,
     /**
      * The card's border side by side, once its card_mod sets one side apart from the others: a `border-left`,
      * `border-top-width` or `border-style`, or a `border-width` or `border-color` of more than one value. Null when it
@@ -1291,6 +1293,7 @@ object ThemeResolver {
                 left = prop("margin-left"),
             ),
             elevationDp = prop("box-shadow")?.let(::parseBoxShadowElevationDp),
+            boxShadow = prop("box-shadow"),
             borderSides = parseBorderSides(
                 declList,
                 resolve = { resolveValue(it, scope, 0) },

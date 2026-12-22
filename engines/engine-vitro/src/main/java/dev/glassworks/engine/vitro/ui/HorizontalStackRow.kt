@@ -61,7 +61,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
                 val left = origin + if (rtl) innerU * n - (k * step + share) else k * step
                 lp.width = px(left + share, den) - px(left, den)
                 lp.weight = 0f
-                ExactOrigin.give(v, (left - px(left, den).toLong() * den).toFloat() / den, share.toFloat() / den)
+                ExactOrigin.give(v, (left - px(left, den).toLong() * den).toFloat() / den, share.toFloat() / den, innerKnown)
             }
             k++
         }
@@ -140,7 +140,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
      */
     private fun cardSpills(group: android.view.ViewGroup): Boolean = (0 until group.childCount).any { i ->
         when (val v = group.getChildAt(i)) {
-            is CardSurface -> v.visibility != GONE && v.contentSpills
+            is CardSurface -> v.visibility != GONE && v.paintsPastEdges
             is android.view.ViewGroup -> v.visibility != GONE && cardSpills(v)
             else -> v.visibility != GONE && v.measuredWidth > group.measuredWidth
         }
@@ -155,6 +155,9 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
         if (!clipChildren) invalidate()
     }
 
+    /** Whether [exactInner] last found an exact width to share, not the row's whole px. */
+    private var innerKnown = false
+
     /**
      * The row's inner width in [UNIT]s: its section card's exact width ([HaGridLayout.LayoutParams.exactWidthCss]), or
      * the share of the horizontal stack it's a card of ([CarrierParams.exactWidthPx]), less
@@ -163,6 +166,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
      */
     private fun exactInner(rowWidth: Int, inner: Int): Long {
         val whole = inner * UNIT
+        innerKnown = false
         var insets = (rowWidth - inner).toLong()
         var v: View = this
         while (true) {
@@ -173,14 +177,17 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
                 // The cell is laid out from both its edges where they fall on the page (its fraction, [ExactOrigin]): at
                 // f = -0.5 a 588.9 px cell is 588 px wide, not round_half_up(588.9) (#2921 review).
                 val o = Math.round(lp.originFraction.toDouble() * UNIT)
-                return if (inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()) exact - insets * UNIT else whole
+                innerKnown = inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()
+                return if (innerKnown) exact - insets * UNIT else whole
             }
             // A horizontal stack's card (a stack nested in a stack's card, #2921 review): the outer stack's exact share.
             if (lp is CarrierParams && !lp.exactWidthPx.isNaN()) {
                 val exact = Math.round(lp.exactWidthPx.toDouble() * UNIT)
                 // From both its edges where they fall on the page, as a section cell's above.
                 val o = Math.round(lp.originFraction.toDouble() * UNIT)
-                return if (inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()) exact - insets * UNIT else whole
+                val spans = inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()
+                innerKnown = spans && lp.widthKnown
+                return if (spans) exact - insets * UNIT else whole
             }
             if (lp is MarginLayoutParams) insets += lp.leftMargin + lp.rightMargin
             val parent = v.parent as? View ?: return whole

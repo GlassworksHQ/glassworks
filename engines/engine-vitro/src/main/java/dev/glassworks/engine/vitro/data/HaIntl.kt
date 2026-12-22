@@ -103,6 +103,18 @@ object HaIntl {
             return sb.toString()
         }
 
+        /** The dates from [startMs] to [endMs] in a range's template: a field named ">…" is the end's, the others the start's. */
+        fun formatRange(startMs: Long, endMs: Long, zone: TimeZone): String {
+            val start = calendar(startMs, zone)
+            val end = calendar(endMs, zone)
+            return tokens.joinToString("") { t ->
+                when (t) {
+                    is Token.Literal -> t.text
+                    is Token.Field -> if (t.name.startsWith('>')) text(Token.Field(t.name.drop(1)), end) else text(t, start)
+                }
+            }
+        }
+
         /** Each field's text, in order: `formatToParts` with the field names of the template. */
         fun parts(ms: Long, zone: TimeZone): List<Pair<String, String>> {
             val c = calendar(ms, zone)

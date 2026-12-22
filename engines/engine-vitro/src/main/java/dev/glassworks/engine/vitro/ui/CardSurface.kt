@@ -116,12 +116,14 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * real change is passed on: setClipToOutline damages the parent every time.
      */
     private fun applyOutlineClip() {
-        val clip = outlineClip && when {
-            contentSpills -> OutlineClip.surfaceNeedsClip(this) != null
-            else -> !ScrollPath.contentClip || OutlineClip.needsClip(this) != null
-        }
+        val clip = wantsClip() && !drawsShadow
         if (clipToOutline != clip) clipToOutline = clip
     }
+
+    private fun wantsClip() = outlineClip &&
+        if (contentSpills) OutlineClip.surfaceNeedsClip(this) != null else !ScrollPath.contentClip || OutlineClip.needsClip(this) != null
+
+    override fun dispatchDraw(canvas: Canvas) = insideShadow(canvas, ::wantsClip) { super.dispatchDraw(canvas) }
 
     /**
      * HA's `ha-card` has no `overflow: hidden` (`src/components/ha-card.ts`), so where a card's own styles don't add one,
@@ -648,10 +650,19 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
         theme.cardMod.opacity?.let { alpha = it }
         baselineElevationDp = if (shadowless) 0f else theme.cardElevationDp
-        elevation = baselineElevationDp * ctx.dp
         if (seamless) applySeamlessSurface(activeCardMod)
         if (borderless) dropBorder()
+        updateShadow(theme, CardModStyle())
     }
+
+    /** The card's shadow on the surface it has now ([castShadow]): its card_mod's, else the theme's, or none once a stack took it off. */
+    private fun updateShadow(theme: ResolvedTheme, mod: CardModStyle) = castShadow(
+        if (shadowless) 0f else mod.elevationDp ?: baselineElevationDp,
+        // An island's page draws its own ([cardModSurfaceOnly]).
+        if (cardModSurfaceOnly) null else mod.boxShadow ?: ctx.styleVars()["ha-card-box-shadow"],
+        if (stripRadius) 0f else mod.borderRadiusDp ?: theme.cardBorderRadiusDp,
+        mod.textColor ?: theme.primaryTextColor, ctx.dp,
+    )
 
     /**
      * True once a seamless container (`stack-in-card`) has taken this card's surface off: later `card_mod`
@@ -673,7 +684,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (!keepBoxShadow) {
             shadowless = true
             baselineElevationDp = 0f
-            elevation = 0f
         }
         if (!keepBackground) {
             applySeamlessSurface(activeCardMod)
@@ -681,6 +691,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             stripDrawableRadius(background)
             outlineClip = false
         }
+        updateShadow(ctx.theme, activeCardMod)
         onMadeSeamless(keepBackground, keepRadius, keepBoxShadow, keepMargin)
     }
 
@@ -703,8 +714,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         borderless = true
         shadowless = true
         baselineElevationDp = 0f
-        elevation = 0f
         dropBorder()
+        updateShadow(ctx.theme, activeCardMod)
         onMadeBorderless()
     }
 
@@ -824,7 +835,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (seamless) applySeamlessSurface(mod)
         if (borderless) dropBorder()
         // A templated style re-renders here: when it stops setting `box-shadow`, the theme's shadow comes back.
-        if (!shadowless) elevation = (mod.elevationDp ?: baselineElevationDp) * ctx.dp
+        updateShadow(theme, mod)
         onCardModApplied(mod)
     }
 

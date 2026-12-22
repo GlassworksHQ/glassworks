@@ -41,6 +41,21 @@ internal object VitroImageCache {
         override fun sizeOf(key: String, value: Bitmap): Int = max(1, value.allocationByteCount / 1024)
     }
 
+    /** Intrinsic CSS/file pixel dimensions (packed `w << 32 | h`) per decoded bitmap, freed when the bitmap is GC'd. */
+    private val naturalSizes = java.util.WeakHashMap<Bitmap, Long>()
+
+    fun recordNaturalSize(bitmap: Bitmap, width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        synchronized(naturalSizes) {
+            naturalSizes[bitmap] = (width.toLong() shl 32) or (height.toLong() and 0xFFFFFFFFL)
+        }
+    }
+
+    fun naturalSize(bitmap: Bitmap): Pair<Int, Int>? = synchronized(naturalSizes) {
+        val packed = naturalSizes[bitmap] ?: return@synchronized null
+        (packed ushr 32).toInt() to (packed and 0xFFFFFFFFL).toInt()
+    }
+
     private val svgs = object : LinkedHashMap<String, MdSvg>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MdSvg>?) = size > MAX_SVGS
     }

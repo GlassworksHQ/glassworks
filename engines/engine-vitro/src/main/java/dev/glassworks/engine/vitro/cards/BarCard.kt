@@ -164,7 +164,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             text = title
             setCssLetterSpacing(-0.012f)
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
-            lineBox(ctx, this, 24f, 1.2f)
+            lineBox(ctx, this, 24f, 1.2f, gecko = true)
         }
     }
 
