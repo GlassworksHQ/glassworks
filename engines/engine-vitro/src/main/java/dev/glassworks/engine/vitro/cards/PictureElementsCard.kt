@@ -22,6 +22,8 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -59,9 +61,14 @@ data class PictureElement(
  * draws), and `conditional` elements' children. The image is `image`, else the `camera_image` entity's picture.
  * `image` elements are not drawn.
  */
-class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val floorplan = FloorplanLayout(ctx.context)
     private val imageView = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+
+    /** The picture's shape in the cell's exact width, not its whole one (#3469); NaN with no exact width. */
+    override val exactHeightPx: Float
+        get() = ExactOrigin.exactWidthOf(this)?.let { (it - paddingLeft - paddingRight) * floorplan.ratio + paddingTop + paddingBottom } ?: Float.NaN
+
     private val fixedRatio: Float? = parseAspectRatio(config.raw.optString("aspect_ratio", ""))
     /** The picture on screen, and the one being loaded (cleared when that load fails, so a later update retries it). */
     private var shownUrl: String? = null

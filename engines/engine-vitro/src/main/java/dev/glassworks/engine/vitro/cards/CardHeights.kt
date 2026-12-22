@@ -1,0 +1,51 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Path
+import android.graphics.RectF
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.math.max
+
+/*
+ * What a card's exact height ([dev.glassworks.engine.vitro.ui.ExactHeight], #3469) is made of: GeckoView's line boxes,
+ * a fraction of a device px at 1.5x, in place of the views' whole ones. Read after a measure. A card made taller than its
+ * content (a stretched cell) still gives its own height, so none of them read the card's measured one.
+ */
+
+/** This text's height with its paddings, each of its lines [linePx] device px. */
+internal fun TextView.exactTextPx(linePx: Float): Float = compoundPaddingTop + compoundPaddingBottom + lineCount * linePx
+
+/** A vertical column's height from its shown children: [of] gives a child's exact height, or null for its measured one. */
+internal fun LinearLayout.exactColumnPx(of: (View) -> Float?): Float {
+    var px = (paddingTop + paddingBottom).toFloat()
+    for (i in 0 until childCount) {
+        val c = getChildAt(i)
+        if (c.visibility == View.GONE) continue
+        val lp = c.layoutParams as ViewGroup.MarginLayoutParams
+        px += (of(c) ?: c.measuredHeight.toFloat()) + lp.topMargin + lp.bottomMargin
+    }
+    return px
+}
+
+/** The x-height of [text]'s font from its glyph's outline, device px, unrounded (getTextBounds rounds the ink). */
+internal fun xHeightPx(text: TextView): Float {
+    val path = Path().also { text.paint.getTextPath("x", 0, 1, 0f, 0f, it) }
+    return RectF().also { @Suppress("DEPRECATION") path.computeBounds(it, true) }.let { -it.top }
+}
+
+/**
+ * The line an inline `ha-icon` makes in a block of [text]'s font: [text]'s own line ([linePx]) and the icon's box ([iconPx]
+ * square), its middle half an x-height over the baseline (`vertical-align: middle`), whichever reaches further each way.
+ */
+internal fun iconLinePx(text: TextView, linePx: Float, iconPx: Float): Float {
+    val fm = text.paint.fontMetrics
+    val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, text.textSize, linePx)
+    val half = xHeightPx(text) / 2f
+    return max(above, iconPx / 2f + half) + max(linePx - above, iconPx / 2f - half)
+}

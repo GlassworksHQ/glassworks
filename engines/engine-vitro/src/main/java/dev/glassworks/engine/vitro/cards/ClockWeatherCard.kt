@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -50,7 +51,7 @@ import kotlin.math.roundToInt
  * Icons are the static Meteocons the card bundles ([MeteoconSvg]). The clock ticks on the minute while the card shows
  * ([tick]), stopped on detach, when hidden and while the card waits.
  */
-class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     internal val model = ClockWeatherCardModel(config.raw, HaLocale.current, ctx.haConfig())
     internal val text = ctx.theme.primaryTextColor
     internal val rem = 14f
@@ -164,6 +165,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     /** Each box's height before rounding ([ExactHeights]), for the list's rows. */
     internal val exacts = ExactHeights { it is SpaceBetween }
     private lateinit var column: LinearLayout
+    override val exactHeightPx: Float get() = paddingTop + paddingBottom + exacts.of(column)
 
     init {
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
@@ -175,6 +177,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), 0)
                 lineBox(ctx, this, 24f, 1.2f)
+                exacts.setLines(this, 1.2f * textSize)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         content = LinearLayout(ctx.context).apply {

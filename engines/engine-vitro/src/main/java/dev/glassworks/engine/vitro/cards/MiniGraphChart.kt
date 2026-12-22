@@ -77,7 +77,10 @@ internal class MiniGraphChart(
     }
 
     /** The SVG's height for a width: `width * height / 500`, its viewBox's aspect ratio. */
-    fun heightFor(widthPx: Int): Int = Math.round(widthPx * svgHeight / MiniGraphGraph.SVG_WIDTH).toInt()
+    fun heightFor(widthPx: Int): Int = Math.round(exactHeightFor(widthPx.toFloat()))
+
+    /** [heightFor] an exact width, before rounding. */
+    fun exactHeightFor(widthPx: Float): Float = (widthPx * svgHeight / MiniGraphGraph.SVG_WIDTH).toFloat()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)

@@ -19,6 +19,8 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -40,7 +42,7 @@ import kotlin.math.roundToInt
  * power button), the volume and media controls under it, and the progress bar along the bottom, laid out as a browser
  * lays out the card's flex rows ([MmpLayout]). [MmpConfig] reads the config, [MmpPlayer] the entity and the calls.
  */
-class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val c = MmpConfig(config.raw)
     private val eid = c.entity
     private val unit = 40f * c.scale.toFloat()
@@ -533,6 +535,13 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         // dropdown.js: the name, then the chevron (0.6 unit), inside the button's 8 px slot margins.
         override fun sourceWidth(): Float = w(sourceLabel) + unit * 0.6f + 16f
     }
+
+    /** [MmpLayout]'s own height, never rounded, in the cell's exact width: cover art is as tall as the card is wide (#3469). */
+    override val exactHeightPx: Float
+        get() {
+            val width = ExactOrigin.exactWidthOf(this) ?: return Float.NaN
+            return (input ?: return Float.NaN).let { MmpLayout(unit, borderCss, c.group, measurer).layout(it.at(width / ctx.dp)).height * ctx.dp }
+        }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val wPx = MeasureSpec.getSize(widthMeasureSpec)

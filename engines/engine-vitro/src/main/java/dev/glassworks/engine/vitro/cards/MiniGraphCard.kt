@@ -14,6 +14,8 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -29,7 +31,7 @@ import dev.glassworks.engine.vitro.model.text
  * entity's history with `GET /api/history/period` as the card does, one entity per request, through the session's
  * history read. `native-options.json` lists the options drawn here; any other sends the card to its island.
  */
-class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val mg = MiniGraphConfig(config.raw)
     private val colors = MiniGraphColors(mg, ::cssColor)
     private val text = ctx.theme.primaryTextColor
@@ -47,6 +49,9 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private var boundSecondary = doubleArrayOf(0.0, 0.0)
 
     private val layout = MiniGraphLayout(ctx, mg)
+    /** Its rows before rounding, and the graph's shape in the cell's exact width (#3469); NaN with no exact width. */
+    override val exactHeightPx: Float
+        get() = ExactOrigin.exactWidthOf(this)?.let { layout.exactHeightPx(it - paddingLeft - paddingRight) + paddingTop + paddingBottom } ?: Float.NaN
     private val name = layout.text(1.2f * fh, text, Inter.MEDIUM, 1.6f, cut = true)
     private val icon = MdiIconView(ctx.context)
     private val primary = StateViews(0)

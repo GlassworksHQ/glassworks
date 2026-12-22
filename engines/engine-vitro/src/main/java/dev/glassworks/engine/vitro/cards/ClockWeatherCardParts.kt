@@ -143,19 +143,26 @@ internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
 
     fun set(v: View, h: Float) { leaves[v] = h }
 
+    private val lines = java.util.WeakHashMap<android.widget.TextView, Float>()
+
+    /** A text that wraps, each line [linePx] before rounding. */
+    fun setLines(v: android.widget.TextView, linePx: Float) { lines[v] = linePx }
+
     /** [v]'s least height before rounding (CSS `min-height`), where it has one. */
     fun setMin(v: View, h: Float) { mins[v] = h }
 
     fun of(v: View): Float {
         if (v.visibility == View.GONE) return 0f
         leaves[v]?.let { return it }
-        val g = v as? android.view.ViewGroup ?: return v.height.toFloat()
+        lines[v]?.let { return (v as android.widget.TextView).exactTextPx(it) }
+        // Measured, not laid out: the grid the card is in reads its height before it lays it out.
+        val g = v as? android.view.ViewGroup ?: return v.measuredHeight.toFloat()
         val kids = (0 until g.childCount).map { g.getChildAt(it) }.filter { it.visibility != View.GONE }
         val pads = (g.paddingTop + g.paddingBottom).toFloat()
         val own = when {
             g is android.widget.LinearLayout && g.orientation == android.widget.LinearLayout.VERTICAL -> pads + kids.sumOf { outer(it).toDouble() }.toFloat()
             g is android.widget.LinearLayout || g is android.widget.HorizontalScrollView || maxOfChildren(g) -> pads + (kids.maxOfOrNull(::outer) ?: 0f)
-            else -> return v.height.toFloat()
+            else -> return v.measuredHeight.toFloat()
         }
         // A `min-height` (an empty strip attribute row is its 1em): the exact one where recorded, else the view's.
         return max(own, mins[v] ?: g.minimumHeight.toFloat())

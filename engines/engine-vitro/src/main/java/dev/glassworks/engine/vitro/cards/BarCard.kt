@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -46,7 +47,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
  * [BarCardModel]'s. `animation`, `target`, `minmax`, `width`, `entity_row` and `direction: up` aren't drawn (the compat
  * rule sends them to the island).
  */
-class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val model = BarCardModel(config.raw)
 
     /** One bar's views, for live updates (and tests). */
@@ -79,10 +80,24 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     internal var readState: (String) -> EntityState? = { ctx.store[it] }
     private var drawn = false
 
+    // Nothing between a bar and the card clips (`#states` and its rows set no `overflow`): a name wrapped taller
+    // than its bar runs out of it, above and below, as HA's does ("Li…", "R…", "T…" on a 24 px bar at w150).
+    private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+
+    /** The title's 28.8 CSS px lines and the bars' 22.4 ones, where a bar is as tall as its text (#3469). */
+    override val exactHeightPx: Float
+        get() {
+            val line = 1.6f * 14f * ctx.dp * ctx.theme.fontScale
+            return paddingTop + paddingBottom + col.exactColumnPx { c ->
+                when (c) {
+                    is TextView -> c.exactTextPx(1.2f * c.textSize)
+                    is LinearLayout -> c.exactColumnPx { (it as? BarCardFlex)?.exactLinePx(line) }
+                    else -> null
+                }
+            }
+        }
+
     init {
-        // Nothing between a bar and the card clips (`#states` and its rows set no `overflow`): a name wrapped taller
-        // than its bar runs out of it, above and below, as HA's does ("Li…", "R…", "T…" on a 24 px bar at w150).
-        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         val title = config.raw.opt("title")
         val header = BarCardModel.Js.truthy(title)
         if (header) col.addView(header(BarCardModel.Js.text(BarCardModel.Js.lit(title))), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

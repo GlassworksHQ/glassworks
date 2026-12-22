@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -57,7 +58,7 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
  * while unavailable or unknown, and the name, 16.8 px, pulled up 56 px over the controls. The light button runs
  * `tap_action` (toggle by default) and `hold_action` (more-info); the name has none.
  */
-class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     // Both lines sit on HA's 1.6 line height (26.9 px). HA's name is a plain text node in a centered block: a long one
     // wraps where CSS breaks a line, between words only ([fitName]).
     private val nameView = extLabel(ctx, 16.8f, ctx.theme.primaryTextColor).apply {
@@ -67,6 +68,17 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
     }
     private val labels: LinearLayout
+    private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+
+    /** The brightness' line and the name's are 26.88 CSS px each, unrounded (#3469). */
+    override val exactHeightPx: Float
+        get() {
+            val line = 1.6f * nameView.textSize
+            return paddingTop + paddingBottom + col.exactColumnPx { c ->
+                if (c !== labels) return@exactColumnPx null
+                labels.exactColumnPx { if (it === brightnessView) line else nameView.exactTextPx(line) }
+            }
+        }
 
     /** The name as set (with its line boxes), and the lines [fitName] last made of it for a box of [nameBox] px. */
     private var nameText: CharSequence = ""
@@ -83,7 +95,6 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     private var showsBrightness = false
 
     init {
-        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         // #controls: 16 px around the slider, which sizes itself to the width left ([BrightnessDialView.onMeasure]).
         // `#controls` is a centered flex row and `#slider` keeps its `min-width: 100px`: in a card too narrow for it the
         // dial overflows both sides evenly, over the padding, and only `ha-card { overflow: hidden }` cuts it.
@@ -171,7 +182,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         if (nameText.toString() != name) {
             nameView.text = name
             // Every line of a wrapped name on HA's 1.6 line height.
-            lineBox(ctx, nameView, 16.8f, 1.6f)
+            lineBox(ctx, nameView, 16.8f, 1.6f, cumulative = true)
             nameText = nameView.text
             nameBox = -1
         }
