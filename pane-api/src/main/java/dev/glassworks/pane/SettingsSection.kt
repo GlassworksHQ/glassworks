@@ -273,6 +273,8 @@ sealed interface SettingsItem {
          * camera." points at the camera's use. The Manage page links the line, and a refusal, to that item.
          */
         val see: String? = null,
+        /** This panel's own, as [Text.perPanel]: what is wired to it (a relay), so copying settings never switches it. */
+        val perPanel: Boolean = false,
         val save: (Boolean, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 

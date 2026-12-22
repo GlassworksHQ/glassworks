@@ -1,5 +1,10 @@
 {
   "panel.close": "Zamknij",
+  "panel.relays.one": "Przekaźnik",
+  "panel.relays.title": "Przekaźniki",
+  "panel.relays.relay": "Przekaźnik {n}",
+  "panel.relays.detail": "Home Assistant nie odpowiada. Tutaj nadal możesz przełączać przekaźniki samego panelu.",
+  "panel.relays.unknown": "Nie można teraz odczytać",
   "panel.licenses.title": "Licencje open source",
   "panel.licenses.notices": "Informacje: co jest dołączone, wersje, źródła",
   "panel.licenses.own": "Licencja Glassworks (MIT)",

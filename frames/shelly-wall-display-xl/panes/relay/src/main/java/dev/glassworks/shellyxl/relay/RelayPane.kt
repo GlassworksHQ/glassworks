@@ -8,6 +8,8 @@ import dev.glassworks.esphome.EventEntity
 import dev.glassworks.esphome.SelectEntity
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.pane.LocalRelay
+import dev.glassworks.pane.LocalRelays
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import java.util.concurrent.ScheduledExecutorService
@@ -40,7 +42,7 @@ class RelayPane(
     private val config: RelayConfig = MemoryRelayConfig(),
     private val buttonCount: Int = RelayKeys.BUTTONS.size,
     private val relay2: RelayDriver? = null,
-) : Pane {
+) : Pane, LocalRelays {
     override val id = "relay"
 
     /** Relay 1 as last read: true closed (on), null unknown. */
@@ -68,6 +70,11 @@ class RelayPane(
 
     /** The bezel LED [n] (`1..buttonCount`) as last read: true lit, false off, null unknown. */
     fun ledOn(n: Int): Boolean? = synchronized(lock) { ledStates.getOrNull(n - 1) }
+
+    override val localRelays = listOfNotNull(
+        LocalRelay(1, on = { relayOn }, set = ::setRelay),
+        relay2?.let { LocalRelay(2, on = { relay2On }, set = ::setRelay2) },
+    )
 
     val relayEntity = if (relay2 != null) {
         SwitchEntity(

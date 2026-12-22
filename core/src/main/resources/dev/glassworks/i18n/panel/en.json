@@ -1,5 +1,10 @@
 {
   "panel.close": "Close",
+  "panel.relays.one": "Relay",
+  "panel.relays.title": "Relays",
+  "panel.relays.relay": "Relay {n}",
+  "panel.relays.detail": "Home Assistant isn't answering. You can still switch the panel's own relays here.",
+  "panel.relays.unknown": "Can't be read right now",
   "panel.licenses.title": "Open source licenses",
   "panel.licenses.notices": "Notices: what ships, versions, sources",
   "panel.licenses.own": "Glassworks license (MIT)",

@@ -78,8 +78,8 @@ class ManageApi(
         val item = section?.let { s -> copyItems(s).firstOrNull { if (path != null) it.path == path else it.key == key }?.item }
             ?: return json(req, 404, JSONObject().put("problem", manageText("manage.api.missing")).put("missing", true))
         if (item is SettingsItem.SignIn || item is SettingsItem.Action) return json(req, 422, JSONObject().put("problem", manageText("manage.api.local")))
-        // The panel's own connection and dashboard choice: never overwritten from another panel's page (#466 panel run).
-        if ((item is SettingsItem.Text && item.perPanel) || (item is SettingsItem.Choice && item.perPanel)) return json(req, 422, JSONObject().put("problem", PER_PANEL))
+        // The panel's own connection, dashboard choice and relays: never overwritten from another panel's page (#466 panel run).
+        if ((item is SettingsItem.Text && item.perPanel) || (item is SettingsItem.Choice && item.perPanel) || (item is SettingsItem.Switch && item.perPanel)) return json(req, 422, JSONObject().put("problem", PER_PANEL))
         val raw = f["value"].orEmpty().trim()
         val what = what(section, key)
         question(item, raw)?.takeIf { !answered(f["answer"], owner, section.id, key, raw) }?.let { q ->
@@ -184,6 +184,7 @@ class ManageApi(
             val o = JSONObject().put("key", key).put("title", SettingsChange.titleOf(i))
             when (i) {
                 is SettingsItem.Switch -> i.value().let { on -> o.put("kind", "switch").put("value", if (on) "on" else "off").put("shown", if (on) manageText("manage.on") else manageText("manage.off")).put("restarts", i.restartsApp) }
+                    .also { if (i.perPanel) it.put("copy", false) }
                 is SettingsItem.Slider -> i.value().let { v ->
                     o.put("kind", "slider").put("value", SettingsChange.plain(v)).put("shown", i.shown(v))
                         .put("min", SettingsChange.plain(i.min)).put("max", SettingsChange.plain(i.max)).put("step", SettingsChange.plain(i.step))

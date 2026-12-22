@@ -71,6 +71,9 @@ What works today on real hardware (tested on stock SONOFF `4.7.0` / `ns_relay_4.
   RK809 speaker/microphone, upright 480×480 Rockchip RSCE boot splash, and 480×480 boot animation all run on real
   hardware.
 
+If Home Assistant stops answering, a **Relays** tab appears on the panel's right edge: pull it out to switch them. This
+hasn't been tried on a real panel yet.
+
 ## Hardware
 
 | Specification | Details |

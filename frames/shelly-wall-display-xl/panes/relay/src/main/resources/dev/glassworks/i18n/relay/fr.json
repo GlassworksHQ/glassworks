@@ -13,8 +13,6 @@
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relais",
   "relay.relay_n": "Relais {n}",
-  "relay.on": "Activé",
-  "relay.off": "Désactivé",
   "relay.relay.unknown": "État inconnu : impossible de lire l’état du relais",
   "relay.wall_switch": "Interrupteur mural",
   "relay.closed": "Fermé",
