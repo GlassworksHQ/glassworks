@@ -20,8 +20,10 @@ import java.util.concurrent.Executors
 class OfflineRelays(
     private val root: FrameLayout,
     private val panes: () -> List<Pane>,
-    /** The Home Assistant to ask, or null while there is none to miss (setup hasn't found one, a test's dashboard). */
+    /** The Home Assistant to ask, or null while there is none to miss (the panel is being set up, a test's dashboard). */
     private val homeAssistant: () -> String?,
+    /** Setup's Wi-Fi step covers the screen, on a panel that lost its network: the tab comes without its name. */
+    private val overSetup: () -> Boolean = { false },
     private val answers: (String) -> Boolean = { HomeAssistantReach.answers(it) },
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     checks: Executor? = null,
@@ -76,7 +78,7 @@ class OfflineRelays(
         if (!due && !added) return
         added = true
         if (!screenOn) overlay.close(animate = false)
-        overlay.show(due, relays, dock())
+        overlay.show(due, relays, dock(), quiet = overSetup())
     }
 
     /** Where the timers sit, which the pane's layer in [root] knows. */

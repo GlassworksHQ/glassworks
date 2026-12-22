@@ -35,6 +35,7 @@ class OfflineRelaysTest {
     private var up = true
     private var base: String? = "http://homeassistant.local:8123"
     private var checks = 0
+    private var overSetup = false
     private val states = arrayOf<Boolean?>(true, false)
 
     private inner class RelayPane(n: Int) : Pane, LocalRelays {
@@ -45,7 +46,7 @@ class OfflineRelaysTest {
     private var panes: List<Pane> = listOf(RelayPane(2))
     /** In a window: a view outside one holds its delayed work and its taps. */
     private val root = Robolectric.buildActivity(Activity::class.java).setup().get().let { a -> FrameLayout(a).also(a::setContentView) }
-    private val relays = OfflineRelays(root, { panes }, { base }, { checks++; up }, { now }, { it.run() }, { it.run() })
+    private val relays = OfflineRelays(root, { panes }, { base }, { overSetup }, { checks++; up }, { now }, { it.run() }, { it.run() })
 
     private fun run(seconds: Int, network: Boolean = true, screenOn: Boolean = true) = repeat(seconds / 2) {
         now += 2_000
@@ -145,6 +146,33 @@ class OfflineRelaysTest {
         run(10)
         assertTrue(texts().isEmpty())
         assertEquals("Relays", tab().contentDescription)
+    }
+
+    @Test fun theTabComesWithoutItsNameOverSetupsWifiStep() {
+        overSetup = true
+        run(40, network = false)
+        assertTrue(texts().isEmpty())
+        assertTrue(tab().isClickable)
+        pull()
+        assertEquals(2, toggles().size)
+    }
+
+    @Test fun setupCuttingInDropsTheName() {
+        up = false
+        while (texts().isEmpty()) run(2)
+        overSetup = true
+        run(2)
+        assertTrue(texts().isEmpty())
+        assertTrue(tab().isClickable)
+    }
+
+    @Test fun theTabGoesWhenSetupStarts() {
+        up = false
+        run(40)
+        assertTrue(tab().isClickable)
+        base = null // MainActivity's, while the panel is being set up
+        run(2)
+        assertTrue(views().filterIsInstance<RelaysOverlay>().isEmpty())
     }
 
     @Test fun aDragPullsThePanelOutAndPushesItBack() {

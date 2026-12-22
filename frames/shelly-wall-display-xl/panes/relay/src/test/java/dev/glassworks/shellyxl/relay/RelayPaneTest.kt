@@ -398,27 +398,30 @@ class RelayPaneTest {
         assertEquals(false, p.relayOn)
         assertEquals(true, p.relay2On)
 
-        // Settings page shows both Relay 1 and Relay 2 status rows and covers relay_2.
+        // Settings page has a toggle for Relay 1 and Relay 2 and covers relay_2.
         val section = def.settings(p).single()
         val infos = section.items.filterIsInstance<SettingsItem.Info>()
         assertEquals(
-            listOf("Relay 1" to "Off", "Relay 2" to "On", "Wall switch" to "Not changed since the pane started"),
+            listOf("Wall switch" to "Not changed since the pane started"),
             infos.map { it.title() to it.detail() },
         )
+        val rows = section.items.filterIsInstance<SettingsItem.Switch>().take(2)
+        assertEquals(listOf("Relay 1" to false, "Relay 2" to true), rows.map { it.title to it.value() })
+        assertEquals("the on-screen toggles too (#3524)", listOf(1 to false, 2 to true), p.localRelays.map { it.number to it.on() })
         assertEquals(
             setOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK),
             section.covers,
         )
 
         // Writing relay 2 changes only relay 2; writing relay 1 changes only relay 1.
-        p.setRelay2(false)
+        p.localRelays[1].set(false)
         assertEquals("0", f2.readText())
         assertEquals(false, p.relay2On)
         assertEquals(false, p.relayOn)
         assertEquals(0, writes1)
         assertEquals(1, writes2)
 
-        p.setRelay(true)
+        rows[0].save(true) {}
         assertEquals("1", f1.readText())
         assertEquals(true, p.relayOn)
         assertEquals(false, p.relay2On)

@@ -62,7 +62,7 @@ class RelaysOverlay(context: Context, private val clock: () -> Long, private val
         addView(list, LayoutParams(-1, -2))
     }
 
-    private val label = g.text(16f, Glass.TX, Inter.MEDIUM).apply { setSingleLine(); setPadding(px(8f), 0, px(8f), 0) }
+    private val label = g.text(16f, Glass.TX, Inter.MEDIUM).apply { setSingleLine(); setPadding(px(8f), 0, px(8f), 0); visibility = GONE }
     /** What shows of the tab; [tab] around it is the larger area a finger can hit. */
     private val handle = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -80,8 +80,8 @@ class RelaysOverlay(context: Context, private val clock: () -> Long, private val
     }
 
     init {
-        // Over the connecting screen, the dashboard, the panes' layers and setup (20 dp), which covers a panel that
-        // lost its Wi-Fi; under the settings menu (24 dp).
+        // Over the connecting screen, the dashboard, the panes' layers and setup's Wi-Fi step (20 dp), which covers a
+        // panel that lost its Wi-Fi; under the settings menu (24 dp).
         elevation = 22 * g.dp
         addView(scrim, LayoutParams(-1, -1))
         addView(panel, LayoutParams(-1, -1, Gravity.RIGHT))
@@ -157,9 +157,10 @@ class RelaysOverlay(context: Context, private val clock: () -> Long, private val
 
     /**
      * The tab shows for [relays] while [due], clear of the timers at [dock]. A panel already open stays until it is
-     * closed, so no toggle goes from under a finger.
+     * closed, so no toggle goes from under a finger. [quiet]: only the icon, since the name would cover the text of
+     * setup's Wi-Fi step.
      */
-    fun show(due: Boolean, relays: List<LocalRelay>, dock: RectF? = null) {
+    fun show(due: Boolean, relays: List<LocalRelay>, dock: RectF? = null, quiet: Boolean = false) {
         val same = relays.map { it.number } == this.relays.map { it.number }
         this.relays = relays
         if (dock != this.dock) { this.dock = dock; place() }
@@ -168,7 +169,7 @@ class RelaysOverlay(context: Context, private val clock: () -> Long, private val
         this.due = due && relays.isNotEmpty()
         tab.contentDescription = title()
         if (rows.isNotEmpty()) { if (same) refresh() else fill() }
-        if (came && !isOpen) peek()
+        if (quiet) { if (label.visibility != GONE) rest() } else if (came && !isOpen) peek()
         sync()
     }
 
@@ -285,6 +286,7 @@ class RelaysOverlay(context: Context, private val clock: () -> Long, private val
         list.addView(g.heading(24f).apply { text = title() })
         list.addView(g.text(15f, Glass.MU).apply { text = T("panel.relays.detail"); setLineSpacing(0f, 1.2f) },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f); bottomMargin = px(10f) })
+        list.addView(View(context), LinearLayout.LayoutParams(1, 0, 1f)) // the toggles level with the tab, where the finger is
         rows = relays.map { r -> row(r).also { list.addView(it.view, LinearLayout.LayoutParams(-1, -2)) } }
         list.addView(View(context), LinearLayout.LayoutParams(1, 0, 1f)) // Close at the bottom
         list.addView(g.plain(T("panel.close")).apply { setOnClickListener { close() } },

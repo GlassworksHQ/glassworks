@@ -157,6 +157,12 @@ class SetupOverlay(
      */
     val needsHomeAssistant: Boolean get() = model?.let { SetupFlow.HA !in it.done || it.signinMoved } == true
 
+    /**
+     * Up to set the panel up, rather than over a panel that is set up and only lost its Wi-Fi: that one is on the Wi-Fi
+     * step with Home Assistant's done, and its relays stay in reach (#3524).
+     */
+    val settingUp: Boolean get() = isShowing && (needsHomeAssistant || model?.step != SetupFlow.WIFI)
+
     /** True while visible (including the Done fade-out). */
     var isShowing = false
         private set

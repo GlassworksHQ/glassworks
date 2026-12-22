@@ -247,10 +247,11 @@ open class MainActivity : Activity() {
         }
     }
 
-    /** The panel's own relays, on screen while Home Assistant is unreachable (#3524). */
+    /** The panel's own relays, on screen while Home Assistant is unreachable (#3524), but not while the panel is being set up. */
     private val offlineRelays by lazy {
         dev.glassworks.relays.OfflineRelays(root, { glassworks.panes },
-            homeAssistant = { prefs.haBase.takeIf { touchScreen && !setupPreview && glassworks.screen.testDashboard == null } })
+            homeAssistant = { prefs.haBase.takeIf { touchScreen && !setupPreview && !setupOverlay.settingUp && glassworks.screen.testDashboard == null } },
+            overSetup = { setupOverlay.isShowing })
     }
 
     private val presenceSensor by lazy { glassworks.presence.ownSensor(this) }
