@@ -2,6 +2,8 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import { SAMPLE_DASHBOARD, auditDashboard, type VitroAuditResult } from "@/lib/vitroCompat";
+import { useT } from "@/i18n/client";
+import { rich } from "@/i18n/rich";
 import { manage as m } from "./Manage";
 import s from "./VitroAudit.module.css";
 
@@ -15,6 +17,7 @@ function Ticked({ text }: { text: string }) {
 }
 
 export function VitroAudit({ featured = false }: { featured?: boolean }) {
+  const t = useT();
   const [text, setText] = useState("");
   const deferred = useDeferredValue(text);
   const result = useMemo(() => (deferred.trim() === "" ? null : auditDashboard(deferred)), [deferred]);
@@ -23,11 +26,11 @@ export function VitroAudit({ featured = false }: { featured?: boolean }) {
     <section id="vitro-check" className={featured ? `${s.section} ${s.featured}` : s.section} aria-labelledby="vitro-check-heading">
       <div className={s.head}>
         {!featured && <span className="label">Vitro compatibility check</span>}
-        <h2 id="vitro-check-heading">Will your dashboard run natively?</h2>
+        <h2 id="vitro-check-heading">{t("audit.title")}</h2>
         {featured ? (
           <>
-            <p>Paste your Home Assistant dashboard or try the sample. See which cards Vitro draws on Android and which need a browser view.</p>
-            <p className={s.rules}>The <a href="/vitro-compat.json">compatibility rules</a> assume your custom cards and card-mod are installed.</p>
+            <p>{t("audit.lede")}</p>
+            <p className={s.rules}>{rich(t, "audit.rules", { rules: <a href="/vitro-compat.json">{t("audit.rules.link")}</a> })}</p>
           </>
         ) : (
           <p>
@@ -40,23 +43,23 @@ export function VitroAudit({ featured = false }: { featured?: boolean }) {
           <span className={s.badge} aria-hidden="true">
             ●
           </span>
-          {featured ? "Your dashboard stays in this browser." : "Runs 100% in your browser — your dashboard YAML never leaves your device."}
+          {featured ? t("audit.private") : "Runs 100% in your browser — your dashboard YAML never leaves your device."}
         </p>
       </div>
 
       <div className={`${m.card} ${s.card}`}>
-        {featured && <noscript>Enable JavaScript to check your dashboard locally.</noscript>}
+        {featured && <noscript>{t("audit.noscript")}</noscript>}
         <div className={s.bar}>
           <label htmlFor="vitro-check-input" className={s.label}>
-            Dashboard YAML or JSON
+            {t("audit.input")}
           </label>
           <div className={s.actions}>
             <button type="button" className={s.btn} onClick={() => { setText(SAMPLE_DASHBOARD); }}>
-              Load sample
+              {t("audit.sample")}
             </button>
             {text !== "" && (
               <button type="button" className={s.btn} onClick={() => { setText(""); }}>
-                Clear
+                {t("audit.clear")}
               </button>
             )}
           </div>
@@ -74,9 +77,9 @@ export function VitroAudit({ featured = false }: { featured?: boolean }) {
         />
 
         <div className={s.result} role="status" aria-live="polite">
-          {!result && <p className={s.hint}>{featured ? "Results appear as you type." : "Paste a dashboard above, or load the sample. The result shows up as you type."}</p>}
+          {!result && <p className={s.hint}>{featured ? t("audit.live") : "Paste a dashboard above, or load the sample. The result shows up as you type."}</p>}
 
-          {result && !result.ok && <p className={s.error}>{result.error}</p>}
+          {result && !result.ok && <p className={s.error} lang="en">{result.error}</p>}
 
           {result?.ok && (
             <>
@@ -84,8 +87,8 @@ export function VitroAudit({ featured = false }: { featured?: boolean }) {
 
               {result.triggers.length > 0 && (
                 <div className={s.group}>
-                  <h3>{featured ? "Why these cards use a browser view" : "Cards that boot GeckoView"}</h3>
-                  <ul className={s.list}>
+                  <h3>{featured ? t("audit.why") : "Cards that boot GeckoView"}</h3>
+                  <ul className={s.list} lang="en">
                     {result.triggers.map((t, i) => (
                       <li key={`${t.path}-${i}`}>
                         <code>{t.type}</code>
@@ -103,8 +106,8 @@ export function VitroAudit({ featured = false }: { featured?: boolean }) {
 
               {result.warnings.length > 0 && (
                 <div className={s.group}>
-                  <h3>Notes</h3>
-                  <ul className={s.list}>
+                  <h3>{t("audit.notes")}</h3>
+                  <ul className={s.list} lang="en">
                     {result.warnings.map((w, i) => (
                       <li key={`${w}-${i}`}>
                         <span>
@@ -124,9 +127,10 @@ export function VitroAudit({ featured = false }: { featured?: boolean }) {
 }
 
 function CardBreakdown({ result }: { result: VitroAuditResult }) {
+  const t = useT();
   const { tier1, tier2, tier3 } = result.totals;
   const native = tier1 + tier2;
-  if (!result.views.length) return <p className={s.hint}>This dashboard has no views yet.</p>;
+  if (!result.views.length) return <p className={s.hint}>{t("audit.noViews")}</p>;
   return (
     <>
       {native + tier3 > 0 && (
@@ -135,18 +139,18 @@ function CardBreakdown({ result }: { result: VitroAuditResult }) {
             <span style={{ flex: native }} />
             <span style={{ flex: tier3 }} />
           </div>
-          <span>{native} native</span>
-          <span>{tier3} in a browser view</span>
+          <span>{t("audit.native.count", { count: native })}</span>
+          <span>{t("audit.web.count", { count: tier3 })}</span>
         </div>
       )}
       {result.views.some((view) => view.checkOnPanel) && (
-        <p className={s.check}>Check generated views in Settings → Home Assistant & dashboard → Vitro details on your device. Their cards depend on your Home Assistant entities.</p>
+        <p className={s.check}>{t("audit.generated")}</p>
       )}
       <ul className={s.views}>
         {result.views.map((view, index) => (
           <li key={`${view.name}-${index}`}>
             <span>{view.name}</span>
-            <span>{view.checkOnPanel ? "Check on device" : view.native ? "Native" : `${view.tier3} in a browser view`}</span>
+            <span>{view.checkOnPanel ? t("audit.onDevice") : view.native ? t("audit.native") : t("audit.web.count", { count: view.tier3 })}</span>
           </li>
         ))}
       </ul>

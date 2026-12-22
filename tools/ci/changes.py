@@ -226,10 +226,12 @@ RULES = {
         'branding/sonoff-nspanel-pro-gen2', 'frames/sonoff-nspanel-pro-gen2/design/frame.json',
         'frames/aqara-s1-plus/design/frame.json', 'frames/lululemon-mirror/design/frame.json')),
     # site/scripts/api-docs.mjs reads the libraries' build files and gradle.properties; site's tests also check
-    # Vitro's compat lists (SITE_VITRO_COMPAT).
+    # Vitro's compat lists (SITE_VITRO_COMPAT). It formats its text with Kiln's i18n package, and /shards shows the
+    # shard catalog, each shard's icon and the app's own line for it.
     'site': Rule('site', when=(
         'site', 'packages', 'frames', 'docs', 'tools/perf/grade.ts', 'tools/perf/page/rubric.json', '**/*.md',
-        'libs/*/build.gradle.kts', 'libs/*/gradle.properties') + SITE_VITRO_COMPAT, on_delete=True),
+        'libs/*/build.gradle.kts', 'libs/*/gradle.properties', 'kiln/packages/i18n', 'shards/catalog.json',
+        'shards/*/src/main/shard/icon.svg', 'core/src/main/resources/dev/glassworks/i18n/shards') + SITE_VITRO_COMPAT, on_delete=True),
 }
 
 

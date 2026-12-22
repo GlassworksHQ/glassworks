@@ -136,7 +136,7 @@
   },
   "ratings": {
     "difficulty": {
-      "value": "moderate",
+      "value": "medium",
       "detail": "Automatic browser install in Chrome or Edge over the internal USB-C port; opening the back cover is needed to reach USB-C and the internal UBOOT button"
     },
     "reversible": {

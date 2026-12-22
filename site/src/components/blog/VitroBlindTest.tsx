@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useLang, useT } from "@/i18n/client";
+import { decimal } from "@/i18n/numbers";
 import s from "./VitroBlindTest.module.css";
 
 export interface BlindRound {
   id: string;
+  /** what it shows: its text is `blind.round.<label>` */
   label: string;
   aSrc: string;
   bSrc: string;
@@ -12,7 +15,8 @@ export interface BlindRound {
   aIsVitro: boolean;
   initialSwap: boolean;
   wide?: boolean;
-  matchPct: string;
+  /** how much of the two pictures is the same, in percent */
+  match: string;
 }
 
 export type BonusRoundKind = "scroll" | "restart";
@@ -26,55 +30,55 @@ export const ENABLED_BONUS_ROUNDS: readonly BonusRoundKind[] = ["scroll", "resta
 export const VITRO_BLIND_ROUNDS: readonly BlindRound[] = [
   {
     id: "r1",
-    label: "Thermostat",
+    label: "thermostat",
     aSrc: "/blog/vitro-game/r1-a.webp",
     bSrc: "/blog/vitro-game/r1-b.webp",
     diffSrc: "/blog/vitro-game/r1-diff.webp",
     aIsVitro: true,
     initialSwap: false,
-    matchPct: "98.8% match",
+    match: "98.8",
   },
   {
     id: "r2",
-    label: "Weather forecast",
+    label: "weather",
     aSrc: "/blog/vitro-game/r2-a.webp",
     bSrc: "/blog/vitro-game/r2-b.webp",
     diffSrc: "/blog/vitro-game/r2-diff.webp",
     aIsVitro: false,
     initialSwap: false,
-    matchPct: "97.5% match",
+    match: "97.5",
   },
   {
     id: "r3",
-    label: "Statistics graph",
+    label: "graph",
     aSrc: "/blog/vitro-game/r3-a.webp",
     bSrc: "/blog/vitro-game/r3-b.webp",
     diffSrc: "/blog/vitro-game/r3-diff.webp",
     aIsVitro: true,
     initialSwap: true,
-    matchPct: "95.5% match",
+    match: "95.5",
   },
   {
     id: "r4",
-    label: "Bubble Card",
+    label: "bubble",
     aSrc: "/blog/vitro-game/r4-a.webp",
     bSrc: "/blog/vitro-game/r4-b.webp",
     diffSrc: "/blog/vitro-game/r4-diff.webp",
     aIsVitro: false,
     initialSwap: true,
     wide: true,
-    matchPct: "99.4% match",
+    match: "99.4",
   },
   {
     id: "r5",
-    label: "Wall panel",
+    label: "panel",
     aSrc: "/blog/vitro-game/r5-a.webp",
     bSrc: "/blog/vitro-game/r5-b.webp",
     diffSrc: "/blog/vitro-game/r5-diff.webp",
     aIsVitro: true,
     initialSwap: false,
     wide: true,
-    matchPct: "97.6% match",
+    match: "97.6",
   },
 ];
 
@@ -94,6 +98,7 @@ const RESTART_WEB_USABLE_S = 15.5; // Restart usable 15519 ms
 const RESTART_CYCLE_S = 18.5; // Hold 3 s after both are ready, then loop
 
 function ScrollPreview({ smooth }: { smooth: boolean }) {
+  const t = useT();
   const trackRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const lagCurtainRef = useRef<HTMLDivElement>(null);
@@ -161,7 +166,7 @@ function ScrollPreview({ smooth }: { smooth: boolean }) {
       <div className={s.scrollFadeTop} />
       <div ref={trackRef} className={s.scrollTrack}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img ref={imgRef} src={SCROLL_SRC} alt="Scrolling dashboard preview" loading="eager" />
+        <img ref={imgRef} src={SCROLL_SRC} alt={t("blind.scrolling")} loading="eager" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={SCROLL_SRC} alt="" aria-hidden="true" loading="eager" />
       </div>
@@ -172,6 +177,8 @@ function ScrollPreview({ smooth }: { smooth: boolean }) {
 }
 
 function RestartPreview({ isVitro, replayKey }: { isVitro: boolean; replayKey: number }) {
+  const t = useT();
+  const lang = useLang();
   const [elapsedSec, setElapsedSec] = useState(0);
 
   useEffect(() => {
@@ -205,21 +212,21 @@ function RestartPreview({ isVitro, replayKey }: { isVitro: boolean; replayKey: n
   const isReady = elapsedSec >= usableAt;
   const shownClock = Math.min(elapsedSec, usableAt).toFixed(1);
 
-  let statusText = "Starting app…";
+  let statusText = t("blind.starting");
   if (isReady) {
-    statusText = `Usable · ${usableAt.toFixed(1)} s`;
+    statusText = t("blind.usable", { time: decimal(lang, usableAt.toFixed(1)) });
   } else if (isVitro) {
-    statusText = elapsedSec < ttidAt ? "Starting app…" : "Connecting to Home Assistant…";
+    statusText = elapsedSec < ttidAt ? t("blind.starting") : t("blind.connecting");
   } else if (elapsedSec < ttidAt) {
-    statusText = "Starting app…";
+    statusText = t("blind.starting");
   } else if (elapsedSec < RESTART_WEB_ENGINE_S) {
-    statusText = "Starting browser engine…";
+    statusText = t("blind.engine");
   } else if (elapsedSec < 9.5) {
-    statusText = "Loading Home Assistant…";
+    statusText = t("blind.loading");
   } else if (elapsedSec < 13.0) {
-    statusText = "Still loading…";
+    statusText = t("blind.still");
   } else {
-    statusText = "Almost there…";
+    statusText = t("blind.almost");
   }
 
   return (
@@ -229,7 +236,7 @@ function RestartPreview({ isVitro, replayKey }: { isVitro: boolean; replayKey: n
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={isVitro ? RESTART_VITRO_IMG : RESTART_WEB_IMG}
-            alt="Dashboard loaded after app restart"
+            alt={t("blind.loaded")}
             loading="eager"
           />
           <span className={s.bootReadyPill}>{statusText}</span>
@@ -237,25 +244,26 @@ function RestartPreview({ isVitro, replayKey }: { isVitro: boolean; replayKey: n
       ) : (
         <div className={s.bootWaiting}>
           <div className={elapsedSec >= ttidAt ? s.bootSpinner : s.bootBlankDot} aria-hidden="true" />
-          <span className={s.bootClock}>{shownClock} s</span>
+          <span className={s.bootClock}>{decimal(lang, shownClock)} s</span>
           <span className={s.bootStatus}>{statusText}</span>
         </div>
       )}
       <span className={s.bootScaleTag} aria-hidden="true">
-        1× real time
+        {t("blind.realTime")}
       </span>
     </div>
   );
 }
 
+/** The text that goes with a score: `blind.verdict.<this>`. */
 export function scoreVerdict(correct: number, total: number): string {
-  if (correct <= 2) return "Coin-flip territory. Native Android fooled you.";
-  if (correct === 3) return "Barely above a coin flip.";
-  if (correct === total - 1) return "Sharp eyes. You caught the sub-pixel antialiasing.";
-  return "Either you have font-rasterizer vision or you got very lucky.";
+  if (correct <= 2) return "coin";
+  if (correct === 3) return "barely";
+  if (correct === total - 1) return "sharp";
+  return "lucky";
 }
 
-export function buildShareText(results: boolean[], bonusResults?: boolean | boolean[]): string {
+export function buildShareText(title: string, results: boolean[], bonusResults?: boolean | boolean[]): string {
   const correct = results.filter(Boolean).length;
   const squares = results.map((ok) => (ok ? "🟩" : "🟥")).join("");
   const bonuses =
@@ -268,13 +276,15 @@ export function buildShareText(results: boolean[], bonusResults?: boolean | bool
   const bonusTag = bonusIcons ? ` (+ ${bonusIcons})` : "";
   const bonusSuffix = bonusIcons ? ` ${bonusIcons}` : "";
   return [
-    `Browser or Vitro? ${correct}/${results.length}${bonusTag}`,
+    `${title} ${correct}/${results.length}${bonusTag}`,
     `${squares}${bonusSuffix}`,
     "https://www.glassworks.dev/blog/vitro#browser-or-vitro",
   ].join("\n");
 }
 
 export function VitroBlindTest() {
+  const t = useT();
+  const lang = useLang();
   const stillCount = VITRO_BLIND_ROUNDS.length;
   const bonusCount = ENABLED_BONUS_ROUNDS.length;
   const totalSteps = stillCount + bonusCount;
@@ -299,6 +309,7 @@ export function VitroBlindTest() {
   const bonusKind: BonusRoundKind | null = bonusPos >= 0 ? ENABLED_BONUS_ROUNDS[bonusPos] : null;
   const isBonus = bonusKind !== null;
   const round = isBonus ? null : VITRO_BLIND_ROUNDS[index];
+  const roundName = round ? t(`blind.round.${round.label}`) : "";
 
   const left = round
     ? swaps[index]
@@ -364,7 +375,7 @@ export function VitroBlindTest() {
   const handleCopy = async () => {
     const finals = roundResults.map((r) => Boolean(r));
     const bonusFinals = bonusResults.map((r) => Boolean(r));
-    const text = buildShareText(finals, bonusFinals.length ? bonusFinals : undefined);
+    const text = buildShareText(t("blind.title"), finals, bonusFinals.length ? bonusFinals : undefined);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -376,48 +387,48 @@ export function VitroBlindTest() {
 
   const finalResults = roundResults.map((r) => Boolean(r));
   const finalScore = finalResults.filter(Boolean).length;
-  const bonusLabel = bonusCount > 1 ? `Bonus ${bonusPos + 1}/${bonusCount}` : "Bonus";
+  const bonusLabel = bonusCount > 1 ? `${t("blind.bonus")} ${bonusPos + 1}/${bonusCount}` : t("blind.bonus");
 
   const nextButtonLabel = (() => {
-    if (index + 1 >= totalSteps) return "Score →";
-    if (index + 1 === stillCount) return bonusCount > 1 ? "Bonus rounds →" : "Bonus round →";
-    if (isBonus) return "Next bonus →";
-    return "Next →";
+    if (index + 1 >= totalSteps) return `${t("blind.next.score")} →`;
+    if (index + 1 === stillCount) return `${t("blind.next.bonuses", { count: bonusCount })} →`;
+    if (isBonus) return `${t("blind.next.bonus")} →`;
+    return `${t("blind.next")} →`;
   })();
 
   const bonusPrompt =
     bonusKind === "scroll"
-      ? "Okay, watch them scroll. Pick Vitro."
-      : "App restart (process start to usable dashboard, 1× real time). Pick Vitro.";
+      ? t("blind.scroll.pick")
+      : t("blind.restart.pick");
 
   const bonusBadgeText = (isVitro: boolean) => {
     if (bonusKind === "scroll") {
-      return isVitro ? "Vitro · 58 fps" : "Browser · ~23 fps (3.6 page)";
+      return isVitro ? "Vitro · 58 fps" : t("blind.badge.scroll");
     }
-    return isVitro ? "Vitro · 2.8 s" : "Browser · 15.5 s";
+    return isVitro ? `Vitro · ${decimal(lang, "2.8 s")}` : t("blind.badge.restart");
   };
 
   const bonusVerdictText = () => {
     if (bonusKind === "scroll") {
       return currentCorrect
-        ? "Easy one. Vitro draws every frame at 58 fps while the browser slides at ~23 fps over cards redrawing 3.6 times a second."
-        : "You picked ~23 fps sliding over lagging 3.6 fps card redraws? Respect the chaos.";
+        ? t("blind.scroll.right")
+        : t("blind.scroll.wrong");
     }
     return currentCorrect
-      ? "Not even close. Vitro is usable in 2.8 seconds while GeckoView keeps loading for another 12.7 seconds."
-      : "You waited 15.5 seconds and still picked the browser? You have the patience of a saint.";
+      ? t("blind.restart.right")
+      : t("blind.restart.wrong");
   };
 
   const bonusStatText =
     bonusKind === "scroll"
-      ? "~2.5× smoother on screen · 57.9 vs. 3.6 fps page redraws (S1 Plus)"
-      : "5.6× faster app restart · 2.8 s vs. 15.5 s process to usable (S1 Plus)";
+      ? t("blind.scroll.stat")
+      : t("blind.restart.stat");
 
   return (
-    <section id="browser-or-vitro" className={s.wrap} aria-label="Browser or Vitro blind comparison game">
+    <section id="browser-or-vitro" className={s.wrap} aria-label={t("blind.label")}>
       <div className={s.top}>
         <div>
-          <h3 className={s.title}>Browser or Vitro?</h3>
+          <h3 className={s.title}>{t("blind.title")}</h3>
           {!done && (
             <p className={s.sub}>
               {isBonus ? (
@@ -426,12 +437,12 @@ export function VitroBlindTest() {
                   {bonusPrompt}
                 </>
               ) : (
-                `${round!.label} · Pick Vitro`
+                `${roundName} · ${t("blind.pick")}`
               )}
             </p>
           )}
         </div>
-        <div className={s.pips} aria-label="Progress">
+        <div className={s.pips} aria-label={t("blind.progress")}>
           <span className={s.pipLabel}>
             {done ? `${finalScore}/${stillCount}` : isBonus ? bonusLabel : `${index + 1}/${stillCount}`}
           </span>
@@ -453,7 +464,7 @@ export function VitroBlindTest() {
               <span
                 key={kind}
                 className={`${s.pipBonus} ${active ? s.pipBonusActive : ""}`}
-                title={kind === "scroll" ? "Bonus: scrolling" : "Bonus: app restart"}
+                title={kind === "scroll" ? t("blind.bonus.scroll") : t("blind.bonus.restart")}
                 aria-hidden="true"
               >
                 {kind === "scroll" ? "⚡" : "⏱"}
@@ -488,7 +499,7 @@ export function VitroBlindTest() {
                   className={cardCls}
                   disabled={revealed}
                   onClick={() => handlePick(side)}
-                  aria-label={`Option ${label}: choose as Vitro`}
+                  aria-label={t("blind.option.choose", { option: label })}
                 >
                   {bonusKind === "scroll" ? (
                     <ScrollPreview smooth={data.isVitro} />
@@ -497,14 +508,14 @@ export function VitroBlindTest() {
                   ) : (
                     <div className={s.imgFrame}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={data.src} alt={`${round!.label}, option ${label}`} loading="eager" />
+                      <img src={data.src} alt={t("blind.option", { round: roundName, option: label })} loading="eager" />
                     </div>
                   )}
                   <div className={s.choiceBar}>
                     <span>{label}</span>
                     {revealed && (
                       <span className={data.isVitro ? s.badgeVitro : s.badgeWeb}>
-                        {isBonus ? bonusBadgeText(data.isVitro) : data.isVitro ? "Vitro" : "Browser"}
+                        {isBonus ? bonusBadgeText(data.isVitro) : data.isVitro ? "Vitro" : t("blind.browser")}
                       </span>
                     )}
                   </div>
@@ -516,14 +527,14 @@ export function VitroBlindTest() {
           {bonusKind === "restart" && currentPick === null && (
             <div className={s.bootControls}>
               <span className={s.footHint}>
-                Measured on Aqara S1 Plus (app restart, not full Android OS power-on boot). Pick anytime.
+                {t("blind.measured")}
               </span>
               <button
                 type="button"
                 className={s.btnGhost}
                 onClick={() => setRestartReplayKey((k) => k + 1)}
               >
-                Replay timer
+                {t("blind.replay")}
               </button>
             </div>
           )}
@@ -532,16 +543,16 @@ export function VitroBlindTest() {
             <div className={s.reveal} role="status" aria-live="polite">
               <div className={s.revealHead}>
                 <span className={currentCorrect ? s.verdictOk : s.verdictMiss}>
-                  {isBonus ? bonusVerdictText() : currentCorrect ? "Nice catch." : "Fooled you."}
+                  {isBonus ? bonusVerdictText() : currentCorrect ? t("blind.right") : t("blind.wrong")}
                 </span>
-                <span className={s.stat}>{isBonus ? bonusStatText : round!.matchPct}</span>
+                <span className={s.stat}>{isBonus ? bonusStatText : t("blind.match", { percent: decimal(lang, round!.match) })}</span>
               </div>
 
               {!isBonus && showDiff && (
                 <div className={s.diffBox}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={round!.diffSrc} alt={`10x pixel diff for ${round!.label}`} />
-                  <span className={s.diffCap}>10× pixel diff</span>
+                  <img src={round!.diffSrc} alt={t("blind.diff.of", { round: roundName })} />
+                  <span className={s.diffCap}>{t("blind.diff")}</span>
                 </div>
               )}
 
@@ -551,7 +562,7 @@ export function VitroBlindTest() {
                 </button>
                 {!isBonus && (
                   <button type="button" className={s.btnGhost} onClick={() => setShowDiff((v) => !v)}>
-                    {showDiff ? "Hide diff" : "10× pixel diff"}
+                    {showDiff ? t("blind.diff.hide") : t("blind.diff")}
                   </button>
                 )}
                 {bonusKind === "restart" && (
@@ -560,7 +571,7 @@ export function VitroBlindTest() {
                     className={s.btnGhost}
                     onClick={() => setRestartReplayKey((k) => k + 1)}
                   >
-                    Replay timer
+                    {t("blind.replay")}
                   </button>
                 )}
               </div>
@@ -578,13 +589,13 @@ export function VitroBlindTest() {
               {bonusCount > 0 ? ` ${bonusResults.map((ok) => (ok ? "⚡" : "🐢")).join("")}` : ""}
             </span>
           </div>
-          <p className={s.summaryVerdict}>{scoreVerdict(finalScore, stillCount)}</p>
+          <p className={s.summaryVerdict}>{t(`blind.verdict.${scoreVerdict(finalScore, stillCount)}`)}</p>
           <div className={s.actions}>
             <button type="button" className={s.btnPrimary} onClick={handleCopy}>
-              {copied ? "Copied!" : "Copy result"}
+              {copied ? t("blind.copied") : t("blind.copy")}
             </button>
             <button type="button" className={s.btnGhost} onClick={handleReset}>
-              Play again
+              {t("blind.again")}
             </button>
           </div>
         </div>

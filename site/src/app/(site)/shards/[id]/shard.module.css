@@ -1,0 +1,8 @@
+.acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.key { font-size: 13px; overflow-wrap: anywhere; }
+.steps { padding: 22px 24px; }
+.steps h2 { font-size: 18px; font-weight: 500; }
+.steps ol { margin: 14px 0; padding-left: 22px; display: grid; gap: 14px; color: var(--ink-sky); }
+.steps li > * { display: block; color: var(--fg); }
+.steps b { font-weight: 500; }
+.steps li > span, .steps > p { color: var(--muted); font-size: 15px; }

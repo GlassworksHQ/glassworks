@@ -2,17 +2,15 @@
 
 import { useSyncExternalStore } from "react";
 import s from "./Shell.module.css";
+import { THEME_KEY as KEY } from "./themeScript";
 
 /*
  * The theme follows the OS until someone picks one here. The pick is <html data-theme>, kept in
  * localStorage and set before the first paint by THEME_SCRIPT, so a pinned theme never flashes.
  */
 type Theme = "system" | "light" | "dark";
-const KEY = "theme";
 const NEXT: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
 const NAME: Record<Theme, string> = { system: "Theme: system", light: "Theme: light", dark: "Theme: dark" };
-
-export const THEME_SCRIPT = `try{var t=localStorage.getItem("${KEY}");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
 
 const listeners = new Set<() => void>();
 const read = (): Theme => (document.documentElement.dataset.theme as Theme | undefined) ?? "system";
