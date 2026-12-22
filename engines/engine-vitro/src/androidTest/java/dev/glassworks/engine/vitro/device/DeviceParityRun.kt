@@ -115,6 +115,9 @@ class DeviceParityRun {
      */
     private var webCalendarScrolls: Map<Int, List<Double>> = emptyMap()
 
+    /** The cards the web probe has at a whole px on this screen, which Vitro then starts from the same one ([WholeTops]). */
+    private var webTops = WholeTops.Web(null)
+
     @Test
     fun drawBatches() {
         val args = InstrumentationRegistry.getArguments()
@@ -320,7 +323,10 @@ class DeviceParityRun {
         // in HA and in Vitro, as it did at 1 ms past, and read "12:34" in Vitro at the instant itself (PR #1419's run on
         // 6335496c3).
         val frozenAt = batch.optLong("now", 0L)
-        if (engine == "web") webCalendarScrolls = emptyMap()
+        if (engine == "web") {
+            webCalendarScrolls = emptyMap()
+            webTops = WholeTops.Web(null)
+        }
         if (engine == "vitro") if (frozenAt > 0) VitroClock.hold(frozenAt) else VitroClock.reset()
         // HA's page is a fresh one for each screen, and so is its timeline's map of generic state colors (one graph color
         // per state value, in the order the page first meets them: timeline-color.ts's module-level stateColorMap). Vitro's
@@ -348,7 +354,9 @@ class DeviceParityRun {
         var controlsHold: AutoCloseable? = null
         // Cover opening and attachment too. A hidden Gecko page keeps polling, and a Vitro page keeps its socket.
         var opened: Page? = null
+        val wholeTops = if (engine == "vitro") WholeTops(activity.root, webTops) else null
         try {
+            wholeTops?.let { w -> onMain { activity.root.viewTreeObserver.addOnGlobalLayoutListener(w) } }
             val page = onMain {
                 handoff = if (passive) HandoffProbe(batch, control) else null
                 activity.root.removeAllViews()
@@ -937,7 +945,10 @@ class DeviceParityRun {
             }
             if (passive && (!dialogOpen || finalDump.optJSONArray("slots")?.length() != 1)) ready = false
             if (stringsError != null) ready = false
-            if (engine == "web" && !dialogOpen && !toastOpen) webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)
+            if (engine == "web" && !dialogOpen && !toastOpen) {
+                webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)
+                webTops = WholeTops.Web(finalDump)
+            }
             var cap: Bitmap = repinned ?: shot ?: prev ?: screenshot()
             val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))
             // A capture of one flat fill in the color the page was opened with (pure black, or white for a light
@@ -1031,6 +1042,7 @@ class DeviceParityRun {
             talkPlayer.close()
             controlsHold?.let { h -> onMain { h.close() } }
             onMain {
+                wholeTops?.let { activity.root.viewTreeObserver.removeOnGlobalLayoutListener(it) }
                 handoff = null
                 try {
                     opened?.let { VitroDump.vitroView(it.view)?.toastsHost?.clear() }

@@ -6,10 +6,15 @@ package dev.glassworks.engine.vitro.parity
 
 import android.app.Activity
 import android.app.Application
+import android.view.View
+import android.widget.TextView
+import dev.glassworks.engine.vitro.device.WholeTops
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -34,24 +39,71 @@ class ExactScreensTest {
     @Test fun anErrorCardInAStackKeepsTheRowsUnderItExact() = check("b726")
     @Test fun anErrorCardAndAnEmptyLayoutCardAmongGaugesKeepTheRowsUnderThemExact() = check("b616")
 
-    private fun check(screen: String) {
+    // The device run's own alignment (WholeTops): the screens of #3501, #3495 and #3497 where HA's card was moved to a
+    // whole px and Vitro's wasn't.
+    @Test fun picturesHaHasAtAWholePxAreAsTallAsThere() = aligned("b210", heights = true)
+    @Test fun graphsHaHasAtAWholePxAreDrawnFromIt() = aligned("b063a")
+    @Test fun stacksHaHasAtAWholePxAreDrawnFromIt() = aligned("b734")
+
+    /**
+     * Each card HA's page has at a whole px, drawn as at the top of a screen of its own: every view in it. It and the
+     * rest stay where they were. With [heights], each is as tall as HA's too.
+     */
+    private fun aligned(screen: String, heights: Boolean = false) = draw(screen) { cells, drawn, alone ->
+        val views = drawn.slotViews
+        fun tops() = views.indices.map { top(drawn, it) }
+        val before = tops()
+        val whole = cells.map { it.getBoolean(4) }
+        val moved = views.indices.filter { whole[it] && ExactOrigin.ofY(views[it]) != 0f }
+        val left = views.indices.filter { !whole[it] }.associateWith { drawnAs(views[it]) }
+        val web = JSONObject().put("slots", JSONArray(whole.map { w -> JSONObject().apply { if (w) put("wholeTop", true) } }))
+        val run = WholeTops(drawn.root, WholeTops.Web(web))
+        run.onGlobalLayout()
+        assertTrue("cards at a fraction", moved.isNotEmpty())
+        assertEquals("the cards' tops", before, tops())
+        assertEquals("the cards left at theirs", left, left.keys.associateWith { drawnAs(views[it]) })
+        for (i in moved) assertEquals("${cells[i].getString(0)} w${cells[i].getInt(1)}", drawnAs(alone(i)), drawnAs(views[i]))
+        if (heights) assertEquals(cells.map { ExactOrigin.roundHalfUp(it.getDouble(3)) }, views.map { it.height })
+        // A pass with nothing new changes nothing.
+        val again = views.map(::drawnAs)
+        run.onGlobalLayout()
+        assertEquals(again, views.map(::drawnAs))
+    }
+
+    /** Where every view in [card] is, and each text's baseline. */
+    private fun drawnAs(card: View): String = ParityViews.all(card).joinToString("\n") { v ->
+        val at = if (v === card) "${v.width}x${v.height}" else "${v.left},${v.top} ${v.width}x${v.height} ${v.translationY}"
+        "${v.javaClass.simpleName} $at ${(v as? TextView)?.baseline ?: ""}"
+    }
+
+    private fun check(screen: String) = draw(screen) { cells, drawn, _ ->
+        val tops = cells.indices.map { i -> top(drawn, i) - top(drawn, 0) }
+        val off = cells.indices.filter { i -> tops[i] != floor(cells[i].getDouble(2) + 0.5).toInt() }
+        // Which cards over the first one that's off report no exact height: where the run ends.
+        val silent = cells.indices.take(off.firstOrNull() ?: 0).filter { i -> ExactHeight.of(drawn.slotViews[i], drawn.slotViews[i].measuredHeight).isNaN() }
+        assertEquals(
+            "no exact height from ${silent.map { i -> cells[i].getString(0) }.distinct()}", emptyList<String>(),
+            off.map { i -> "${cells[i].getString(0)} w${cells[i].getInt(1)}: ${cells[i].getDouble(2)} in HA, ${tops[i]} in Vitro" },
+        )
+    }
+
+    /** Draws [screen] and hands [then] its cells and cards, and a way to draw one of them alone at the top of a screen. */
+    private fun draw(screen: String, then: (List<JSONArray>, VitroRender, (Int) -> View) -> Unit) {
         val cells = screens.getJSONArray(screen).let { a -> (0 until a.length()).map(a::getJSONArray) }
         val own = screens.getJSONObject("_cards")
         val cards = cells.map { it.getString(0) }.distinct().associateWith { own.optJSONObject(it) ?: JSONObject(root.resolve("corpus/$it.json").readText()).getJSONObject("card") }
         RuntimeEnvironment.setQualifiers(FRAME.qualifiers)
-        val view = JSONObject().put("type", "sections").put("max_columns", 6).put("theme", GRID)
-            .put("sections", JSONArray(cells.map { section(cards.getValue(it.getString(0)), it.getInt(1)) }))
-        val case = ParityCase.parse(screen, JSONObject().put("view_config", view))
+        // button-card's templates are the dashboard's, as the device run gives it every case's (lib/batches.mjs).
+        val templates = JSONObject()
+        for (id in cards.keys) if (!own.has(id)) JSONObject(root.resolve("corpus/$id.json").readText()).optJSONObject("button_card_templates")?.let { t -> t.keys().forEach { templates.put(it, t.get(it)) } }
+        fun render(activity: Activity, of: List<JSONArray>): VitroRender {
+            val view = JSONObject().put("type", "sections").put("max_columns", 6).put("theme", GRID)
+                .put("sections", JSONArray(of.map { section(cards.getValue(it.getString(0)), it.getInt(1)) }))
+            val case = ParityCase.parse(screen, JSONObject().put("view_config", view).put("button_card_templates", templates))
+            return ParityRenderer(activity, FRAME, root, shared()).render(case, reference(cards.keys), drawBitmap = false, probeDisabledTaps = false)
+        }
         Robolectric.buildActivity(Activity::class.java).setup().use {
-            val drawn = ParityRenderer(it.get(), FRAME, root, shared()).render(case, reference(cards.keys), drawBitmap = false, probeDisabledTaps = false)
-            val tops = cells.indices.map { i -> top(drawn, i) - top(drawn, 0) }
-            val off = cells.indices.filter { i -> tops[i] != floor(cells[i].getDouble(2) + 0.5).toInt() }
-            // Which cards over the first one that's off report no exact height: where the run ends.
-            val silent = cells.indices.take(off.firstOrNull() ?: 0).filter { i -> ExactHeight.of(drawn.slotViews[i], drawn.slotViews[i].measuredHeight).isNaN() }
-            assertEquals(
-                "no exact height from ${silent.map { i -> cells[i].getString(0) }.distinct()}", emptyList<String>(),
-                off.map { i -> "${cells[i].getString(0)} w${cells[i].getInt(1)}: ${cells[i].getDouble(2)} in HA, ${tops[i]} in Vitro" },
-            )
+            then(cells, render(it.get(), cells)) { i -> render(it.get(), listOf(cells[i])).slotViews.single() }
         }
     }
 

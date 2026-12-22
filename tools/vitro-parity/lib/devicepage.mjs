@@ -20,7 +20,8 @@ import { enterCase } from './harness.mjs';
  * text drawn twice on one spot is read once), `lines` (line boxes shown), `box` (the shown characters' bounds) and its
  * font. `loaded`: whether HA has drawn the view at all. With `align`, every slot is first moved to a whole device
  * pixel, except a cell whose own card Vitro places from the cell's exact top (`FROM_EXACT_TOP`: a tile), and
- * `alignedCards` counts the cards that sit offset for it.
+ * `alignedCards` counts the cards that sit offset for it. A slot `align` has at a whole pixel says so (`wholeTop`):
+ * Vitro then starts that card from the same one (DeviceParityRun's WholeTops).
  *
  * With `moreInfo` (a More Info screen, once its cards have drawn: [moreInfoDialog] found `dialog`, the surface of HA's
  * open dialog, or none yet), the one slot is that dialog's surface (`type` `ha-more-info-dialog`, `mode` dialog or
@@ -436,6 +437,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     return { heading, inner };
   };
   let alignedCards = 0;
+  // The cells `align` has at a whole pixel, moved there or there already.
+  const wholeTops = new Set();
   // Card types whose content Vitro places from its cell's exact top, as GeckoView does on a panel: their cells stay
   // where HA's grid puts them, so the run compares them with GeckoView unaligned, which is stricter. Aligning the
   // other cells is the stopgap for cards that don't do that yet (#2913). With every cell left unaligned, #3267's run
@@ -478,6 +481,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
       // A card pinned elsewhere (card-mod's `position: fixed`) or offset by its own styles isn't ours to move.
       if ((s.position !== 'static' && s.position !== 'relative') || (!was && (el.style.top || el.style.left))) continue;
+      wholeTops.add(el);
       const r = el.getBoundingClientRect();
       // CSS px to the nearest whole device pixel. Under 0.02 device px is whole already: Gecko's smallest step is
       // 1/60 CSS px (0.025 device px at 1.5), and Blink's 1/64 px can't hit every device pixel at 1.5 (the e2e test).
@@ -685,7 +689,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (r.width >= 1 && r.height >= 1) {
         viewHeaderRect = r;
         owners.set(vh.heading, slots.length);
-        slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: vh.inner ? vh.inner.localName : null, section: -1 });
+        slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: vh.inner ? vh.inner.localName : null, section: -1, ...(wholeTops.has(vh.heading) ? { wholeTop: true } : {}) });
       }
     }
   }
@@ -706,7 +710,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
       if (r.width < 1 || r.height < 1) continue;
       owners.set(cell, slots.length);
-      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si });
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si, ...(wholeTops.has(cell) ? { wholeTop: true } : {}) });
     }
   });
   if (!dialogMode && !panelMode && !chromeMode && !toastMode && !sections.length && topLevelViewCards) {
@@ -715,7 +719,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       const r = card.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) continue;
       owners.set(card, slots.length);
-      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1 });
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1, ...(wholeTops.has(card) ? { wholeTop: true } : {}) });
     }
   }
 
