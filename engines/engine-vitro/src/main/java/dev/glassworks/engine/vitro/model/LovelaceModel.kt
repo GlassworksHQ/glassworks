@@ -125,6 +125,8 @@ data class ViewConfig(
     val sidebar: ViewSidebar? = null,
     /** A sections view's `header` ([ViewHeader]): its card, and how it and the badges are laid out. */
     val header: ViewHeader = ViewHeader.NONE,
+    /** Object-form `background` (`{ image, size, alignment, repeat, opacity, attachment }`, #3360), or null. */
+    val backgroundObject: JSONObject? = null,
 ) {
     /**
      * Drawn as HA's sections view ([CardRouter.viewRoots], VitroView's `buildViewTree`): sections, a sidebar, a header
@@ -1087,6 +1089,10 @@ object CardRouter {
     internal fun scanReferencedEntities(view: ViewConfig): Set<String> {
         view.scans.incrementAndGet()
         val out = LinkedHashSet<String>()
+        view.backgroundObject?.let { bg ->
+            val ref = bg.optJSONObject("image")?.text("media_content_id") ?: bg.text("image")
+            if (ref != null && ref.startsWith("media-source://image/image.")) out += ref.substring(21)
+        }
         fun scanJson(v: Any?) = ConfigEntities.scan(v, out)
         // An action's own `entity` (HA's handleAction: a more-info or toggle of another entity than the card's): the
         // More Info sheet it opens reads that entity from the store.
@@ -1204,6 +1210,7 @@ object LovelaceParser {
             raw.has("sections") && !raw.isNull("sections") -> "sections"
             else -> "masonry"
         }
+        val backgroundObj = raw.optJSONObject("background")
         return ViewConfig(
             index = index,
             title = raw.text("title") ?: "View ${index + 1}",
@@ -1211,7 +1218,7 @@ object LovelaceParser {
             icon = raw.text("icon"),
             type = inferredType,
             theme = raw.text("theme"),
-            background = raw.text("background"),
+            background = if (backgroundObj != null) null else raw.text("background"),
             maxColumns = raw.optInt("max_columns", 4).coerceAtLeast(1),
             sections = sections,
             cards = cards,
@@ -1222,6 +1229,7 @@ object LovelaceParser {
             raw = raw,
             sidebar = ViewSidebar.parse(raw.optJSONObject("sidebar"), ::parseSection),
             header = ViewHeader.parse(raw.optJSONObject("header"), ::parseCard),
+            backgroundObject = backgroundObj,
         )
     }
 

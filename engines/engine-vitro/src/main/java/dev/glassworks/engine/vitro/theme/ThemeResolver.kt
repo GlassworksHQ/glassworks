@@ -20,7 +20,11 @@ sealed class ThemeBackground {
 
     /** CSS `radial-gradient(...)`: every parsed color stop, center to edge. Shape and position keywords are ignored. */
     data class RadialGradient(val colors: IntArray) : ThemeBackground()
-    data class ImageUrl(val url: String, val fallbackColor: Int) : ThemeBackground()
+    data class ImageUrl(
+        val url: String,
+        val fallbackColor: Int,
+        val style: ViewImageBackground = ViewImageBackground(url, fallbackColor),
+    ) : ThemeBackground()
 
     /** Several gradient layers, or a radial one with a size or position: painted as the browser stacks them. */
     data class Layers(val css: CssBackground, val fallbackColor: Int) : ThemeBackground()
@@ -560,6 +564,7 @@ object ThemeResolver {
         dark: Boolean = true,
         overrideTheme: String? = null,
         viewBackground: String? = null,
+        viewBackgroundObject: org.json.JSONObject? = null,
     ): ResolvedTheme {
         // HA's own variables for the mode ([HaRootVars], as its frontend declares them).
         val ha = HaRootVars.of(dark)
@@ -646,8 +651,9 @@ object ThemeResolver {
             ?: parseColor(resolved["ha-card-border-color"])
             ?: colorOf("divider-color")
 
+        val objBg = viewBackgroundObject?.let { ViewImageBackground.parseObject(it, bg) }
         val bgSpec = viewBackground?.takeIf { it.isNotBlank() } ?: resolved["lovelace-background"]
-        val background = parseBackground(bgSpec, bg)
+        val background = objBg?.let { ThemeBackground.ImageUrl(it.image, bg, it) } ?: parseBackground(bgSpec, bg)
 
         val cardGap = (resolved["masonry-view-card-margin"] ?: resolved["ha-view-sections-column-gap"])
             ?.let { parseDimensionDp(it, 8f) }?.coerceIn(4f, 24f) ?: 8f
@@ -931,8 +937,12 @@ object ThemeResolver {
 
     fun parseBackground(spec: String?, fallbackColor: Int): ThemeBackground {
         if (spec.isNullOrBlank()) return ThemeBackground.Solid(fallbackColor)
+        ViewImageBackground.parseCss(spec, fallbackColor)?.let { parsed ->
+            return ThemeBackground.ImageUrl(parsed.image, fallbackColor, parsed)
+        }
         URL_PATTERN.find(spec)?.let { m ->
-            return ThemeBackground.ImageUrl(m.groupValues[1].trim(), fallbackColor)
+            val u = m.groupValues[1].trim()
+            return ThemeBackground.ImageUrl(u, fallbackColor, ViewImageBackground(u, fallbackColor))
         }
         val css = CssBackground.parse(spec)
         css?.takeIf { it.layers.size > 1 || it.color != null || it.layers[0] is CssBackground.Radial }
