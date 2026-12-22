@@ -332,7 +332,21 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.buttonCard.cases.false.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.buttonCard.cases.true.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.stateContent.why` | Vitro doesn't show a device's or a floor's name as a state |
+| `defs.humidifierFeature.why` | a card feature Vitro doesn't draw as HA does |
+| `defs.humidifierFeature.cases.humidifier-modes.keys.modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.thermostatFeature.why` | a card feature Vitro doesn't draw as HA does |
+| `defs.thermostatFeature.cases.climate-hvac-modes.keys.hvac_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.thermostatFeature.cases.climate-fan-modes.keys.fan_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.thermostatFeature.cases.climate-preset-modes.keys.preset_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.thermostatFeature.cases.climate-swing-modes.keys.swing_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.thermostatFeature.cases.climate-swing-horizontal-modes.keys.swing_horizontal_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.thermostatFeature.cases.water-heater-operation-modes.keys.operation_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.why` | a tile feature Vitro doesn't draw as HA does |
+| `defs.tileFeature.cases.climate-hvac-modes.keys.hvac_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.climate-fan-modes.keys.fan_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.climate-preset-modes.keys.preset_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.climate-swing-modes.keys.swing_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.climate-swing-horizontal-modes.keys.swing_horizontal_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.filterCondition.why` | only state and numeric_state conditions on the row's own entity are drawn |
 | `defs.filterConditionValue.list.why` | a value that is an entity id also matches that entity's state |
 | `defs.stateFilter.anyOf[0].why` | a number compares as a number in HA; Vitro compares the text |
@@ -422,9 +436,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.sensor.keys.entity.why` | HA shows an error for another domain |
 | `cards.statistics-graph.keys.period.why` | the month axis isn't drawn |
 | `cards.thermostat.keys.entity.why` | HA shows an error for another domain |
-| `cards.thermostat.keys.features.list.gap` | Vitro's hvac mode bar isn't HA's card feature yet (mode order, colors, style, hvac_modes) |
 | `cards.humidifier.keys.entity.why` | HA shows an error for another domain |
-| `cards.humidifier.keys.features.list.gap` | humidifier card features aren't drawn |
 | `cards.weather-forecast.cases.true.keys.forecast_type.why` | only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn |
 | `cards.light.keys.entity.why` | HA shows an error for another domain |
 | `cards.alarm-panel.keys.entity.why` | HA shows an error for another domain |

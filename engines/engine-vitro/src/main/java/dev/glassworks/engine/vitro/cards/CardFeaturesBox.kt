@@ -1,0 +1,66 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+
+/**
+ * `hui-card-features` as the thermostat's and the humidifier's card have it under the dial (`width: 100%; flex: none;
+ * padding: 0 12px 12px 12px`): a one-column grid of 42 px rows 12 px apart. A feature the entity doesn't support renders
+ * nothing, but its `hui-card-feature` is still a grid item: a row 0 px tall, with the gaps beside it.
+ */
+internal class CardFeaturesBox(private val ctx: VitroCardContext, private val rows: List<View>) : ViewGroup(ctx.context) {
+    init {
+        rows.forEach(::addView)
+    }
+
+    private val side get() = ctx.px(FEATURE_SIDE_PAD_CSS)
+    private val gap get() = ctx.px(FEATURE_GAP_CSS)
+    private val rowHeight get() = ctx.px(FEATURE_HEIGHT_CSS)
+
+    /** The box's height as its features show now. */
+    val heightNow: Int get() = rows.count { it.visibility != GONE } * rowHeight + (rows.size - 1) * gap + gap
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val row = MeasureSpec.makeMeasureSpec((w - 2 * side).coerceAtLeast(0), MeasureSpec.EXACTLY)
+        for (v in rows) if (v.visibility != GONE) v.measure(row, MeasureSpec.makeMeasureSpec(rowHeight, MeasureSpec.EXACTLY))
+        setMeasuredDimension(w, heightNow)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        var y = 0
+        for (v in rows) {
+            if (v.visibility != GONE) {
+                v.layout(side, y, side + v.measuredWidth, y + rowHeight)
+                y += rowHeight
+            }
+            y += gap
+        }
+    }
+}
+
+/** The card's `features` for [entityId] in their box, kept current by the binders [host] collects; null without any. */
+internal fun cardFeaturesBox(host: FeatureHost, config: CardConfig, entityId: String): CardFeaturesBox? {
+    val features = config.raw.optJSONArray("features") ?: return null
+    val rows = (0 until features.length()).map { i ->
+        val cfg = features.optJSONObject(i)
+        // A type Vitro doesn't draw goes to HA's frontend with its card (native-options.json): an empty row if it gets here.
+        cfg?.text("type")?.let { host.buildClimateFeature(it, cfg, entityId) } ?: View(host.ctx.context).apply { visibility = View.GONE }
+    }
+    return if (rows.isEmpty()) null else CardFeaturesBox(host.ctx, rows)
+}
+
+/** The host for a state-control card's features: `--feature-color` is the entity's `stateColorCss`. */
+internal fun stateControlFeatureHost(
+    ctx: VitroCardContext,
+    binders: MutableList<(EntityState?) -> Unit>,
+    renew: (subscribe: () -> (() -> Unit)) -> Unit,
+) = FeatureHost(ctx, binders, { s -> s?.let { HaStateColor.of(ctx, it) } ?: ctx.theme.stateIconColor }, renew)

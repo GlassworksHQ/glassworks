@@ -78,6 +78,9 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
     private var value: String? = null
     private var disabled = false
     private var binding = false
+
+    /** The user typed in a part since the field last showed [value]: only then does leaving it send a time. */
+    private var edited = false
     private val leave = FieldLeave(this, left = { changed() }, dropped = ::show)
     var onChange: ((String) -> Unit)? = null
 
@@ -98,6 +101,11 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         setSelectAllOnFocus(true)
         filters = arrayOf(InputFilter.LengthFilter(2))
         tag = name
+        addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(t: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(t: CharSequence?, start: Int, before: Int, count: Int) { if (!binding) edited = true }
+            override fun afterTextChanged(e: android.text.Editable?) = Unit
+        })
         setOnFocusChangeListener { _, focused ->
             if (!focused) leave.lostFocus()
             this@HaTimeField.invalidate()
@@ -115,7 +123,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         this.disabled = disabled
         isEnabled = !disabled
         // One being typed in keeps what's typed.
-        if (inputs.none { it.isFocused }) show()
+        if (inputs.none { it.isFocused } && !leave.waiting) show()
         inputs.forEach {
             it.isEnabled = !disabled
             it.alpha = if (disabled) HaInputLook.DISABLED else 1f
@@ -135,6 +143,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         } finally {
             binding = false
         }
+        edited = false
         half?.show(p.half)
     }
 
@@ -149,8 +158,11 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
     }
 
     private fun commit(picked: String?) {
+        if (picked == null && !edited) return show()
         val before = HaTimeInput.parts(value, twelve)
-        val now = HaTimeInput.Parts(inputs[0].text.toString(), inputs[1].text.toString(), picked ?: half?.shown ?: "AM")
+        // With nothing typed the fields can still show an older time: a picked half goes with the one HA has now.
+        val (hour, minute) = if (edited) inputs.map { it.text.toString() } else listOf(before.hour, before.minute)
+        val now = HaTimeInput.Parts(hour, minute, picked ?: half?.shown ?: "AM")
         if (now.hour == before.hour && now.minute == before.minute && now.half == before.half) return
         val next = HaTimeInput.value(now, twelve, value)
         if (next == null || next == value) {

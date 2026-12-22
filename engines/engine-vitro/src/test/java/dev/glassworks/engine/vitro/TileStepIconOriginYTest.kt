@@ -10,19 +10,25 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.AreaCardView
+import dev.glassworks.engine.vitro.cards.SpecialRows
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.stepIconInsetAu
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFontContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -163,9 +169,9 @@ class TileStepIconOriginYTest {
         )) assertEquals(card, icons(laid(5800f, card, rows)), icons(laid(5800.35f, card, rows)))
     }
 
-    private fun area(top: Float, fields: String, heightCss: Float): Pair<AreaCardView, Laid2> {
+    private fun area(top: Float, fields: String, heightCss: Float, ctx: VitroCardContext = testContext(activity, store, cardLayout = "grid")): Pair<AreaCardView, Laid2> {
         val config = LovelaceParser.parseCard(JSONObject("""{"type":"area","area":"lounge",$fields}"""))
-        val card = AreaCardView(testContext(activity, store, cardLayout = "grid"), config)
+        val card = AreaCardView(ctx, config)
         val above = Above(activity, top)
         val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
             addView(above, HaGridLayout.LayoutParams(1))
@@ -210,6 +216,29 @@ class TileStepIconOriginYTest {
         laid.above.requestLayout()
         laid.pass()
         assertEquals(100f to 118f, control(card))
+    }
+
+    /** A theme whose body font is [family], as a theme's YAML sets it. */
+    private fun themeIn(family: String) = testTheme(catalog = ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("Own", JSONObject().put("ha-font-family-body", family))), null), name = "Own")
+
+    /** How far a 20 px `ha-icon` sits into a 63 px button on a 14 px medium line of [family], app units. */
+    private fun insetAu(family: String) = SpecialRows.iconInsetAu(android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = VitroFonts.typeface(activity, 500, 14f, fontFamily = family)
+        textSize = 14f * dp
+    }, dp, 42f, iconCss = 20f)
+
+    @Test fun anAreasControlIconsAreOnALineOfTheThemesFont() {
+        HaDisplay.applyAreas(JSONArray("""[{"area_id":"lounge","name":"Lounge"}]"""))
+        val fields = """"display_type":"compact","features":[{"type":"area-controls","controls":["light.lamp","switch.fan"]}]"""
+        // The row starts at 99.5 px.
+        fun want(family: String) = Math.floor(99.5 + insetAu(family) / 40.0 + 0.5).toFloat()
+        val own = "cursive"
+        assertNotEquals("a font that puts the icon on another px", want(VitroFonts.HA_DEFAULT), want(own))
+        fun icon(ctx: VitroCardContext) = control(area(5800f, fields, 120f, ctx).first).second
+        assertEquals("the default's", want(VitroFonts.HA_DEFAULT), icon(testContext(activity, store, cardLayout = "grid")))
+        assertEquals("a theme's own", want(own), icon(testContext(activity, store, theme = themeIn(own), cardLayout = "grid")))
+        // `ha-control-button` sets the theme's font itself: a card's own (`ha-card { font-family }`) doesn't reach it.
+        assertEquals("a card's own", want(VitroFonts.HA_DEFAULT), icon(testContext(VitroFontContext(activity, own), store, cardLayout = "grid")))
     }
 
     private fun atAWholeTopNothingMoves() {

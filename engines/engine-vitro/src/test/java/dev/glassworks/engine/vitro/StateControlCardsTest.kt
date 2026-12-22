@@ -497,7 +497,7 @@ class StateControlCardsTest {
         val dial = all(card).filterIsInstance<ThermostatDialView>().single()
         // The action, the target in whole percents, the current humidity: no "Currently".
         assertEquals("Humidifying, 45%, 41%", dial.contentDescription.toString())
-        // No power button or mode picker: HA draws a bar only for features, which fall back to HA's frontend.
+        // No power button or mode picker without `features` (HumidifierFeaturesTest has those).
         assertTrue(all(card).none { it.contentDescription?.toString() == "Power" || (it as? TextView)?.text?.toString() == "Normal" })
         // The + adds one step and sends humidifier.set_humidity with a whole number.
         all(card).single { it.contentDescription == "Raise target humidity" }.performClick()

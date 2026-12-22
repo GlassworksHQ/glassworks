@@ -221,7 +221,7 @@ internal object VitroAccess {
 
 /**
  * A slider TalkBack and keys can move, as HA's `role="slider"` controls are: its value and range for TalkBack, whose
- * swipe up and down move it a tenth (and, from Android 7, `ACTION_SET_PROGRESS` sets it); with keys, the left and right
+ * swipe up and down move it a tenth, or one step with [scrollsByStep] (and, from Android 7, `ACTION_SET_PROGRESS` sets it); with keys, the left and right
  * arrows move it one [step], the page keys a tenth, Home and End to the ends, committed on release (HA's `keyup`), as a
  * drag is on lift. Up and down are left for moving between controls, and an arrow at an end is too, as Android's
  * SeekBar does, so a D-pad never gets stuck on a slider.
@@ -245,6 +245,8 @@ internal class AdjustableAccess(
     private val wrap: Boolean = false,
     /** Opt in only when Up and Down adjust a horizontal slider instead of moving focus. */
     private val verticalKeys: Boolean = false,
+    /** TalkBack's scroll actions move one [step], as the arrow keys do, not a tenth of the range. */
+    private val scrollsByStep: () -> Boolean = { false },
 ) {
     private var pending = false
 
@@ -291,8 +293,8 @@ internal class AdjustableAccess(
      */
     fun perform(action: Int, arguments: Bundle? = null): Boolean? {
         val next = when (action) {
-            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> byTenth(value(), 1)
-            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> byTenth(value(), -1)
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> if (scrollsByStep()) value() + step() else byTenth(value(), 1)
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> if (scrollsByStep()) value() - step() else byTenth(value(), -1)
             android.R.id.accessibilityActionSetProgress -> {
                 if (!Platform.hasSetProgressAction) return null
                 val p = arguments?.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, Float.NaN) ?: Float.NaN

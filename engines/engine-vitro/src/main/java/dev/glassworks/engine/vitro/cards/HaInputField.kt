@@ -137,6 +137,9 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
  */
 internal class FieldLeave(private val field: View, private val left: () -> Unit, private val dropped: () -> Unit) {
     private var pending = false
+
+    /** The focus went and what was typed hasn't been sent or dropped yet: a row drawn again meanwhile leaves it as it is. */
+    val waiting: Boolean get() = pending
     private val settle = field.guardedRunnable("change") {
         if (!pending) return@guardedRunnable
         pending = false
@@ -186,6 +189,10 @@ internal class HaInputField(
 
     /** The value last shown: a field that still holds it hasn't changed. */
     private var bound = ""
+
+    /** The user typed since the field last showed [bound]: only then does leaving it send a value. */
+    private var edited = false
+    private var settingText = false
     var onChange: ((String) -> Unit)? = null
     var onTap: (() -> Unit)? = null
 
@@ -223,6 +230,11 @@ internal class HaInputField(
                 if (!focused) leave.lostFocus()
                 runGuarded("change") { refresh() }
             }
+            typed.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(t: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(t: CharSequence?, start: Int, before: Int, count: Int) { if (!settingText) edited = true }
+                override fun afterTextChanged(e: android.text.Editable?) = Unit
+            })
             typed.setOnEditorActionListener { _, _, _ ->
                 runGuarded("change") { commit(); HaInputLook.blur(typed, this) }
                 true
@@ -253,8 +265,8 @@ internal class HaInputField(
         this.disabled = disabled
         typed?.hint = hint
         // What's being typed stays; a state that comes meanwhile shows once the field is left unchanged.
-        if (typed?.isFocused != true) shown.text = value
         bound = value
+        if (typed?.isFocused != true && !leave.waiting) showBound()
         isEnabled = !disabled
         shown.isEnabled = !disabled
         if (typed != null) typed.contentDescription = name
@@ -265,16 +277,20 @@ internal class HaInputField(
         refresh()
     }
 
+    private fun showBound() {
+        settingText = true
+        try { shown.text = bound } finally { settingText = false }
+        edited = false
+    }
+
     /** `_valueChanged`: what was typed goes out once; "unavailable" and "unknown" are no values, and go back. */
     private fun commit() {
         val text = typed?.text?.toString() ?: return
-        if (disabled) return drop()
+        if (disabled || !edited) return drop()
+        edited = false
         invalid = !rules.allows(text)
         if (text == bound) return
-        if (text == "unavailable" || text == "unknown") {
-            shown.text = bound
-            return
-        }
+        if (text == "unavailable" || text == "unknown") return showBound()
         bound = text
         onChange?.invoke(text)
     }
@@ -282,9 +298,10 @@ internal class HaInputField(
     /** What was typed goes with a field that goes: it shows the entity's value again if it comes back. */
     private fun drop() {
         invalid = false
-        if (typed == null || shown.text.toString() == bound) return
-        shown.text = bound
-        refresh()
+        if (typed == null) return
+        val same = shown.text.toString() == bound
+        if (same) edited = false else showBound()
+        if (!same) refresh()
     }
 
     override fun onDetachedFromWindow() {
