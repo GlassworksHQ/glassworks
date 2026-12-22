@@ -839,8 +839,8 @@
     "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
     "defs": {
       "navigationPath": {
-        "pattern": "^(?:/(?!/)[^\\\\\\x00-\\x1f\\x7f]*|(?![A-Za-z][A-Za-z0-9+.-]*:|[/ ]|[^?]*//|.*[?&](?:edit|conversation|more-info-entity-id)=)[^#\\\\\\x00-\\x1f\\x7f]+)$",
-        "why": "Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment (only its page tells a pop-up card that the hash changed) or a query its page acts on (Assist, More Info, the editor)"
+        "pattern": "^(?:#[^\\\\\\x00-\\x1f\\x7f]*|/(?!/)[^\\\\\\x00-\\x1f\\x7f]*|(?![A-Za-z][A-Za-z0-9+.-]*:|[/ ]|[^?]*//|.*[?&](?:edit|conversation|more-info-entity-id)=)[^#\\\\\\x00-\\x1f\\x7f]+)$",
+        "why": "Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment after a relative path or a query its page acts on (Assist, More Info, the editor)"
       },
       "configString": {
         "pattern": "^",
@@ -3162,60 +3162,80 @@
           }
         }
       },
+      "bubbleEntity": {
+        "entity": [
+          "alarm_control_panel",
+          "automation",
+          "binary_sensor",
+          "button",
+          "calendar",
+          "camera",
+          "counter",
+          "cover",
+          "date",
+          "datetime",
+          "device_tracker",
+          "event",
+          "fan",
+          "group",
+          "image",
+          "input_boolean",
+          "input_button",
+          "input_datetime",
+          "input_number",
+          "input_select",
+          "input_text",
+          "lawn_mower",
+          "light",
+          "lock",
+          "media_player",
+          "number",
+          "person",
+          "remote",
+          "scene",
+          "schedule",
+          "script",
+          "select",
+          "sensor",
+          "siren",
+          "sun",
+          "switch",
+          "text",
+          "time",
+          "todo",
+          "update",
+          "vacuum",
+          "valve",
+          "weather",
+          "zone"
+        ],
+        "why": "Bubble colors a climate, humidifier or water heater icon by its mode and counts a timer down its own way",
+        "note": "getClimateColor (cards/climate/helpers.js) and computeDisplayTimer aren't ported"
+      },
+      "bubbleAttribute": {
+        "pattern": "^(?![\\s\\S]*forecast)(?!(start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)$)[A-Za-z0-9_]+$",
+        "why": "Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way",
+        "note": "TIMESTAMP_DOMAIN_CONTENTS (tools/state-content.js): Bubble writes these as relative times and keeps them current; BubbleStateLine doesn't"
+      },
+      "bubblePopUpLength": {
+        "anyOf": [
+          {
+            "pattern": "^\\s*-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|vh|vw)\\s*$"
+          },
+          {
+            "values": [
+              0,
+              "0"
+            ]
+          }
+        ],
+        "why": "Vitro reads px, vh and vw here"
+      },
       "bubbleButton": {
         "keys": {
           "card_type": "any",
           "button_type": "any",
-          "entity": {
-            "entity": [
-              "alarm_control_panel",
-              "automation",
-              "binary_sensor",
-              "button",
-              "calendar",
-              "camera",
-              "counter",
-              "cover",
-              "date",
-              "datetime",
-              "device_tracker",
-              "event",
-              "fan",
-              "group",
-              "image",
-              "input_boolean",
-              "input_button",
-              "input_datetime",
-              "input_number",
-              "input_select",
-              "input_text",
-              "lawn_mower",
-              "light",
-              "lock",
-              "media_player",
-              "number",
-              "person",
-              "remote",
-              "scene",
-              "schedule",
-              "script",
-              "select",
-              "sensor",
-              "siren",
-              "sun",
-              "switch",
-              "text",
-              "time",
-              "todo",
-              "update",
-              "vacuum",
-              "valve",
-              "weather",
-              "zone"
-            ],
-            "why": "Bubble colors a climate, humidifier or water heater icon by its mode and counts a timer down its own way",
-            "note": "getClimateColor (cards/climate/helpers.js) and computeDisplayTimer aren't ported"
-          },
+          "entity": "@bubbleEntity",
           "name": "@bubbleText",
           "icon": "@bubbleIcon",
           "force_icon": "@bool",
@@ -3223,11 +3243,7 @@
           "show_icon": "@bool",
           "show_state": "@bool",
           "show_attribute": "@bool",
-          "attribute": {
-            "pattern": "^(?![\\s\\S]*forecast)(?!(start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)$)[A-Za-z0-9_]+$",
-            "why": "Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way",
-            "note": "TIMESTAMP_DOMAIN_CONTENTS (tools/state-content.js): Bubble writes these as relative times and keeps them current; BubbleStateLine doesn't"
-          },
+          "attribute": "@bubbleAttribute",
           "show_last_changed": "@bool",
           "show_last_updated": "@bool",
           "use_accent_color": "@bool",
@@ -7352,6 +7368,78 @@
               "rows": "@bubbleSeparatorRows",
               "grid_options": "@bubbleSeparatorGridOptions",
               "modules": "any"
+            }
+          },
+          "pop-up": {
+            "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. Not here: popup_mode, popup_style, triggers, auto_close, open and close actions, the previous button, sub-buttons and styles. Its `cards` are checked as it opens (PopUpHost)",
+            "keys": {
+              "card_type": "any",
+              "button_type": {
+                "values": [
+                  "switch",
+                  "state",
+                  "name"
+                ]
+              },
+              "entity": "@bubbleEntity",
+              "name": "@bubbleText",
+              "icon": "@bubbleIcon",
+              "force_icon": "@bool",
+              "show_name": "@bool",
+              "show_icon": "@bool",
+              "show_state": "@bool",
+              "show_attribute": "@bool",
+              "attribute": "@bubbleAttribute",
+              "show_last_changed": "@bool",
+              "show_last_updated": "@bool",
+              "use_accent_color": "@bool",
+              "scrolling_effect": "@bool",
+              "card_layout": "@bubbleLayout",
+              "rows": "@bubbleRows",
+              "grid_options": "@bubbleGridOptions",
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action",
+              "button_action": {
+                "keys": {
+                  "tap_action": "@action",
+                  "hold_action": "@action",
+                  "double_tap_action": "@action"
+                }
+              },
+              "modules": "any",
+              "hash": "any",
+              "cards": "any",
+              "width_desktop": "@bubblePopUpLength",
+              "margin": "@bubblePopUpLength",
+              "margin_top_mobile": "@bubblePopUpLength",
+              "margin_top_desktop": "@bubblePopUpLength",
+              "bg_color": "text",
+              "bg_opacity": {
+                "range": [
+                  0,
+                  100
+                ]
+              },
+              "bg_blur": "any",
+              "backdrop_blur": "any",
+              "show_header": "@bool",
+              "show_close_button": "@bool",
+              "buttons_position": {
+                "values": [
+                  "left",
+                  "right"
+                ]
+              },
+              "hide_backdrop": "@bool",
+              "close_by_clicking_outside": "@bool",
+              "slide_to_close": {
+                "values": [
+                  true,
+                  false,
+                  "header"
+                ]
+              }
             }
           }
         }

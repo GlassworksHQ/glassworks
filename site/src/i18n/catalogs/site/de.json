@@ -451,7 +451,7 @@
   "vitro.seo.title": "Vitro: native Home-Assistant-Dashboards für Android",
   "vitro.seo.description": "Vitro zeichnet unterstützte Home-Assistant-Karten nativ auf Android-Tablets und Wandpanels. Prüfe dein Dashboard und vergleiche gemessene Ladezeiten, Scrollen und Speicherbedarf.",
   "vitro.hacs.weather": "Wettersymbole ohne Animation",
-  "vitro.hacs.bubble": "Trenner und Buttons",
+  "vitro.hacs.bubble": "Trenner, Buttons und Pop-ups",
   "vitro.hacs.button": "ohne JS-Templates",
   "vitro.cards": "{core} integrierte und {hacs} benutzerdefinierte Karten entdecken",
   "vitro.cards.core": "Vitro unterstützt die Layouts Abschnitte, Masonry, Panel und Seitenleiste. Webseiten-Karten öffnen ihre Seiten weiterhin in einer Webansicht.",

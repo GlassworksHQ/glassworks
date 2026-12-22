@@ -888,7 +888,7 @@ class VitroEngine(
                 // A reload comes back to this view, even when it was selected after the initial load.
                 val selectedPath = v.path ?: v.index.toString()
                 pendingViewPath = selectedPath
-                val path = buildViewUrl(currentOrigin, currentDashboardPath, selectedPath)
+                val path = buildViewUrl(currentOrigin, currentDashboardPath, selectedPath)?.plus(vitroView.popUps.hashOn(v.index))
                 if (path != null) lastNativeUrl = path
                 if (path != null && path != currentUrl) {
                     linkState.followSelectedView(path, ::sameDisplayedView)
@@ -902,7 +902,7 @@ class VitroEngine(
                     currentUrl?.let { assist.open(it, listen, pipeline, client) }
                 }
             }
-            vitroView.bindFrontend(::reload, { currentUrl }, { displayedDashboard?.second }) { visit ->
+            vitroView.bindFrontend(::reload, { currentUrl }, { displayedDashboard?.second }, ::moveOnPage) { visit ->
                 if (disposed || !nativeActive || !ownsRoute()) return@bindFrontend
                 val v = visit.view
                 val path = v?.let { it.path ?: it.index.toString() }.orEmpty()
@@ -921,7 +921,7 @@ class VitroEngine(
                     decision = if (visit.action == null && visit.dialog == null && !visit.popUpOnly) visit.decision else null)
             }
             // One chronological history for back: a tab tap goes in it like a load does.
-            vitroView.onTabNavigation = { linkState.clearPending(); currentUrl?.let(::remember) }
+            vitroView.onTabNavigation = { linkState.clearPending(); currentUrl?.let(vitroView.popUps::plain)?.let(::remember) }
             vitroView.pageBack = { backInHistory() }
             // Sidebar requirements belong to the signed-in user, across dashboard config changes.
             vitroView.sidebar.onEntitiesChanged = {
@@ -954,6 +954,9 @@ class VitroEngine(
 
         override fun load(url: String) = loadPage(url, PageVisit.LOAD)
 
+        /** The address of the view on screen changes, as `location.hash` does: nothing loads. */
+        private fun moveOnPage(url: String) { currentUrl = url; lastNativeUrl = url; host.onLocationChange(url) }
+
         private fun loadPage(url: String, visit: PageVisit, keepPending: Boolean = false) {
             // A navigation queued before the activity went away: a new client here would outlive the page.
             if (disposed) return
@@ -974,13 +977,12 @@ class VitroEngine(
             }
             if (visit != PageVisit.LOAD && sameDocumentFragment(currentUrl, url) && nativeActive && ownsRoute() &&
                 !fallbackInFront() && vitroView.webViewIndex == null && currentUrl == lastNativeUrl && !isWebView(url)) {
-                currentUrl = url
-                lastNativeUrl = url
-                host.onLocationChange(url)
+                moveOnPage(url)
+                vitroView.run { dashboard?.views?.getOrNull(currentViewIndex)?.let { popUps.follow(it, url) } }
                 return
             }
             assist.close()
-            val prevUrl = linkState.urlForHistory(currentUrl, fallbackInFront(), handBack.active, history.lastOrNull(), ::sameDisplayedView); readyOnBuild = null
+            val prevUrl = linkState.urlForHistory(currentUrl?.let(vitroView.popUps::plain), fallbackInFront(), handBack.active, history.lastOrNull(), ::sameDisplayedView); readyOnBuild = null
             handBack.clear()
             recorder.cancelMount()
             vitroView.sidebar.close()
@@ -1189,7 +1191,7 @@ class VitroEngine(
                 } ?: curtain.reveal() // nowhere to cancel to: HA's page, as far as it is
                 return
             }
-            if (vitroView.sidebar.close() || vitroView.header.menu.close() || vitroView.backFromMoreInfo()) return
+            if (vitroView.sidebar.close() || vitroView.header.menu.close() || vitroView.backFromMoreInfo() || vitroView.popUps.close()) return
             // A subview goes back as HA's arrow does, shown or not: a kiosk hides it with the header (#1001).
             // Over the native History panel, Back leaves the panel (its own entry) first, not the subview under it.
             if (!NativePanels.isOpen(vitroView) && vitroView.subviewBack { path -> navigateInPlace(path, replace = true) }) return

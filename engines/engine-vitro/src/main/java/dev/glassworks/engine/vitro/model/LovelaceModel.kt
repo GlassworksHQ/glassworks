@@ -866,7 +866,10 @@ data class CardConfig(
      * native is answered without the full check, which then runs only when a report asks for its notes.
      */
     fun inIsland(scripts: IslandScripts = IslandScripts.ANY): Boolean =
-        !nativeOnly && compat.inIsland(scripts)
+        !drawsNothing && !nativeOnly && compat.inIsland(scripts)
+
+    /** A pop-up, closed until its link opens it, or an old one's stack ([BubblePopUps.drawsNothing]): no place in its view. */
+    internal val drawsNothing: Boolean by lazy { BubblePopUps.drawsNothing(this) }
 
     /** [CardCompat.staysNative] for this card, decided once like [compat] (it walks the cards it produces). */
     internal val nativeOnly: Boolean by lazy { CardCompat.staysNative(this) }
@@ -1170,6 +1173,7 @@ object CardRouter {
             // picture-elements: every overlay's entity, including those nested in `conditional` elements.
             scanElements(c.raw.optJSONArray("elements"), out)
             c.childCards.forEach(::walkCard)
+            BubblePopUps.ownCards(c).forEach(::walkCard)
         }
         view.allSections.forEach { s ->
             s.visibility.forEach { it.referencedEntities(out) }

@@ -76,8 +76,10 @@ internal fun VitroView.bindFrontend(
     refresh: () -> Unit,
     pageUrl: () -> String?,
     displayedDash: () -> String?,
+    moveTo: (String) -> Unit,
     open: (FrontendVisit) -> Unit,
 ) {
+    popUps.onAddress = moveTo
     onWebView = { view, decision ->
         val url = pageUrl()
         val link = url?.takeIf {
@@ -87,8 +89,11 @@ internal fun VitroView.bindFrontend(
     }
     onViewLink = { view ->
         val url = pageUrl()
-        FrontendLinks.opensPopUpForView(url, view, dashboard, currentUserId(), displayedDash(), IslandScripts.of(resourcesList)).also { match ->
-            if (match && url != null) open(FrontendVisit(view, WebFallback.Decision(FrontendLinks.popUpReason()), linkUrl = url, popUpOnly = true))
+        // Vitro's own pop-up needs no script. One it can't draw is only on a view it draws when the script is known to load.
+        val match = FrontendLinks.opensPopUpForView(url, view, dashboard, currentUserId(), displayedDash(), IslandScripts.of(resourcesList), requireScript = false)
+        popUps.ask(view, url.takeIf { match })
+        (match && !popUps.draws(view, url)).also { inFrontend ->
+            if (inFrontend && url != null) open(FrontendVisit(view, WebFallback.Decision(FrontendLinks.popUpReason()), linkUrl = url, popUpOnly = true))
         }
     }
     onMoreInfoInFrontend = { view, entityId, reason, moreInfoView ->

@@ -198,6 +198,7 @@ internal fun VitroView.updateIslandsShown() {
         // A pinned island hidden in its frame (its tab's box) pauses too.
         islandsIn(frame).forEach { it.setShown(shown && visibleWithin(it as View, frame)) }
     }
+    popUps.content?.let { c -> islandsIn(c).forEach { it.setShown(onScreen && visibleWithin(it as View, c)) } }
 }
 
 /**
@@ -216,6 +217,7 @@ internal fun VitroView.updateCardsHidden() {
     }
     viewCache.values.forEach(::follow)
     viewCache.overlayFrames.values.forEach(::follow)
+    popUps.content?.let(::follow)
 }
 
 /**

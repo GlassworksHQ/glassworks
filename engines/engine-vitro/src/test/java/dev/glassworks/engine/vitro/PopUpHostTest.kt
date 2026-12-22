@@ -1,0 +1,261 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Color
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import android.view.View.MeasureSpec
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.ui.VitroView
+import java.time.Duration
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** A Bubble Card pop-up over a view Vitro draws (#3362): closed it draws nothing, and the address's hash opens it. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h600dp-mdpi")
+class PopUpHostTest {
+    private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val store = EntityStore().apply {
+        for (id in listOf("light.kitchen", "light.desk")) putLocal(EntityState(id, "on", mapOf("friendly_name" to id)))
+    }
+    private val moves = ArrayList<String>()
+    private var url = "https://ha.example/lovelace/a"
+    private val vv = VitroView(activity, store, Color.BLACK).also { v ->
+        v.holdFirstBuildForStatesMs = 0
+        v.useTestSession(haBase = FakeHaServer.BASE, accessToken = { FakeHaServer.TOKEN })
+        v.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
+        // What the engine does (bindFrontend): the view is shown at the page's address.
+        v.onViewLink = { view -> v.popUps.ask(view, url); false }
+        v.popUps.onAddress = { url = it; moves += it }
+        activity.setContentView(v)
+    }
+
+    private fun tile(name: String) = """{"type": "tile", "entity": "light.kitchen", "name": "$name"}"""
+    private fun new(vararg cards: String, options: String = "") =
+        """{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen", $options "cards": [${cards.joinToString()}]}"""
+    private fun old(vararg cards: String) =
+        """{"type": "vertical-stack", "cards": [{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen"}, ${cards.joinToString()}]}"""
+
+    private fun dashboard(popUp: String, type: String = "masonry"): String {
+        val cards = """${tile("On the dashboard")}, $popUp"""
+        val body = if (type == "sections") """"type": "sections", "sections": [{"type": "grid", "cards": [$cards]}]""" else """"cards": [$cards]"""
+        return """{"views": [{"path": "a", $body}, {"path": "b", "cards": [${tile("Another view")}]}]}"""
+    }
+
+    private fun show(config: String, at: String = "a") {
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(config)), at)
+        settle()
+    }
+
+    private fun settle(ms: Long = 400) {
+        repeat(4) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms / 4))
+            vv.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 960, 600)
+        }
+    }
+
+    private fun texts(v: View = vv): List<String> = when {
+        v.visibility != View.VISIBLE -> emptyList()
+        v is TextView -> listOf(v.text.toString())
+        v is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    private fun follow(hash: String) {
+        url = url.substringBefore('#') + hash
+        vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+        settle()
+    }
+
+    private fun sheet(): BubblePopUpSheet = vv.popUps.sheet!!
+
+    private fun tap(x: Float, y: Float) {
+        for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(0, 0, a, x, y, 0).let { vv.dispatchTouchEvent(it); it.recycle() }
+        settle()
+    }
+
+    @Test fun aClosedPopUpDrawsNothingAndLeavesItsViewNative() {
+        for (type in listOf("masonry", "sections")) for (popUp in listOf(new(tile("Inside")), old(tile("Inside")))) {
+            show(dashboard(popUp, type))
+            assertEquals("$type: $popUp", listOf("On the dashboard"), texts().filter { it in setOf("On the dashboard", "Inside", "Kitchen") })
+            assertNull(vv.dashboard!!.views.first().webFallback)
+            assertNull(vv.popUps.sheet)
+        }
+    }
+
+    @Test fun itsLinkOpensItAndItsOwnCardsShow() {
+        for (popUp in listOf(new(tile("Inside")), old(tile("Inside")))) {
+            show(dashboard(popUp))
+            follow("#kitchen")
+            assertTrue(popUp, "Inside" in texts(sheet()) && "Kitchen" in texts(sheet()))
+            follow("#kitchen")
+            assertNull("the same link again closes it", vv.popUps.sheet)
+            assertEquals("https://ha.example/lovelace/a", moves.last())
+        }
+    }
+
+    @Test fun theAddressOpensItWithTheView() {
+        url += "#kitchen"
+        show(dashboard(new(tile("Inside"))))
+        assertTrue("Inside" in texts(sheet()))
+        assertEquals("#kitchen", vv.popUps.hashOn(0))
+    }
+
+    @Test fun backATapOutsideAndTheCloseButtonCloseIt() {
+        show(dashboard(new(tile("Inside"))))
+        val ways = listOf<Pair<String, () -> Unit>>(
+            "Back" to { assertTrue(vv.goBack()) },
+            "outside" to { tap(10f, 10f) },
+            "the button" to { val s = sheet().shell; tap(s.right - 40f, s.top + 40f) },
+        )
+        for ((what, close) in ways) {
+            moves.clear()
+            follow("#kitchen")
+            tap(480f, 590f)
+            assertTrue("$what: a tap in it leaves it open", vv.popUps.sheet != null)
+            close()
+            settle()
+            assertNull(what, vv.popUps.sheet)
+            assertEquals(what, listOf("https://ha.example/lovelace/a"), moves)
+        }
+        assertFalse("nothing left to go back to", vv.goBack())
+        follow("#kitchen")
+        show(dashboard(new(tile("Inside"), options = """"close_by_clicking_outside": false,""")))
+        tap(10f, 10f)
+        assertTrue(vv.popUps.sheet != null)
+    }
+
+    @Test fun anotherViewClosesItAndComingBackDoesNotOpenIt() {
+        show(dashboard(new(tile("Inside"))))
+        follow("#kitchen")
+        url = "https://ha.example/lovelace/b"
+        vv.navigateToView("b")
+        assertNull("at once", vv.popUps.sheet)
+        settle()
+        url = "https://ha.example/lovelace/a"
+        vv.navigateToView("a")
+        settle()
+        assertNull(vv.popUps.sheet)
+        assertEquals("the page moved, so nothing takes a hash off it", emptyList<String>(), moves)
+    }
+
+    @Test fun anEditedDashboardOrANewThemeKeepsItOpen() {
+        show(dashboard(new(tile("Inside"))))
+        follow("#kitchen")
+        val first = sheet()
+        show(dashboard(new(tile("Edited"))))
+        assertNotSame(first, sheet())
+        assertTrue("Edited" in texts(sheet()) && "Inside" !in texts())
+        val second = sheet()
+        vv.navigateToView("a")
+        settle()
+        assertSame("the same view shown again", second, sheet())
+        show(dashboard(tile("No pop-up any more")))
+        assertNull(vv.popUps.sheet)
+    }
+
+    /** One Vitro can't draw whole goes to HA's frontend for its visit; the view stays Vitro's. */
+    @Test fun whatVitroCannotDrawOpensInTheFrontend() {
+        val island = """{"type": "custom:some-card"}"""
+        val cases = mapOf(
+            new(tile("Inside")) to true, old(tile("Inside")) to true, new(island) to true,
+            new(tile("Inside"), options = """"popup_mode": "centered",""") to false,
+            new(tile("Inside"), options = """"button_type": "slider", "entity": "light.desk",""") to false,
+            new("""{"type": "map", "entities": []}""") to false,
+            new(*Array(20) { island }) to false,
+        )
+        for ((popUp, drawn) in cases) {
+            show(dashboard(popUp))
+            val view = vv.dashboard!!.views.first()
+            assertNull(popUp, view.webFallback)
+            assertEquals(popUp, drawn, vv.popUps.draws(view, "$url#kitchen"))
+            assertFalse("another hash", vv.popUps.draws(view, "$url#bath"))
+        }
+        show(dashboard(new(tile("Inside"), options = """"trigger": [{"condition": "state", "entity": "light.desk", "state": "on"}],""")))
+        assertEquals("a Bubble Card pop-up that opens itself (`trigger`)", vv.dashboard!!.views.first().webFallback?.reason)
+    }
+
+    @Test fun theViewFollowsWhatIsInItsPopUps() {
+        val config = dashboard(new("""{"type": "tile", "entity": "light.desk"}"""))
+        assertTrue("light.desk" in LovelaceParser.parseDashboard(JSONObject(config)).views.first().referencedEntities)
+    }
+
+    /** Where HA's page has the pop-up, its header, its close button and its cards in a 1080 x 720 window (measured, docs/research/vitro-bubble-pop-up.md). */
+    @Config(sdk = [34], application = Application::class, qualifiers = "w1080dp-h720dp-mdpi")
+    @Test fun itsPartsStandWhereBubblePutsThem() {
+        val cards = """{"type": "markdown", "content": "One"}, {"type": "markdown", "content": "Two", "grid_options": {"columns": 6}},
+            {"type": "markdown", "content": "Three", "grid_options": {"columns": 6, "rows": 2}}"""
+        fun popUp(options: String) = """{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen", "icon": "mdi:fridge" $options}"""
+        fun new(options: String = "") = popUp(""", "cards": [$cards] $options""")
+        fun old(options: String = "") = """{"type": "vertical-stack", "cards": [${popUp(options)}, $cards]}"""
+        val none = listOf<Int>()
+        val header = listOf(288, 74, 440, 50)
+        val close = listOf(742, 74, 50, 50)
+        val box = listOf(270, 56, 540, 664)
+        val oldBox = listOf(270, 56, 540, 720)
+        val grid = listOf(listOf(288, 136, 504, 50), listOf(288, 194, 248, 50), listOf(544, 194, 248, 120))
+        // The cards get 2 px: their text is in this machine's font. A card in a stack is only as tall as its text: its place alone.
+        val cases = listOf(
+            new() to listOf(box, header, close) + grid,
+            new(""", "buttons_position": "left"""") to listOf(box, listOf(352, 74, 440, 50), listOf(288, 74, 50, 50)) + grid,
+            new(""", "show_close_button": false""") to listOf(box, listOf(288, 74, 504, 50), none) + grid,
+            new(""", "show_header": false""") to listOf(box, none, none, listOf(288, 74, 504, 50), listOf(288, 132, 248, 50), listOf(544, 132, 248, 120)),
+            new(""", "card_layout": "large"""") to listOf(box, listOf(288, 74, 434, 56), listOf(736, 74, 56, 56), listOf(288, 142, 504, 50), listOf(288, 200, 248, 50), listOf(544, 200, 248, 120)),
+            new(""", "width_desktop": "720px", "margin_top_desktop": "10vh"""") to
+                listOf(listOf(180, 128, 720, 592), listOf(198, 146, 620, 50), listOf(832, 146, 50, 50), listOf(198, 208, 684, 50), listOf(198, 266, 338, 50), listOf(544, 266, 338, 120)),
+            old() to listOf(oldBox, header, close, listOf(288, 136, 504)),
+            old(""", "show_header": false""") to listOf(oldBox, none, none, listOf(288, 88, 504)),
+        )
+        for ((config, want) in cases) {
+            // The last one is still open, and its link again would close it.
+            url = url.substringBefore('#')
+            show(dashboard(config))
+            follow("#kitchen")
+            vv.measure(MeasureSpec.makeMeasureSpec(1080, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1080, 720)
+            fun at(v: View?): List<Int> {
+                if (v == null || !v.isShown) return none
+                val on = IntArray(2).also(v::getLocationInWindow)
+                val page = IntArray(2).also(vv::getLocationInWindow)
+                return listOf(on[0] - page[0], on[1] - page[1], v.width, v.height)
+            }
+            fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
+            val inside = all(vv.popUps.content!!).filterIsInstance<dev.glassworks.engine.vitro.cards.MarkdownCardView>()
+            assertEquals(3, inside.size)
+            assertEquals(config, if ("show_header" in config) listOf(520, 62, 40, 4) else none, at(sheet().handle))
+            val got = listOf(at(sheet().shell), at(sheet().header), at(sheet().closeButton)) + inside.map(::at)
+            for ((i, w) in want.withIndex()) {
+                if (w.isEmpty()) assertEquals("$config part $i", none, got[i])
+                for (k in w.indices) assertEquals("$config part $i, got ${got[i]}", w[k].toFloat(), got[i].getOrElse(k) { -1 }.toFloat(), if (i < 3) 1f else 2f)
+            }
+        }
+    }
+}

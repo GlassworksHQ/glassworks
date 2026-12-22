@@ -451,7 +451,7 @@
   "vitro.seo.title": "Vitro: plance Home Assistant native per Android",
   "vitro.seo.description": "Vitro disegna in modo nativo le schede Home Assistant supportate su tablet e pannelli a parete Android. Controlla la tua plancia e confronta caricamento, scorrimento e memoria misurati.",
   "vitro.hacs.weather": "icone meteo statiche",
-  "vitro.hacs.bubble": "separatore e pulsanti",
+  "vitro.hacs.bubble": "separatore, pulsanti e pop-up",
   "vitro.hacs.button": "senza modelli JS",
   "vitro.cards": "Scopri {core} schede integrate e {hacs} schede personalizzate",
   "vitro.cards.core": "Vitro supporta i layout a sezioni, a griglia (masonry), a pannello e con barra laterale. Le schede Pagina web aprono comunque le pagine in una vista web.",

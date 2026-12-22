@@ -211,6 +211,27 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 if case["route"] == "island":
                     self.assertIn("[GECKOVIEW]", out)
 
+    def test_pop_ups_and_their_links_match_engine_shared_views(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = [c for c in json.loads(path.read_text(encoding="utf-8"))["views"] if '"pop-up"' in json.dumps(c["view"])]
+        self.assertGreaterEqual(len(cases), 3)
+        for case in cases:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [case["view"]]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
+                self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
+                self.assertIn(case.get("reason", ""), out)
+
+    def test_a_pop_up_vitro_cannot_draw_is_named_but_leaves_its_view_native(self):
+        pop_up = {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "cards": [{"type": "tile", "entity": "light.a"}]}
+        for change, why in (({}, None), ({"popup_mode": "centered"}, "`popup_mode`"), ({"cards": [{"type": "map"}]}, "the built-in `map` card")):
+            with self.subTest(change=change):
+                rc, out, err = run_audit({"views": [{"cards": [{**pop_up, **change}]}]})
+                self.assertEqual((rc, err), (0, ""), out)
+                self.assertEqual("the pop-up opens in Home Assistant's frontend" in out, why is not None, out)
+                self.assertIn(why or "", out)
+
     def test_gradient_key_uses_ecmascript_whitespace_and_digits(self):
         self.assertTrue(auditor._gradient_key("\ufeff \u2007-2.5e2\u2029\ufeff"))
         for key in ("\ufeff \t", "\x1c10", "10\u0085", "١٠", "0x" + "f" * 300):
