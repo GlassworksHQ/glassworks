@@ -49,8 +49,9 @@ What's new since 1.1.10. That release already had the draft translations, custom
   you're editing, and it opens with the cards you just changed. The keyboard closes when you leave the page. (#3491,
   #3536)
 - **Vitro's calendar matches Home Assistant's.** The day and list views look the same, tapping an event shows its
-  details, and each calendar has its own color. The card moves to the new day at midnight and says when a calendar
-  can't be read. (#3495)
+  details, and each calendar has its own color. In the month view, tap a day to open it, or "+N more" to see all of
+  that day's events. Events that last several days share rows as in Home Assistant. The card moves to the new day at
+  midnight and says when a calendar can't be read. (#3495, #3562)
 
 ### Fixed
 

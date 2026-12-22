@@ -76,8 +76,10 @@ under 1.2.0-beta.1.
   you're editing, and it opens with the cards you just changed. The keyboard closes when you leave the page. (#3466,
   #3491, #3536)
 - **Vitro's calendar matches Home Assistant's.** The day and list views look the same, tapping an event shows its
-  details, and each calendar has its own color. The card moves to the new day at midnight and says when a calendar
-  can't be read. Month views use each language's own formats. (#3495, #3197, #3238)
+  details, and each calendar has its own color. In the month view, tap a day to open it, or "+N more" to see all of
+  that day's events. Events that last several days share rows as in Home Assistant. The card moves to the new day at
+  midnight and says when a calendar can't be read. Month views use each language's own formats. (#3495, #3197, #3238,
+  #3562)
 - **The panel returns to its saved dashboard when the screen times out.** To keep another page on screen, turn off
   **Return to dashboard when idle** in Screen settings. (#3145)
 
