@@ -25,13 +25,14 @@ internal object MiniGraphData {
 
     /**
      * `getEndDate` (`main.js:1048-1063`): where the window ends, ms: at [nowMs], or at the next midnight or full hour in
-     * the browser's [zone] for `group_by: date` and `hour`, so an interval is a day or an hour of the clock.
+     * the browser's [zone] for `group_by: date` and `hour`, so an interval is a day or an hour of the clock
+     * (`setHours(getHours() + 1)`: from the first 1:30 of the night the clocks go back it is 2:00, past the second one).
      */
     fun windowEnd(groupBy: String, nowMs: Long, zone: ZoneId): Long {
         val now = Instant.ofEpochMilli(nowMs).atZone(zone)
         return when (groupBy) {
             "date" -> now.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-            "hour" -> now.truncatedTo(ChronoUnit.HOURS).plusHours(1).toInstant().toEpochMilli()
+            "hour" -> now.toLocalDateTime().truncatedTo(ChronoUnit.HOURS).plusHours(1).atZone(zone).toInstant().toEpochMilli()
             else -> nowMs
         }
     }
