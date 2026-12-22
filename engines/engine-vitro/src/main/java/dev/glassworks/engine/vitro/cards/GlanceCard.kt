@@ -254,6 +254,9 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         // setText can discard the layout. Refit it at the offered width, even when a long word
         // made the previous view wider than its parent.
         fun fixed(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        // The same size as at the last fraction, and a text as tall asks for no layout: Android would answer from its
+        // measure cache, and the title keep neither its breaks nor its direction mark (#3487).
+        title.forceLayout()
         title.measure(fixed((title.parent as View).width), fixed(title.height))
     }
 }
