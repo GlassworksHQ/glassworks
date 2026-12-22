@@ -332,6 +332,43 @@ class HandoffCurtainTest {
         assertEquals(listOf("gone"), settled)
     }
 
+    @Test
+    @Config(sdk = [26])
+    fun beforePaneTitlesTheVeilIsSaidOutLoud() {
+        val manager = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        shadowOf(manager).apply { setEnabled(true); setTouchExplorationEnabled(true) }
+        fun said() = shadowOf(manager).sentAccessibilityEvents.filter { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT }.map { it.text.joinToString("") }
+        val c = curtain()
+        idle()
+        c.forward(nativeShown = true, title = "Energy") {}
+        after(HandoffCurtain.VEIL_DELAY_MS + 50)
+        assertEquals(listOf("Opening Energy"), said())
+        c.forward(nativeShown = true, title = "To-do lists") {}
+        idle()
+        assertEquals(listOf("Opening Energy", "Opening To-do lists"), said())
+    }
+
+    @Test
+    fun aViewThatTakesTheFocusByTouchCanAsSoonAsItMayAgain() {
+        // Android 6 to 8.1 gives the focus to a view the moment it can have it, by touch too: HA's search then opens the
+        // keyboard without another tap. A view that can't take it by touch yet at that moment never gets it.
+        val offered = ArrayList<Boolean>()
+        val parent = object : FrameLayout(activity) {
+            override fun focusableViewAvailable(v: View) { offered += v.isFocusableInTouchMode; super.focusableViewAvailable(v) }
+        }
+        activity.setContentView(parent)
+        val gecko = View(activity).apply { isFocusableInTouchMode = true; layoutParams = FrameLayout.LayoutParams(50, 50) }
+        parent.addView(gecko)
+        idle()
+        val focus = HandoffFocus(parent)
+        focus.block()
+        assertFalse(gecko.isFocusable)
+        offered.clear()
+        focus.open()
+        assertTrue(gecko.isFocusable && gecko.isFocusableInTouchMode)
+        assertEquals(listOf(true), offered.distinct())
+    }
+
     /** The native view and HA's page, each with something to press in it. */
     private inner class Pages {
         val card = button()

@@ -29,9 +29,10 @@ class EditedDashboardsTest {
     /** The reads on their way, answered by the test. */
     private val reads = ArrayList<Pair<String?, (DashboardConfig?) -> Unit>>()
     private val log = ArrayList<String>()
+    private val waits = ArrayList<Pair<Long, () -> Unit>>()
     private val edited = EditedDashboards(
         at = { at }, mine = { !visiting && it.startsWith(base) }, fetch = { path, done -> reads += path to done }, draws = { _, _ -> draws },
-        whenIdle = { log += "asked" }, again = { log += "again $it" }, takeBack = { log += "back $it" },
+        later = { ms, again -> waits += ms to again }, whenIdle = { log += "asked" }, again = { log += "again $it" }, takeBack = { log += "back $it" },
     )
 
     private fun answer(config: DashboardConfig?) = reads.removeAt(0).second(config)
@@ -68,6 +69,30 @@ class EditedDashboardsTest {
         answer(config)
         edited.idle()
         assertEquals(listOf("asked", "asked", "back $base/one/a"), log)
+    }
+
+    @Test fun aReadThatFailedIsTriedAgainByItselfAFewTimes() {
+        edited.updated("one")
+        val after = ArrayList<Long>()
+        repeat(3) {
+            answer(null)
+            val (ms, again) = waits.removeAt(0)
+            after += ms
+            again()
+        }
+        assertEquals("further apart", after.sorted().distinct(), after)
+        answer(null)
+        assertTrue("then no more", waits.isEmpty() && reads.isEmpty())
+        // Something new to look at starts over.
+        edited.updated("one")
+        answer(null)
+        val stale = waits.removeAt(0).second
+        edited.look()
+        answer(config)
+        stale()
+        assertTrue("a retry whose turn has passed", reads.isEmpty())
+        edited.idle()
+        assertEquals(listOf("asked", "back $base/one/a"), log)
     }
 
     @Test fun thePageMovingOnAsItAnswersKeepsTheEdit() {
@@ -138,6 +163,13 @@ class EditedDashboardsTest {
         assertEquals("the next connection tries only the one that failed", listOf(true, false, true), listOf(one, two, admin).map { it in d })
         d.edited(one); d.edited(admin)
         assertEquals("no edit opens an admin-only one", listOf(false, true), listOf(one, admin).map { it in d })
+        // The latest word is the one that counts, whatever it was before.
+        d.fail(admin, "an error")
+        assertEquals("an error" to true, d.why(admin) to d.failed(admin))
+        d.keep(admin, VitroDrawing.ADMIN_ONLY)
+        assertEquals(VitroDrawing.ADMIN_ONLY to false, d.why(admin) to d.failed(admin))
+        d.edited(admin)
+        assertTrue("still not theirs to open", admin in d)
         d.clear()
         assertFalse(admin in d)
     }

@@ -15,7 +15,7 @@ const SOURCE = readFileSync(process.env.CONTENT_JS, "utf8");
  * dashboard is drawn, `hui-root` behind home-assistant's shadow roots, its own shadow root stubbed ([editing]: in edit
  * mode): the styles content.js puts in it are `huiStyles`.
  */
-function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false, clone = (x) => x, sidebar = null } = {}) {
+function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, panel = "ha-panel-lovelace", editing = false, clone = (x) => x, sidebar = null } = {}) {
   const posted = [];
   const timers = [];
   let frames = [];
@@ -46,14 +46,16 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const huiElement = { shadowRoot: huiRoot, wrappedJSObject: { hass } };
   // What ha-panel-lovelace shows, by selector: hui-root unless the test puts something else there ([panelHolds]).
   const panelHolds = { "hui-root": huiElement };
-  const lovelace = { shadowRoot: { querySelector: (sel) => panelHolds[sel] ?? null }, wrappedJSObject: {} };
+  const lovelace = { shadowRoot: { querySelector: (sel) => sel.split(", ").map((s) => panelHolds[s]).find(Boolean) ?? null }, wrappedJSObject: {} };
   // [sidebar]: home-assistant-main's ha-sidebar, beside the panel.
-  const main = { shadowRoot: { querySelector: (sel) => (sel === "ha-panel-lovelace" ? lovelace : sel === "ha-sidebar" ? sidebar : null) } };
+  const main = { shadowRoot: { querySelector: (sel) => (sel.split(", ").includes(panel) ? lovelace : sel === "ha-sidebar" ? sidebar : null) } };
   main.dispatchEvent = (event) => events.push(event);
-  const haElement = { wrappedJSObject: { hass }, ...shadowOf("home-assistant-main", main) };
+  // What else home-assistant's shadow root holds, by selector (its dialogs).
+  const haHolds = { "home-assistant-main": main };
+  const haElement = { wrappedJSObject: { hass }, shadowRoot: { querySelector: (sel) => haHolds[sel] ?? null } };
 
   const window = {
-    wrappedJSObject: { externalBus: (m) => toPage.push(m) },
+    wrappedJSObject: { externalBus: (m) => toPage.push(m), history: { state: null } },
     dispatchEvent: (e) => events.push(e),
     addEventListener: (type, fn) => { (winListeners[type] ||= []).push(fn); },
   };
@@ -105,11 +107,12 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, lovelace, document,
+    launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
     location: ctx.location,
     edit(on) { editing = on; },
     emit(type, detail, source) {
-      for (const fn of winListeners[type] || []) fn({ wrappedJSObject: { detail }, composedPath: () => [{ localName: source }] });
+      const path = Array.isArray(source) ? source : [{ localName: source }];
+      for (const fn of winListeners[type] || []) fn({ wrappedJSObject: { detail }, composedPath: () => path });
     },
     /** The styles in hui-root's shadow root, not removed. */
     huiStyles: () => huiStyles.filter((st) => !st.removed),
@@ -757,14 +760,22 @@ test("the app may take the page back only once nothing of the user's is open in 
     "a strategy dashboard's YAML editor": [
       (p) => { p.panelHolds["hui-editor"] = {}; delete p.panelHolds["hui-root"]; },
       (p) => { delete p.panelHolds["hui-editor"]; p.panelHolds["hui-root"] = p.huiElement; }],
+    // show-save-config-dialog.ts never fires show-dialog: it registers an event of its own that shows it.
     "Take control's dialog": [
-      (p) => p.emit("show-dialog", { dialogTag: "hui-dialog-save-config" }),
+      (p) => {
+        p.emit("register-dialog", { dialogShowEvent: "show-save-config", dialogTag: "hui-dialog-save-config" });
+        p.emit("show-save-config", { mode: "storage" });
+      },
       (p) => {
         p.emit("dialog-closed", { dialog: "hui-dialog-save-config" }, "custom-card");
         p.advance(600);
         assert.equal(idle(p), 0, "a card can't close HA's dialog");
         p.emit("dialog-closed", { dialog: "hui-dialog-save-config" }, "hui-dialog-save-config");
       }],
+    "a dialog HA's history says is open": [
+      (p) => { p.window.wrappedJSObject.history.state = { dialog: "hui-dialog-save-config" }; }, (p) => { p.window.wrappedJSObject.history.state = {}; }],
+    "a dialog": [
+      (p) => p.emit("show-dialog", { dialogTag: "ha-more-info-dialog" }), (p) => p.emit("dialog-closed", { dialog: "ha-more-info-dialog" }, "ha-more-info-dialog")],
     "a dialog that closes without its name": [
       (p) => p.emit("show-dialog", { dialogTag: "dialog-box" }), (p) => p.emit("dialog-closed", {}, "dialog-box")],
     "a page HA is still loading": [(p) => { delete p.panelHolds["hui-root"]; delete p.panelHolds["hass-error-screen"]; }, (p) => { p.panelHolds["hass-error-screen"] = {}; }],
@@ -794,6 +805,85 @@ test("the app may take the page back only once nothing of the user's is open in 
     p.send({ type: "whenIdle" });
     assert.equal(idle(p), close ? 1 : 2, "again: " + name);
   }
+});
+
+test("the user's own Take control never leaves a moment to take the page back", () => {
+  // hui-dialog-save-config.ts: the save goes out (and every page hears lovelace_updated), then its answer comes, then the
+  // editor opens, and the dialog closes last.
+  const p = page({ hui: true, search: "" });
+  const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  p.emit("register-dialog", { dialogShowEvent: "show-save-config", dialogTag: "hui-dialog-save-config" });
+  p.emit("show-save-config", {});
+  p.send({ type: "whenIdle" });
+  p.advance(3_000);
+  p.lovelace.wrappedJSObject.lovelace = { editMode: true };
+  p.advance(3_000);
+  p.edit(true);
+  p.emit("dialog-closed", { dialog: "hui-dialog-save-config" }, "hui-dialog-save-config");
+  p.advance(60_000);
+  assert.equal(idle(), 0, "saved, and editing");
+  p.lovelace.wrappedJSObject.lovelace = { editMode: false };
+  p.edit(false);
+  p.advance(600);
+  assert.equal(idle(), 1, "Done");
+  // Shown again later, it's registered already.
+  p.emit("show-save-config", {});
+  p.send({ type: "whenIdle" });
+  p.advance(3_000);
+  assert.equal(idle(), 1);
+});
+
+test("HA's own dashboards can go too: Home, and the panels without an editor", () => {
+  for (const [panel, holds] of [["ha-panel-home", "hui-root"], ...["light", "climate", "security", "maintenance"].map((p) => ["ha-panel-" + p, "hui-view"])]) {
+    const p = page({ hui: true, search: "", panel });
+    const drawn = holds === "hui-root" ? p.huiElement : {};
+    delete p.panelHolds["hui-root"];
+    p.send({ type: "whenIdle" });
+    p.advance(5_000);
+    const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+    assert.equal(idle(), 0, panel + " still loading");
+    p.panelHolds[holds] = drawn;
+    p.advance(600);
+    assert.equal(idle(), 1, panel);
+  }
+});
+
+test("text typed and left in a field holds the page until it's sent, cleared or gone", () => {
+  const p = page({ hui: true, search: "" });
+  const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  const ask = () => { const before = idle(); p.send({ type: "whenIdle" }); p.advance(5_000); return idle() - before; };
+  const add = { localName: "input", type: "text", value: "Milk", isConnected: true };
+  // A to-do card's add field: a tap elsewhere takes the focus and leaves the text.
+  p.emit("input", null, [add, { localName: "ha-input" }, { localName: "hui-todo-list-card" }]);
+  assert.equal(ask(), 0, "typed, not added");
+  add.value = ""; // Enter: HA clears it
+  p.advance(600);
+  assert.equal(idle(), 1);
+  add.value = "Eggs";
+  p.emit("input", null, [add, { localName: "hui-todo-list-card" }]);
+  assert.equal(ask(), 0);
+  add.isConnected = false;
+  p.advance(600);
+  assert.equal(idle(), 2, "the card went");
+  // An entity's row saves as the field is left, and a slider has no text.
+  p.emit("input", null, [{ localName: "input", type: "text", value: "Kitchen", isConnected: true }, { localName: "hui-input-text-entity-row" }]);
+  p.emit("input", null, [{ localName: "input", type: "range", value: "40", isConnected: true }]);
+  assert.equal(ask(), 1);
+});
+
+test("a dialog taken off the page without closing doesn't hold it for good", () => {
+  const p = page({ hui: true, search: "" });
+  const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  p.emit("show-dialog", { dialogTag: "ha-dialog-x" });
+  p.send({ type: "whenIdle" });
+  p.advance(5_000);
+  assert.equal(idle(), 0, "still being fetched");
+  p.haHolds["ha-dialog-x"] = {};
+  p.advance(5_000);
+  assert.equal(idle(), 0, "open");
+  delete p.haHolds["ha-dialog-x"];
+  p.advance(600);
+  assert.equal(idle(), 1);
 });
 
 test("a frame or a page that isn't HA's never says it can go, and HA's toasts don't hold it", () => {
