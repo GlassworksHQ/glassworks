@@ -30,6 +30,8 @@ private val T = Catalog("relay")
  * - **Button 1 LED** to **Button 4 LED** (`button_1_led` … `button_4_led`): switches for each bezel button's LED.
  * - **Configuration** (`wall_switch_link`, `button_1_mode` … `button_4_mode`): choose detached vs. linked wall switch
  *   and per-button mode (`Button`, `Switch`, or `Relay`) without ever changing which entities exist.
+ *
+ * While Home Assistant is out of reach, button 1 stands in as a relay button ([borrowed]), whatever its saved mode.
  */
 class RelayPane(
     private val ctx: PaneContext,
@@ -66,6 +68,16 @@ class RelayPane(
     private val lock = Any()
     private val ledStates = arrayOfNulls<Boolean>(buttonCount)
     private var polling: ScheduledFuture<*>? = null
+    private var away = false
+    private var listening = false
+
+    /**
+     * Button 1 switches the relay and its LED shows it, since Home Assistant is [away] (#3524). Not when another button
+     * already does that, nor with the wall switch unlinked: that relay is meant to stay on, for smart bulbs behind it.
+     * [ledStates] keeps what the LED goes back to, and Home Assistant only ever sees that: an automation on a
+     * [ButtonMode.SWITCH] button's LED must not run because of an outage.
+     */
+    private var borrowed = false
     private val presses = ButtonPresses()
 
     /** The bezel LED [n] (`1..buttonCount`) as last read: true lit, false off, null unknown. */
@@ -110,7 +122,7 @@ class RelayPane(
         get = { config.switchLinked },
         set = { on ->
             config.switchLinked = on
-            ctx.publishStates()
+            onConfigChanged()
         },
     ).apply { authOnly = true }
 
@@ -129,6 +141,7 @@ class RelayPane(
     /** Reads the relay and LEDs (never writes them), then listens to the wall switch and the buttons. */
     override fun start() {
         refresh(syncRelayLeds = false)
+        synchronized(lock) { listening = true; borrowLocked() }
         wallSwitch?.start(::onSwitchEvent)
         buttons?.start(::onButtonEvent)
         synchronized(lock) {
@@ -137,11 +150,22 @@ class RelayPane(
         }
     }
 
-    /** Stops listening. The relay and LEDs stay as they are. */
+    /** Stops listening. The relay and LEDs stay as they are, but for a [borrowed] button's LED, which goes back. */
     override fun stop() {
-        synchronized(lock) { polling?.cancel(false); polling = null }
+        synchronized(lock) { polling?.cancel(false); polling = null; listening = false; borrowLocked() }
         wallSwitch?.stop()
         buttons?.stop()
+    }
+
+    override fun homeAssistantAway(away: Boolean) = synchronized(lock) { this.away = away; borrowLocked() }
+
+    /** Takes button 1 for the relay, or gives it back, after anything that decides it changed. */
+    private fun borrowLocked() {
+        val borrow = away && listening && buttonCount > 0 && config.switchLinked && (1..buttonCount).none { config.buttonMode(it) == ButtonMode.RELAY }
+        if (borrow == borrowed) return
+        borrowed = borrow
+        Log.i(TAG, if (borrow) "Home Assistant is away: button 1 switches the relay" else "button 1 is back to its own mode")
+        (if (borrow) relayOn else ledStates[0])?.let { leds.getOrNull(0)?.write(it) }
     }
 
     /** Writes relay 1 and mirrors the resulting state to any bezel button in [ButtonMode.RELAY]. */
@@ -188,6 +212,7 @@ class RelayPane(
     /** Updates button [n]'s local mode, syncing its LED to the relay right away if set to [ButtonMode.RELAY]. */
     fun setButtonMode(n: Int, mode: ButtonMode) {
         config.setButtonMode(n, mode)
+        synchronized(lock) { borrowLocked() }
         if (mode == ButtonMode.RELAY) {
             synchronized(lock) {
                 val state = relayOn ?: relay.read()
@@ -199,6 +224,7 @@ class RelayPane(
 
     /** Publishes updated configuration states (e.g. changed on the settings page). */
     fun onConfigChanged() {
+        synchronized(lock) { borrowLocked() }
         ctx.publishStates()
     }
 
@@ -210,6 +236,7 @@ class RelayPane(
             val nowLeds = leds.map { it.read() }
             var any = false
             for (i in nowLeds.indices) {
+                if (i == 0 && borrowed) continue // shows the relay, not its own state
                 if (i < ledStates.size && nowLeds[i] != ledStates[i]) {
                     ledStates[i] = nowLeds[i]
                     any = true
@@ -241,10 +268,12 @@ class RelayPane(
         for (n in 1..buttonCount) {
             if (config.buttonMode(n) == ButtonMode.RELAY) writeLedLocked(n, on)
         }
+        if (borrowed) leds.getOrNull(0)?.write(on)
     }
 
     private fun writeLedLocked(n: Int, on: Boolean) {
         val driver = leds.getOrNull(n - 1) ?: return
+        if (n == 1 && borrowed) { ledStates[0] = on; return } // written when the button is given back
         if (!driver.write(on)) Log.w(TAG, "led $n: the write (${if (on) "on" else "off"}) failed")
         ledStates[n - 1] = driver.read() ?: ledStates[n - 1]
     }
@@ -269,6 +298,12 @@ class RelayPane(
             h
         }
         val (n, type) = hit
+        if (n == 1 && type == ButtonPresses.PRESS && synchronized(lock) { borrowed }) {
+            // Not sent: a connection that only stalled would deliver it once Home Assistant is back, and switch things twice.
+            dev.glassworks.pane.PanelSignals.key(buttonId(n), type)
+            toggleRelay()
+            return
+        }
         ctx.sendEvent(buttonEntities[n - 1], type)
         dev.glassworks.pane.PanelSignals.key(buttonId(n), type)
         if (type == ButtonPresses.PRESS) {

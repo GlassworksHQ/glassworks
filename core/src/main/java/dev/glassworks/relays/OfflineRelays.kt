@@ -18,8 +18,8 @@ import java.util.concurrent.Executors
  */
 class OfflineRelays(
     private val root: FrameLayout,
-    /** The relays of the panes that run ([dev.glassworks.pane.runningRelays]). */
-    private val relays: () -> List<LocalRelay>,
+    /** The relay panes that run ([dev.glassworks.pane.runningRelayPanes]). */
+    private val panes: () -> List<LocalRelays>,
     /** The Home Assistant to ask, or null while there is none to miss (the panel is being set up, a test's dashboard). */
     private val homeAssistant: () -> String?,
     /** Setup's Wi-Fi step covers the screen, on a panel that lost its network: the tab comes without its name. */
@@ -39,6 +39,10 @@ class OfflineRelays(
     private var shown = false
     private var destroyed = false
 
+    /** The relay panes that know whether Home Assistant is [away], so each hears it once per change. */
+    private var told: List<LocalRelays> = emptyList()
+    private var away = false
+
     private val overlay by lazy {
         RelaysOverlay(root.context, clock) { relay, on ->
             Log.i(TAG, "Relay ${relay.number} -> ${if (on) "on" else "off"} on the panel")
@@ -52,14 +56,23 @@ class OfflineRelays(
 
     /** Every couple of seconds. */
     fun tick(hasNetwork: Boolean, screenOn: Boolean) {
-        val relays = this.relays()
+        val switchers = panes()
+        val relays = switchers.flatMap { it.localRelays }
         val base = if (relays.isEmpty()) null else homeAssistant()
         if (base != asked) { asked = base; reach.reset() }
         if (base != null && reach.due(screenOn)) {
             // A lost network counts at once: a check still waiting on it (a name lookup has no timeout) can't hold that up.
             if (!hasNetwork) reach.checked(false) else if (!checking) check(base)
         }
+        tell(switchers, asked != null && reach.unreachable)
         render(relays, screenOn)
+    }
+
+    private fun tell(switchers: List<LocalRelays>, away: Boolean) {
+        if (switchers == told && away == this.away) return
+        told = switchers
+        this.away = away
+        for (p in switchers) switching.execute { runCatching { p.homeAssistantAway(away) }.onFailure { Log.w(TAG, "a relay pane failed", it) } }
     }
 
     private fun check(base: String) {
@@ -90,6 +103,7 @@ class OfflineRelays(
 
     fun destroy() {
         destroyed = true
+        if (away) tell(told, false) // nothing watches from here on
         owned.forEach { it.shutdown() }
     }
 
