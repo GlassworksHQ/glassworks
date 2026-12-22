@@ -2793,8 +2793,9 @@
     "custom:layout-card": {
       "by": "layout_type",
       "default": "(unset)",
-      "why": "a layout Vitro doesn't draw (without a layout_type, layout-card uses HA's own masonry view)",
+      "why": "a layout Vitro doesn't draw",
       "cases": {
+        "(unset)": {"keys": {"cards": "any", "layout": "any", "layout_options": "any", "column_width": "any"}},
         "grid-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardGrid"}},
         "custom:grid-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardGrid"}},
         "grid": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardGrid"}},
@@ -2812,7 +2813,7 @@
         "vertical": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
         "custom:vertical": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}}
       },
-      "note": "with no layout_type, layout-card uses HA's own hui-masonry-view, whose columns differ; Vitro draws layout-card masonry"
+      "note": "with no layout_type, layout-card uses HA's own hui-masonry-view, which reads no layout (nor layout-card 1's column_width). HA 2026.11 and later draw that card blank (layout-card gives the view no path); Vitro draws HA 2026.10's columns"
     },
     "custom:swipe-card": {
       "keys": {

@@ -269,19 +269,6 @@ class LayoutCardView(
     private fun isBreak(c: CardConfig) = c.type == CardRouter.LAYOUT_BREAK || c.type == "custom:layout-break"
 
     /**
-     * Whether [c] shows now, by its `visibility` and a conditional's `conditions` (as VitroView's `shownNow`): a card
-     * inside one that doesn't has no state object, which its masonry weight follows ([HaCardSize.of]).
-     */
-    private fun shownNow(c: CardConfig): Boolean {
-        val conds = c.visibility + c.conditionalConditions()
-        if (conds.isEmpty()) return true
-        val widthDp = ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024
-        val uid = ctx.haUser().optString("id", "").ifEmpty { null }
-        val nowMs = ctx.now()
-        return conds.all { VisibilityCondition.evaluateAt(it, nowMs, { id -> ctx.store[id] }, widthDp, uid, ctx.scope.viewColumns) }
-    }
-
-    /**
      * layout-card's column layouts at [widthPx]: `floor(width / column width)` columns, at most `max_cols` (4, or 3 with
      * the sidebar open; one that opens or closes changes the width, so this asks again), the cards dealt by the mode (masonry: into the first column under `min_height` card-size units, else the shortest;
      * horizontal: round robin, `view_layout.column` and breaks restart it; vertical: one column until each break),
@@ -323,7 +310,7 @@ class LayoutCardView(
                         if (length[k] < length[pick]) pick = k
                     }
                     cols[pick] += v
-                    length[pick] += HaCardSize.of(c, ::shownNow) { it.entity?.let { id -> ctx.store[id] } }
+                    length[pick] += HaCardSize.of(c, { shownNow(ctx, it) }) { it.entity?.let { id -> ctx.store[id] } }
                 }
             }
         }
@@ -707,7 +694,20 @@ class LayoutCardView(
     }
 }
 
+/**
+ * Whether [c] shows now, by its `visibility` and a conditional's `conditions` (as VitroView's `shownNow`): a card
+ * inside one that doesn't has no state object, which its masonry weight follows ([HaCardSize.of]).
+ */
+internal fun shownNow(ctx: VitroCardContext, c: CardConfig): Boolean {
+    val conds = c.visibility + c.conditionalConditions()
+    if (conds.isEmpty()) return true
+    val widthDp = ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024
+    val uid = ctx.haUser().optString("id", "").ifEmpty { null }
+    val nowMs = ctx.now()
+    return conds.all { VisibilityCondition.evaluateAt(it, nowMs, { id -> ctx.store[id] }, widthDp, uid, ctx.scope.viewColumns) }
+}
+
 internal object LayoutCardSpec : CardSpec(
     type = "custom:layout-card",
-    build = { LayoutCardView(ctx, card, childBuilder) },
+    build = { if (card.raw.has("layout_type")) LayoutCardView(ctx, card, childBuilder) else MasonryLayoutCard(ctx, card, childBuilder) },
 )

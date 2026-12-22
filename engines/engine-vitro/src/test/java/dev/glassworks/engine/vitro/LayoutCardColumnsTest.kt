@@ -7,7 +7,9 @@ package dev.glassworks.engine.vitro
 import android.app.Application
 import android.view.View
 import android.view.View.MeasureSpec
+import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.LayoutCardView
+import dev.glassworks.engine.vitro.cards.MasonryLayoutCard
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -106,6 +108,46 @@ class LayoutCardColumnsTest {
         assertEquals(listOf(4 to 236, 244 to 476), columns(two, "AB", 480, "horizontal").edges())
         // `max_width` defaults to one and a half widths: 300 here, under the screen's 480.
         assertEquals(listOf(8 to 236, 244 to 472), columns("""{"width": 200}""", "AB", 480, "horizontal").edges())
+    }
+
+    /** A layout-card without a `layout_type`, [width] px wide on a screen [screen] px wide. */
+    private fun masonry(titles: String, screen: Int, width: Int = screen, extra: String = ""): MasonryLayoutCard {
+        val cards = titles.map { """{"type": "entities", "title": "$it", "entities": ["light.a"]}""" }
+        val config = LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card", $extra "cards": $cards}"""))
+        return MasonryLayoutCard(ctx, config, { Block(ctx.context, it.title) }, screenDp = screen).also { layOut(it, width) }
+    }
+
+    /** Each card's name, left, right and top in [view]. */
+    private fun placed(view: View, x: Int = 0, y: Int = 0): List<String> = when (view) {
+        is Block -> listOf("${view.title} $x-${x + view.width} $y")
+        is ViewGroup -> (0 until view.childCount).flatMap { i -> view.getChildAt(i).let { placed(it, x + it.left, y + it.top) } }
+        else -> emptyList()
+    }
+
+    @Test
+    fun withoutALayoutTypeTheCardsAreInHasMasonryColumns() {
+        // Three columns' worth of screen, whatever the card's own width. A card weighs three units: the second goes under
+        // the first, whose column is under five, and the third column stays empty and goes.
+        assertEquals(listOf("A 8-226 8", "B 8-226 56", "C 234-452 8"), placed(masonry("ABC", 960, 460)))
+        assertEquals("the layout is nobody's to read", listOf("A 8-226 8", "B 8-226 56", "C 234-452 8"),
+            placed(masonry("ABC", 960, 460, """"layout": {"max_cols": 1, "width": 1000}, "column_width": "10%",""")))
+        // A column is 500 px wide at most, centered; 600 on a screen under 600.
+        assertEquals(listOf("A 394-886 8"), placed(masonry("A", 1280)))
+        assertEquals(listOf("A 8-552 8"), placed(masonry("A", 560)))
+        // The sides keep their margins on a narrow screen: `.column > *:not([hidden])` beats the media query's `.column > *`.
+        assertEquals(listOf("A 8-472 8", "B 8-472 56"), placed(masonry("AB", 480)))
+        assertEquals(emptyList<String>(), placed(masonry("", 480)))
+    }
+
+    @Test
+    fun anOpenSidebarTakesAColumnFromHasMasonry() {
+        val view = masonry("ABCDE", 900)
+        assertEquals(listOf("A", "B", "C", "D", "E"), placed(view).map { it.substringBefore(' ') })
+        fun columns() = placed(view).map { it.split(' ')[1] }.distinct().size
+        assertEquals(3, columns())
+        sidebarOpen = true
+        layOut(view, 836)
+        assertEquals(2, columns())
     }
 
     @Test
