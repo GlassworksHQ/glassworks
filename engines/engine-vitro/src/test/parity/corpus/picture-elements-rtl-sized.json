@@ -5,24 +5,24 @@
  ],
  "card": {
   "type": "picture-elements",
-  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAC0CAIAAABqhmJGAAACJ0lEQVR4nO3TsQkAIBDAwJ/D0sr9J3QHGwkc3ABpMmsfIGq+FwDPDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhrALxNbpGhTfUGMAAAAASUVORK5CYII=",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAEACAIAAABNqjiRAAACMElEQVR42u3TQQkAAAgEwcvh05f9E5pDGZgEC5vqAY6KBGBgwMCAgcHAgIEBAwMGBgMDBgYMDAYGDAwYGDAwGBgwMGBgwMBgYMDAgIHBwICBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBwcAqgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgwMBgYMDBgYDAwYGDAwYGAwMGBgwMCAgcHAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgwMBgYMDBgYDAwYGDAwICBwcCAgQEDg4FVAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDw0cLV+4HVPrVVnUAAAAASUVORK5CYII=",
   "elements": [
    {
     "type": "state-label",
     "entity": "sensor.printer_black_ink",
     "prefix": "Ink ",
     "style": {
-     "left": "50%",
-     "top": "18%",
-     "width": "160px",
-     "height": "36px"
+     "left": "28%",
+     "top": "14%",
+     "width": "90px",
+     "height": "30px"
     }
    },
    {
     "type": "state-icon",
     "entity": "light.hall_ceiling",
     "style": {
-     "left": "25%",
+     "left": "16%",
      "top": "48%",
      "width": "100px"
     }
@@ -31,7 +31,7 @@
     "type": "icon",
     "icon": "mdi:sofa",
     "style": {
-     "left": "72%",
+     "left": "42%",
      "top": "48%",
      "width": "100px",
      "color": "#4caf50"
@@ -42,18 +42,18 @@
     "title": "Go",
     "action": "light.turn_on",
     "style": {
-     "left": "28%",
-     "top": "78%",
-     "width": "140px"
+     "left": "26%",
+     "top": "84%",
+     "width": "90px"
     }
    },
    {
     "type": "state-badge",
     "entity": "sensor.printer_black_ink",
     "style": {
-     "left": "75%",
-     "top": "76%",
-     "width": "120px"
+     "left": "78%",
+     "top": "52%",
+     "width": "100px"
     }
    }
   ]

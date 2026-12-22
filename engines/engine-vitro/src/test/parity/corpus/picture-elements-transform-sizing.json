@@ -5,15 +5,15 @@
  ],
  "card": {
   "type": "picture-elements",
-  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAC0CAIAAABqhmJGAAABlElEQVR42u3TMQkAAAzEwFfSqWP966uOh4NTEEhmDygVCcDAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgwMBgYMDBgYDAwYGDAwICBwcCAgQEDg4FVAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgOrAAYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGDAwGBgwMGBgMDBgYMDBgYDAwYGDAwICBodsD0AKzoYY6zEgAAAAASUVORK5CYII=",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAEACAIAAABNqjiRAAACMElEQVR42u3TQQkAAAgEwcvh05f9E5pDGZgEC5vqAY6KBGBgwMCAgcHAgIEBAwMGBgMDBgYMDAYGDAwYGDAwGBgwMGBgwMBgYMDAgIHBwICBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBwcAqgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgwMBgYMDBgYDAwYGDAwYGAwMGBgwMCAgcHAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgwMBgYMDBgYDAwYGDAwICBwcCAgQEDg4FVAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDw0cLV+4HVPrVVnUAAAAASUVORK5CYII=",
   "elements": [
    {
     "type": "state-label",
     "entity": "sensor.printer_black_ink",
     "style": {
-     "left": "10%",
-     "top": "15%",
-     "width": "90px",
+     "left": "6%",
+     "top": "6%",
+     "width": "60px",
      "transform": "none"
     }
    },
@@ -22,10 +22,10 @@
     "entity": "sensor.printer_black_ink",
     "prefix": "Box ",
     "style": {
-     "left": "45%",
-     "top": "15%",
-     "width": "90px",
-     "height": "40px",
+     "left": "44%",
+     "top": "6%",
+     "width": "80px",
+     "height": "32px",
      "transform": "translate(0px, 0px)"
     }
    },
@@ -33,9 +33,9 @@
     "type": "image",
     "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAARElEQVR42u3XMREAIAwAsSpBNnOFoaQTGhgYCrl7Axk/Rs7WBQAAAADAFcCqOgoAAAAAAAAAAAAA4B2AIwMAAAD4ArABRaIctfW939MAAAAASUVORK5CYII=",
     "style": {
-     "left": "58%",
+     "left": "26%",
      "top": "52%",
-     "width": "64px",
+     "width": "40px",
      "transform": "translate(-50%, -50%) rotate(-15deg)"
     }
    },
@@ -43,8 +43,8 @@
     "type": "icon",
     "icon": "mdi:sofa",
     "style": {
-     "left": "82%",
-     "top": "28%",
+     "left": "78%",
+     "top": "52%",
      "color": "#4caf50",
      "transform": "translate(-50%, -50%) scale(1.5)"
     }
@@ -53,8 +53,8 @@
     "type": "state-icon",
     "entity": "light.hall_ceiling",
     "style": {
-     "left": "20%",
-     "top": "75%",
+     "left": "16%",
+     "top": "82%",
      "color": "#ff0000"
     }
    },
@@ -63,8 +63,8 @@
     "entity": "light.bedroom_accent",
     "state_color": false,
     "style": {
-     "left": "40%",
-     "top": "75%",
+     "left": "44%",
+     "top": "82%",
      "color": "#ff0000"
     }
    },
@@ -73,9 +73,9 @@
     "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAP0lEQVR42u3OMREAQAjEQNQhAu3v5TFBccVmImDrh1VAQEBAQEBAx6DXEzUQEBAQEBAQEBAQEBAQEBAQEFDUC2HlT6BylRjiAAAAAElFTkSuQmCC",
     "style": {
      "left": "78%",
-     "top": "75%",
-     "width": "64px",
-     "height": "32px"
+     "top": "84%",
+     "width": "44px",
+     "height": "22px"
     }
    }
   ]
