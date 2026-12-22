@@ -60,7 +60,7 @@ What works today on real hardware (tested on stock SONOFF `4.7.0` / `ns_relay_4.
   installed for Undo), closes TCP ADB, and enforces `ro.adb.secure=1` with Kiln's baked key.
 - **Dual mains relays and full EFR32MG24 Zigbee & Thread radio (`CONTRACT=3`).** Both built-in relays
   (`/sys/class/st_relay/relay1` and `relay2`) are exposed as Home Assistant `Switch` entities, and
-  a **Relays** button on the panel switches them while Home Assistant isn't answering. The on-board Silicon
+  a **Relays** tab on the right edge switches them while Home Assistant isn't answering. The on-board Silicon
   Labs **EFR32MG24A420F1536IM48** (+20 dBm PA, 1536 KiB flash, 256 KiB RAM, QFN48, Gecko Bootloader `v2.05.02`,
   `38.4 MHz` HFXO, `PC1`/`PC2` UART on `/dev/ttyS5`) supports all five single-protocol roles: **Off**, **Zigbee
   coordinator over TCP** (port 6638 behind a per-IP firewall, for ZHA or Zigbee2MQTT), **Zigbee router** (repeater),

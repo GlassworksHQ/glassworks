@@ -2,7 +2,10 @@ package dev.glassworks.relays
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.RectF
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -21,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.net.ServerSocket
+import java.time.Duration
 import kotlin.concurrent.thread
 
 /** The panel's relays on screen while Home Assistant is unreachable (#3524). */
@@ -45,42 +49,60 @@ class OfflineRelaysTest {
     private fun run(seconds: Int, network: Boolean = true, screenOn: Boolean = true) = repeat(seconds / 2) {
         now += 2_000
         relays.tick(network, screenOn)
-        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        layout()
+    }
+
+    private fun layout() {
+        root.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 960, 480)
+    }
+
+    private fun overlay() = views().filterIsInstance<RelaysOverlay>().single()
+    private fun tab() = views().first { it.isClickable && it.contentDescription?.toString()?.startsWith("Relay") == true }
+    private fun pull() { tab().performClick(); run(2) }
+
+    /** A finger from ([x], 240) to [to], in steps, on a 960x480 screen at mdpi. */
+    private fun drag(x: Float, to: Float) {
+        val at = SystemClock.uptimeMillis()
+        fun send(action: Int, px: Float, t: Long) = MotionEvent.obtain(at, at + t, action, px, 240f, 0).let { root.dispatchTouchEvent(it); it.recycle() }
+        send(MotionEvent.ACTION_DOWN, x, 0)
+        for (i in 1..10) send(MotionEvent.ACTION_MOVE, x + (to - x) * i / 10, i * 100L)
+        send(MotionEvent.ACTION_UP, to, 1_100)
+        run(2)
     }
 
     private fun views(v: View = root): List<View> =
         if (v.visibility != View.VISIBLE) emptyList() else listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } } ?: emptyList())
     private fun texts() = views().filterIsInstance<TextView>().map { it.text.toString() }
-    private fun tap(text: String) = views().first { it is TextView && it.text.toString() == text && it.isClickable }.performClick()
     private fun toggles() = views().filterIsInstance<Glass.Toggle>()
 
-    @Test fun theButtonComesAfterTheGraceAndGoesWhenHomeAssistantAnswers() {
+    @Test fun theTabComesAfterTheGraceAndGoesWhenHomeAssistantAnswers() {
         run(20)
         assertEquals("nothing is added while Home Assistant answers", 0, root.childCount)
         up = false
         run(10)
         assertTrue("a short restart shows nothing", texts().isEmpty())
         run(14)
-        assertEquals(listOf("Relays"), texts())
+        assertTrue(tab().isClickable)
         up = true
         run(4)
-        assertTrue(texts().isEmpty())
+        assertTrue(views().filterIsInstance<RelaysOverlay>().isEmpty())
     }
 
     @Test fun aLostNetworkCountsWithoutAsking() {
         run(4)
         val asked = checks
         run(24, network = false)
-        assertEquals(listOf("Relays"), texts())
+        assertEquals("Relays", tab().contentDescription)
         assertEquals(asked, checks)
     }
 
     @Test fun aToggleSwitchesItsOwnRelayAndFollowsIt() {
         up = false
         run(30)
-        tap("Relays")
+        pull()
         assertEquals(listOf(true, false), toggles().map { it.checked })
-        assertEquals("the card takes the button's place", 0, views().count { it is TextView && it.isClickable && it.text.toString() == "Relays" })
         toggles()[1].performClick()
         assertEquals(listOf(true, true), states.toList())
         states[1] = false // a base that refused it: the tap holds for a moment, then the toggle says what the relay says
@@ -93,24 +115,70 @@ class OfflineRelaysTest {
         assertFalse("an unreadable relay takes no tap", toggles()[0].isEnabled)
     }
 
-    @Test fun anOpenCardStaysWhenHomeAssistantComesBackUntilClosed() {
+    @Test fun anOpenPanelStaysWhenHomeAssistantComesBackUntilClosed() {
         up = false
         run(30)
-        tap("Relays")
+        pull()
         up = true
         run(4)
         assertEquals(2, toggles().size)
         assertTrue(relays.back())
+        run(2)
         assertTrue(texts().isEmpty())
         assertFalse(relays.back())
     }
 
-    @Test fun theCardClosesWithTheScreenAndTheButtonStays() {
+    @Test fun thePanelClosesWithTheScreenAndTheTabStays() {
         up = false
         run(30)
-        tap("Relays")
+        pull()
         run(2, screenOn = false)
+        assertTrue(toggles().isEmpty())
+        assertTrue(tab().isClickable)
+    }
+
+    @Test fun theTabSaysItsNameThenRests() {
+        up = false
+        while (texts().isEmpty()) run(2)
         assertEquals(listOf("Relays"), texts())
+        run(10)
+        assertTrue(texts().isEmpty())
+        assertEquals("Relays", tab().contentDescription)
+    }
+
+    @Test fun aDragPullsThePanelOutAndPushesItBack() {
+        up = false
+        run(40)
+        drag(950f, 900f)
+        assertFalse("a short pull falls back", overlay().isOpen)
+        assertEquals(0f, overlay().out)
+        drag(950f, 650f)
+        assertTrue(overlay().isOpen)
+        assertEquals(1f, overlay().out)
+        assertEquals(2, toggles().size)
+        drag(700f, 940f)
+        assertFalse(overlay().isOpen)
+        assertTrue(toggles().isEmpty())
+        assertEquals("a drag switches nothing", listOf<Boolean?>(true, false), states.toList())
+    }
+
+    @Test fun touchesBesideTheTabGoThrough() {
+        up = false
+        var under = 0
+        root.addView(View(root.context).apply { setOnClickListener { under++ } }, 0, FrameLayout.LayoutParams(-1, -1))
+        run(40)
+        drag(400f, 400f)
+        assertEquals(1, under)
+        drag(300f, 100f)
+        assertFalse(overlay().isOpen)
+    }
+
+    @Test fun theTabKeepsClearOfTheTimers() {
+        fun top(dock: RectF?) = RelaysOverlay.tabTop(480, 108, 76, dock, 16) + 16 // where the visible tab starts
+        assertEquals(202, top(null))
+        assertEquals("timers lower down don't move it", 202, top(RectF(700f, 300f, 950f, 460f)))
+        assertEquals("timers mid-edge: above", 108, top(RectF(700f, 200f, 950f, 300f)))
+        assertEquals("more room below", 246, top(RectF(700f, 100f, 950f, 230f)))
     }
 
     @Test fun onlyAPanelWithRelaysAndAHomeAssistantChecks() {
@@ -124,7 +192,7 @@ class OfflineRelaysTest {
         assertEquals(0, root.childCount)
         base = "http://homeassistant.local:8123"
         run(30)
-        assertEquals("one relay", listOf("Relay"), texts())
+        assertEquals("one relay", "Relay", tab().contentDescription)
     }
 
     @Test fun checksAreRareWhileHomeAssistantAnswers() {
