@@ -9,7 +9,7 @@ const VITRO_BASE = __VITRO_FILL_baseJson__;
 const VITRO_PATH = location.pathname;
 const VITRO_SEARCH = location.search;
 const VITRO_PAGE = VITRO_PATH + VITRO_SEARCH;
-const VITRO_POPUP_HASHES = new Set(__VITRO_FILL_popUpHashesJson__);
+const VITRO_POPUP_HASHES = new Set(JSON.parse("__VITRO_FILL_popUpHashesText__"));
 // A path on Home Assistant, as a card means it: this page's own addresses without the capability.
 function vitroHaPath(p) {
   return VITRO_BASE && typeof p === 'string' && (p === VITRO_BASE || p.startsWith(VITRO_BASE + '/')) ? (p.slice(VITRO_BASE.length) || '/') : p;
@@ -41,7 +41,7 @@ function vitroStripIslandOrigin(raw) {
   return s;
 }
 function vitroDecodePercent(s) {
-  return String(s).replace(/(?:%[0-9a-fA-F]{2})+/g, (m) => {
+  return String(s).replace(/(?:%[0-9a-fA-F][0-9a-fA-F])+/g, (m) => {
     try { return decodeURIComponent(m); } catch (e) { return m; }
   });
 }

@@ -191,7 +191,8 @@ internal object WebIslandPage {
                     "cardModStyle" to (cardModFallback(ctx, config)?.let { JSONObject.quote(it) } ?: "null"),
                     "slotId" to JSONObject.quote(slotId),
                     "overflowJs" to ISLAND_OVERFLOW_JS,
-                    "popUpHashesJson" to org.json.JSONArray(ctx.scope.popUpHashes.sorted()).toString(),
+                    // Inside a string's quotes there, so that the module is JavaScript before it's filled too.
+                    "popUpHashesText" to JSONObject.quote(org.json.JSONArray(ctx.scope.popUpHashes.sorted()).toString()).removeSurrounding("\""),
                 ),
             )
         return """

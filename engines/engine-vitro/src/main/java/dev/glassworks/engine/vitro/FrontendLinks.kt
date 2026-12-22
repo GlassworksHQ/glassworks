@@ -178,13 +178,14 @@ internal object FrontendLinks {
     }
 
     /** Removes every query parameter in [names] from [url], keeping all other query parameters and any `#fragment`. */
-    fun withoutQueryParams(url: String, vararg names: String): String {
+    fun withoutQueryParams(url: String, vararg names: String): String = withoutQueryParams(url, names.toSet())
+
+    private fun withoutQueryParams(url: String, drop: Set<String>): String {
         val hashIdx = url.indexOf('#')
         val beforeHash = if (hashIdx >= 0) url.substring(0, hashIdx) else url
         val hash = if (hashIdx >= 0) url.substring(hashIdx) else ""
         val qIdx = beforeHash.indexOf('?')
         if (qIdx < 0) return url
-        val drop = names.toSet()
         val kept = beforeHash.substring(qIdx + 1).split('&').filter { part ->
             if (part.isEmpty()) return@filter false
             val eq = part.indexOf('=')
@@ -235,14 +236,14 @@ internal object FrontendLinks {
             null
         }
         if (!hasEdit && !conversation && entity == null) return null
-        val drop = ArrayList<String>(4)
+        val drop = HashSet<String>(4)
         if (hasEdit) drop += PARAM_EDIT
         if (conversation) drop += PARAM_CONVERSATION
         if (entity != null) {
             drop += PARAM_MORE_INFO
             drop += PARAM_MORE_INFO_VIEW
         }
-        return QueryLink.Actions(withoutQueryParams(url, *drop.toTypedArray()), conversation, entity, tab)
+        return QueryLink.Actions(withoutQueryParams(url, drop), conversation, entity, tab)
     }
 }
 
