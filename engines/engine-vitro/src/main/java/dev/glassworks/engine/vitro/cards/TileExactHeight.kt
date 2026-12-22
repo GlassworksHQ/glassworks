@@ -231,6 +231,16 @@ internal fun tileSecondaryBoxPx(ctx: VitroCardContext, underPrimary: Boolean): I
     return if (underPrimary) (first + second).roundToInt() - first.roundToInt() else second.roundToInt()
 }
 
+/** A vertical tile's state line as tall as its name leaves it ([tileSecondaryBoxPx]): an empty name takes no line. */
+internal fun TileCardView.fitStateLine() {
+    if (!isTile || !verticalInfo || fixedInfoTitle) return
+    val lp = stateView.layoutParams ?: return
+    val px = tileSecondaryBoxPx(cardContext, underPrimary = titleView.visibility != View.GONE)
+    if (lp.height == px) return
+    lp.height = px
+    stateView.layoutParams = lp
+}
+
 /** The primary's line box, whole px as the view lays it out: with a fixed info height, at least its 32 px. */
 internal fun tilePrimaryBoxPx(ctx: VitroCardContext, primary: Float, fixedInfo: Boolean): Int =
     if (fixedInfo) maxOf(primary.roundToInt(), ctx.px(32f)) else primary.roundToInt()
