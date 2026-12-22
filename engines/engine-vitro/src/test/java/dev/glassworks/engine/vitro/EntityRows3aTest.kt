@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowSupport
 import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.EventEndBox
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.compat.NativeOptions
@@ -709,6 +710,21 @@ class EntityRows3aTest {
         }.map { l.text[it] }.joinToString("").trim()
         assertEquals("squeezed secondary_info toggle row shows 'Kitc' (lineCount=${l.lineCount}, nameW=${nameView.width}, labelsW=${labels.width}, line0='${l.text.subSequence(l.getLineStart(0), l.getLineEnd(0))}')",
             "Kitc", shown)
+    }
+
+    /** `white-space: nowrap`: GeckoView runs "Heating (Heat) - eco 21 °C" on out of a 150 px card, each line right-aligned to it. */
+    @Test fun aClimatesLinesDontWrapInAVeryNarrowRow() {
+        put("climate.room", "heat", "friendly_name" to "Living room", "current_temperature" to 19.5, "temperature" to 21, "preset_mode" to "eco", "hvac_action" to "heating")
+        fun end(width: Int): EventEndBox {
+            val c = entities("\"climate.room\"")
+            layout(c, width)
+            return all(c).filterIsInstance<EventEndBox>().single()
+        }
+        val wide = end(480)
+        val narrow = end(150)
+        assertEquals(wide.width, narrow.width)
+        assertEquals(wide.height, narrow.height)
+        assertEquals(listOf(1, 1), narrow.shownLines.map { it.lineCount })
     }
 
     @Test fun climateRowsSayTheirStateAndTargetOverWhatTheyAreAt() {

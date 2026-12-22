@@ -157,6 +157,9 @@ internal class FieldLeave(private val field: View, private val left: () -> Unit,
     }
 }
 
+/** The value of a read-only `<input>`: like an `EditText`'s, no text of its own to the device parity run (`VitroDump`). */
+internal class InputValueText(context: Context) : TextView(context)
+
 /**
  * One `ha-input` in a row, 56 px tall with 8 px under it: a value under its [setLabel] label, or in the field's middle
  * without one. To type in ([onChange]: HA's `change`, on Done or as the field is left), or, with an [icon] at its end,
@@ -167,12 +170,14 @@ internal class FieldLeave(private val field: View, private val left: () -> Unit,
 internal class HaInputField(
     private val ctx: VitroCardContext,
     private val icon: String? = null,
+    /** Whether what holds the field draws the label itself, over the field's neighbours ([drawLabel]). */
+    private val labelOnTop: Boolean = false,
     private val fieldWidth: (Int) -> Int = { it },
 ) : ViewGroup(ctx.context) {
     private val look = HaInputLook(ctx)
     private val label = look.label("")
     private val typed: EditText? = if (icon == null) EditText(ctx.context) else null
-    private val shown: TextView = look.value(typed ?: TextView(ctx.context))
+    private val shown: TextView = look.value(typed ?: InputValueText(ctx.context))
     private val glyph: MdiIconView? = icon?.let { MdiIconView(ctx.context).apply { setIcon(it, ctx.theme.secondaryTextColor) } }
     private var labelText = ""
     private var disabled = false
@@ -329,7 +334,8 @@ internal class HaInputField(
         val x = ctx.px(16f)
         val top = ctx.px(if (label.tag == true) 12f else 20f)
         label.layout(x, top, x + label.measuredWidth, top + label.measuredHeight)
-        glyph?.let { it.layout(w - x - it.measuredWidth, x, w - x, x + it.measuredHeight) }
+        // Past the text, which has nothing left in a very narrow field: the icon runs on out of its end then.
+        glyph?.let { val at = max(x, w - x - it.measuredWidth); it.layout(at, x, at + it.measuredWidth, x + it.measuredHeight) }
         mirrorChildren(this)
     }
 
@@ -338,6 +344,18 @@ internal class HaInputField(
         look.disabled = disabled
         look.drawBase(canvas, 0, width)
         look.drawLine(canvas, 0, width, typed?.isFocused == true, invalid)
+    }
+
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
+        !(labelOnTop && child === label) && super.drawChild(canvas, child, drawingTime)
+
+    /** The label, on the canvas of the view that holds the field ([labelOnTop]). */
+    fun drawLabel(canvas: Canvas) {
+        if (label.visibility != VISIBLE) return
+        canvas.save()
+        canvas.translate(left.toFloat(), top.toFloat())
+        super.drawChild(canvas, label, drawingTime)
+        canvas.restore()
     }
 
     /** The field's width where nothing sets one, px: its input's, the sides' and the icon's. */
