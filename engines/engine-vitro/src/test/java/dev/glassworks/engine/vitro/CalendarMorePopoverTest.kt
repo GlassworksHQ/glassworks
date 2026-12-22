@@ -67,6 +67,8 @@ class CalendarMorePopoverTest {
         HaLocale.reset()
     }
 
+    private var pushEvents: ((String) -> Unit)? = null
+
     private fun card(
         view: String,
         cssWidth: Int,
@@ -82,6 +84,7 @@ class CalendarMorePopoverTest {
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             subscribeWs = { msg, onEvent, _ ->
                 if (msg.optString("type") == "calendar/event/subscribe") {
+                    pushEvents = { json -> onEvent(JSONObject().put("events", JSONArray(json))); idle() }
                     onEvent(JSONObject().put("events", JSONArray(events)))
                 }
                 {}
@@ -210,17 +213,114 @@ class CalendarMorePopoverTest {
     @Test
     fun rtlPopoverFormatsDateAndMirrorsHeader() {
         HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        // Nov 10 (Tuesday) is column 2 in Sun-first week, well inside the right side in RTL (not clamped to left edge).
         val events = (7..14).joinToString(",", "[", "]") { h ->
-            """{"summary": "Event $h", "start": "2026-11-12T%02d:00:00-06:00", "end": "2026-11-12T%02d:30:00-06:00"}""".format(h, h)
+            """{"summary": "Event $h", "start": "2026-11-10T%02d:00:00-06:00", "end": "2026-11-10T%02d:30:00-06:00"}""".format(h, h)
         }
         val c = card("dayGridMonth", 896, events, cssHeight = 376)
         moreLink(c).performClick()
         idle()
         val popup = latestPopup()!!
         assertTrue(popup.isShowing)
-        val close = all(popup.contentView).first { it.isClickable && it.contentDescription != null && it.tag == "popover-close" }
-        val title = all(popup.contentView).filterIsInstance<TextView>().first { it.tag == "popover-title" }
-        assertTrue("RTL puts title right of close button: title=${title.left} close=${close.right}", title.left >= close.right || popup.contentView.layoutDirection == View.LAYOUT_DIRECTION_RTL)
+        val backdrop = popup.contentView as ViewGroup
+        // Ensure Robolectric has laid out the popup window's contentView at full root size.
+        val rootW = c.rootView.width
+        val rootH = c.rootView.height
+        backdrop.measure(
+            View.MeasureSpec.makeMeasureSpec(rootW, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(rootH, View.MeasureSpec.EXACTLY),
+        )
+        backdrop.layout(0, 0, rootW, rootH)
+        val popCard = backdrop.getChildAt(0)
+        val close = all(popCard).first { it.isClickable && it.tag == "popover-close" }
+        val title = all(popCard).filterIsInstance<TextView>().first { it.tag == "popover-title" }
+        val closeLoc = IntArray(2).also { close.getLocationInWindow(it) }
+        val titleLoc = IntArray(2).also { title.getLocationInWindow(it) }
+        assertTrue("RTL puts title right of close button: titleX=${titleLoc[0]} closeRight=${closeLoc[0] + close.width}", titleLoc[0] >= closeLoc[0] + close.width)
+        val weeks = all(c).filterIsInstance<ViewGroup>().first { it.accessibilityNodeProvider != null }
+        val cellRect = Rect().also { weeks.accessibilityNodeProvider!!.createAccessibilityNodeInfo(10)!!.getBoundsInScreen(it) }
+        val weeksWin = IntArray(2).also { weeks.getLocationInWindow(it) }
+        val weeksScr = IntArray(2).also { weeks.getLocationOnScreen(it) }
+        val cellRightWin = cellRect.right - (weeksScr[0] - weeksWin[0])
+        val popRight = popCard.right
+        assertEquals("RTL popover right edge sits on cell's right edge", cellRightWin.toFloat(), popRight.toFloat(), 2f)
+    }
+
+    @Test
+    fun popoverWidthFitsContentBetweenMinAndScreenEdges() {
+        fun openPopoverWidth(events: String): Int {
+            val c = card("dayGridMonth", 896, events, cssHeight = 376)
+            moreLink(c).performClick()
+            idle()
+            val popup = latestPopup()!!
+            val backdrop = popup.contentView as ViewGroup
+            val w = (backdrop.getChildAt(0).layoutParams as FrameLayout.LayoutParams).width
+            popup.dismiss()
+            idle()
+            return w
+        }
+        val dp = 1.5f
+        val minPx = (220f * dp).toInt()
+        val maxPx = activity.window.decorView.width - (20f * dp).toInt()
+
+        // Short timed events stay at FullCalendar's 220 px minimum width (not screen width).
+        val shortEvents = (7..12).joinToString(",", "[", "]") { h ->
+            """{"summary": "Ev $h", "start": "2026-11-12T%02d:00:00-06:00", "end": "2026-11-12T%02d:30:00-06:00"}""".format(h, h)
+        }
+        assertEquals("short timed events keep 220 dp min-width", minPx, openPopoverWidth(shortEvents))
+
+        // One moderately long timed title grows the popover past 220 dp without hitting screen width.
+        val longTitle = "Quarterly neighborhood association planning meeting"
+        val mediumEvents = """[
+            {"summary": "$longTitle", "start": "2026-11-12T08:00:00-06:00", "end": "2026-11-12T09:00:00-06:00"},
+            {"summary": "Lunch", "start": "2026-11-12T12:00:00-06:00", "end": "2026-11-12T13:00:00-06:00"},
+            {"summary": "Walk", "start": "2026-11-12T15:00:00-06:00", "end": "2026-11-12T16:00:00-06:00"},
+            {"summary": "Dinner", "start": "2026-11-12T18:00:00-06:00", "end": "2026-11-12T19:00:00-06:00"}
+        ]"""
+        val medW = openPopoverWidth(mediumEvents)
+        assertTrue("long title grows popover past 220 dp ($medW > $minPx)", medW > minPx + 30)
+        assertTrue("long title stays well below screen edge ($medW < $maxPx)", medW < maxPx - 100)
+
+        // A very long title stops at screenWidth - 20 dp.
+        val hugeTitle = "Extremely long calendar event title ".repeat(20)
+        val hugeEvents = """[
+            {"summary": "$hugeTitle", "start": "2026-11-12T08:00:00-06:00", "end": "2026-11-12T09:00:00-06:00"},
+            {"summary": "Lunch", "start": "2026-11-12T12:00:00-06:00", "end": "2026-11-12T13:00:00-06:00"},
+            {"summary": "Walk", "start": "2026-11-12T15:00:00-06:00", "end": "2026-11-12T16:00:00-06:00"},
+            {"summary": "Dinner", "start": "2026-11-12T18:00:00-06:00", "end": "2026-11-12T19:00:00-06:00"}
+        ]"""
+        assertEquals("very long title caps at screen width minus 20 dp", maxPx, openPopoverWidth(hugeEvents))
+    }
+
+    @Test
+    fun feedUpdateKeepsPopoverOpenWithNewEventsAndClosesWhenOverflowClears() {
+        val initial = """[
+            {"summary": "Alpha", "start": "2026-11-12T08:00:00-06:00", "end": "2026-11-12T09:00:00-06:00"},
+            {"summary": "Beta", "start": "2026-11-12T10:00:00-06:00", "end": "2026-11-12T11:00:00-06:00"},
+            {"summary": "Gamma", "start": "2026-11-12T12:00:00-06:00", "end": "2026-11-12T13:00:00-06:00"},
+            {"summary": "Delta", "start": "2026-11-12T14:00:00-06:00", "end": "2026-11-12T15:00:00-06:00"}
+        ]"""
+        val c = card("dayGridMonth", 896, initial, cssHeight = 590)
+        moreLink(c).performClick()
+        idle()
+        val popup = latestPopup()!!
+        assertTrue("popover opens", popup.isShowing)
+
+        // Push a new feed answer adding "Epsilon": popover stays open and lists the new event.
+        val added = """[
+            {"summary": "Alpha", "start": "2026-11-12T08:00:00-06:00", "end": "2026-11-12T09:00:00-06:00"},
+            {"summary": "Beta", "start": "2026-11-12T10:00:00-06:00", "end": "2026-11-12T11:00:00-06:00"},
+            {"summary": "Gamma", "start": "2026-11-12T12:00:00-06:00", "end": "2026-11-12T13:00:00-06:00"},
+            {"summary": "Delta", "start": "2026-11-12T14:00:00-06:00", "end": "2026-11-12T15:00:00-06:00"},
+            {"summary": "Epsilon", "start": "2026-11-12T16:00:00-06:00", "end": "2026-11-12T17:00:00-06:00"}
+        ]"""
+        pushEvents!!.invoke(added)
+        assertTrue("popover stays open across feed update", popup.isShowing)
+        assertTrue("popover lists newly added event: ${texts(popup.contentView)}", "Epsilon" in texts(popup.contentView))
+
+        // Push a feed answer with only one event so the day no longer has "+N more": popover closes.
+        pushEvents!!.invoke("""[{"summary": "Alpha", "start": "2026-11-12T08:00:00-06:00", "end": "2026-11-12T09:00:00-06:00"}]""")
+        assertFalse("popover closes when day no longer has +N more", popup.isShowing)
     }
 
     @Test

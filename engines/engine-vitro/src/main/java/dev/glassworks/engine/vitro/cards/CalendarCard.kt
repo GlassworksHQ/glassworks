@@ -494,6 +494,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private val numbers = ArrayList<TextView>()
         private val days = ArrayList<Long>()
         private val moreLinks = ArrayList<TextView?>()
+        private val all = sortEvents(feed.all()).let { s -> if (desktop) s else s.sortedBy { if (isDot(it)) 1 else 0 } }
 
         private inner class Bar(val event: CalendarEvent, val row: Int, val from: Int, val to: Int, val isStart: Boolean, val isEnd: Boolean, val time: String?, val order: Int) {
             var level = 0
@@ -599,7 +600,6 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             )
             // HA's narrow month: the bars first, then the dots (narrowMonthEventOrder), each by FullCalendar's order.
             // Its desktop one: FullCalendar's order alone.
-            val all = sortEvents(feed.all()).let { s -> if (desktop) s else s.sortedBy { if (isDot(it)) 1 else 0 } }
             for (r in 0 until rows) {
                 val rowStart = days[r * cols]
                 val rowEnd = addDays(days[r * cols + cols - 1], 1, tz)
@@ -643,7 +643,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     transformationMethod = PageParagraph
                     if (next <= today) alpha = 0.5f
                     isClickable = true
-                    setGuardedClickListener { popover?.dismiss(); popover = CalendarMorePopover.openForCell(ctx, this, weeks, this@MonthGrid, cols > 1, i, day, tz, all.filter { overlaps(it, day, next) }, ::colorOf, ::open) }
+                    setGuardedClickListener { popover?.dismiss(); popover = CalendarMorePopover.openForCell(ctx, this@CalendarCardView, weeks, this@MonthGrid, cols > 1, i, day, tz, all.filter { overlaps(it, day, next) }, ::colorOf, ::open) }
                 }
             }
             // HA's page paints the weeks in order, each day's number, events and "+N" link (FullCalendar's DOM), so a
@@ -1090,6 +1090,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 // The text where HA's is, unrounded: centered in the day when narrow, else at the link's start.
                 textAt(link, if (narrow) cellX(i % cols) + (cw - textWidth(link)) / 2f else x)
             }
+            popover = CalendarMorePopover.syncWithGrid(popover, weeks, this, cols > 1, days, fits) { i -> all.filter { overlaps(it, days[i], addDays(days[i], 1, tz)) } }
         }
 
         override fun onDraw(canvas: Canvas) {
