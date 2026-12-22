@@ -293,9 +293,17 @@ internal object SvgPicture {
         // Never expanded (an entity declaration goes to HA's frontend before this; this is the second lock).
         SVG.setInternalEntitiesEnabled(false)
         val svg = SVG.getFromInputStream(ByteArrayInputStream(bytes, 0, length))
-        // What the root gives itself: AndroidSVG fills in a width or height it doesn't give, which the img doesn't.
-        val w = if (rootWidth) svg.documentWidth else -1f
-        val h = if (rootHeight) svg.documentHeight else -1f
+        // What the root gives itself: AndroidSVG returns -1 for both dimensions whenever `width` is omitted (even if
+        // `height` is set) or when `height` is omitted without a viewBox; probing with a 1 px peer recovers the set axis.
+        var w = if (rootWidth) svg.documentWidth else -1f
+        var h = if (rootHeight) svg.documentHeight else -1f
+        if (rootHeight && !rootWidth && h <= 0f) {
+            svg.setDocumentWidth(1f)
+            h = svg.documentHeight
+        } else if (rootWidth && !rootHeight && w <= 0f) {
+            svg.setDocumentHeight(1f)
+            w = svg.documentWidth
+        }
         val vb = svg.documentViewBox
         val ratio: Float
         if (vb == null) {

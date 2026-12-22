@@ -120,6 +120,10 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     /** Every paint this badge draws text with, for tests. */
     internal val textPaints: List<TextPaint> get() = listOf(titlePaint, valuePaint, labelPaint)
 
+    /** Bottom of the drawn badge including a label pill hanging below [height] when the badge has no name (#3331). */
+    internal val visualBottomPx: Float
+        get() = if (!missing && label != null) maxOf(height.toFloat(), (RING + INNER + LABEL_FONT) * dp) else height.toFloat()
+
     /**
      * What the badge draws as text, where [onDraw] draws it, for the parity dump: the name's lines, cut where CSS cuts
      * them ("Temperat…"). The value and the label are read by their ink (#3414's device run: HA's cut name had nothing

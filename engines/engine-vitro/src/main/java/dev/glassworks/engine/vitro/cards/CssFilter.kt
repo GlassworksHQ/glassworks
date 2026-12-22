@@ -60,18 +60,29 @@ object CssFilter {
         return out
     }
 
-    /** Applies [steps] sequentially to [src], clamping channels to [0, 255] after each step as CSS Filter Effects does. */
-    fun applySteps(src: Bitmap, steps: List<ColorMatrix>): Bitmap {
+    /**
+     * Applies [steps] sequentially to [src], clamping channels to [0, 255] after each step as CSS Filter Effects does.
+     * Reuses [reuse] as the final output bitmap when its size and config match [src], avoiding churn across updates.
+     */
+    fun applySteps(src: Bitmap, steps: List<ColorMatrix>, reuse: Bitmap? = null): Bitmap {
         var cur = src
         var owned = false
         val paint = Paint()
-        for (step in steps) {
-            val next = Bitmap.createBitmap(cur.width, cur.height, Bitmap.Config.ARGB_8888)
-            paint.colorFilter = ColorMatrixColorFilter(step)
+        val last = steps.lastIndex
+        for (i in steps.indices) {
+            val next = if (i == last && reuse != null && !reuse.isRecycled && reuse.isMutable &&
+                reuse.width == cur.width && reuse.height == cur.height && reuse.config == Bitmap.Config.ARGB_8888
+            ) {
+                reuse.eraseColor(0)
+                reuse
+            } else {
+                Bitmap.createBitmap(cur.width, cur.height, Bitmap.Config.ARGB_8888)
+            }
+            paint.colorFilter = ColorMatrixColorFilter(steps[i])
             Canvas(next).drawBitmap(cur, 0f, 0f, paint)
             if (owned) cur.recycle()
             cur = next
-            owned = true
+            owned = i < last
         }
         return cur
     }

@@ -67,6 +67,8 @@ class PictureImageElementTest {
         haVersion: String = "2026.12.2",
         widthDp: Int = 400,
         callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
+        callService: (String, String, JSONObject?, JSONObject?) -> Unit = { _, _, _, _ -> },
+        showToast: (dev.glassworks.engine.vitro.ui.HaToast) -> Unit = {},
         awaitLoads: Boolean = true,
     ): PictureElementsCardView {
         val bg = pngDataUri(widthDp, 200, Color.DKGRAY)
@@ -75,6 +77,8 @@ class PictureImageElementTest {
             openMoreInfo = openMoreInfo,
             haConfig = { JSONObject().put("version", haVersion) },
             callWs = callWs,
+            callService = callService,
+            showToast = showToast,
         )
         val ctx = testContext(activity, store, theme = testTheme(dark), session = session)
         val card = PictureElementsCardView(
@@ -111,11 +115,15 @@ class PictureImageElementTest {
         assertNull(reason("""{"type": "image", "entity": "light.a", "image": "/local/off.png", "state_image": {"on": "/local/on.png"}, "dark_mode_image": "/local/dark.png", "filter": "sepia(80%) brightness(1.1)", "dark_mode_filter": "contrast(90%)", "state_filter": {"off": "none", "on": "saturate(1.2) hue-rotate(-30deg)"}, "aspect_ratio": "16:9", "title": "Kitchen", "tap_action": {"action": "toggle"}, "style": {"left": "25%", "top": "40%", "width": "80px", "height": "40px", "opacity": 0.9, "transform": "translate(-50%, -50%) rotate(15deg)"}}"""))
         assertNull(reason("""{"type": "image", "image_entity": "image.cam", "style": {"left": "50%", "top": "50%", "width": "50%"}}"""))
         assertNull(reason("""{"type": "image", "camera_image": "camera.porch", "camera_view": "live", "style": {"left": "50%", "top": "50%", "width": "50%"}}"""))
-        // Unsupported CSS filters and image URLs must fall back.
+        assertNull(reason("""{"type": "image", "camera_image": "camera.porch", "camera_view": "live", "filter": "grayscale(100%) brightness(0.8)", "style": {"left": "50%", "top": "50%", "width": "50%"}}"""))
+        assertNull(reason("""{"type": "image", "camera_image": "camera.porch", "camera_view": "auto", "filter": "brightness(2) brightness(0.5)", "style": {"left": "50%", "top": "50%", "width": "50%"}}"""))
+        // Unsupported CSS filters, clipping filters on live video, and unsupported image URLs must fall back.
         for (bad in listOf(
             """{"type": "image", "image": "/local/a.png", "filter": "blur(4px)"}""",
             """{"type": "image", "image": "/local/a.png", "dark_mode_filter": "drop-shadow(2px 2px 4px black)"}""",
             """{"type": "image", "image": "/local/a.png", "state_filter": {"on": "url(#f)"}}""",
+            """{"type": "image", "camera_image": "camera.porch", "camera_view": "live", "filter": "brightness(2) brightness(0.5)"}""",
+            """{"type": "image", "camera_image": "camera.porch", "camera_view": "live", "state_filter": {"idle": "sepia(80%)"}}""",
             """{"type": "image", "image": "media-source://media_source/local/a.png"}""",
             """{"type": "image", "image": "/local/a.png", "state_image": {"on": "media-source://media_source/local/b.png"}}""",
             """{"type": "image", "image": "/local/a.png", "dark_mode_image": "media-source://media_source/local/d.png"}""",
@@ -269,17 +277,23 @@ class PictureImageElementTest {
     }
 
     @Test
-    fun cameraAndImageEntityFallbackActionsWorkForTapHoldAndActionEntityOverride() {
+    fun cameraAndImageEntityFallbackActionsWorkForMoreInfoOnlyNotToggle() {
         store.putLocal(EntityState("camera.porch", "idle", mapOf("friendly_name" to "Porch")))
         store.putLocal(EntityState("image.front", "2026-01-01", mapOf("friendly_name" to "Front")))
         val opened = mutableListOf<String>()
+        val services = mutableListOf<String>()
+        val toasts = mutableListOf<String>()
         val card = buildCard(
             """
-            {"type": "image", "camera_image": "camera.porch", "style": {"left": "20%", "top": "50%", "width": "60px"}},
-            {"type": "image", "image_entity": "image.front", "style": {"left": "50%", "top": "50%", "width": "60px"}},
-            {"type": "image", "camera_image": "camera.porch", "tap_action": {"action": "more-info", "entity": "light.tap_override"}, "hold_action": {"action": "more-info", "entity": "light.hold_override"}, "style": {"left": "80%", "top": "50%", "width": "60px"}}
+            {"type": "image", "camera_image": "camera.porch", "style": {"left": "15%", "top": "50%", "width": "60px"}},
+            {"type": "image", "image_entity": "image.front", "style": {"left": "35%", "top": "50%", "width": "60px"}},
+            {"type": "image", "camera_image": "camera.porch", "tap_action": {"action": "more-info", "entity": "light.tap_override"}, "hold_action": {"action": "more-info", "entity": "light.hold_override"}, "style": {"left": "55%", "top": "50%", "width": "60px"}},
+            {"type": "image", "camera_image": "camera.porch", "tap_action": {"action": "toggle"}, "style": {"left": "75%", "top": "50%", "width": "60px"}},
+            {"type": "image", "image_entity": "image.front", "tap_action": {"action": "toggle"}, "style": {"left": "90%", "top": "50%", "width": "60px"}}
             """,
             openMoreInfo = { opened += it },
+            callService = { domain, service, _, _ -> services += "$domain.$service" },
+            showToast = { toasts += it.message },
             awaitLoads = false,
         )
         val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
@@ -293,6 +307,11 @@ class PictureImageElementTest {
             listOf("camera.porch", "camera.porch", "image.front", "image.front", "light.tap_override", "light.hold_override"),
             opened,
         )
+        // Toggle with only camera_image or image_entity must NOT fall back to them: show no-entity toast, zero service calls.
+        floor.getChildAt(4).performClick()
+        floor.getChildAt(5).performClick()
+        assertEquals("toggle without entity makes no service call", emptyList<String>(), services)
+        assertEquals("toggle without entity shows toast for both elements", 2, toasts.size)
     }
 
     @Test
@@ -399,30 +418,46 @@ class PictureImageElementTest {
         val passEl = floor.getChildAt(3)
         assertFalse("image with tap+hold+double_tap none is not clickable", passEl.isClickable)
         assertFalse("image with tap+hold+double_tap none is not long-clickable", passEl.isLongClickable)
+
+        // Hold-only (tap_action: none, hold_action: more-info, no double_tap_action) still fires hold.
+        opened.clear()
+        val holdCard = buildCard(
+            """{"type": "image", "entity": "light.a", "image": "$red", "tap_action": {"action": "none"}, "hold_action": {"action": "more-info"}, "style": {"left": "60px", "top": "60px", "width": "40px"}}""",
+            openMoreInfo = { opened += it },
+        )
+        val holdFloor = all(holdCard).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val holdEl = holdFloor.getChildAt(1)
+        assertFalse("hold-only image is not clickable", holdEl.isClickable)
+        assertTrue("hold-only image is long-clickable", holdEl.isLongClickable)
+        assertTrue(holdEl.performLongClick())
+        assertEquals(listOf("light.a"), opened)
     }
 
     @Test
-    fun chainedCssFiltersClampAfterEachStep() {
+    fun chainedCssFiltersClampAfterEachStepAndSkipRedrawOnUnrelatedStateUpdate() {
         val gray = pngDataUri(24, 24, Color.rgb(200, 200, 200))
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A", "brightness" to 100)))
         val card = buildCard(
-            """{"type": "image", "image": "$gray", "filter": "brightness(2) brightness(0.5)", "style": {"left": "50%", "top": "50%", "width": "40px"}}""",
+            """{"type": "image", "entity": "light.a", "image": "$gray", "filter": "brightness(2) brightness(0.5)", "style": {"left": "50%", "top": "50%", "width": "40px"}}""",
         )
         val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
         val el = floor.getChildAt(1)
+        val img = all(el).filterIsInstance<ImageView>().single()
+        val firstBmp = (img.drawable as BitmapDrawable).bitmap
         val out = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
         card.draw(Canvas(out))
         val px = out.getPixel(el.left + el.width / 2, el.top + el.height / 2)
         val r = Color.red(px)
         assertTrue("brightness(2) clamps 200->255, then brightness(0.5) -> ~128, got $r", r in 122..134)
+
+        // Updating an unrelated attribute on light.a (same state, same filter) must not reallocate or redraw the bitmap.
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A", "brightness" to 200)))
+        idleMainLooper()
+        assertTrue("unchanged filter/source keeps exact same bitmap", (img.drawable as BitmapDrawable).bitmap === firstBmp)
     }
 
     @Test
     fun cameraCallbacksAreGuardedByCardSurface() {
-        store.putLocal(EntityState(
-            "camera.porch",
-            "idle",
-            mapOf("friendly_name" to "Porch", "entity_picture" to "/api/camera_proxy/camera.porch", "supported_features" to 2),
-        ))
         var armed = false
         val bg = pngDataUri(400, 200, Color.DKGRAY)
         val session = testSession(
@@ -439,14 +474,20 @@ class PictureImageElementTest {
                 """{"type": "picture-elements", "image": "$bg", "elements": [{"type": "image", "camera_image": "camera.porch", "camera_view": "live", "style": {"left": "50%", "top": "50%", "width": "80px"}}]}""",
             )),
         )
+        // Add camera after construction so prefetchCapabilities skipped it and attach -> followShown -> f.start() triggers callWs.
+        store.putLocal(EntityState(
+            "camera.porch",
+            "idle",
+            mapOf("friendly_name" to "Porch", "entity_picture" to "/api/camera_proxy/camera.porch", "supported_features" to 2),
+        ))
         armed = true
         activity.setContentView(card)
         idleMainLooper()
-        assertNotNull("card stays alive when attach camera callback throws", card)
+        assertNotNull("CardSurface caught and recorded camera callback failure", card.failure)
     }
 
     @Test
-    fun unavailableCameraBefore202612KeepsImageVisibleAndMissingCameraShowsPlaceholder() {
+    fun unavailableAndMissingCameraPlaceholderMatchesHaForSnapshotLiveAndUnloadedStore() {
         store.putLocal(EntityState("camera.porch", "unavailable", mapOf("friendly_name" to "Porch")))
         val oldCard = buildCard(
             """{"type": "image", "camera_image": "camera.porch", "style": {"left": "50%", "top": "50%", "width": "80px"}}""",
@@ -457,14 +498,41 @@ class PictureImageElementTest {
         val oldImg = all(oldFloor.getChildAt(1)).filterIsInstance<ImageView>().single()
         assertEquals("before 2026.12 without placeholder, imageView stays VISIBLE", View.VISIBLE, oldImg.visibility)
 
-        val missingCard = buildCard(
-            """{"type": "image", "camera_image": "camera.nonexistent", "style": {"left": "50%", "top": "50%", "width": "80px"}}""",
+        // Store not loaded yet (!isMissing): neither snapshot nor live flashes the camera-off placeholder.
+        fun placeholderOf(v: View) = all(v).filterIsInstance<MdiIconView>()
+            .singleOrNull { it.visibility == View.VISIBLE && (it.parent as? View)?.visibility == View.VISIBLE }
+        val card = buildCard(
+            """
+            {"type": "image", "camera_image": "camera.nonexistent", "style": {"left": "25%", "top": "50%", "width": "80px"}},
+            {"type": "image", "camera_image": "camera.nonexistent", "camera_view": "live", "style": {"left": "50%", "top": "50%", "width": "80px"}},
+            {"type": "image", "camera_image": "camera.porch", "camera_view": "live", "style": {"left": "75%", "top": "50%", "width": "80px"}}
+            """,
             haVersion = "2026.12.2",
             awaitLoads = false,
         )
-        val missingFloor = all(missingCard).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
-        val placeholderIcon = all(missingFloor.getChildAt(1)).filterIsInstance<MdiIconView>().singleOrNull { it.visibility == View.VISIBLE }
-        assertNotNull("missing camera entity on 2026.12+ shows placeholder", placeholderIcon)
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        assertNull("unloaded store does not flash placeholder on snapshot camera", placeholderOf(floor.getChildAt(1)))
+        assertNull("unloaded store does not flash placeholder on live camera", placeholderOf(floor.getChildAt(2)))
+        assertNotNull("unavailable live camera shows placeholder", placeholderOf(floor.getChildAt(3)))
+
+        // Once HA's snapshot lands and confirms camera.nonexistent is missing: snapshot shows placeholder, live does not.
+        store.markSnapshot(emptySet())
+        idleMainLooper()
+        assertNotNull("missing snapshot camera shows placeholder", placeholderOf(floor.getChildAt(1)))
+        assertNull("missing live camera keeps ha-camera-stream without placeholder", placeholderOf(floor.getChildAt(2)))
+    }
+
+    @Test
+    fun svgPictureHeightOnlyAndWidthOnlyRecordIntrinsicDimensions() {
+        val heightOnly = """<svg xmlns="http://www.w3.org/2000/svg" height="40" viewBox="0 0 80 40"><rect width="80" height="40" fill="#ff0000"/></svg>""".toByteArray()
+        val bmpH = dev.glassworks.engine.vitro.ui.SvgPicture.render(heightOnly, heightOnly.size, 720)
+        assertNotNull(bmpH)
+        assertEquals(80 to 40, dev.glassworks.engine.vitro.ui.VitroImageCache.naturalSize(bmpH!!))
+
+        val widthOnly = """<svg xmlns="http://www.w3.org/2000/svg" width="60" viewBox="0 0 80 40"><rect width="80" height="40" fill="#00ff00"/></svg>""".toByteArray()
+        val bmpW = dev.glassworks.engine.vitro.ui.SvgPicture.render(widthOnly, widthOnly.size, 720)
+        assertNotNull(bmpW)
+        assertEquals(60 to 30, dev.glassworks.engine.vitro.ui.VitroImageCache.naturalSize(bmpW!!))
     }
 
     @Test

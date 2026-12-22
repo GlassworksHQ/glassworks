@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Matrix
+import android.graphics.RectF
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
@@ -162,17 +163,27 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             }
             else -> return
         }
+        val ownActions = el.type == "service-button" || el.type == "action-button" || el.type == "state-label"
         val view: View = if (explicitSize && el.type != "image") {
-            val ownActions = el.type == "service-button" || el.type == "action-button" || el.type == "state-label"
             ElementBox(ctx.context, built, spillTouch = ownActions).also { box ->
                 if (!ownActions) bindActions(box, el, "more-info")
             }
         } else {
             built
         }
+        // Keep one TalkBack stop per element: for ownActions (state-label / service-button) inside ElementBox, describe
+        // only the interactive inner view (PictureServiceButton already sets its HaButton's description). For a sized
+        // state-badge, mirror onto the leaf view (marked non-important for a11y) so ParityRender.describedViews sees it.
         fun setDescription(desc: String?) {
+            if (view is ElementBox && ownActions) {
+                if (el.type == "state-label") built.contentDescription = desc
+                return
+            }
             view.contentDescription = desc
-            if (built !== view && built !is ViewGroup) built.contentDescription = desc
+            if (view is ElementBox && built !is ViewGroup) {
+                built.contentDescription = desc
+                built.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
         }
         el.title?.let(::setDescription)
         // HA's tooltip (computeTooltip) when the element has no title: "Window light: Off", what TalkBack reads.
@@ -254,8 +265,9 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             ActionConfig.parse(el.raw.optJSONObject("hold_action"), "more-info")
         }
         val dbl = ActionConfig.doubleTap(el.raw)
-        // HA's handleAction entity fallback order: action.entity, then entity, then camera_image, then image_entity.
-        val targetEntity = el.entity ?: el.raw.text("camera_image") ?: el.raw.text("image_entity")
+        // HA's handleAction uses camera_image / image_entity only for more-info; toggle reads `entity` alone.
+        val moreInfoEntity = el.entity ?: el.raw.text("camera_image") ?: el.raw.text("image_entity")
+        fun entityFor(action: ActionConfig?): String? = if (action?.action == "more-info") moreInfoEntity else el.entity
         // hui-warning-element, drawn while the entity doesn't exist, has no action handler: no tap, hold or double tap
         // acts then, and they act again once the entity is back. Image elements have no missing-entity warning.
         fun missing() = warnWhenMissing && el.entity?.let { ctx.store[it] == null && ctx.store.isMissing(it) } == true
@@ -264,10 +276,10 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             view.isClickable = false
         } else {
             view.isClickable = true
-            view.setGuardedClickListener { if (!missing()) ctx.performAction(tap, targetEntity) }
+            view.setGuardedClickListener { if (!missing()) ctx.performAction(tap, entityFor(tap)) }
         }
-        view.bindHoldAction(ctx, hold, targetEntity) { !missing() }
-        view.bindDoubleTapAction(ctx, dbl, targetEntity) { !missing() }
+        view.bindHoldAction(ctx, hold, entityFor(hold)) { !missing() }
+        view.bindDoubleTapAction(ctx, dbl, entityFor(dbl)) { !missing() }
     }
 
     private fun overlayColor(alpha: Float) = CardSurface.withAlpha(ctx.theme.cardBackgroundColor, alpha)
@@ -583,6 +595,10 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
     private var spillBox: ElementBox? = null
     private val touchInv = Matrix()
     private val touchPt = FloatArray(2)
+    private val layerRect = RectF()
+
+    private fun takesTouches(v: View): Boolean =
+        v.isClickable || v.isLongClickable || (v is ViewGroup && (0 until v.childCount).any { takesTouches(v.getChildAt(it)) })
 
     private fun toLocal(child: View, x: Float, y: Float): Boolean {
         touchPt[0] = x - child.left
@@ -622,7 +638,7 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
                     } else if (inContent) {
                         break
                     }
-                } else if (inBox) {
+                } else if (inBox && takesTouches(c)) {
                     break
                 }
             }
@@ -634,14 +650,32 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
         return handled
     }
 
+    private fun collectOverflow(v: View, ox: Float, oy: Float, out: RectF) {
+        out.union(ox, oy, ox + v.width, oy + v.height)
+        if (v is PictureStateBadge) out.union(ox, oy, ox + v.width, oy + v.visualBottomPx)
+        if (v is ViewGroup && !v.clipChildren) {
+            for (i in 0 until v.childCount) {
+                val c = v.getChildAt(i)
+                if (c.visibility != GONE) collectOverflow(c, ox + c.left, oy + c.top, out)
+            }
+        }
+    }
+
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
-        // Android's View.draw(canvas, parent, t) creates a saveLayerAlpha clipped to child's own bounds when alpha < 1,
-        // which clips overflowing elements (oversized state-icon, wrapped service-button, narrow state-label, non-clickable
-        // image). Draw those into a floorplan-sized alpha layer instead so overflow stays visible up to the card edge.
+        // Android's View.draw(canvas, parent, t) creates a saveLayerAlpha clipped to child's own bounds when alpha < 1.
+        // Only when an unclipped element actually overflows (oversized state-icon, nameless state-badge pill, wrapped
+        // button, narrow label, non-clickable image) draw it in a tight layer covering the element plus its overflow.
         val a = child.alpha
-        if (a >= 1f || child !is ViewGroup || child.clipChildren) return super.drawChild(canvas, child, drawingTime)
+        if (a >= 1f || (child is ViewGroup && child.clipChildren)) return super.drawChild(canvas, child, drawingTime)
         if (a <= 0f || child.visibility != VISIBLE) return false
-        val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (a * 255f).roundToInt().coerceIn(0, 255))
+        layerRect.set(0f, 0f, child.width.toFloat(), child.height.toFloat())
+        collectOverflow(child, 0f, 0f, layerRect)
+        val overflows = layerRect.left < 0f || layerRect.top < 0f || layerRect.right > child.width || layerRect.bottom > child.height
+        if (!overflows) return super.drawChild(canvas, child, drawingTime)
+        if (!child.matrix.isIdentity) child.matrix.mapRect(layerRect)
+        layerRect.offset(child.left.toFloat(), child.top.toFloat())
+        if (!layerRect.intersect(0f, 0f, width.toFloat(), height.toFloat())) return false
+        val layer = canvas.saveLayerAlpha(layerRect, (a * 255f).roundToInt().coerceIn(0, 255))
         canvas.translate(child.left.toFloat(), child.top.toFloat())
         if (!child.matrix.isIdentity) canvas.concat(child.matrix)
         child.draw(canvas)

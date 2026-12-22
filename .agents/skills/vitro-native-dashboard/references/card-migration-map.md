@@ -372,6 +372,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.cssPx.why` | Vitro reads a length in px only, up to six digits before the point |
 | `defs.elementSize.why` | Vitro sizes a picture-elements element by non-negative px, %, or auto only |
 | `defs.cssFilter.why` | Vitro draws grayscale, saturate, sepia, brightness, contrast, invert, opacity and hue-rotate CSS filters only |
+| `defs.safeCssFilter.why` | live camera video uses one color matrix without per-step clamping, so Vitro claims only non-clipping filters on camera_view: live |
 | `defs.elementTransform.why` | Vitro draws none and non-shearing 2D translate/rotate/scale transforms (px/% lengths, deg/rad/turn/grad angles) only |
 | `defs.cssColorLiteral.why` | Vitro parses a CSS color in hex, or rgb()/hsl() with commas and an optional comma alpha, only |
 | `defs.elementStyle.why` | Vitro reads only the element's left, top, width, height, opacity and 2D transform |

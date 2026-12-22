@@ -449,8 +449,10 @@ class PictureElementsStyleTest {
             ctx,
             LovelaceParser.parseCard(JSONObject(
                 """{"type": "picture-elements", "image": "/x.png", "elements": [
-                    {"type": "state-label", "entity": "sensor.t", "style": {"left": "0px", "top": "10px", "width": "100%", "transform": "none"}},
-                    {"type": "state-label", "entity": "sensor.t", "prefix": "Long overflow ", "style": {"left": "10px", "top": "70px", "width": "24px", "transform": "none"}}
+                    {"type": "state-label", "entity": "sensor.t", "title": "Percent", "style": {"left": "0px", "top": "10px", "width": "100%", "transform": "none"}},
+                    {"type": "state-label", "entity": "sensor.t", "prefix": "Long overflow ", "style": {"left": "10px", "top": "70px", "width": "24px", "transform": "none"}},
+                    {"type": "image", "image": "/overlay.png", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "style": {"left": "0px", "top": "60px", "width": "100%", "height": "60px", "transform": "none"}},
+                    {"type": "service-button", "title": "Lights off", "action": "light.turn_off", "style": {"left": "10px", "top": "130px", "width": "140px", "transform": "none"}}
                 ]}""",
             )),
         )
@@ -473,6 +475,30 @@ class PictureElementsStyleTest {
         }
         assertTrue("width: 100% label takes taps on its text", tap(20f, 25f))
         assertFalse("width: 100% label ignores taps outside its text", tap(250f, 25f))
-        assertTrue("narrow label takes taps on overflowing text past its 24px box", tap(80f, 85f))
+        assertTrue("narrow label takes taps on overflowing text even under a pass-through image", tap(80f, 85f))
+
+        // TalkBack one-stop check: ElementBox around a sized label or service-button has no duplicate contentDescription.
+        val labelBox = floor.getChildAt(1) as ViewGroup
+        assertNull("sized state-label ElementBox has no duplicate contentDescription", labelBox.contentDescription)
+        assertEquals("Percent", labelBox.getChildAt(0).contentDescription)
+        val btnBox = floor.getChildAt(4) as ViewGroup
+        assertNull("sized service-button ElementBox has no duplicate contentDescription", btnBox.contentDescription)
+    }
+
+    @Test
+    fun translucentNamelessStateBadgeDoesNotClipLabelPillBelowCircle() {
+        store.putLocal(EntityState("sensor.t", "74", mapOf("unit_of_measurement" to "%", "friendly_name" to "Temp")))
+        val card = card(
+            """{"type": "state-badge", "entity": "sensor.t", "name": null, "style": {"left": "100px", "top": "80px", "opacity": 0.5}}""",
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val badge = floor.getChildAt(1)
+        val out = android.graphics.Bitmap.createBitmap(floor.width, floor.height, android.graphics.Bitmap.Config.ARGB_8888)
+        out.eraseColor(Color.BLACK)
+        floor.draw(android.graphics.Canvas(out))
+        // Nameless badge height is 56.7*dp; label pill bottom extends to 65.1*dp (8.4*dp below badge.bottom).
+        val pillY = badge.bottom + (4 * dp).toInt()
+        val px = out.getPixel(badge.left + badge.width / 2, pillY)
+        assertTrue("translucent nameless badge label pill below circle is not clipped (red=${Color.red(px)})", Color.red(px) > 60)
     }
 }

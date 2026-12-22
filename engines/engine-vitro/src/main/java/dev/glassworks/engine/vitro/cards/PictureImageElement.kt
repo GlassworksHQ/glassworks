@@ -88,6 +88,9 @@ internal class PictureImageElement(
     private var imageRequest = 0
     private var rawBitmap: Bitmap? = null
     private var filteredBitmap: Bitmap? = null
+    private var appliedFilterCss: String? = null
+    private var renderedSource: Bitmap? = null
+    private var renderedFilterCss: String? = null
     private var activeFilterSteps: List<ColorMatrix> = emptyList()
     private var natWidth = 0
     private var natHeight = 0
@@ -110,7 +113,13 @@ internal class PictureImageElement(
         cameraImage?.let { cam ->
             observe(cam) { s ->
                 latestCameraPicture = s?.entityPicture
-                if (placeholder != null) setCameraUnavailable(s == null || s.state == "unavailable", s?.entityPicture)
+                if (placeholder != null) {
+                    // HA's hui-image shows ha-camera-placeholder for unavailable (snapshot & live) and for a missing
+                    // camera on snapshots only; missing live cameras still render ha-camera-stream, and unloaded stores
+                    // (!isMissing) don't flash the placeholder before the first snapshot arrives.
+                    val unavailable = s?.state == "unavailable" || (!stream && s == null && ctx.store.isMissing(cam))
+                    setCameraUnavailable(unavailable, s?.entityPicture)
+                }
             }
         }
         imageEntity?.let { ie ->
@@ -182,8 +191,11 @@ internal class PictureImageElement(
     private fun clearShownImage() {
         shownUrl = null
         rawBitmap = null
+        renderedSource = null
+        renderedFilterCss = null
         filteredBitmap?.recycle()
         filteredBitmap = null
+        imageView.colorFilter = null
         imageView.setImageDrawable(null)
         if (natWidth != 0 || natHeight != 0) {
             natWidth = 0
@@ -206,32 +218,44 @@ internal class PictureImageElement(
             parts.isNotEmpty() -> parts.joinToString("\u0020")
             else -> null
         }
-        activeFilterSteps = CssFilter.steps(css)
-        renderBitmap()
-        streamHost?.let { host ->
-            val colorFilter = CssFilter.matrix(css)?.let { ColorMatrixColorFilter(it) }
-            if (colorFilter != null) {
-                host.setLayerType(LAYER_TYPE_HARDWARE, Paint().apply { this.colorFilter = colorFilter })
-            } else if (host.layerType != LAYER_TYPE_NONE) {
-                host.setLayerType(LAYER_TYPE_NONE, null)
+        val filterChanged = css != appliedFilterCss
+        if (!filterChanged && rawBitmap === renderedSource) return
+        if (filterChanged) {
+            appliedFilterCss = css
+            activeFilterSteps = CssFilter.steps(css)
+            streamHost?.let { host ->
+                val colorFilter = CssFilter.matrix(css)?.let { ColorMatrixColorFilter(it) }
+                if (colorFilter != null) {
+                    host.setLayerType(LAYER_TYPE_HARDWARE, Paint().apply { this.colorFilter = colorFilter })
+                } else if (host.layerType != LAYER_TYPE_NONE) {
+                    host.setLayerType(LAYER_TYPE_NONE, null)
+                }
             }
         }
+        renderBitmap()
     }
 
     private fun renderBitmap() {
-        filteredBitmap?.recycle()
-        filteredBitmap = null
         val src = rawBitmap
+        if (src === renderedSource && appliedFilterCss == renderedFilterCss) return
+        renderedSource = src
+        renderedFilterCss = appliedFilterCss
         if (src == null) {
+            filteredBitmap?.recycle()
+            filteredBitmap = null
             imageView.colorFilter = null
             imageView.setImageDrawable(null)
             return
         }
         if (activeFilterSteps.size <= 1) {
+            filteredBitmap?.recycle()
+            filteredBitmap = null
             imageView.colorFilter = activeFilterSteps.singleOrNull()?.let { ColorMatrixColorFilter(it) }
             imageView.setImageBitmap(src)
         } else {
-            val out = CssFilter.applySteps(src, activeFilterSteps)
+            val prev = filteredBitmap
+            val out = CssFilter.applySteps(src, activeFilterSteps, reuse = prev)
+            if (prev != null && prev !== out) prev.recycle()
             filteredBitmap = out
             imageView.colorFilter = null
             imageView.setImageBitmap(out)

@@ -882,6 +882,7 @@
     "cssPx": {"pattern": "^[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px[ \\t\\n\\r\\f]*$", "why": "Vitro reads a length in px only, up to six digits before the point"},
     "elementSize": {"pattern": "^[ \\t\\n\\r\\f]*(([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%)|auto)[ \\t\\n\\r\\f]*$", "why": "Vitro sizes a picture-elements element by non-negative px, %, or auto only"},
     "cssFilter": {"pattern": "^[ \\t\\n\\r\\f]*(none|(((grayscale|saturate|sepia|brightness|contrast|invert|opacity)\\([ \\t\\n\\r\\f]*(([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|hue-rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn))?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)+)$", "why": "Vitro draws grayscale, saturate, sepia, brightness, contrast, invert, opacity and hue-rotate CSS filters only"},
+    "safeCssFilter": {"pattern": "^[ \\t\\n\\r\\f]*(none|(((grayscale|invert|opacity)\\([ \\t\\n\\r\\f]*(([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|(brightness|contrast|saturate)\\([ \\t\\n\\r\\f]*((0(\\.[0-9]+)?|\\.[0-9]+|1(\\.0+)?)|([0-9]{1,2}(\\.[0-9]+)?|\\.[0-9]+|100(\\.0+)?)%)?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)+)$", "why": "live camera video uses one color matrix without per-step clamping, so Vitro claims only non-clipping filters on camera_view: live"},
     "elementTransform": {
       "pattern": "^[ \\t\\n\\r\\f]*(none|((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn|grad))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)+|((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn|grad))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)*(scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\)|scale[XY]\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|scale[XY]\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)*)$",
       "why": "Vitro draws none and non-shearing 2D translate/rotate/scale transforms (px/% lengths, deg/rad/turn/grad angles) only"
@@ -992,24 +993,51 @@
         "service-button": "@serviceButton",
         "action-button": "@serviceButton",
         "image": {
-          "keys": {
-            "type": "any",
-            "entity": {"entity": ["*"]},
-            "image": "@imageUrl",
-            "dark_mode_image": "@imageUrl",
-            "image_entity": {"entity": ["image"]},
-            "state_image": {"keys": {}, "others": "@imageUrl"},
-            "camera_image": {"entity": ["camera"]},
-            "camera_view": {"values": ["auto", "live"]},
-            "filter": "@cssFilter",
-            "dark_mode_filter": "@cssFilter",
-            "state_filter": {"keys": {}, "others": "@cssFilter"},
-            "aspect_ratio": "@aspectRatio",
-            "title": "text",
-            "style": "@elementStyle",
-            "tap_action": "@action",
-            "hold_action": "@action",
-            "double_tap_action": "@action"
+          "by": "camera_view",
+          "default": "auto",
+          "cases": {
+            "auto": {
+              "keys": {
+                "type": "any",
+                "entity": {"entity": ["*"]},
+                "image": "@imageUrl",
+                "dark_mode_image": "@imageUrl",
+                "image_entity": {"entity": ["image"]},
+                "state_image": {"keys": {}, "others": "@imageUrl"},
+                "camera_image": {"entity": ["camera"]},
+                "camera_view": {"values": ["auto"]},
+                "filter": "@cssFilter",
+                "dark_mode_filter": "@cssFilter",
+                "state_filter": {"keys": {}, "others": "@cssFilter"},
+                "aspect_ratio": "@aspectRatio",
+                "title": "text",
+                "style": "@elementStyle",
+                "tap_action": "@action",
+                "hold_action": "@action",
+                "double_tap_action": "@action"
+              }
+            },
+            "live": {
+              "keys": {
+                "type": "any",
+                "entity": {"entity": ["*"]},
+                "image": "@imageUrl",
+                "dark_mode_image": "@imageUrl",
+                "image_entity": {"entity": ["image"]},
+                "state_image": {"keys": {}, "others": "@imageUrl"},
+                "camera_image": {"entity": ["camera"]},
+                "camera_view": {"values": ["live"]},
+                "filter": "@safeCssFilter",
+                "dark_mode_filter": "@safeCssFilter",
+                "state_filter": {"keys": {}, "others": "@safeCssFilter"},
+                "aspect_ratio": "@aspectRatio",
+                "title": "text",
+                "style": "@elementStyle",
+                "tap_action": "@action",
+                "hold_action": "@action",
+                "double_tap_action": "@action"
+              }
+            }
           }
         },
         "conditional": {
