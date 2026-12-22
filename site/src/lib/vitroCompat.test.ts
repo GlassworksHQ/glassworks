@@ -566,14 +566,14 @@ describe("auditDashboard and the cards built from a configuration", () => {
     const r = auditDashboard(
       JSON.stringify({
         views: [{ cards: [
-          { type: "custom:bubble-card", card_type: "pop-up" },
+          { type: "custom:bubble-card", card_type: "media-player" },
           { type: "custom:bubble-card", card_type: "separator" },
           { type: "custom:bubble-card" },
           { type: "custom:layout-card", layout_type: "custom:grid-layout", cards: [{ type: "tile", entity: "light.a" }] },
         ] }],
       }),
     );
-    // Vitro draws Bubble Card 3.4.3's separator and its switch, state and name buttons; a pop-up goes to the island.
+    // Vitro draws Bubble Card 3.4.3's separator and its switch, state and name buttons; a media player goes to the island.
     expect(r.triggers.map((t) => [t.type, t.reasons[0].split(": ")[0]])).toEqual([
       ["custom:bubble-card", "`custom:bubble-card` `card_type"],
     ]);
@@ -948,7 +948,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   it("routes the options of the custom cards Vitro draws", () => {
     island({ type: "custom:mushroom-chips-card", chips: [{ type: "quickbar" }] }, "`chips[0].type: quickbar`");
     island({ type: "custom:mushroom-chips-card", chips: [{ type: "conditional", chip: { type: "conditional" } }] }, "`chips[0]");
-    island({ type: "custom:bubble-card", card_type: "pop-up", hash: "#k" }, "`card_type: pop-up`");
+    island({ type: "custom:bubble-card", card_type: "media-player" }, "`card_type: media-player`");
     island({ type: "custom:mushroom-entity-card", entity: "light.a", icon_color: "amber" }, "`icon_color`");
     island({ type: "custom:layout-card", layout_type: "custom:foo-layout", cards: [] }, "`layout_type: custom:foo-layout`");
     native({ type: "custom:layout-card", layout_type: "custom:vertical-layout", cards: [{ type: "tile" }, { type: "custom:layout-break" }, { type: "tile" }] });

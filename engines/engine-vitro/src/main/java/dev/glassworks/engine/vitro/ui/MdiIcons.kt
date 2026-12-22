@@ -49,7 +49,7 @@ object MdiIcons {
 
     /**
      * Parsed glyphs by name, least recently drawn first. Only names that have a glyph of their own: an unknown one
-     * draws the shared fallback ([pathFor]), so a template naming a new icon on every state adds nothing here.
+     * draws one shared path ([pathFor]), so a template naming a new icon on every state adds nothing here.
      */
     private val cache = object : LinkedHashMap<String, Path>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Path>): Boolean = size > GLYPH_CACHE_MAX
@@ -64,7 +64,7 @@ object MdiIcons {
 
     /**
      * True while the warm-up thread parses the catalog. Icon lookups don't wait for it (a startup stall on a slow
-     * panel's UI thread is worse than a moment of fallback glyphs): they draw the built-in glyph, and the views
+     * panel's UI thread is worse than a moment without them): they draw the built-in glyph or nothing, and the views
      * that did are redrawn once the catalog is in ([redrawWhenReady]).
      */
     @Volatile private var loading = false
@@ -326,8 +326,17 @@ object MdiIcons {
         else -> "mdi:weather-cloudy"
     }
 
-    /** Returns the raw 24x24 SVG path data string for [name] (also served to Tier 3 `<ha-icon>` shims). */
-    fun pathDataFor(name: String): String = pathDataOrNull(name) ?: pathDataOrNull("home") ?: PATHS.getValue("home")
+    /** Returns the raw 24x24 SVG path data string for [name], "" for one [drawsNothing] is true of (also served to Tier 3 `<ha-icon>` shims). */
+    fun pathDataFor(name: String): String =
+        pathDataOrNull(name) ?: if (drawsNothing(keyOf(name))) "" else pathDataOrNull(FALLBACK) ?: PATHS.getValue(FALLBACK)
+
+    /**
+     * Whether [key], a name no source has a glyph for, draws nothing: a name MDI doesn't have, as HA's `ha-icon` leaves
+     * its picture empty for one (`src/components/ha-icon.ts`; the list of renamed icons it reads is empty). Also while the
+     * catalog loads, which may still bring it. Another icon set's (`hue:bulb`) stands as the home glyph, since HA draws
+     * it when its pack is loaded (#3350), and so does any name when there is no catalog to say what MDI has.
+     */
+    private fun drawsNothing(key: String): Boolean = ':' !in key && (loading || catalog != null)
 
     /**
      * The path data for [name], or null when no source knows it. [register]ed glyphs win, then the icons HA's
@@ -338,7 +347,7 @@ object MdiIcons {
         return registered[key] ?: HaBrandIcons.PATHS[key] ?: catalog()?.get(key) ?: PATHS[key]
     }
 
-    /** True when [name] (with or without `mdi:`/`hass:`) has a glyph, so callers can fall back before drawing `home`. */
+    /** True when [name] (with or without `mdi:`/`hass:`) has a glyph, so callers can fall back before drawing nothing. */
     fun has(name: String): Boolean = pathDataOrNull(name) != null
 
     /** Every icon name Vitro can draw: the built-in set, the official catalog when loaded, and anything [register]ed. */
@@ -373,9 +382,9 @@ object MdiIcons {
         val catalog = if (reg == null) catalog() else null
         val exact = catalog?.get(key)
         val builtIn = if (reg == null && exact == null) PATHS[key] else null
-        // A name with no glyph anywhere draws home, as the island does: the one home glyph, cached under its own
-        // name, never a copy cached under each unknown name (or a malformed one).
-        if (reg == null && exact == null && builtIn == null && key != FALLBACK) return pathFor(FALLBACK)
+        // A name with no glyph anywhere draws nothing or home ([drawsNothing]), as in the island: one shared path, never
+        // a copy cached under each unknown name (or a malformed one).
+        if (reg == null && exact == null && builtIn == null && key != FALLBACK) return if (drawsNothing(key)) NOTHING else pathFor(FALLBACK)
         val official = exact ?: if (reg == null && builtIn == null) catalog?.get(FALLBACK) else null
         // Official MDI glyphs use SVG's default non-zero fill; the hand-drawn built-ins rely on even-odd holes.
         val path = when {
@@ -426,6 +435,7 @@ object MdiIcons {
 
     /** The glyph a name with none draws. */
     private const val FALLBACK = "home"
+    private val NOTHING = Path()
 
     private fun keyOf(name: String): String = name.trim().lowercase().removePrefix("mdi:").removePrefix("hass:")
 

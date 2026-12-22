@@ -1558,20 +1558,80 @@ def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     return []
 
 
-def holds_old_pop_up(card: dict) -> bool:
-    """WebFallback.holdsOldPopUp: a stack with a Bubble Card pop-up that has no `cards` of its own (the format before
-    3.2.0) beside other cards: its content, which only Bubble hides until the pop-up opens."""
+# Bubble Card's pop-ups (the engine's BubblePopUps).
+POP_UP_STACKS = {"vertical-stack", "horizontal-stack", "grid", "custom:stack-in-card", "custom:vertical-stack-in-card"}
+
+
+def is_pop_up(card) -> bool:
+    return isinstance(card, dict) and card.get("type") == "custom:bubble-card" and card.get("card_type") == "pop-up"
+
+
+def is_old_pop_up(card) -> bool:
+    """The format before 3.2.0: a card of the stack that holds its content."""
+    return is_pop_up(card) and not isinstance(card.get("cards"), list)
+
+
+def pop_ups_of(card: dict) -> list[dict]:
+    """The pop-ups a card is (itself, or an old one's stack): closed, it draws nothing. None for any other card."""
+    if is_pop_up(card):
+        return [card]
     cards = card.get("cards")
-    return isinstance(cards, list) and len(cards) > 1 and any(
-        isinstance(c, dict) and c.get("type") == "custom:bubble-card" and c.get("card_type") == "pop-up"
-        and not isinstance(c.get("cards"), list) for c in cards)
+    return [c for c in cards if is_old_pop_up(c)] if card_type_of(card) in POP_UP_STACKS and isinstance(cards, list) else []
 
 
-def builds_old_pop_up(card: dict) -> bool:
-    """The same in a card Vitro draws, or in any card it builds: WebFallback looks there before an island takes the card whole."""
-    ctype = card_type_of(card)
-    return (ctype in NATIVE_CORE_TYPES | NATIVE_HACS_TYPES and holds_old_pop_up(card)) or any(
-        builds_old_pop_up(c) for _, _, c in produced_cards(card, ctype, True))
+def opens_itself(card: dict) -> bool:
+    """A pop-up with a `trigger` (or the older `trigger_entity`), which needs Bubble's own script, in this card or any it builds."""
+    pop_ups = pop_ups_of(card)
+    if pop_ups:
+        return any(
+            bool(p.get("trigger_entity") and p.get("trigger_state")) if p.get("trigger") in (None, False, "") else p["trigger"] != []
+            for p in pop_ups
+        )
+    return any(opens_itself(c) for _, _, c in produced_cards(card, card_type_of(card), True))
+
+
+def pop_up_hashes(card: dict) -> set[str]:
+    """The hashes of the pop-ups in a card, or in any card it builds, that a link can open."""
+    pop_ups = pop_ups_of(card)
+    if not pop_ups:
+        return set().union(*(pop_up_hashes(c) for _, _, c in produced_cards(card, card_type_of(card), False)))
+    return {p["hash"] for p in pop_ups if isinstance(p.get("hash"), str) and len(p["hash"]) > 1 and p["hash"].startswith("#")}
+
+
+MISSING_POP_UP = "a link to a `#…` address that no Bubble Card pop-up on the view answers"
+
+
+def has_stray_link(value, hashes: set[str]) -> bool:
+    """Whether a card Vitro draws has a `#…` link none of `hashes` answers (BubblePopUps.hasStrayLink)."""
+    if isinstance(value, list):
+        return any(has_stray_link(v, hashes) for v in value)
+    if not isinstance(value, dict) or (isinstance(value.get("type"), str) and pop_ups_of(value)):
+        return False
+    ctype = value["type"] if isinstance(value.get("type"), str) else ""
+    if ctype == "custom:button-card" or (ctype.startswith("custom:") and ctype not in NATIVE_HACS_TYPES):
+        return False
+    to = value.get("navigation_path")
+    if (isinstance(to, str) and len(to) > 1 and to.startswith("#") and to not in hashes
+            and value.get("action", "navigate") == "navigate"):
+        return True
+    return any(has_stray_link(v, hashes) for v in value.values())
+
+
+def pop_up_reason(card: dict) -> str | None:
+    """Why a pop-up opens in HA's frontend, or None when Vitro draws it and all its cards (PopUpHost.reason)."""
+    for p in pop_ups_of(card):
+        own = native_option_reasons(p, "custom:bubble-card")
+        if own:
+            return own[0]
+    for c in as_list(card.get("cards")):
+        if not isinstance(c, dict) or is_pop_up(c):
+            continue
+        found: list[str] = []
+        walk_card(c, "card", {"tier1": 0, "tier2": 0, "tier3": 0}, found, [])
+        frontend = next((t for t in found if "[HA FRONTEND]" in t), None)
+        if frontend:
+            return frontend.split("': ", 1)[-1]
+    return None
 
 
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
@@ -1581,11 +1641,17 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     if card.get("type") in (None, ""):
         warnings.append(f"  WARN  {loc}: no type, so Vitro draws it as an entities card")
 
-    old_pop_up = (f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': an older Bubble Card pop-up "
-                  "(the rest of its stack is its content, which only Bubble hides)")
-    if ctype in NATIVE_CORE_TYPES | NATIVE_HACS_TYPES and holds_old_pop_up(card):
-        counts["tier3"] += 1
-        triggers.append(old_pop_up)
+    trigger = f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a Bubble Card pop-up that opens itself (`trigger`)"
+    if pop_ups_of(card):
+        if opens_itself(card):
+            counts["tier3"] += 1
+            triggers.append(trigger)
+            return
+        # What a closed pop-up holds isn't part of its view.
+        counts["tier2"] += 1
+        why = pop_up_reason(card)
+        if why:
+            warnings.append(f"  WARN  {loc}: the pop-up opens in Home Assistant's frontend: {why}")
         return
 
     follower = energy_follower(card)
@@ -1645,7 +1711,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             warnings.append(f"  WARN  {loc}: {r} (stays native: the island can't draw built-in cards)")
     elif reasons:
         counts["tier3"] += 1
-        triggers.append(old_pop_up if builds_old_pop_up(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
+        triggers.append(trigger if opens_itself(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
     children = produced_cards(card, ctype, False)
@@ -1780,8 +1846,15 @@ def audit(data: dict) -> int:
         if own:
             vcounts["tier3"] += 1
             vtriggers.append(f"  TIER 3 [HA FRONTEND]  {vname}: {'; '.join(own)}")
-        for loc, card in view_roots(view, vname):
+        roots = view_roots(view, vname)
+        for loc, card in roots:
             walk_card(card, loc, vcounts, vtriggers, vwarnings)
+        # A `#…` link is Vitro's when a pop-up anywhere on the view answers it (WebFallback.viewDecision).
+        hashes = set().union(*(pop_up_hashes(c) for _, c in roots if isinstance(c, dict)))
+        stray = next((loc for loc, c in roots if has_stray_link(c, hashes)), None)
+        if stray:
+            vcounts["tier3"] += 1
+            vtriggers.append(f"  TIER 3 [HA FRONTEND]  {stray}: {MISSING_POP_UP}")
 
         for k in total:
             total[k] += vcounts[k]

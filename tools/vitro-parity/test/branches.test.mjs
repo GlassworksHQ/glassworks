@@ -847,6 +847,18 @@ test('every native target in native-options.json is in branches.mjs or UNSWEPT',
   );
 });
 
+test("Bubble Card's pop-up options come from its own files, and from no other card type's", () => {
+  const { branches } = loadNativeAndBranches();
+  const { fields, fieldsFrom } = branches.targets['card:custom:bubble-card'];
+  assert.equal(fieldsFrom, 'configReads');
+  for (const k of ['hash', 'cards', 'width_desktop', 'margin_top_mobile', 'slide_to_close', 'close_by_clicking_outside', 'auto_close']) {
+    assert.ok(fields[k]?.reads.some((r) => r.startsWith('src/cards/pop-up/')), k);
+    assert.ok(!UNTYPED_FIELDS['card:custom:bubble-card'].includes(k), `${k} needs no entry`);
+  }
+  // The calendar's and the horizontal stack's; and a method called on the pop-up's `cards`.
+  for (const k of ['days', 'auto_order', 'some', 'forEach']) assert.equal(fields[k], undefined, k);
+});
+
 test('every claimed field on an untyped target is covered by configReads or UNTYPED_FIELDS', () => {
   const { native, branches } = loadNativeAndBranches();
   const missing = [];

@@ -45,7 +45,7 @@
     "opensDevice": { "value": "yes", "detail": "Rear cover must be opened for initial 1.8 V A53_UART access" },
     "vendorApps": { "value": "disabled", "detail": "All 8 Mirror packages disable cleanly with pm disable-user (not uninstalled)" },
     "wipes": { "value": "yes", "detail": "Switching from Trusty Keymaster to stock software Keymaster requires fresh /data once" },
-    "backup": { "value": "yes", "detail": "Automatic 6-partition browser backup with boot_a double-read before writing" },
+    "backup": { "value": "automatic", "detail": "Automatic 6-partition browser backup with boot_a double-read before writing" },
     "updates": { "value": "ha", "detail": "Supports silent app updates and signed frame updates from Home Assistant" }
   },
   "ratingsNote": "Verified end-to-end on real silicon across cold persistent reboots (2026-12-12): browser Kiln install via 1.8 V A53_UART + WebUSB, 1080×1920 Glassworks boot animation, stock Android 10 + Magisk under SELinux Enforcing, disabling all 8 Mirror apps, Wi-Fi, Home Assistant sign-in, and dashboard startup.",

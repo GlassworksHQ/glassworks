@@ -230,7 +230,7 @@ class BubbleCardTest {
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"icon": "mdi:cog"}]}""" to "sub_button",
             """{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "climate.hall"}""" to "entity",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "timer.tea"}""" to "entity",
-            """{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen"}""" to "card_type",
+            """{"type": "custom:bubble-card", "card_type": "media-player"}""" to "card_type",
             """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.tv"}""" to "card_type",
         )) {
             val v = route(json)
@@ -447,6 +447,18 @@ class BubbleCardTest {
         assertEquals(0 to 0.5f, colors.buttonBackground("state", entity("switch.heater", "on"), plain))
         // A number in the state or a degree unit: the icon keeps the text color.
         assertEquals(ctx.theme.primaryTextColor, colors.iconColor(entity("sensor.power", "1234.5"), plain))
+    }
+
+    @Test
+    fun aPopUpsHeaderColorsItsIconOnlyWithAButtonType() {
+        val st = store(entity("switch.fan", "on"))
+        fun icon(more: String) = all(bubble(st, """{"type": "custom:bubble-card", "card_type": $more, "entity": "switch.fan", "icon": "mdi:fan"}"""))
+            .filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().first().tintColor
+        val theme = context(st).theme
+        assertEquals("the text color, though it's on", theme.primaryTextColor, icon(""" "pop-up" """))
+        val button = icon(""" "button" """)
+        assertTrue("a button's is colored", button != theme.primaryTextColor)
+        assertEquals("as a button's", button, icon(""" "pop-up", "button_type": "switch" """))
     }
 
     @Test

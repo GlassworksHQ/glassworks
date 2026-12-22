@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { SITE, links } from "./site";
+import { LANGS, isTranslated, linkIn } from "@/i18n/langs";
+import { SITE, links } from "./links";
 
 /*
  * Metadata for every page, in one place. A page calls `pageMetadata` with its title, description and
@@ -35,7 +36,10 @@ export type PageSeo = {
   title: string;
   /** 110–160 characters reads best in search results */
   description: string;
+  /** the English page's path, whatever the language */
   path: SitePath;
+  /** the language of this page: its address and its links to the others follow */
+  lang?: string;
   /** the home page's title is the whole title, with no suffix */
   absoluteTitle?: boolean;
   /** "article" for docs and blog posts; everything else is a "website" page */
@@ -53,7 +57,15 @@ export type PageSeo = {
 /** The absolute URL of a site path, as search engines should see it. */
 export const absoluteUrl = (path: SitePath) => (path === "/" ? `${SITE}/` : `${SITE}${path}`);
 
+/** Where the page at [path] is in each language, for <link rel="alternate" hreflang>; English is the default. */
+function alternatesOf(path: SitePath) {
+  const url = (lang: string) => absoluteUrl(linkIn(lang, path) as SitePath);
+  return { ...Object.fromEntries(LANGS.map((l) => [l, url(l)])), "x-default": url("en") };
+}
+
 export function pageMetadata(p: PageSeo): Metadata {
+  const lang = p.lang ?? "en";
+  const url = absoluteUrl(linkIn(lang, p.path) as SitePath);
   const full = p.absoluteTitle ? p.title : `${p.title} · ${SITE_NAME}`;
   const image = p.image
     ? { url: p.image.path, width: SITE_CARD.width, height: SITE_CARD.height, alt: p.image.alt }
@@ -61,15 +73,19 @@ export function pageMetadata(p: PageSeo): Metadata {
   const shared = {
     title: full,
     description: p.description,
-    url: absoluteUrl(p.path),
+    url,
     siteName: SITE_NAME,
-    locale: "en",
+    locale: lang.replace("-", "_"),
     images: [image],
   };
   return {
     title: p.absoluteTitle ? { absolute: p.title } : p.title,
     description: p.description,
-    alternates: { canonical: absoluteUrl(p.path), types: { "application/atom+xml": [{ url: "/blog/feed.xml", title: "Glassworks blog" }] } },
+    alternates: {
+      canonical: url,
+      ...(isTranslated(p.path) ? { languages: alternatesOf(p.path) } : {}),
+      types: { "application/atom+xml": [{ url: "/blog/feed.xml", title: "Glassworks blog" }] },
+    },
     openGraph:
       p.type === "article"
         ? {
@@ -107,12 +123,12 @@ export const organizationLd = (): Ld => ({
   sameAs: [links.org],
 });
 
-export const websiteLd = (): Ld => ({
+export const websiteLd = (lang = "en"): Ld => ({
   "@type": "WebSite",
   "@id": SITE_ID,
   name: SITE_NAME,
   url: absoluteUrl("/"),
-  inLanguage: "en",
+  inLanguage: lang,
   publisher: { "@id": ORG_ID },
 });
 
@@ -132,13 +148,13 @@ export const softwareLd = (description: string): Ld => ({
 });
 
 /** The visible breadcrumb, as data: the home page first, the page itself last. */
-export const breadcrumbLd = (trail: { name: string; path: SitePath }[]): Ld => ({
+export const breadcrumbLd = (trail: { name: string; path: SitePath }[], lang = "en", home = "Home"): Ld => ({
   "@type": "BreadcrumbList",
-  itemListElement: [{ name: "Home", path: "/" as SitePath }, ...trail].map((c, i) => ({
+  itemListElement: [{ name: home, path: "/" as SitePath }, ...trail].map((c, i) => ({
     "@type": "ListItem",
     position: i + 1,
     name: c.name,
-    item: absoluteUrl(c.path),
+    item: absoluteUrl(linkIn(lang, c.path) as SitePath),
   })),
 });
 

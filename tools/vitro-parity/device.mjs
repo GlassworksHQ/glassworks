@@ -256,7 +256,7 @@ async function main() {
   startRunFiles(out, si, sn, mine.map((b) => b.id));
   const cardCount = mine.reduce((count, b) => {
     const c = byId.get(b.cases[0]);
-    return count + (c.view_config || c.panel || c.more_info || c.dialog || c.toast ? 0 : b.view.sections.length);
+    return count + (c.view_config || c.panel || c.more_info || c.dialog || c.toast || c.popup ? 0 : b.view.sections.length);
   }, 0);
   console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${cardCount} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
 
@@ -496,11 +496,12 @@ async function main() {
         } : {};
         const chromeOpts = current?.chrome ? { chrome: current.chrome } : {};
         const toastOpts = b.toast && current?.toast ? { toast: current.toast } : {};
+        const popUpOpts = b.popup && current?.popup ? { popup: current.popup } : {};
         const regionsOpt = Array.isArray(current?.regions) && current.regions.length ? { regions: current.regions } : {};
         const navigation = current && stage === 'web' ? startView(current)?.navigation : undefined;
         const referenceBatch = stage === 'web' ? current?.id : undefined;
         probeLog.request(id, current);
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...regionsOpt })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}) })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -585,7 +586,7 @@ async function main() {
         const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * widthCount;
         const c0 = byId.get(current.cases[0]);
         // The slots the screen plans, as DeviceParityRun is told them: what ScreenGuard holds each side's capture to.
-        current.expectSlots = c0.panel || c0.chrome || c0.toast ? 1 : (c0.view_config ? -1 : expect);
+        current.expectSlots = c0.panel || c0.chrome || c0.toast || c0.popup ? 1 : (c0.view_config ? -1 : expect);
         current.expectBefore = current.transition ? (c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * widthCount) : null;
         // Content-addressed web render cache: skip GeckoView when an identical screen was already rendered.
         let skipWeb = false;
@@ -599,7 +600,7 @@ async function main() {
           });
           current.webCacheKey = cacheKey;
           if (webCacheRead) {
-            const hit = readWebCache(webCacheDir, cacheKey);
+            const hit = readWebCache(webCacheDir, cacheKey, current);
             if (hit) {
               const dir = join(out, current.id);
               mkdirSync(dir, { recursive: true });
@@ -623,7 +624,7 @@ async function main() {
               skipWeb = true;
               cachedWebSlots = restored.dump.slots.length;
               webWholeTops = webWholeTopsFromDump(restored.dump);
-              webCalendarScrolls = (!current.more_info && !current.toast && !current.dialog) ? webCalendarScrollsFromDump(restored.dump) : {};
+              webCalendarScrolls = (!current.more_info && !current.toast && !current.popup && !current.dialog) ? webCalendarScrollsFromDump(restored.dump) : {};
               webCacheStats.hits++;
               webCacheStats.savedMs += Number(restored.ms) || 0;
               console.log(`  ${current.id} web: ${cachedWebSlots} slots, ${restored.dump?.texts?.length ?? 0} texts, cached (saved ${restored.ms} ms)`);
@@ -675,6 +676,8 @@ async function main() {
           ...(current.chrome ? { chrome: current.chrome } : {}),
           // Toast notification screens (#2213).
           ...(current.toast ? { toast: current.toast } : {}),
+          // The `#hash` of a pop-up to open over the view (#3362).
+          ...(current.popup ? { popup: current.popup } : {}),
           ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: current.expectBefore } : {}),
@@ -773,7 +776,7 @@ async function main() {
         const cameras = cameraRecord(await fetch(`${fake.origin}/clarity/cameras`).then((x) => x.json()).catch(() => null));
         if (cameras) r.fakeCameras = cameras;
         writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
-        console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}`);
+        console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}${r.dump?.popUpCover ? ` (its pop-up is under a ${r.dump.popUpCover})` : ''}`);
         guard.drew(r.batch, r.engine, r.dump?.slots?.length ?? 0, views.get(r.batch)?.expectSlots);
         if (r.blank) {
           // A capture of one flat fill while the page held cards (DeviceParityRun): the screen is drawn once more.

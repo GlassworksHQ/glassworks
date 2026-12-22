@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { MicGlyph, MusicGlyph } from "@/components/Glyphs";
+import { linkIn } from "@/i18n/langs";
+import { lines } from "@/i18n/rich";
+import { textFor } from "@/i18n/text";
 import s from "./panes.module.css";
 
-function Porch() {
+function Porch({ label }: { label: string }) {
   return (
-    <svg className={s.porch} viewBox="0 0 460 240" role="img" aria-label="A parcel on the front step at dusk">
+    <svg className={s.porch} viewBox="0 0 460 240" role="img" aria-label={label}>
       <defs>
         <linearGradient id="porch-floor" x2="0" y2="1">
           <stop stopColor="#453780" /><stop offset="1" stopColor="#141538" />
@@ -45,19 +48,20 @@ function Porch() {
   );
 }
 
-export function FeatureHero() {
+export function FeatureHero({ lang }: { lang: string }) {
+  const t = textFor(lang);
   return (
     <header className={s.hero}>
       <div className={s.copy}>
-        <p className={s.kicker}>Features</p>
-        <h1>One screen.<br />A whole home.</h1>
-        <p>Ask Home Assistant to turn on the lights, play music in every room, or see who’s at the door. All from your tablet.</p>
-        <a href="#guide">Check device support ↓</a>
+        <p className={s.kicker}>{t("nav.panes")}</p>
+        <h1>{lines(t("features.title"))}</h1>
+        <p>{t("features.lede")}</p>
+        <a href="#guide">{t("features.jump")}</a>
       </div>
-      <nav className={s.scene} aria-label="Featured setup guides">
-        <Link href="/panes/assist" className={s.voice}>
+      <nav className={s.scene} aria-label={t("features.featured")}>
+        <Link href={linkIn(lang, "/panes/assist")} className={s.voice}>
           <span className={s.label}><MicGlyph />Assist</span>
-          <span className={s.command}>“Turn on the lights”</span>
+          <span className={s.command}>{t("features.voice")}</span>
           <svg viewBox="0 0 300 54" className={s.wave} aria-hidden="true">
             <defs>
               <linearGradient id="sound">
@@ -71,14 +75,14 @@ export function FeatureHero() {
             </g>
           </svg>
         </Link>
-        <Link href="/panes/sendspin" className={s.music}>
+        <Link href={linkIn(lang, "/panes/sendspin")} className={s.music}>
           <span className={s.art} />
-          <span><span className={s.label}><MusicGlyph />Synced audio</span>Kitchen + Living room</span>
+          <span><span className={s.label}><MusicGlyph />{t("features.audio")}</span>{t("features.rooms")}</span>
           <span className={s.bars} aria-hidden="true"><i /><i /><i /><i /><i /></span>
         </Link>
         <Link href="/docs/notifications" className={s.alert}>
-          <Porch />
-          <span><span className={s.label}>Front door</span>Doorbell rang</span>
+          <Porch label={t("features.porch")} />
+          <span><span className={s.label}>{t("features.door")}</span>{t("features.rang")}</span>
         </Link>
       </nav>
     </header>

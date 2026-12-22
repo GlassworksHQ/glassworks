@@ -132,6 +132,8 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         return if (n.isFinite() && n >= min) n else default
     }
 
+    /** It's a pop-up's header. */
+    private val inPopUp = raw.opt("card_type") == "pop-up"
     private val buttonType: String = raw.optString("button_type").ifEmpty { if (config.entity != null) "switch" else "name" }
     private val showName = raw.optBoolean("show_name", true)
     private val showIcon = raw.optBoolean("show_icon", true)
@@ -271,13 +273,13 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             })
         }
         // `.bubble-name-container`: a column centered in the rest, 4 px after the icon (16 px without one) and 16 px
-        // before the end. The name is 13 px / 600 and the state 12 px at 70%, each on an 18 px line.
+        // before the end. The name is 13 px / 600 (14 px in a pop-up's header) and the state 12 px at 70%, each on an 18 px line.
         val nameColumn = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val scrolling = raw.optBoolean("scrolling_effect", true)
-        val name = BubbleTextLine(ctx, 13f, 600, scrolling)
+        val name = BubbleTextLine(ctx, if (inPopUp) 14f else 13f, 600, scrolling)
         val stateLine = BubbleTextLine(ctx, 12f, 400, scrolling).apply { alpha = 0.7f }
         nameColumn.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         nameColumn.addView(stateLine, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -340,7 +342,8 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             }
             // Icon (`changeIcon`) and colors (`changeButton`).
             val on = s != null && palette.isStateOn(s)
-            val noColor = buttonType == "name"
+            // A pop-up's header without a `button_type` keeps its icon in the text color, on or off (`noColor`).
+            val noColor = buttonType == "name" || (inPopUp && raw.text("button_type") == null)
             val iconColor = if (on && !noColor) palette.iconColor(s!!, raw) else ctx.theme.primaryTextColor
             // Bubble's `getIcon` has no icon for an entity that doesn't exist (no state to take one from): the
             // icon's circle stays empty, unless the card sets one.

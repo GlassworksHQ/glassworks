@@ -159,7 +159,8 @@ export const UNSWEPT = {
 };
 /**
  * Config fields for untyped targets that can't be derived from configReads(root, files) alone:
- * - Bubble Card is pure JS whose configReads finds 150+ keys across all card types (most unsupported);
+ * - Bubble Card is pure JS whose configReads finds 150+ keys across all card types (most unsupported). A card type with
+ *   files of its own is derived from those instead (JS_CARD_FILES);
  * - climate-hvac-modes and select-options inherit `style` from hui-mode-select-card-feature-base.ts.
  * Kept here so branches.json never depends on native-options.json; test/branches.test.mjs fails if
  * native-options.json claims a field on an untyped target that is neither derived nor listed here.
@@ -173,6 +174,10 @@ export const UNTYPED_FIELDS = {
   ],
   "feature:climate-hvac-modes": ["style"],
   "feature:select-options": ["style"],
+};
+/** A pure-JS card's files whose config reads are its fields: Bubble Card's pop-up, drawn natively (#3362). */
+const JS_CARD_FILES = {
+  "custom:bubble-card": /^src\/cards\/pop-up\//,
 };
 /** Cards whose file doesn't follow hui-<type>-card.ts. */
 const CARD_FILES = {
@@ -229,7 +234,7 @@ export function targets() {
     };
   }
   for (const [type, source] of Object.entries(CUSTOM)) {
-    out[`card:${type}`] = { source, files: type === "custom:mod-card" ? ["src/mod-card.ts"] : "src", js: type === "custom:bubble-card" };
+    out[`card:${type}`] = { source, files: type === "custom:mod-card" ? ["src/mod-card.ts"] : "src", js: type === "custom:bubble-card", own: JS_CARD_FILES[type] };
   }
   for (const [row, files] of Object.entries(ROW_FILES)) {
     out[`row:${row}`] = { source: "frontend", files };
@@ -1434,14 +1439,18 @@ export function extractTarget(id, t, root, idx) {
   // The keys it reads that its type doesn't declare, and where the whole config goes that configReads can't follow.
   const cr = configReads(root, files);
   // Untyped TypeScript targets derive their fields from what the upstream render path actually reads (configReads),
-  // plus any non-derivable fields listed in UNTYPED_FIELDS. JS targets (Bubble Card) use UNTYPED_FIELDS directly so
-  // unsupported card types don't flood the sweep. Either way, branches.json never depends on native-options.json.
+  // plus any non-derivable fields listed in UNTYPED_FIELDS. JS targets (Bubble Card) derive them only from the files of
+  // the card types in JS_CARD_FILES, so unsupported ones don't flood the sweep, and take the rest from UNTYPED_FIELDS.
+  // Either way, branches.json never depends on native-options.json.
   const typed = fields.size > 0;
   let fieldsFrom = null;
   if (!typed) {
     if (t.js) {
-      for (const k of UNTYPED_FIELDS[id] || []) if (!BASE_FIELDS.has(k)) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });
-      if (fields.size) fieldsFrom = "branches.mjs";
+      // `config.cards.some(…)` is a read of `cards`, not of a `some` option.
+      const derived = t.own ? [...configReads(root, files.filter((f) => t.own.test(f))).reads.keys()].filter((k) => !(k in Array.prototype)) : [];
+      for (const k of [...(UNTYPED_FIELDS[id] || []), ...derived]) if (!BASE_FIELDS.has(k)) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });
+      if (derived.length) fieldsFrom = "configReads";
+      else if (fields.size) fieldsFrom = "branches.mjs";
     } else {
       const derived = [...cr.reads.keys()].filter((k) => !BASE_FIELDS.has(k));
       for (const k of derived) fields.set(k, { kinds: new Set(["any"]), values: [], optional: true });

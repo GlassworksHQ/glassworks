@@ -628,6 +628,8 @@ class FixtureHttp(
     private val restHistory: ((String, String?) -> Pair<Int, String>)? = null,
 ) : Closeable {
     val missing = CopyOnWriteArrayList<String>()
+    /** True once this server has served a 13 MiB `*.oversized.png` fixture for the active case (#3576). */
+    val servedOversized = java.util.concurrent.atomic.AtomicBoolean(false)
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             // As the capture saved it: `%20` stays in the file name (and in imagesHaMissing).
@@ -664,12 +666,13 @@ class FixtureHttp(
             val dir = if (fixture) fixtures!! else assets
             val rel = if (fixture) path.removePrefix(ParityCase.FIXTURE_PREFIX) else path.removePrefix("/")
             val f = File(dir, rel).canonicalFile
-            // A `<name>.oversized.png` fixture, made from `<name>.png` as the fake HA makes it (fakehome.py).
-            val big = if (fixture && path !in haMissing && !f.isFile) ParityFixtures.oversized(dir, rel) else null
+            // A `<name>.oversized.png` fixture, streamed straight from `<name>.png` without allocating 13 MiB (#3576).
+            val big = if (fixture && path !in haMissing && !f.isFile) ParityFixtures.oversizedPlan(dir, rel) else null
             if (big != null) {
+                servedOversized.set(true)
                 ex.responseHeaders.add("Content-Type", "image/png")
                 ex.sendResponseHeaders(200, big.size.toLong())
-                ex.responseBody.use { it.write(big) }
+                java.io.BufferedOutputStream(ex.responseBody, 64 shl 10).use { big.writeTo(it) }
                 return@createContext
             }
             // Contained by path component, not by string prefix: `assets-other/x` isn't inside `assets`.
@@ -700,6 +703,14 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     companion object {
         /** How long a case's images may take to load from the fixture server before the case fails. */
         const val IMAGE_TIMEOUT_MS = 10_000L
+
+        /**
+         * Headroom for a case that served a 13 MiB `*.oversized.png` fixture (#3576): Robolectric's
+         * `ShadowNativeBitmapFactory.nativeDecodeStream` reads an `inSampleSize = 1` PNG's 13.6 MiB trailing `vtPd`
+         * chunk through tens of thousands of cold-JIT JNI/shadow `InputStream.read` callbacks (~5–10 s on the first
+         * decode on a busy runner).
+         */
+        const val OVERSIZED_IMAGE_TIMEOUT_MS = 30_000L
 
         /** [settle]'s wait for a case's own work ([drainPending]): [IMAGE_TIMEOUT_MS], shorter only in a test of the wait. */
         @Volatile internal var settleTimeoutMs = IMAGE_TIMEOUT_MS
@@ -872,6 +883,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // An island's card that reads HA's REST history itself (apexcharts-card, mini-graph-card) gets HA's answer to
         // the same URL from the fixture server; one HA's page never fetched fails the case (ws.unmatched).
         FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp).use { http ->
+            currentHttp = http
+            try {
             // A case whose islands are drawn (`islands: true`): every pinned card is a Lovelace resource, as on a panel,
             // and Vitro's own island server and bridge serve its islands, which Chromium draws (ParityIslands).
             val islands = case.islands && drawIslands
@@ -1200,6 +1213,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 serviceCalls.toList()
             }.orEmpty()
             return VitroRender(bmp, frame.density, slots, slotViews, view, asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList(), islandTexts, disabledTaps, needsFrontend.distinct())
+            } finally {
+                currentHttp = null
+            }
         }
     }
 
@@ -1289,6 +1305,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         takeImageFloor()
     }
     private var caseId = "parity"
+    @Volatile private var currentHttp: FixtureHttp? = null
 
     /**
      * Runs the main looper until every picture load already counted has landed, for up to [landingMs] (none of this
@@ -1318,14 +1335,19 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     internal fun drainPending(view: View, timeoutMs: Long = IMAGE_TIMEOUT_MS) {
         // Images load on a pool and reach their card through the main looper: run it until none is in flight, so a
         // late image can't leave a card drawn without its picture or spill into the next case's settle.
-        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        val startedAt = System.nanoTime()
         // Web fonts too: the view draws again in a font once it has arrived, as HA's page swaps it in. And graph
         // data, which statistics charts build and down-sample off the main thread. And a masonry view's cards, which
         // a slow build adds a slice per frame (SlicedBuild): the shot is of the finished view.
         while (hasPendingWork(view)) {
-            if (System.nanoTime() > deadline) {
+            val effectiveTimeoutMs = if (timeoutMs == IMAGE_TIMEOUT_MS && currentHttp?.servedOversized?.get() == true) {
+                OVERSIZED_IMAGE_TIMEOUT_MS
+            } else {
+                timeoutMs
+            }
+            if (System.nanoTime() - startedAt > effectiveTimeoutMs * 1_000_000L) {
                 throw IllegalStateException(
-                    "$caseId: ${ownImageLoads()} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $timeoutMs ms" +
+                    "$caseId: ${ownImageLoads()} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $effectiveTimeoutMs ms" +
                         (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
                         (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else "") +
                         // Which pictures, from where, since when: the count alone can't say which load hung (#2199).

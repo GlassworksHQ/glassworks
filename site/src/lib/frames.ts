@@ -74,6 +74,12 @@ function load(): FrameDesign[] {
 
 export const frames: FrameDesign[] = load();
 
+/**
+ * The frames the site's device lists show. A tested device runs the generic Android app as it is, so Generic Android
+ * stands for it there; it keeps its own page.
+ */
+export const listedFrames = frames.filter((f) => f.kind !== "tested");
+
 export const frameById = (id: string) => frames.find((f) => f.id === id);
 
 /**

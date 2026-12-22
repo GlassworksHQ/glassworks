@@ -94,7 +94,7 @@ The built-in `tile` and the Mushroom entity, light, fan, cover, person, media pl
 
 ### Other custom cards
 
-- Keep Bubble Card to buttons or separators. Check for Bubble Card modules on the server, which can require an island even for those cards.
+- Keep Bubble Card to buttons, separators and pop-ups without a `trigger`. A pop-up with an option or a card Vitro doesn't draw opens in Home Assistant's frontend. Check for Bubble Card modules on the server, which can require an island even for those cards.
 - Use `sections: {header: {animated_icons: false}}` on `custom:clock-weather-card` or hide its header. The default animated icons require an island.
 - For `custom:auto-entities`, prefer a domain, entity ID, state or attribute filter. The panel checks matched rows at runtime. A filter or row the engine can't draw can send the whole view to HA when the wrapped card is built in, as the default `entities` card is.
 - Check the children of custom containers too. An island can't render built-in cards. For `custom:layout-card` grids, put placement in `view_layout.grid-column`. For `custom:mod-card` use `card_mod` on the wrapper and a single `card:` inside it.
@@ -227,6 +227,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `custom:auto-entities` — `card`, `card_param`, `entities`, `filter`, `show_empty: true | false`, `sort`, `unique: true | false`
 - `custom:bar-card` — `align`, `animation`, `attribute`, `color`, `columns: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8`, `complementary`, `decimal`, `direction: right | right-reverse | left-reverse | up-reverse | down-reverse`, `double_tap_action`, `entities`, `entity`, `entity_config`, `height`, `hold_action`, `icon`, `limit_value`, `max`, `min`, `name`, `padding`, `positions`, `rounding`, `severity`, `show_icon`, `tap_action`, `title`, `title_position`, `unit_of_measurement`
 - `custom:bubble-card` when `card_type: button` and `button_type: name | state | switch` — `attribute`, `button_action`, `card_layout: normal | large`, `double_tap_action`, `entity`, `force_icon: true | false`, `grid_options`, `hold_action`, `icon`, `modules`, `name`, `rows`, `scrolling_effect: true | false`, `show_attribute: true | false`, `show_icon: true | false`, `show_last_changed: true | false`, `show_last_updated: true | false`, `show_name: true | false`, `show_state: true | false`, `tap_action`, `use_accent_color: true | false`
+- `custom:bubble-card` when `card_type: pop-up` — `attribute`, `backdrop_blur`, `bg_blur`, `bg_color`, `bg_opacity`, `button_action`, `button_type: switch | state | name`, `buttons_position: left | right`, `card_layout: normal | large`, `cards`, `close_by_clicking_outside: true | false`, `double_tap_action`, `entity`, `force_icon: true | false`, `grid_options`, `hash`, `hide_backdrop: true | false`, `hold_action`, `icon`, `margin`, `margin_top_desktop`, `margin_top_mobile`, `modules`, `name`, `rows`, `scrolling_effect: true | false`, `show_attribute: true | false`, `show_close_button: true | false`, `show_header: true | false`, `show_icon: true | false`, `show_last_changed: true | false`, `show_last_updated: true | false`, `show_name: true | false`, `show_state: true | false`, `slide_to_close: true | false | header`, `tap_action`, `use_accent_color: true | false`, `width_desktop`
 - `custom:bubble-card` when `card_type: separator` — `card_layout: normal | large`, `grid_options`, `icon`, `modules`, `name`, `rows`
 - `custom:clock-weather-card` — `date_pattern`, `entity`, `forecast_rows`, `hide_clock`, `hide_date`, `hide_dividers`, `hide_forecast_section`, `hide_today_section`, `hourly_forecast`, `locale`, `round_temperatures: true | false`, `sections`, `show_decimal`, `show_humidity`, `sun_entity`, `tap_action`, `temperature_unit: celsius | fahrenheit`, `time_format`, `time_pattern`, `time_zone`, `title`, `use_browser_time`, `weather_icon_type: fill | flat | line | monochrome`
 - `custom:layout-card` when `layout_type: custom:grid | custom:grid-layout | custom:horizontal | custom:horizontal-layout | custom:masonry | custom:masonry-layout | custom:vertical | custom:vertical-layout | grid | grid-layout | horizontal | horizontal-layout | masonry | masonry-layout | vertical | vertical-layout` — `cards`, `layout`
@@ -312,7 +313,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 
 | Rule | Reason |
 | --- | --- |
-| `defs.navigationPath.why` | Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment (only its page tells a pop-up card that the hash changed) or a query its page acts on (Assist, More Info, the editor) |
+| `defs.navigationPath.why` | Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment after a relative path or a query its page acts on (Assist, More Info, the editor) |
 | `defs.configString.why` | HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it |
 | `defs.energyKey.why` | HA shows an error for an energy collection key that doesn't start with energy_ |
 | `defs.action.cases.fire-dom-event.keys.home_panel.keys.type.why` | a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page |
@@ -400,8 +401,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSeparatorRows.why` | a row size Vitro doesn't lay out |
 | `defs.bubbleGridOptions.keys.rows.why` | a row size Vitro doesn't lay out |
 | `defs.bubbleSeparatorGridOptions.keys.rows.why` | a row size Vitro doesn't lay out |
-| `defs.bubbleButton.keys.entity.why` | Bubble colors a climate, humidifier or water heater icon by its mode and counts a timer down its own way |
-| `defs.bubbleButton.keys.attribute.why` | Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way |
+| `defs.bubbleEntity.why` | Bubble colors a climate, humidifier or water heater icon by its mode and counts a timer down its own way |
+| `defs.bubbleAttribute.why` | Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way |
+| `defs.bubblePopUpLength.why` | Vitro reads px, vh and vw here |
 | `defs.mushroomRgbColor.why` | Vitro reads Mushroom's color names and #hex only |
 | `defs.mushroomCssColor.why` | the template card (Mushroom 5) uses HA's computeCssColor: a theme color name or any CSS color |
 | `defs.mushroomChipInner.why` | a chip type Vitro doesn't draw as Mushroom does (a chip without `type` is an error in Mushroom) |

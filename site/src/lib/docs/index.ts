@@ -39,6 +39,11 @@ export type Post = Omit<PostSource, "body"> & {
 
 const DAY = 86_400_000;
 
+function isFresh(post: Pick<PostSource, "date" | "draft">) {
+  const age = Date.now() - Date.parse(post.date);
+  return age >= 0 ? age < 30 * DAY : post.draft;
+}
+
 const GH = links.s1;
 
 /*
@@ -173,7 +178,6 @@ async function build(): Promise<{ docs: Doc[]; posts: Post[]; assets: string[] }
     if ("post" in s) {
       const { body, ...meta } = s.post;
       if (meta.cover) assets.add(meta.cover);
-      const age = Date.now() - Date.parse(meta.date);
       posts.push({
         ...meta,
         html: r.html,
@@ -181,7 +185,7 @@ async function build(): Promise<{ docs: Doc[]; posts: Post[]; assets: string[] }
         toc: r.toc,
         minutes: Math.max(1, Math.round(body.split(/\s+/).length / 220)),
         edit: `${GH}/edit/main/${s.file}`,
-        fresh: age >= 0 ? age < 30 * DAY : meta.draft,
+        fresh: isFresh(meta),
       });
       continue;
     }
@@ -228,6 +232,35 @@ export async function getDoc(url: string) {
 
 /** The posts this build shows, newest first. */
 export const getPosts = async () => (await rendered()).posts;
+
+/*
+ * What pages outside the docs need of them. `rendered` hands over every doc's HTML, a few MB for each page that asks,
+ * and the site has hundreds of pages: these stay small. A page that only names a post reads POSTS (blog/posts.ts).
+ */
+
+/** Whether the blog has a post new enough for the navigation's dot. */
+export async function hasFreshPost(): Promise<boolean> {
+  "use cache";
+  cacheLife("max");
+  return POSTS.some(isFresh);
+}
+
+/** A frame's guides, as its page lists them, and how many research notes it has. */
+export async function frameDocs(id: string) {
+  "use cache";
+  cacheLife("max");
+  const own = (await getDocs()).filter((d) => d.frame === id);
+  return {
+    guides: own
+      .filter((d) => d.section !== "notes" && d.url !== `/docs/frames/${id}`)
+      .map((d) => ({
+        url: d.url,
+        title: d.label ?? d.title,
+        covers: d.toc.filter((t) => t.depth === 2).slice(0, 3).map((t) => t.text.replace(/\s*\(.*?\)/g, "")).join(", "),
+      })),
+    notes: own.filter((d) => d.section === "notes").length,
+  };
+}
 
 /** Every image the docs and posts use, by repo path. */
 export const docAssets = async () => (await rendered()).assets;

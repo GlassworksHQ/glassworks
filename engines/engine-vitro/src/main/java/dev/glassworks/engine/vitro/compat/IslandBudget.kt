@@ -67,6 +67,8 @@ object IslandBudget {
     internal fun hasIframePage(card: CardConfig): Boolean = card.type == "iframe" && card.raw.truthyText("url") != null
 
     internal fun islandsIn(card: CardConfig, scripts: IslandScripts): Int = when {
+        // A pop-up's cards open pages only while it's open, which then counts them ([dev.glassworks.engine.vitro.ui.PopUpHost]).
+        card.drawsNothing -> 0
         CardRouter.tier(card, scripts) == CardTier.WEB_ISLAND -> 1
         hasIframePage(card) -> 1
         // Not per entity: auto-entities' generated cards are the inner card's children, counted through it once.

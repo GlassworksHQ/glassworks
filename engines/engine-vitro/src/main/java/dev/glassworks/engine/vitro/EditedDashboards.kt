@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
 import org.json.JSONObject
@@ -175,12 +176,16 @@ internal fun HaDashboardClient.readConfig(path: String?, done: (config: Dashboar
 internal fun VitroView.drawsWith(url: String, config: DashboardConfig, userId: String?): Boolean {
     if (WebFallback.dashboardReason(config) != null) return false
     val view = config.views.getOrNull(config.viewIndex(LovelaceParser.parseRoute(url).second, userId)) ?: return false
-    return fallbackReason(view) == null && !FrontendLinks.opensPopUp(url, view, IslandScripts.of(resourcesList))
+    return fallbackReason(view) == null && !popUpInFrontend(url, view)
 }
 
 /** Whether the view of the dashboard on screen that [url] opens for [userId] goes to HA's frontend: a strategy, a card or row Vitro doesn't draw ([WebFallback]), or a Bubble Card pop-up fragment ([FrontendLinks]). */
 internal fun VitroView.leavesToFrontend(url: String, userId: String?): Boolean {
     val d = dashboard ?: return false
     val view = d.views.getOrNull(d.viewIndex(LovelaceParser.parseRoute(url).second, userId)) ?: return false
-    return fallbackReason(view) != null || FrontendLinks.opensPopUp(url, view, IslandScripts.of(resourcesList))
+    return fallbackReason(view) != null || popUpInFrontend(url, view)
 }
+
+/** Whether [url] opens a Bubble Card pop-up on [view] that Vitro doesn't draw as Bubble does ([dev.glassworks.engine.vitro.ui.PopUpHost]). */
+private fun VitroView.popUpInFrontend(url: String, view: ViewConfig): Boolean =
+    FrontendLinks.opensPopUp(url, view, IslandScripts.of(resourcesList)) && !popUps.draws(view, url)
