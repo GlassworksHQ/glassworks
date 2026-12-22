@@ -7,9 +7,11 @@ package dev.glassworks.engine.vitro.cards
 import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Path
+import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
 import android.text.Layout
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -83,6 +85,8 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
     private var edited = false
     private val leave = FieldLeave(this, left = { changed() }, dropped = ::show)
     var onChange: ((String) -> Unit)? = null
+    /** Live edits as the user types in hour/minute, never fired on programmatic [bind] or [show]. */
+    var onInput: (() -> Unit)? = null
 
     init {
         setWillNotDraw(false)
@@ -101,11 +105,6 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         setSelectAllOnFocus(true)
         filters = arrayOf(InputFilter.LengthFilter(2))
         tag = name
-        addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(t: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(t: CharSequence?, start: Int, before: Int, count: Int) { if (!binding) edited = true }
-            override fun afterTextChanged(e: android.text.Editable?) = Unit
-        })
         setOnFocusChangeListener { _, focused ->
             if (!focused) leave.lostFocus()
             this@HaTimeField.invalidate()
@@ -115,15 +114,23 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
             if (act == EditorInfo.IME_ACTION_DONE) HaInputLook.blur(v as EditText, this@HaTimeField)
             act == EditorInfo.IME_ACTION_DONE
         }
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { if (!binding) edited = true }
+            override fun afterTextChanged(s: Editable?) {
+                if (!binding) runGuarded("input") { onInput?.invoke() }
+            }
+        })
     }
 
     /** Shows [value] ("HH:mm:ss", or null for none), named [name] for TalkBack. */
     fun bind(value: String?, name: String, disabled: Boolean) {
+        val valueChanged = value != this.value
         this.value = value
         this.disabled = disabled
         isEnabled = !disabled
-        // One being typed in keeps what's typed.
-        if (inputs.none { it.isFocused } && !leave.waiting) show()
+        // One being typed in (or with an uncommitted edit when the bound value didn't change) keeps what's typed.
+        if (inputs.none { it.isFocused } && !leave.waiting && (valueChanged || !hasPendingEdit)) show()
         inputs.forEach {
             it.isEnabled = !disabled
             it.alpha = if (disabled) HaInputLook.DISABLED else 1f
@@ -147,9 +154,16 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         half?.show(p.half)
     }
 
-    /** Commits a focused hour or minute edit before an explicit form submit (such as dialog Save). */
+    /** True when either field's text differs from the bound [value] (a live edit not yet committed). */
+    internal val hasPendingEdit: Boolean
+        get() {
+            val before = HaTimeInput.parts(value, twelve)
+            return inputs[0].text.toString() != before.hour || inputs[1].text.toString() != before.minute
+        }
+
+    /** Commits a pending hour or minute edit before a dirty check or explicit form submit (such as dialog Save). */
     internal fun commitPending() {
-        if (inputs.any { it.isFocused }) changed()
+        if (hasPendingEdit) changed()
     }
 
     /** One of the parts changed: the time goes out once, guarded as a click is; one that's no time of a day goes back. */

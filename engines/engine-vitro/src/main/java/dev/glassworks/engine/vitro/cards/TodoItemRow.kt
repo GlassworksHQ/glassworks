@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.HaStringCompare
@@ -60,10 +61,34 @@ internal fun todoDueMs(raw: String?): Long? {
 }
 
 /**
+ * HA's due line: "Today" for a date due today, else the relative time ("In 2 days", "Last week"), and whether
+ * it's past. A date is due at the end of its day; a date and time at that instant.
+ */
+internal fun todoDueText(item: TodoItem, now: Long): Pair<String, Boolean>? {
+    val raw = item.due ?: return null
+    val dueMs = todoDueMs(raw) ?: return null
+    val tz = HaLocale.deviceTimeZone()
+    val today = 'T' !in raw && Calendar.getInstance(tz).run {
+        timeInMillis = now
+        val d = get(Calendar.YEAR) * 400 + get(Calendar.DAY_OF_YEAR)
+        timeInMillis = dueMs
+        d == get(Calendar.YEAR) * 400 + get(Calendar.DAY_OF_YEAR)
+    }
+    val label = if (today) HaText.ui("ui.panel.lovelace.cards.todo-list.today")
+    else HaFormat.capitalize(HaFormat.relativeTime(dueMs, now, zone = tz))
+    return label to (dueMs < now)
+}
+
+/**
  * HA's `_sortItems` (`hui-todo-list-card.ts:228-256`):
  * - `alpha_asc` / `alpha_desc`: `caseInsensitiveStringCompare` in `hass.locale.language` (accent-sensitive, numeric).
  * - `duedate_asc` / `duedate_desc`: `_getDueDate(item) ?? Infinity`, so undated items sort last in `duedate_asc` and
  *   first in `duedate_desc`, preserving original order on ties.
+ *   Note on equal due timestamps: HA compares two freshly constructed `Date` instances with `===` (`s === o ? 0 : s < o ? -order : order`),
+ *   which is never true for two `Date` objects, yielding `+order` for every equal pair (an inconsistent comparator under
+ *   ECMA-262 23.1.3.30 whose tie order is engine-defined: V8 TimSort reverses same-day ties in `duedate_desc` while
+ *   SpiderMonkey/Gecko MergeSort reverses them in `duedate_asc`). Vitro intentionally compares timestamps (`aDue == bDue -> 0`)
+ *   so same-day ties keep stable server order deterministically across host and panel.
  * - `none`: server order unchanged.
  */
 internal fun sortTodoItems(items: List<TodoItem>, sortMode: String): List<TodoItem> {

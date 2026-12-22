@@ -112,7 +112,8 @@ internal class TodoItemEditDialog(
             description != initialDescription ||
             hasTime != initialHasTime ||
             dueDate != initialDueDate ||
-            dueTime != initialDueTime
+            dueTime != initialDueTime ||
+            view?.timeField?.hasPendingEdit == true
 
     fun show(): Boolean = runCatching {
         val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
@@ -121,10 +122,15 @@ internal class TodoItemEditDialog(
         d.setCancelable(false)
         d.setCanceledOnTouchOutside(false)
         d.window?.let { w ->
-            w.keepPanelFullscreen(ctx.context)
+            val drawsBehindKeyboard = w.keepPanelFullscreen(ctx.context)
+            if (drawsBehindKeyboard) v.avoidKeyboard()
             w.setLayout(MATCH_PARENT, MATCH_PARENT)
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            w.setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN,
+            )
         }
         d.show()
         dialog = d
@@ -277,8 +283,8 @@ internal class TodoItemEditDialog(
         internal val errorBox = MirrorLinearLayout(ctx.context)
         internal val errorText = cssText(ctx, 14f, theme.color("ha-color-on-danger-normal"))
         internal val checkboxSlot = FrameLayout(ctx.context)
-        internal val summaryField = HaInputField(ctx)
-        internal val descriptionField: HaInputField? = if (canSetDescription) HaInputField(ctx, multiline = true) else null
+        internal val summaryField = HaInputField(ctx, rejectUnknown = false)
+        internal val descriptionField: HaInputField? = if (canSetDescription) HaInputField(ctx, multiline = true, rejectUnknown = false) else null
         internal val dateField: HaInputField? = if (canSetDueDate || canSetDueDateTime) HaInputField(ctx, icon = "mdi:calendar") else null
         internal val timeField: HaTimeField? = if (canSetDueDateTime) HaTimeField(ctx) else null
         internal val saveButton = HaButton(ctx, accent = true).apply { setFooterLabel(HaText.ui("ui.components.todo.item.save")) }
@@ -293,7 +299,10 @@ internal class TodoItemEditDialog(
             background = scrim
             isClickable = true
             // Matches `.preventScrimClose=${this.isDirtyState}`: tapping the scrim closes only when clean.
-            setOnClickListener { if (!isDirty) close() }
+            setOnClickListener {
+                timeField?.commitPending()
+                if (!isDirty) close()
+            }
             VitroAccess.notAControl(this)
 
             panel.apply {
@@ -443,6 +452,7 @@ internal class TodoItemEditDialog(
                 row.addView(df, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             }
             timeField?.let { tf ->
+                tf.onInput = { render() }
                 tf.onChange = { time ->
                     hasTime = true
                     if (dueDate == null) dueDate = today()
@@ -546,7 +556,10 @@ internal class TodoItemEditDialog(
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode != KeyEvent.KEYCODE_BACK && event.keyCode != KeyEvent.KEYCODE_ESCAPE) return super.dispatchKeyEvent(event)
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && !isDirty) close()
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+                timeField?.commitPending()
+                if (!isDirty) close()
+            }
             return true
         }
 

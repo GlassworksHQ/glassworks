@@ -7,10 +7,13 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
+import dev.glassworks.engine.vitro.cards.HaInputField
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoItemEditDialog
 import dev.glassworks.engine.vitro.cards.TodoItemRow
@@ -59,12 +62,14 @@ import java.util.TimeZone
 class TodoOrderAndEditTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val wsCalls = ArrayList<JSONObject>()
+    private val navigations = ArrayList<String>()
     private var wsResult: (JSONObject) -> Triple<Boolean, Any?, JSONObject?> = { Triple(true, JSONObject(), null) }
 
     @Before
     fun reset() {
         HaConfirmDialog.forget()
         wsCalls.clear()
+        navigations.clear()
         wsResult = { Triple(true, JSONObject(), null) }
     }
 
@@ -97,7 +102,7 @@ class TodoOrderAndEditTest {
                 val (ok, res, err) = wsResult(msg)
                 done(ok, res, err)
             },
-            navigate = {},
+            navigate = { path -> navigations += path },
             openMoreInfo = {},
             fetchHistory = { _, _, _ -> },
             subscribeTemplate = { _, _ -> {} },
@@ -403,5 +408,169 @@ class TodoOrderAndEditTest {
         assertFalse("save disabled without UPDATE", v.saveButton.isEnabled)
         assertNotNull("delete shown with DELETE", v.deleteButton)
         assertTrue("delete enabled with DELETE", v.deleteButton!!.isEnabled)
+    }
+
+    // ---- Review fixes: clear-completed confirmation, live time input, fullscreen keyboard, reorder hand-off, "unknown" summary ----
+
+    @Test
+    fun clearCompletedAsksDestructiveConfirmationWithCountBeforeCallingService() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+        val completedMenu = descendants(card).first { it.isShown && it.contentDescription == "Completed menu" }
+        assertTrue(completedMenu.performClick())
+        idle()
+        val popup = activity.shownDropdown()
+        assertTrue(popup.dropdownRows().single().performClick())
+        idle()
+
+        // Destructive confirmation dialog shown with the count of completed items (2); no service call yet.
+        val confirm = HaConfirmDialog.lastView
+        assertNotNull("clear completed asks confirmation first", confirm)
+        assertTrue(confirm!!.dismissButton.isFocused)
+        val texts = descendants(confirm).filterIsInstance<android.widget.TextView>().map { it.text.toString() }.toList()
+        assertTrue("shows delete_confirm_title: $texts", texts.any { "Remove completed items?" in it })
+        assertTrue("shows delete_confirm_text with count 2: $texts", texts.any { "2 items" in it })
+        assertTrue("no remove_completed_items before confirm", wsCalls.isEmpty())
+
+        // Cancel leaves completed items untouched.
+        confirm.dismissButton.performClick()
+        idle(400)
+        assertTrue(wsCalls.isEmpty())
+        assertTrue(descendants(card).filterIsInstance<TodoItemRow>().any { it.summary.text == "Wipe stove" })
+
+        // Confirm calls todo.remove_completed_items.
+        completedMenu.performClick()
+        idle()
+        activity.shownDropdown().dropdownRows().single().performClick()
+        idle()
+        HaConfirmDialog.lastView!!.confirmButton.performClick()
+        idle(400)
+        val call = wsCalls.single { it.optString("service") == "remove_completed_items" }
+        assertEquals("todo.chores", call.getJSONObject("service_data").getString("entity_id"))
+    }
+
+    @Test
+    fun typingOnlyATimeEnablesSaveAndPreventsScrimOrBackFromDroppingIt() {
+        val prevTz = HaLocale.deviceTimeZone
+        HaLocale.deviceTimeZone = { TimeZone.getTimeZone("UTC") }
+        try {
+            val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+            descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+            idle()
+            val dlg = card.editDialog!!
+            val v = dlg.view!!
+            assertFalse(dlg.isDirty)
+            assertFalse(v.saveButton.isEnabled)
+
+            // Type ONLY into the hour box without pressing Done or leaving focus.
+            val hour = v.timeField!!.editors[0]
+            hour.requestFocus()
+            hour.setText("14")
+            idle()
+
+            assertTrue("dialog is dirty while typing time", dlg.isDirty)
+            assertTrue("Save is enabled immediately while typing time", v.saveButton.isEnabled)
+
+            // Scrim tap commits pending time and refuses to close because dialog is dirty.
+            v.performClick()
+            idle()
+            assertTrue("scrim tap does not close dirty time edit", dlg.isShowing)
+            assertTrue("dialog stays dirty after scrim tap", dlg.isDirty)
+
+            // Back key also commits pending time and refuses to close.
+            v.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+            idle()
+            assertTrue("Back does not close dirty time edit", dlg.isShowing)
+
+            // Save sends due_datetime with the typed time.
+            v.saveButton.performClick()
+            idle()
+            val data = wsCalls.single { it.optString("service") == "update_item" }.getJSONObject("service_data")
+            assertEquals(
+                TodoItemEditDialog.formatDueInstantUtc(LocalDate.of(2026, 11, 30), "14:00:00", ZoneId.of("UTC")),
+                data.getString("due_datetime"),
+            )
+        } finally {
+            HaLocale.deviceTimeZone = prevTz
+        }
+    }
+
+    @Test
+    fun activeDotsMenuHandsOffToHomeAssistantTodoPanelForReordering() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+        val activeMenu = descendants(card).first { it.isShown && it.contentDescription == "Active menu" }
+        assertTrue(activeMenu.performClick())
+        idle()
+        val popup = activity.shownDropdown()
+        val row = popup.dropdownRows().single()
+        assertTrue(row.performClick())
+        idle()
+        assertEquals(listOf("/todo?entity_id=todo.chores"), navigations)
+    }
+
+    @Test
+    fun editDialogAllowsRenamingToUnknownOrUnavailableWhileDefaultInputFieldStillReverts() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+        descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+        idle()
+        val v = card.editDialog!!.view!!
+
+        v.summaryField.type("unknown")
+        assertEquals("unknown", v.summaryField.text)
+        v.descriptionField!!.type("unavailable")
+        assertEquals("unavailable", v.descriptionField!!.text)
+        v.saveButton.performClick()
+        idle()
+
+        val data = wsCalls.single { it.optString("service") == "update_item" }.getJSONObject("service_data")
+        assertEquals("unknown", data.getString("rename"))
+        assertEquals("unavailable", data.getString("description"))
+
+        // Default HaInputField (input_text) still rejects "unknown" / "unavailable".
+        val defaultField = HaInputField(
+            VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+                navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            ),
+        )
+        defaultField.bind("hello", "Text", "Text", disabled = false)
+        defaultField.type("unknown")
+        assertEquals("hello", defaultField.text)
+    }
+
+    @Test
+    @Config(sdk = [29], qualifiers = "w960dp-h480dp-land-hdpi")
+    fun fullscreenPanelDialogUsesAvoidKeyboardAndAdjustResize() {
+        @Suppress("DEPRECATION")
+        activity.window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        try {
+            val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+            descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+            idle()
+            val dlg = card.editDialog!!
+            val v = dlg.view!!
+            assertTrue(dlg.isShowing)
+            val h = v.height.takeIf { it > 0 } ?: 720
+            v.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, v.measuredWidth, h)
+            shadowOf(v.display).setHeight(h - 240)
+            v.viewTreeObserver.dispatchOnGlobalLayout()
+            assertEquals("fullscreen dialog pads bottom above keyboard", 240, v.paddingBottom)
+        } finally {
+            @Suppress("DEPRECATION")
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
+    }
+
+    @Test
+    fun sameDayDueDatesKeepStableServerOrderInBothDirections() {
+        val items = listOf(
+            TodoItem("a", "First", false, due = "2026-11-28"),
+            TodoItem("b", "Second", false, due = "2026-11-28"),
+            TodoItem("c", "Third", false, due = "2026-11-28"),
+        )
+        assertEquals(listOf("First", "Second", "Third"), sortTodoItems(items, "duedate_asc").map { it.summary })
+        assertEquals(listOf("First", "Second", "Third"), sortTodoItems(items, "duedate_desc").map { it.summary })
     }
 }

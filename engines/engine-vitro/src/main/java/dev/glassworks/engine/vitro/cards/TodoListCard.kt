@@ -22,8 +22,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.data.HaLocale
-import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
@@ -38,7 +36,6 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
-import java.util.Calendar
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -55,13 +52,17 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      */
     private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
     private val titleView = todoLabel(24f, ctx.theme.primaryTextColor)
-    private val activeHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items"), null)
+    private val activeMenu = HaDropdownPopup()
+    private val activeHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items")) { anchor ->
+        val label = HaText.ui("ui.panel.lovelace.cards.todo-list.reorder_items")
+        activeMenu.action(anchor, ctx.theme, "sort", label, ::openReorderInFrontend)
+    }
     private val activeBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val completedDivider = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
     private val completedMenu = HaDropdownPopup()
     private val completedHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.checked_items")) { anchor ->
         val label = HaText.ui("ui.panel.lovelace.cards.todo-list.clear_items")
-        completedMenu.dangerAction(anchor, ctx.theme, "delete-sweep", label, ::clearCompleted)
+        completedMenu.dangerAction(anchor, ctx.theme, "delete-sweep", label, ::confirmClearCompleted)
     }
     private val completedBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val input = EditText(ctx.context)
@@ -210,6 +211,25 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
 
     private fun headerRow() = if (modern) TodoHeaderRow(ctx.context) else LinearLayout(ctx.context)
+
+    private fun openReorderInFrontend() {
+        val eid = config.entity ?: return
+        if (unavailable) return
+        ctx.navigate("/todo?entity_id=${android.net.Uri.encode(eid)}")
+    }
+
+    private fun confirmClearCompleted() {
+        val count = items.count { it.completed }
+        if (count == 0 || unavailable) return
+        val words = HaConfirmDialog.Words(
+            title = HaText.ui("ui.panel.lovelace.cards.todo-list.delete_confirm_title"),
+            text = HaText.ui("ui.panel.lovelace.cards.todo-list.delete_confirm_text", "number" to count),
+            dismiss = HaText.ui("ui.common.cancel"),
+            confirm = HaText.ui("ui.common.delete"),
+            destructive = true,
+        )
+        HaConfirmDialog.ask(ctx, words, onConfirm = { if (isAttachedToWindow && !unavailable) clearCompleted() })
+    }
 
     private fun clearCompleted() {
         val eid = config.entity ?: return
@@ -620,7 +640,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             column.addView(descView, lineLp())
         }
         var dueView: TextView? = null
-        dueText(item)?.let { (label, overdue) ->
+        todoDueText(item, ctx.now())?.let { (label, overdue) ->
             // `.due`: a 14 px clock, then the time, in the secondary color (`--warning-color` once overdue, unless
             // the item is done: `.completed .due.overdue` is the secondary color again). A flex row centered on its
             // items: the clock stays in the middle of a time that wraps.
@@ -707,26 +727,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     // The column keeps its padding even when a supplied date has no displayable time.
     private fun multilineHeight(summaryLines: Int, extraLines: Int): Float =
         40f + (14f * summaryLines + 12f * extraLines) * 1.6f * ctx.theme.fontScale
-
-    /**
-     * HA's due line: "Today" for a date due today, else the relative time ("In 2 days", "Last week"), and whether
-     * it's past. A date is due at the end of its day; a date and time at that instant.
-     */
-    private fun dueText(item: TodoItem): Pair<String, Boolean>? {
-        val raw = item.due ?: return null
-        val dueMs = todoDueMs(raw) ?: return null
-        val tz = HaLocale.deviceTimeZone()
-        val now = ctx.now()
-        val today = 'T' !in raw && Calendar.getInstance(tz).run {
-            timeInMillis = now
-            val d = get(Calendar.YEAR) * 400 + get(Calendar.DAY_OF_YEAR)
-            timeInMillis = dueMs
-            d == get(Calendar.YEAR) * 400 + get(Calendar.DAY_OF_YEAR)
-        }
-        val label = if (today) HaText.ui("ui.panel.lovelace.cards.todo-list.today")
-        else HaFormat.capitalize(HaFormat.relativeTime(dueMs, now, zone = tz))
-        return label to (dueMs < now)
-    }
 
     /** Test hooks: whether the add row shows, and the active box's rows. */
     internal val addRowVisible: Boolean get() = addRow.visibility == VISIBLE

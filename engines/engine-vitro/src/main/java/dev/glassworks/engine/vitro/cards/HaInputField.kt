@@ -178,6 +178,8 @@ internal class HaInputField(
     /** Whether what holds the field draws the label itself, over the field's neighbours ([drawLabel]). */
     private val labelOnTop: Boolean = false,
     private val multiline: Boolean = false,
+    /** Whether HA's entity-text rule (`input_text`) reverts `"unknown"` / `"unavailable"` on commit. */
+    private val rejectUnknown: Boolean = true,
     private val fieldWidth: (Int) -> Int = { it },
 ) : ViewGroup(ctx.context) {
     private val look = HaInputLook(ctx)
@@ -189,7 +191,6 @@ internal class HaInputField(
     private var disabled = false
     private var rules = Rules()
     private var invalid = false
-    private var binding = false
 
     /** The value last shown: a field that still holds it hasn't changed. */
     private var bound = ""
@@ -335,7 +336,7 @@ internal class HaInputField(
         edited = false
         invalid = !rules.allows(text)
         if (text == bound) return
-        if (text == "unavailable" || text == "unknown") return showBound()
+        if (rejectUnknown && (text == "unavailable" || text == "unknown")) return showBound()
         bound = text
         onChange?.invoke(text)
     }
