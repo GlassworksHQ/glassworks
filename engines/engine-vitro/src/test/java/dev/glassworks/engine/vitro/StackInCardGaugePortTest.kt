@@ -893,6 +893,114 @@ class StackInCardGaugePortTest {
     }
 
     @Test
+    fun verticalStackInCardSpilledSecondTileTakesTaps() {
+        // #3377 finding 4: when children spill past a fixed 1-row slot (default VerticalStackSlot, card_mod
+        // height: 100%, or horizontal with a 2-tile vertical-stack), tapping the spilled second tile still delivers
+        // the tap via SpillTouch, while a later covering sibling still wins taps on the covered spot.
+        val st = EntityStore().apply {
+            for (id in listOf("light.a", "light.b", "light.c", "light.d", "light.e", "light.f", "light.tall")) {
+                putLocal(EntityState(id, "on", mapOf("friendly_name" to id)))
+            }
+        }
+        val opened = mutableListOf<String>()
+        val calls = mutableListOf<String>()
+        val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, st, Color.BLACK)
+        vv.useTestSession(
+            testSession(
+                store = st,
+                openMoreInfo = { opened += it },
+                callService = { domain, service, data, target ->
+                    val id = target?.optString("entity_id")?.takeIf { it.isNotEmpty() } ?: data?.optString("entity_id")
+                    calls += "$domain.$service:$id"
+                },
+            ),
+        )
+        vv.holdFirstBuildForStatesMs = 0
+        activity.setContentView(vv)
+        vv.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{"views": [{"type": "sections", "max_columns": 1, "sections": [
+                        {"type": "grid", "cards": [
+                            {"type": "custom:vertical-stack-in-card", "grid_options": {"columns": 6, "rows": 1},
+                             "cards": [{"type": "tile", "entity": "light.a"}, {"type": "tile", "entity": "light.b"}]},
+                            {"type": "tile", "entity": "light.tall", "grid_options": {"columns": 6, "rows": 3}}
+                        ]},
+                        {"type": "grid", "cards": [
+                            {"type": "custom:vertical-stack-in-card", "grid_options": {"columns": 6, "rows": 1},
+                             "card_mod": {"style": "ha-card { height: 100%; }"},
+                             "cards": [{"type": "tile", "entity": "light.c"}, {"type": "tile", "entity": "light.d"}]},
+                            {"type": "tile", "entity": "light.tall", "grid_options": {"columns": 6, "rows": 3}}
+                        ]},
+                        {"type": "grid", "cards": [
+                            {"type": "custom:vertical-stack-in-card", "horizontal": true, "grid_options": {"columns": 6, "rows": 1},
+                             "cards": [{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.e"}, {"type": "tile", "entity": "light.f"}]}]},
+                            {"type": "tile", "entity": "light.tall", "grid_options": {"columns": 6, "rows": 3}}
+                        ]}
+                    ]}]}""",
+                ),
+            ),
+            null,
+        )
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        vv.layoutAt(452, 900)
+        val (vertDefault, vertFixed, horiz) = vv.all().filterIsInstance<VerticalStackInCardView>()
+
+        fun boxIn(v: View, host: ViewGroup) =
+            android.graphics.Rect(0, 0, v.width, v.height).also { host.offsetDescendantRectToMyCoords(v, it) }
+
+        fun tap(host: View, x: Float, y: Float) {
+            opened.clear()
+            calls.clear()
+            val now = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                android.view.MotionEvent.obtain(now, now, action, x, y, 0).let {
+                    host.dispatchTouchEvent(it)
+                    it.recycle()
+                }
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            }
+        }
+
+        // 1. Vertical default (VerticalStackSlot): second tile light.b sits past the 1-row slot.
+        val slot1 = vertDefault.parent as View
+        val tileB = vertDefault.children[1]
+        val boxB = boxIn(tileB, vv)
+        val boxSlot1 = boxIn(slot1, vv)
+        assertTrue("tile B ($boxB) spills past slot ($boxSlot1)", boxB.centerY() > boxSlot1.bottom)
+        tap(vv, boxB.exactCenterX(), boxB.exactCenterY())
+        assertEquals("tapping spilled second tile (vertical default) opens light.b", listOf("light.b"), opened)
+        // Tapping the spilled second tile's icon button toggles light.b.
+        val iconB = tileB.all().first { (tileB as dev.glassworks.engine.vitro.cards.TileCardView).isIconView(it) }
+        val boxIconB = boxIn(iconB, vv)
+        tap(vv, boxIconB.exactCenterX(), boxIconB.exactCenterY())
+        assertEquals("tapping spilled second tile icon toggles light.b", listOf("light.toggle:light.b"), calls)
+
+        // 2. Vertical with card_mod height: 100%: second tile light.d sits past ha-card and slot.
+        val tileD = vertFixed.children[1]
+        val boxD = boxIn(tileD, vv)
+        val boxFixed = boxIn(vertFixed, vv)
+        assertTrue("tile D ($boxD) spills past fixed ha-card ($boxFixed)", boxD.centerY() > boxFixed.bottom)
+        tap(vv, boxD.exactCenterX(), boxD.exactCenterY())
+        assertEquals("tapping spilled second tile (vertical height: 100%) opens light.d", listOf("light.d"), opened)
+
+        // 3. Horizontal with 2-tile vertical-stack: second tile light.f sits past ExactRow and ha-card.
+        val tileF = horiz.children[0].all().filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>()[1]
+        val boxF = boxIn(tileF, vv)
+        val boxHoriz = boxIn(horiz, vv)
+        assertTrue("tile F ($boxF) spills past horizontal ha-card ($boxHoriz)", boxF.centerY() > boxHoriz.bottom)
+        tap(vv, boxF.exactCenterX(), boxF.exactCenterY())
+        assertEquals("tapping spilled second tile (horizontal vertical-stack) opens light.f", listOf("light.f"), opened)
+
+        // 4. Detach + re-attach at the same size re-installs SpillTouch cleanly.
+        activity.setContentView(View(activity))
+        activity.setContentView(vv)
+        vv.layoutAt(452, 900)
+        tap(vv, boxB.exactCenterX(), boxB.exactCenterY())
+        assertEquals("re-attached spilled second tile still takes taps", listOf("light.b"), opened)
+    }
+
+    @Test
     fun stackInCardKeepBackgroundStripsRadiusFromCssBackgroundGradient() {
         // #3377 review finding 5: `keep: { background: true, border_radius: false }` on a card with a card_mod CSS
         // gradient must square both the border and the CssBackgroundDrawable fill.
