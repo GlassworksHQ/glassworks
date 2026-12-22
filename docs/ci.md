@@ -253,8 +253,10 @@ already holds `chrome-headless-shell`.
 
 **PRs read shared caches instead of duplicating them.** `vitro-locale-frontend-*`, `vitro-parity-fake-*` (shard 0
 only), and `setup-gradle` across `pr.yml` restore the shared caches on pull requests and save only on non-PR runs
-(`push` to `main`, nightly `schedule`, `workflow_dispatch`), keeping the repository under GitHub's 10 GB cache cap
-so PR-scoped copies do not evict `main`'s caches.
+(`push` to `main`, nightly `schedule`, `workflow_dispatch`). On non-PR runs, only the three superset Gradle jobs in
+`pr.yml` (`app-tests-others`, `app-tests-vitro` shard `engine-vitro-0`, and `size-generic`) write Gradle caches;
+`core-emulators.yml` is also read-only, keeping the repository under GitHub's 10 GB cache cap so redundant
+`gradle-dependencies` and `gradle-transforms` entries do not evict `main`'s parity caches.
 
 ## Reruns
 
