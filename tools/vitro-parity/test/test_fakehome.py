@@ -36,7 +36,10 @@ class Conn:
         self.out.append({"id": mid, "type": "result", "success": success, ("result" if success else "error"): result if success else error})
 
     def event(self, mid, ev):
-        self.out.append({"id": mid, "type": "event", "event": ev})
+        self.send({"id": mid, "type": "event", "event": ev})
+
+    def send(self, msg):
+        self.out.append(msg)
 
 
 def load(path):
@@ -351,6 +354,15 @@ class Home(unittest.TestCase):
         self.assertEqual(out[1]["event"]["result"], "5 W")
         bad = call({"type": "render_template", "template": "{{ 1 / 0 }}", "report_errors": True})
         self.assertFalse(bad[0]["success"])
+
+    def test_accepted_strict_template_can_have_no_first_event(self):
+        req = {"type": "render_template", "template": "Hi {{ area }}", "strict": True}
+        ack, = call(req)
+        # `no_event` is for the recorder: HA's own answer doesn't say so, and its page ignores the key.
+        self.assertEqual(ack, {"id": 1, "type": "result", "success": True, "result": None, "no_event": True})
+        self.assertNotIn("no_event", call(dict(req, strict=False))[0])
+        self.assertEqual(call(dict(req, strict=False))[1]["event"]["result"], "Hi ")
+        self.assertEqual(call(dict(req, variables={"area": "Hall"}))[1]["event"]["result"], "Hi Hall")
 
     def test_ha_core_texts_and_icons(self):
         tr = H.translations("entity_component", ["humidifier", "alarm_control_panel"])

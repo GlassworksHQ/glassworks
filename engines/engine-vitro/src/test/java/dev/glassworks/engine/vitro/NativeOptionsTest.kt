@@ -277,7 +277,7 @@ class NativeOptionsTest {
                 is JSONObject -> {
                     val form = spec.keys().asSequence().filter { it in forms }.toList()
                     assertEquals("$at: one form per spec, not $form", 1, form.size)
-                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "notNull")) && !(form.single() == "list" && it == "array") && !(form.single() == "range" && it in setOf("exclusive", "numberOnly")) }.toList()
+                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "notNull")) && !(form.single() == "list" && it == "array") && !(form.single() == "range" && it in setOf("exclusive", "numberOnly", "integer")) }.toList()
                     assertTrue("$at: unknown fields $extra", extra.isEmpty())
                     when (form.single()) {
                         "keys" -> spec.getJSONObject("keys").let { k ->
@@ -290,7 +290,9 @@ class NativeOptionsTest {
                         "by" -> spec.getJSONObject("cases").let { c -> c.keys().forEach { walk(c.get(it), "$at<$it>") } }
                         "pattern" -> Regex(spec.getString("pattern"))
                         "range" -> {
-                            if (spec.has("numberOnly")) assertTrue("$at: boolean numberOnly", spec.get("numberOnly") is Boolean)
+                            for (key in listOf("numberOnly", "integer")) {
+                                if (spec.has(key)) assertTrue("$at: boolean $key", spec.get(key) is Boolean)
+                            }
                             assertEquals("$at: [min, max]", 2, spec.getJSONArray("range").length())
                             spec.optJSONArray("exclusive")?.let { e -> for (i in 0 until e.length()) assertTrue("$at: exclusive min or max", e.getString(i) in setOf("min", "max")) }
                         }
@@ -317,7 +319,7 @@ class NativeOptionsTest {
     fun reasonsNameKeysAndKindsNeverTheDashboardsText() {
         val card = JSONObject(
             """{"type": "tile", "entity": "light.secret_room", "color": "red",
-                "tap_action": {"action": "navigate", "navigation_path": "relative/secret-room", "secret_key{{ x }}": 1},
+                "tap_action": {"action": "navigate", "navigation_path": "https://example.test/secret-room", "secret_key{{ x }}": 1},
                 "features": [{"type": "https://example.test/x?token=abc"}]}""",
         )
         val reasons = NativeOptions.cardReasons("tile", card)

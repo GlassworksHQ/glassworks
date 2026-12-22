@@ -875,12 +875,13 @@ class _States:
         return iter(sorted((_TemplateState(s) for s in self._sts.values()), key=lambda x: x.entity_id))
 
 
-def render_template(template, variables=None):
+def render_template(template, variables=None, *, strict=False):
     import jinja2
     sts = states()
     from jinja2.sandbox import SandboxedEnvironment
     # Sandboxed: anything that reaches the fake's port can send a template, and a plain environment would run Python.
-    env = SandboxedEnvironment(undefined=jinja2.ChainableUndefined, extensions=["jinja2.ext.loopcontrols"])
+    undefined = jinja2.StrictUndefined if strict else jinja2.ChainableUndefined
+    env = SandboxedEnvironment(undefined=undefined, extensions=["jinja2.ext.loopcontrols"])
     attr = lambda e, a: (sts.get(e) or {}).get("attributes", {}).get(a)  # noqa: E731
     now = lambda: datetime.datetime.fromtimestamp(NOW, tz())  # noqa: E731
     helpers = {
@@ -915,11 +916,16 @@ def _sub(c, m, *events):
 
 
 def _render_template(c, m):
+    from jinja2 import TemplateError
     try:
-        out = render_template(m["template"], m.get("variables"))
+        out = render_template(m["template"], m.get("variables"), strict=m.get("strict", False))
     except Exception as e:     # noqa: BLE001 - HA answers a broken template with an error, not a dropped socket
         if m.get("report_errors"):
             return c.result(m["id"], None, success=False, error={"code": "template_error", "message": str(e)})
+        # HA accepts the subscription but sends no event on a strict template error without report_errors. Its page
+        # can't tell that from a slow result; `no_event`, which it ignores, tells the capture's recorder (lib/wsdata.mjs).
+        if m.get("strict") and isinstance(e, TemplateError):
+            return c.send({"id": m["id"], "type": "result", "success": True, "result": None, "no_event": True})
         return _sub(c, m, {"error": str(e), "level": "ERROR"})
     _sub(c, m, {"result": out, "listeners": {"all": False, "domains": [], "entities": sorted(states()), "time": False}})
 

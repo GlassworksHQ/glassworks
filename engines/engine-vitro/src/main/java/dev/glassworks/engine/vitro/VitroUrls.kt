@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro
 
+import android.net.Uri
+import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -14,6 +16,7 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.StrategyPanels
+import dev.glassworks.engine.vitro.ui.ImageBody
 
 // VitroEngine's URL helpers, out of VitroEngine.kt (its file ratchet, VitroGodFileRatchetTest): what a URL may say in
 // logcat ([forLog]), whether two URLs are one page ([samePage], [landsOn]), a view's URL ([buildViewUrl]), and where
@@ -67,6 +70,59 @@ internal fun fallbackLog(url: String, decision: WebFallback.Decision?, parity: B
     if (decision == null) return "Routing non-dashboard URL to fallback engine: $destination"
     val card = decision.cardType?.let { "`${logCardType(it)}`" } ?: "this view"
     return "Vitro doesn't draw $card; Home Assistant's frontend shows $destination"
+}
+
+/**
+ * HA passes navigation_path to history.pushState or replaceState. Resolve against the view on screen
+ * at the tap. A query alone keeps the path, and a fragment alone keeps both path and query.
+ * A declared fragment on a relative path, a query or alone still uses the frontend for its listeners. Dynamic
+ * actions can reach us here.
+ */
+internal fun navigationPath(raw: String, pageUrl: String?): String? {
+    val target = ImageBody.browserUrl(raw)
+    if (target.isEmpty() || target.startsWith("//") || NAV_SCHEME.containsMatchIn(target)) return null
+    val path = target.substringBefore('#').substringBefore('?')
+    val page = pageUrl?.let(Uri::parse)
+    val current = page?.encodedPath.orEmpty().ifEmpty { "/" }
+    if (path.isEmpty()) {
+        if (current.startsWith("//")) return null
+        val query = if (target.startsWith('#')) page?.encodedQuery?.let { "?$it" }.orEmpty() else ""
+        return current + query + target
+    }
+    val absolute = if (path.startsWith('/')) path else current.substringBeforeLast('/') + "/" + path
+    val parts = absolute.drop(1).split('/')
+    val result = mutableListOf<String>()
+    for ((index, part) in parts.withIndex()) {
+        // The browser recognizes encoded dots too. A final dot segment leaves a directory slash.
+        when (part.replace("%2e", ".", ignoreCase = true)) {
+            "." -> Unit
+            ".." -> if (result.isNotEmpty()) result.removeAt(result.lastIndex)
+            else -> { result.add(part); continue }
+        }
+        if (index == parts.lastIndex) result.add("")
+    }
+    val rooted = result.joinToString("/", prefix = "/")
+    return if (rooted.startsWith("//")) null else rooted + target.substring(path.length)
+}
+
+private val NAV_SCHEME = Regex("""^[A-Za-z][A-Za-z0-9+.-]*:""")
+
+/** Card URLs outside HTTP(S) stay paths on HA, including other schemes such as `/javascript:…`. */
+internal fun cardActionUrl(origin: String?, path: String): String? =
+    if (path.startsWith("http://") || path.startsWith("https://")) path else FrontendUrls.pathOn(origin, path)
+
+/**
+ * A fragment on the native view updates its location without adding a Back entry for the same view.
+ * The signed-in host adds [FrontendUrls.FLAG] on redirect, but selecting a tab drops it. Compare all
+ * other query parameters verbatim, in order. Views handed to HA still use the frontend's hash listeners.
+ */
+internal fun sameDocumentFragment(current: String?, target: String): Boolean {
+    if (current == null || '#' !in target) return false
+    val from = current.substringBefore('#')
+    val to = target.substringBefore('#')
+    if (from == to) return true
+    fun query(url: String) = url.substringAfter('?', "").split('&').filterNot { it == FrontendUrls.FLAG }.joinToString("&")
+    return from.substringBefore('?') == to.substringBefore('?') && query(from) == query(to)
 }
 
 /** [a] and [b] are the same page (scheme, host, port and path), whatever their queries. */

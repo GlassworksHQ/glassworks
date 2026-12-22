@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.cards.withEntityVariable
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONArray
@@ -647,6 +648,15 @@ class ParityWs(recorded: JSONArray?) {
         return calls.lastOrNull { canonical(it.getJSONObject("request")) == want }
     }
 
+    // A new Mushroom recording covers every field, including strict renders with no event.
+    // A different request must surface as unmatched, even if the old text map has the same key.
+    private val hasMushroomCalls = calls.any { isMushroomRender(it.getJSONObject("request")) }
+
+    fun templateKey(msg: JSONObject): String? {
+        if (hasMushroomCalls && isMushroomRender(msg)) return null
+        return islandTemplate(msg)?.takeIf { find(msg) == null }
+    }
+
     /** A one-shot command: its recorded result, or its recorded error. */
     fun call(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) {
         val hit = find(msg)
@@ -759,18 +769,33 @@ class ParityWs(recorded: JSONArray?) {
     }
 
     companion object {
+        private val MUSHROOM_CONTEXT = Regex("""\b(user|config|area)\b""")
+        private fun isMushroomRender(msg: JSONObject): Boolean {
+            if (msg.optString("type") != "render_template") return false
+            val type = msg.optJSONObject("variables")?.optJSONObject("config")?.optString("type")
+            return type == "template" || type == "custom:mushroom-title-card"
+        }
+
         private val TEMPLATE_KEYS = setOf("id", "type", "template", "variables", "entity_ids", "strict", "timeout", "report_errors")
 
         /**
-         * The template of an island card's own `render_template` subscription ([msg]), when HA's rendering of the bare
-         * template is its answer: the reference's `templates` hold what HA rendered for it without the card's
-         * variables, so one that names a variable it passes (Mushroom's `config`, `user`, `entity`) isn't. Null otherwise.
+         * The text key in the reference's `templates` for [msg], or null when replay needs the exact call.
+         * Older chip recordings bind the entity in the key itself. Other card variables require the full request.
          */
         fun islandTemplate(msg: JSONObject): String? {
             if (msg.optString("type") != "render_template" || !msg.keys().asSequence().all { it in TEMPLATE_KEYS }) return null
             val tpl = msg.opt("template") as? String ?: return null
-            val vars = msg.optJSONObject("variables")?.keys()?.asSequence()?.toList().orEmpty()
-            return tpl.takeIf { vars.none { v -> Regex("\\b" + Regex.escape(v) + "\\b").containsMatchIn(it) } }
+            val variables = msg.optJSONObject("variables")
+            val type = variables?.optJSONObject("config")?.optString("type")
+            // Older text maps cannot supply the signed-in user, the config or strict undefined area.
+            val chip = type == "template"
+            if (isMushroomRender(msg) && MUSHROOM_CONTEXT.containsMatchIn(tpl)) return null
+            val entity = if (chip) variables.opt("entity") as? String else null
+            for (key in variables?.keys()?.asSequence().orEmpty()) {
+                if (key == "entity" && entity != null) continue
+                if (Regex("\\b" + Regex.escape(key) + "\\b").containsMatchIn(tpl)) return null
+            }
+            return withEntityVariable(tpl, entity)
         }
 
         /** HA's `render_template` event for [result]: what a card reads (`result`), and no listeners to follow. */

@@ -14,6 +14,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.GuardedHandler
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.navigationPath
 import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
@@ -284,7 +285,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             "assist" -> session.openAssist(action.startListening, action.pipelineId)
             // HA's handleAction: the action's own `entity`, else the card's.
             "more-info" -> (action.entity ?: defaultEntityId)?.let(openMoreInfo) ?: missing("ui.panel.lovelace.cards.actions.no_entity_more_info")
-            "navigate" -> action.navigationPath?.takeIf { it.isNotEmpty() }?.let(if (action.replace) navigateReplace else navigate)
+            "navigate" -> action.navigationPath?.let { navigationPath(it, pageUrl()) }
+                ?.let(if (action.replace) navigateReplace else navigate)
                 ?: missing("ui.panel.lovelace.cards.actions.no_navigation_path")
             "call-service", "perform-action" -> {
                 val svc = action.service?.takeIf { it.isNotEmpty() } ?: return missing("ui.panel.lovelace.cards.actions.no_action")

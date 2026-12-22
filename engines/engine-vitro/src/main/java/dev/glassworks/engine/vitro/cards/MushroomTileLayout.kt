@@ -51,11 +51,10 @@ private fun TileCardView.observe(entityId: String, onState: (EntityState?) -> Un
 /** [TileCardView.renewingSubscription], under the name the bodies here use. */
 private fun TileCardView.renewing(subscribe: () -> (() -> Unit)) = renewingSubscription(subscribe)
 
-/** Mushroom's `weatherSVGs` (`utils/icons/weather-icon.ts`): the conditions an icon `weather-<name>` draws. */
-private val MUSHROOM_WEATHER_SVGS = setOf(
-    "clear-night", "cloudy", "fog", "lightning", "lightning-rainy", "partlycloudy", "pouring", "rainy", "hail",
-    "snowy", "snowy-rainy", "sunny", "windy", "windy-variant",
-)
+/** Mushroom's getWeatherSvgIcon, shared by template cards and template chips. */
+internal fun VitroCardContext.mushroomWeatherIcon(icon: String) =
+    if (icon.startsWith("weather-")) HaWeatherSvg.forCondition(icon.removePrefix("weather-"), night = true, vars = theme.vars, mushroom = true)
+    else null
 
 /**
  * `custom:mushroom-template-card`: a 40 dp shape avatar (icon tinted by `icon_color`, or a round `picture`)
@@ -308,9 +307,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         icon.visibility = if (showPicture) GONE else VISIBLE
         // getWeatherSvgIcon: an icon `weather-<condition>` draws Mushroom's weather picture, 36 px, with no shape
         // (`ha-tile-icon.weather`: `--tile-icon-opacity: 0`, square corners).
-        val weather = iconName.trim().takeIf { it.startsWith("weather-") }?.removePrefix("weather-")
-            ?.takeIf { it in MUSHROOM_WEATHER_SVGS }
-            ?.let { HaWeatherSvg.forCondition(it, night = true, vars = ctx.theme.vars, mushroom = true) }
+        val weather = ctx.mushroomWeatherIcon(iconName.trim())
         (icon.layoutParams as? LayoutParams)?.let { lp ->
             val size = ctx.px(if (weather != null) 36f else 24f)
             if (lp.width != size) { lp.width = size; lp.height = size; icon.layoutParams = lp }
