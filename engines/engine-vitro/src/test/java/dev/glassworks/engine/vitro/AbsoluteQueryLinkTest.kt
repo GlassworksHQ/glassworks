@@ -12,6 +12,8 @@ import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -34,6 +36,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 
 /**
  * Absolute Lovelace query links (`?more-info-entity-id=...`, `?conversation=1`, `?edit=1`) (#3456).
@@ -83,7 +86,23 @@ class AbsoluteQueryLinkTest {
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
+
+    private inner class HelperDoc(private val fpHost: PageHost, override val url: String, override val topLevel: Boolean = true) : PagePort {
+        val asked = ArrayList<String>()
+        override fun post(message: JSONObject) {
+            asked += message.optString("type")
+            if (message.has("seq")) fpHost.onPortMessage(this, JSONObject().put("type", "recorder").put("seq", message.getInt("seq")))
+        }
+        fun says(type: String) { fpHost.onPortMessage(this, JSONObject().put("type", type)); idle() }
+    }
+
+    private fun connectHelper(fpHost: PageHost, url: String): HelperDoc = HelperDoc(fpHost, url).also {
+        fpHost.onPageStart(url)
+        fpHost.onConnect(it)
+        idle()
+    }
 
     private fun engine(fb: RecordingEngine) = VitroEngine(
         fallback = fb, settings = { settings }, enabled = { true },
@@ -244,10 +263,12 @@ class AbsoluteQueryLinkTest {
         assertEquals(listOf("$living?edit=1"), fp.loads.toList())
         assertFallback(page, fp)
 
-        // Real HA sequence: about:blank -> living?edit=1 -> living (hui-root clears edit) -> living?edit=1 (editMode=true) -> living (Done).
+        // Real HA sequence: about:blank -> living?edit=1 -> living (hui-root clears edit) -> living?edit=1 (editMode=true) -> living (Done + frontendIdle).
+        val doc1 = connectHelper(fpHost, "$living?edit=1")
         fpHost.onLocationChange("about:blank")
         fpHost.onLocationChange("$living?edit=1")
         fpHost.onLocationChange(living)
+        doc1.says("ready")
         settleHandoff()
         assertFallback(page, fp)
         fpHost.onLocationChange("$living?edit=1")
@@ -255,8 +276,9 @@ class AbsoluteQueryLinkTest {
         assertFallback(page, fp)
         assertEquals("stays in HA editor without reload", 1, fp.loads.size)
 
-        // Tapping Done removes ?edit=1 -> hands back natively to `living` (Finding 1).
+        // Tapping Done removes ?edit=1 and page confirms frontendIdle -> hands back natively to `living`.
         fpHost.onLocationChange(living)
+        doc1.says("frontendIdle")
         awaitMain("handed back to living on Done") { vitroView(page).visibility == View.VISIBLE }
         assertNative(page, fp)
         assertEquals(living, host.locations.last())
@@ -264,17 +286,22 @@ class AbsoluteQueryLinkTest {
         idle()
         assertEquals("Back from living goes to start without reopening editor", start, host.locations.last())
 
-        // Finding 2a: edit `living`, switch to `other?edit=1` in HA's editor, Done (`other`), Back -> `start`.
+        // Finding 2a: edit `living`, switch to `other?edit=1` (with HA's strip-and-restore), Done (`other` + frontendIdle), Back -> `start`.
         tapNavigate(page, "/wall-test/living?edit=1")
         settleHandoff()
         assertFallback(page, fp)
+        val doc2 = connectHelper(fpHost, "$living?edit=1")
         fpHost.onLocationChange("$living?edit=1")
         fpHost.onLocationChange(living)
         fpHost.onLocationChange("$living?edit=1")
+        doc2.says("ready")
+        fpHost.onLocationChange("$other?edit=1")
+        fpHost.onLocationChange(other)
         fpHost.onLocationChange("$other?edit=1")
         settleHandoff()
         assertFallback(page, fp)
         fpHost.onLocationChange(other)
+        doc2.says("frontendIdle")
         awaitMain("handed back to other on Done") { vitroView(page).visibility == View.VISIBLE }
         assertNative(page, fp)
         assertEquals(other, host.locations.last())
@@ -282,16 +309,20 @@ class AbsoluteQueryLinkTest {
         idle()
         assertEquals("Back after edit-switch-Done goes to start", start, host.locations.last())
 
-        // Finding 2b: `/wall-test?edit=1` (no view path), Done (`/wall-test/start`), Back must not reopen edit or repeat start.
+        // Finding 2b: `/wall-test?edit=1` (no view path) with HA's fill-in + strip-and-restore, Done (`/wall-test/start` + frontendIdle).
         tapNavigate(page, "/wall-test?edit=1")
         settleHandoff()
         assertFallback(page, fp)
+        val doc3 = connectHelper(fpHost, "$base/wall-test?edit=1")
         fpHost.onLocationChange("$base/wall-test?edit=1")
+        fpHost.onLocationChange("$start?edit=1")
         fpHost.onLocationChange(start)
         fpHost.onLocationChange("$start?edit=1")
+        doc3.says("ready")
         settleHandoff()
         assertFallback(page, fp)
         fpHost.onLocationChange(start)
+        doc3.says("frontendIdle")
         awaitMain("handed back to start on root edit Done") { vitroView(page).visibility == View.VISIBLE }
         assertNative(page, fp)
         assertEquals(start, host.locations.last())
@@ -301,9 +332,11 @@ class AbsoluteQueryLinkTest {
         tapNavigate(page, "/wall-test/living?edit=1")
         settleHandoff()
         assertFallback(page, fp)
+        val doc4 = connectHelper(fpHost, "$living?edit=1")
         fpHost.onLocationChange("$living?edit=1")
         fpHost.onLocationChange(living)
         fpHost.onLocationChange("$living?edit=1")
+        doc4.says("ready")
         fpHost.onLocationChange("$base/energy")
         settleHandoff()
         assertFallback(page, fp)
@@ -496,13 +529,269 @@ class AbsoluteQueryLinkTest {
         assertEquals(listOf("$base/web-only/0?more-info-entity-id=light.lounge_lamp"), fb.fallbackPage().loads.toList())
     }
 
+    @Test fun editQueryLinkSurvivesStripAndRestoreDuringEditingAndHandsBackOnlyWhenPageConfirmsIdle() {
+        val fb = RecordingEngine(paints = false)
+        val page = readyPage(fb, start)
+
+        // Open `?edit=1` on `living`.
+        tapNavigate(page, "/wall-test/living?edit=1")
+        awaitMain("edit opened fallback") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        val doc = connectHelper(fpHost, "$living?edit=1")
+        fpHost.onLocationChange("$living?edit=1")
+        fpHost.onLocationChange(living)
+        fpHost.onLocationChange("$living?edit=1")
+        doc.says("ready")
+        assertFallback(page, fp)
+
+        // 1. View-tab switch in editor: HA emits `/other?edit=1`, strips to `/other`, then restores `/other?edit=1`.
+        // Even if the main looper drains on `/other` before HA restores `?edit=1`, Vitro must NOT rip the editor away.
+        fpHost.onLocationChange("$other?edit=1")
+        fpHost.onLocationChange(other)
+        idle()
+        after(3_000)
+        assertFallback(page, fp)
+        fpHost.onLocationChange("$other?edit=1")
+        idle()
+        assertFallback(page, fp)
+
+        // 2. Closing raw config editor: `hui-root` remounts, strips to `/other`, then restores `/other?edit=1`.
+        fpHost.onLocationChange(other)
+        idle()
+        after(3_000)
+        assertFallback(page, fp)
+        fpHost.onLocationChange("$other?edit=1")
+        idle()
+        assertFallback(page, fp)
+
+        // 3. Page reload while editing: new document connects and sends ready; strip-and-restore stays in editor.
+        val doc2 = connectHelper(fpHost, "$other?edit=1")
+        fpHost.onLocationChange("$other?edit=1")
+        fpHost.onLocationChange(other)
+        doc2.says("ready")
+        after(3_000)
+        assertFallback(page, fp)
+        fpHost.onLocationChange("$other?edit=1")
+        idle()
+        assertFallback(page, fp)
+
+        // 4. Done: HA drops `?edit=1` and the page confirms `frontendIdle` -> hands back natively to `other`, Back -> `start`.
+        fpHost.onLocationChange(other)
+        idle()
+        assertFallback(page, fp)
+        assertTrue("helper was asked whenIdle", "whenIdle" in doc2.asked)
+        doc2.says("frontendIdle")
+        awaitMain("handed back to other on frontendIdle") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(other, host.locations.last())
+        page.goBack()
+        idle()
+        assertEquals("Back from other goes to start", start, host.locations.last())
+
+        // 5. Root link `/wall-test?edit=1`: HA fills in `/wall-test/start?edit=1`, strips to `/wall-test/start`,
+        // then restores `/wall-test/start?edit=1`; must stay in editor until Done + `frontendIdle`.
+        tapNavigate(page, "/wall-test?edit=1")
+        idle()
+        val doc3 = connectHelper(fpHost, "$base/wall-test?edit=1")
+        fpHost.onLocationChange("$base/wall-test?edit=1")
+        fpHost.onLocationChange("$start?edit=1")
+        doc3.says("ready")
+        fpHost.onLocationChange(start)
+        idle()
+        after(3_000)
+        assertFallback(page, fp)
+        fpHost.onLocationChange("$start?edit=1")
+        idle()
+        assertFallback(page, fp)
+        fpHost.onLocationChange(start)
+        doc3.says("frontendIdle")
+        awaitMain("handed back to start on root edit Done") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(start, host.locations.last())
+        assertFalse("no duplicate start or edit URL in history", page.canGoBack)
+    }
+
+    @Test fun editQueryLinkWithoutHelperOrOnColdStartNonAdminDoesNotStrandPanel() {
+        // 1. Cold start as non-admin with `?edit=1`: `canEdit` is unknown at load time, HA strips `?edit=1`
+        // and never restores it, page confirms `frontendIdle` -> hands back natively instead of stranding.
+        server.currentUser = JSONObject().put("id", "u-guest").put("name", "Guest").put("is_admin", false)
+        val fbCold = RecordingEngine(paints = false)
+        val coldPage = page(engine(fbCold))
+        coldPage.load("$living?edit=1")
+        awaitMain("cold start edit opened fallback") { fbCold.opens.any { it.background == Color.BLACK } }
+        val fpCold = fbCold.fallbackPage()
+        val fpColdHost = fbCold.fallbackOpen().host
+        val coldDoc = connectHelper(fpColdHost, "$living?edit=1")
+        fpColdHost.onLocationChange("$living?edit=1")
+        fpColdHost.onLocationChange(living)
+        coldDoc.says("ready")
+        assertTrue("asked whenIdle on cold-start ?edit=1", "whenIdle" in coldDoc.asked)
+        coldDoc.says("frontendIdle")
+        awaitMain("cold start non-admin returned to native living") { vitroView(coldPage).visibility == View.VISIBLE }
+        assertNative(coldPage, fpCold)
+        assertEquals(living, host.locations.last())
+
+        // 2. Stored strategy (`original-states`) YAML editor closed unsaved without any URL change:
+        // stays in HA while `hui-editor` is open, returns natively once page sends `frontendIdle`.
+        server.currentUser = JSONObject().put("id", "u-admin").put("name", "Admin").put("is_admin", true)
+        val fbStrat = RecordingEngine(paints = false)
+        val stratPage = readyPage(fbStrat, start)
+        tapNavigate(stratPage, "/wall-test/living?edit=1")
+        awaitMain("strategy edit opened fallback") { fbStrat.opens.any { it.background == Color.BLACK } }
+        val fpStrat = fbStrat.fallbackPage()
+        val fpStratHost = fbStrat.fallbackOpen().host
+        val stratDoc = connectHelper(fpStratHost, "$living?edit=1")
+        fpStratHost.onLocationChange("$living?edit=1")
+        fpStratHost.onLocationChange(living)
+        stratDoc.says("ready")
+        after(5_000)
+        assertFallback(stratPage, fpStrat)
+        stratDoc.says("frontendIdle")
+        awaitMain("returned natively when strategy YAML editor closed unsaved") { vitroView(stratPage).visibility == View.VISIBLE }
+        assertNative(stratPage, fpStrat)
+
+        // 3. A silent page with no helper connected still cannot strand the user after Done (or non-admin strip),
+        // while a fast strip-and-restore keeps editing alive.
+        val fbNoHelper = RecordingEngine(paints = false)
+        val nhPage = readyPage(fbNoHelper, start)
+        tapNavigate(nhPage, "/wall-test/living?edit=1")
+        awaitMain("no-helper edit opened fallback") { fbNoHelper.opens.any { it.background == Color.BLACK } }
+        val fpNh = fbNoHelper.fallbackPage()
+        val fpNhHost = fbNoHelper.fallbackOpen().host
+        fpNhHost.onLocationChange("$living?edit=1")
+        fpNhHost.onLocationChange(living)
+        after(200)
+        fpNhHost.onLocationChange("$living?edit=1")
+        // Past the 10 s no-helper curtain cap: fallback is uncovered and stays in HA because ?edit=1 was restored.
+        after(11_000)
+        assertFallback(nhPage, fpNh)
+        fpNhHost.onLocationChange(living)
+        after(2_500)
+        awaitMain("silent page without helper hands back") { vitroView(nhPage).visibility == View.VISIBLE }
+        assertNative(nhPage, fpNh)
+
+        // 4. Late `auth/current_user` arriving after `?edit=1` already opened in fallback (warm-start / race)
+        // confirms non-admin and immediately hands back to native `living` even before HA finishes loading.
+        server.currentUser = JSONObject().put("id", "u-late").put("name", "Late Guest").put("is_admin", false)
+        server.holdTypes += "auth/current_user"
+        val fbLate = RecordingEngine(paints = false)
+        val latePage = readyPage(fbLate, start)
+        tapNavigate(latePage, "/wall-test/living?edit=1")
+        awaitMain("late non-admin edit opened fallback") { fbLate.opens.any { it.background == Color.BLACK } }
+        val fpLate = fbLate.fallbackPage()
+        server.release("auth/current_user")
+        awaitMain("late currentUser handed back non-admin edit") { vitroView(latePage).visibility == View.VISIBLE && host.locations.lastOrNull() == living }
+        assertNative(latePage, fpLate)
+    }
+
+    @Test fun backAfterConversationAndMoreInfoOnHaDrawnViewReturnsToPlainView() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        val webView = "$base/wall-test/web-view"
+
+        // 1. `B?conversation=1` on a view HA draws -> close Assist -> navigate to native `other` -> Back loads plain `B`, second Back -> `start`.
+        tapNavigate(page, "/wall-test/web-view?conversation=1")
+        awaitMain("web-view?conversation=1 opened in fallback") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        assertEquals(listOf("$webView?conversation=1"), fp.loads.toList())
+        fpHost.onLocationChange(webView)
+        settleHandoff()
+        fpHost.onLocationChange(other)
+        awaitMain("handed back to native other") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        page.goBack()
+        awaitMain("Back opened plain web-view") { fp.loads.size == 2 }
+        assertEquals("Back must not reopen ?conversation=1", webView, fp.loads.last())
+        page.goBack()
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals("second Back returns to start", start, host.locations.last())
+
+        // 2. `B?more-info-entity-id=...` on a view HA draws -> close More Info -> navigate to native `other` -> Back loads plain `B` (not skipping `B`!), second Back -> `start`.
+        tapNavigate(page, "/wall-test/web-view?more-info-entity-id=light.lounge_lamp&more-info-view=history")
+        awaitMain("web-view?more-info opened in fallback") { fp.loads.size == 3 }
+        assertEquals("$webView?more-info-entity-id=light.lounge_lamp&more-info-view=history", fp.loads.last())
+        fpHost.onLocationChange(webView)
+        settleHandoff()
+        fpHost.onLocationChange(other)
+        awaitMain("handed back to native other after more-info") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        page.goBack()
+        awaitMain("Back opened plain web-view instead of skipping it") { fp.loads.size == 4 }
+        assertEquals("Back must load plain web-view without more-info params", webView, fp.loads.last())
+        page.goBack()
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals("second Back returns to start", start, host.locations.last())
+    }
+
+    @Test fun headerTabTapWhileTargetViewIsBuildingDropsPendingConversationAndMoreInfo() {
+        // Hold entity snapshot so view builds wait (`holdFirstBuildForStatesMs = 1000`) before completing.
+        server.holdEntitySnapshot = true
+        val fb = RecordingEngine()
+        val assistRequests = mutableListOf<Boolean>()
+        host.assist = { assistRequests.add(it) }
+        val page = page(engine(fb))
+        page.load(start)
+        val vv = vitroView(page)
+        awaitMain("config arrived while states held") { vv.dashboard != null }
+
+        // 1. Tap `/wall-test/living?conversation=1` while `living` is still waiting on states.
+        tapNavigate(page, "/wall-test/living?conversation=1")
+        assertEquals("Assist not fired before build", 0, assistRequests.size)
+
+        // 2. User taps header tab `other` before `living` builds.
+        assertTrue(vv.openViewAsTab("other"))
+        idle()
+        server.holdEntitySnapshot = false
+        after(1_500)
+        awaitMain("other built and ready") { vv.currentViewBuilt && host.locations.lastOrNull() == other }
+        assertEquals("Assist must not fire on tab other", 0, assistRequests.size)
+
+        // 3. A restart / sign-in change while on `other` must NOT move the dropped Assist onto `other`.
+        page.restart()
+        after(1_500)
+        awaitMain("restarted on other") { host.locations.lastOrNull() == other && vv.currentViewBuilt }
+        assertEquals("dropped Assist must not open on other after restart/sign-in", 0, assistRequests.size)
+
+        // 4. Returning to `living` and triggering a reload/update must NOT fire the dropped Assist.
+        assertTrue(vv.openViewAsTab("living"))
+        idle()
+        page.reload()
+        after(1_500)
+        awaitMain("living rebuilt") { vv.currentViewBuilt }
+        assertEquals("dropped Assist must not fire later on living", 0, assistRequests.size)
+
+        // 5. Same check for `?more-info-entity-id=...` dropped when switching tabs mid-load.
+        server.holdEntitySnapshot = true
+        val fb2 = RecordingEngine()
+        val page2 = page(engine(fb2))
+        page2.load(start)
+        val vv2 = vitroView(page2)
+        awaitMain("page2 config arrived") { vv2.dashboard != null }
+        tapNavigate(page2, "/wall-test/living?more-info-entity-id=light.lounge_lamp")
+        assertTrue(vv2.openViewAsTab("other"))
+        idle()
+        server.holdEntitySnapshot = false
+        after(1_500)
+        awaitMain("page2 other built") { vv2.currentViewBuilt && host.locations.lastOrNull() == other }
+        assertNull("More Info must not open on tab other", vv2.openSheet)
+        page2.restart()
+        after(1_500)
+        awaitMain("page2 restarted on other") { host.locations.lastOrNull() == other && vv2.currentViewBuilt }
+        assertNull("dropped More Info must not open on other after restart/sign-in", vv2.openSheet)
+    }
+
     private companion object {
         const val WALL_DASHBOARD = """{
             "title": "Wall",
             "views": [
                 {"title": "Start", "path": "start", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
                 {"title": "Other", "path": "other", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
-                {"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}
+                {"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
+                {"title": "Web View", "path": "web-view", "cards": [{"type": "energy-usage-graph"}]}
             ]
         }"""
 

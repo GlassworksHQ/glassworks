@@ -2,7 +2,7 @@
 /* Glassworks helper content script (MIT).
  *
  * - Kiosk mode for Home Assistant: hides the dashboard header (toolbar) and the sidebar.
- *   Disable per page with ?kiosk=0 (or ?edit=1), or globally in the app settings.
+ *   Disable per page with ?kiosk=0, while editing (?edit=1 or edit mode), or globally in the app settings.
  * - Exposes panel state to the page as `window.glassworks` and a `glassworks-state` DOM event.
  *   `window.s1kiosk` and `s1kiosk-state` stay, the same object and event, for dashboards written before (#22).
  * - External auth bridge (only on pages the app loaded with ?external_auth=1, i.e. once the panel
@@ -68,7 +68,7 @@
   }
   const params = new URLSearchParams(location.search);
   const kioskDisabled = params.get("kiosk") === "0";
-  const disabledByUrl = kioskDisabled || params.has("edit");
+  const disabledByUrl = kioskDisabled || params.get("edit") === "1";
 
   let cfg = { hideHeader: true, hideSidebar: true, pageStorage: false };
 
@@ -144,26 +144,43 @@
     main.dispatchEvent(new CustomEvent("hass-dock-sidebar", { detail, bubbles: true, composed: true }));
   }
 
+  function isEditing(panel, huiRoot) {
+    return new URLSearchParams(location.search).get("edit") === "1" ||
+      Boolean(panel?.wrappedJSObject?.lovelace?.editMode) ||
+      Boolean(sr(panel)?.querySelector("hui-editor")) ||
+      Boolean(huiRoot && huiRoot.querySelector(".edit-mode, hui-editor, .header.edit-mode"));
+  }
+
+  function currentEditing() {
+    const ha = document.querySelector("home-assistant");
+    const main = sr(ha) && sr(ha).querySelector("home-assistant-main");
+    const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
+    const huiRoot = sr(sr(panel) && sr(panel).querySelector("hui-root"));
+    return isEditing(panel, huiRoot);
+  }
+
   // The dock HA's running page is still to be told: "always_hidden" while the kiosk hides the sidebar, or the
   // dock it hid once Hide sidebar is off again (#2890).
   let dockWhenReady = null;
+  let configApplied = false;
+  let lastEditing = false;
   function apply() {
     const ha = document.querySelector("home-assistant");
     if (!ha) return;
     const main = sr(ha) && sr(ha).querySelector("home-assistant-main");
+    const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
+    const hui = sr(panel) && sr(panel).querySelector("hui-root");
+    const huiRoot = sr(hui);
+    // Don't hide the toolbar or sidebar while the dashboard is being edited, and re-apply kiosk hiding once
+    // editing ends (or when ?edit=1 couldn't enter edit mode).
+    const editing = isEditing(panel, huiRoot);
+    if (configApplied && editing !== lastEditing) hideSidebar(editing);
     // HA can read its stored preference before the app replies. Its sidebar
     // mixin listens on the running page, including on non-Lovelace panels.
     if (dockWhenReady && main) {
       dockSidebar(main, dockWhenReady);
       dockWhenReady = null;
     }
-    const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
-    const hui = sr(panel) && sr(panel).querySelector("hui-root");
-    const huiRoot = sr(hui);
-    // Don't hide the toolbar while the dashboard is being edited, but re-apply kiosk hiding once editing ends
-    // on a page opened with ?edit=1.
-    const editing = new URLSearchParams(location.search).get("edit") === "1" ||
-      Boolean(huiRoot && huiRoot.querySelector(".edit-mode, hui-editor, .header.edit-mode"));
     if (cfg.hideHeader && !kioskDisabled && !editing) addStyle(huiRoot, "glassworks-hui", HUI_CSS);
     else removeStyle(huiRoot, "glassworks-hui");
   }
@@ -176,7 +193,8 @@
   // Set by the first run of this code on the page's origin, whatever it found.
   const MIGRATED = "glassworksDockMigrated";
 
-  function hideSidebar() {
+  function hideSidebar(editing = currentEditing()) {
+    lastEditing = editing;
     if (window !== window.top) return;
     try {
       // HA stores UI prefs as JSON strings in localStorage; it reads this at startup.
@@ -188,9 +206,9 @@
         if (cfg.hideSidebar && now === HIDDEN) localStorage.setItem(KIOSK_DOCK, "none");
         localStorage.setItem(MIGRATED, "1");
       }
-      // A page opened with ?kiosk=0 or ?edit=1 runs without the kiosk: what it hid comes back there too, and the next
-      // kiosk page hides it again.
-      if (cfg.hideSidebar && !disabledByUrl) {
+      // A page opened with ?kiosk=0 runs without the kiosk, and ?edit=1 / edit mode suspends it while editing:
+      // what it hid comes back then, and hides again once editing ends (or on the next kiosk page).
+      if (cfg.hideSidebar && !kioskDisabled && !editing) {
         dockWhenReady = "always_hidden";
         if (now === HIDDEN) return;
         localStorage.setItem(KIOSK_DOCK, now === null ? "none" : now);
@@ -621,7 +639,8 @@
   function applyConfig(config) {
     if (!config || typeof config !== "object") return;
     cfg = Object.assign(cfg, config);
-    hideSidebar();
+    configApplied = true;
+    hideSidebar(currentEditing());
     apply();
     watchStorageIfWanted();
   }

@@ -304,7 +304,24 @@ class PopUpLinkHandoffTest {
         tapNavigate(page, "/wall-test/web-popup#kitchen")
         awaitMain("web-popup opened in fallback") { fb.opens.any { it.background == Color.BLACK } }
         val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
         assertEquals(listOf("$base/wall-test/web-popup#kitchen"), fp.loads.toList())
+
+        // Finding 2 (re-review): close pop-up on view HA draws, go to native `other`, Back loads plain `web-popup` (no `#kitchen`).
+        fpHost.onLocationChange("$base/wall-test/web-popup")
+        settleHandoff()
+        assertFallback(page, fp)
+        fpHost.onLocationChange(other)
+        awaitMain("handed back to native other") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(other, host.locations.last())
+        page.goBack()
+        awaitMain("Back reopened plain web-popup in fallback") { fp.loads.size == 2 }
+        assertEquals("Back must not reopen #kitchen on web-popup", "$base/wall-test/web-popup", fp.loads.last())
+        page.goBack()
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals("second Back returns to start", start, host.locations.last())
 
         // Finding 4: sitting on `other#kitchen` (unmatched fragment on `other`), tapping the header tab for `living`
         // (which has `#kitchen`) must open native `living`, NOT hand off `other#kitchen` to HA.

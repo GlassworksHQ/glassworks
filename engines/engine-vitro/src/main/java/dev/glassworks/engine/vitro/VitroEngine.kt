@@ -347,7 +347,7 @@ class VitroEngine(
                     fallbackLocation = url; trip.moved(url)
                     recorder.frontend(url)
                     // HA's dialog or `?edit=1` opens over the same dashboard. Its initial load isn't a return.
-                    if (toolbarVisit?.let { samePage(it.url, url) } == true || linkState.holdsEdit(url)) return
+                    if (toolbarVisit?.let { samePage(it.url, url) } == true || linkState.holdsEdit(url, trip) { if (!disposed && fallbackInFront()) linkState.finishEditIfIdle(fallbackLocation)?.let(::finishEdit) }) return
                     finishToolbarVisit()
                 }
                 // HA's router finishing the arrow's move (`/`, then the default panel) keeps it; any other location drops it.
@@ -361,17 +361,7 @@ class VitroEngine(
                 }
                 // Not one just edited: its editor may still be open, so HA's page is asked first ([edited]).
                 if (url != null && edited.newer(url) == null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
-                    handBack.schedule(url) { closedView ->
-                        if (disposed || !fallbackInFront()) return@schedule
-                        Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${logDestination(url, logParityScreens)}")
-                        // A dialog, pop-up or `?edit=1` visit closed over this view: Back must not reopen it or visit the view twice.
-                        val closed = closedView ?: linkState.returnView
-                        if (closed != null) {
-                            currentUrl = null
-                            if (history.lastOrNull()?.let { landsOn(url, it, displayedDashboard, vitroView.dashboard, currentUserId()) } == true) history.removeLast()
-                        }
-                        load(url)
-                    }
+                    handBack.schedule(url) { closedView -> if (!disposed && fallbackInFront()) handBackNow(url, closedView) }
                     return
                 }
                 if (linkState.consumeClosedEdit()) currentUrl = null
@@ -409,7 +399,7 @@ class VitroEngine(
                 host.onAndroidPermissions(permissions, answer)
             override fun onConnect(port: PagePort) {
                 val origin = currentOrigin
-                if (fallbackInFront()) { handBack.connect(port); trip.connected(port) }
+                if (fallbackInFront()) { handBack.connect(port); trip.connected(port); linkState.onEditConnected(trip) }
                 if (fallbackInFront() && origin != null && fallbackLocation?.let { OAuth.origin(it) } == origin) {
                     recorder.connect(origin, port)
                     toolbarVisit?.connect(port)
@@ -455,7 +445,17 @@ class VitroEngine(
         private var pendingBack = false
 
         private var toolbarVisit: HeaderHandoff? = null
-        private val linkState = FrontendLinkState()
+        private val linkState = FrontendLinkState(main)
+
+        private fun handBackNow(url: String, closedView: String?) {
+            Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${logDestination(url, logParityScreens)}")
+            if ((closedView ?: linkState.returnView) != null) {
+                currentUrl = null; if (history.lastOrNull()?.let { landsOn(url, it, displayedDashboard, vitroView.dashboard, currentUserId()) } == true) history.removeLast()
+            }
+            load(url)
+        }
+        private fun finishEdit(url: String): Unit = if (FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) handBackNow(url, url)
+            else { linkState.consumeClosedEdit(); currentUrl = url; edited.look(); followFrontend(url); host.onLocationChange(url) }
 
         private fun finishToolbarVisit() {
             // HA calls reload_resources before offering Refresh. Either choice (or Back)
@@ -482,13 +482,13 @@ class VitroEngine(
         private fun fallbackInFront(): Boolean = fallbackFront && fallbackPage != null
 
         /** The hand-off between the native view and HA's frontend, so it never looks like the app starting over (#1892). */
-        private val trip = HandoffTrip(HandoffCurtain(container, vitroView, main, { HandoffLook.of(vitroView.headerTheme()) }), { Log.i(logTag, it) },
-            onReady = { main.post { edited.look() } }, onIdle = { main.post { edited.idle() } })
+        private val trip: HandoffTrip = HandoffTrip(HandoffCurtain(container, vitroView, main, { HandoffLook.of(vitroView.headerTheme()) }), { Log.i(logTag, it) },
+            onReady = { main.post { if (!linkState.onEditReady(trip)) edited.look() } }, onIdle = { main.post { if (!disposed && fallbackInFront() && linkState.finishEditIfIdle(fallbackLocation)?.also(::finishEdit) != null) return@post; edited.idle() } })
         private val curtain get() = trip.curtain
 
         /** What HA's frontend draws for a dashboard Vitro couldn't, taken back once an edit makes it one Vitro can. */
         private val edited: EditedDashboards = EditedDashboards(at = { fallbackLocation.takeIf { fallbackInFront() && !disposed } },
-            mine = { toolbarVisit == null && LovelaceParser.isDashboardUrl(it) && onPanelsHa(it) && !frontendPanel(it) && !StrategyPanels.webOnly(it) },
+            mine = { toolbarVisit == null && linkState.editView == null && LovelaceParser.isDashboardUrl(it) && onPanelsHa(it) && !frontendPanel(it) && !StrategyPanels.webOnly(it) },
             fetch = { path, done -> client?.readConfig(path) { config, none -> main.post { if (!disposed) done(config, none) } } },
             draws = ::drawsEdited,
             later = { ms, run -> main.postDelayed({ if (!disposed) run() }, ms) },
@@ -656,7 +656,7 @@ class VitroEngine(
             cameraTalk.setActive(false)
             if (disposed) return
             disposed = true
-            handBack.clear()
+            handBack.clear(); linkState.clear()
             recorder.close()
             assist.close()
             readyOnBuild = null
@@ -913,7 +913,7 @@ class VitroEngine(
                     decision = if (visit.action == null && visit.dialog == null && !visit.popUpOnly) visit.decision else null)
             }
             // One chronological history for back: a tab tap goes in it like a load does.
-            vitroView.onTabNavigation = { currentUrl?.let(::remember) }
+            vitroView.onTabNavigation = { linkState.clearPending(); currentUrl?.let(::remember) }
             vitroView.pageBack = { backInHistory() }
             // Sidebar requirements belong to the signed-in user, across dashboard config changes.
             vitroView.sidebar.onEntitiesChanged = {
@@ -972,7 +972,7 @@ class VitroEngine(
                 return
             }
             assist.close()
-            val prevUrl = linkState.urlForHistory(currentUrl); readyOnBuild = null
+            val prevUrl = linkState.urlForHistory(currentUrl, fallbackInFront(), handBack.active); readyOnBuild = null
             handBack.clear()
             recorder.cancelMount()
             vitroView.sidebar.close()
@@ -1562,7 +1562,7 @@ class VitroEngine(
 
             override fun onAccessKnown() {
                 warm.onAccessKnown()
-                post { vitroView.refreshHeader() }
+                post { vitroView.refreshHeader(); if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit) }
             }
 
             /** Runs [block] on the main thread if this listener's client is still the page's. */
@@ -1630,7 +1630,7 @@ class VitroEngine(
             override fun onCurrentUser(user: JSONObject) {
                 if (generation == clientGeneration) tokenWatchers.forEach { runCatching { it() } }
                 // A view's `visible` follows the user: which tabs show.
-                if (generation == clientGeneration) post { vitroView.userChanged() }
+                if (generation == clientGeneration) post { vitroView.userChanged(); if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit) }
             }
 
             // The islands' hass.config follows it: a page made before it arrived has none.
