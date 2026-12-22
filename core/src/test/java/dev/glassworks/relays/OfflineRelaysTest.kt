@@ -13,6 +13,9 @@ import android.widget.TextView
 import dev.glassworks.pane.LocalRelay
 import dev.glassworks.pane.LocalRelays
 import dev.glassworks.pane.Pane
+import dev.glassworks.pane.PaneDefinition
+import dev.glassworks.pane.PaneSwitch
+import dev.glassworks.pane.runningRelays
 import dev.glassworks.ui.Glass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.net.ServerSocket
@@ -44,9 +48,16 @@ class OfflineRelaysTest {
     }
 
     private var panes: List<Pane> = listOf(RelayPane(2))
+    private val definitions = listOf(object : PaneDefinition {
+        override val id = "relay"
+        override val switch = PaneSwitch(
+            RuntimeEnvironment.getApplication().getSharedPreferences("offline-relays-test", 0), "relay_enabled", default = true,
+            title = "Relays", detail = "", objectId = "relay_pane", entityName = "Relay pane", icon = "", inSetup = false, offNote = "",
+        )
+    })
     /** In a window: a view outside one holds its delayed work and its taps. */
     private val root = Robolectric.buildActivity(Activity::class.java).setup().get().let { a -> FrameLayout(a).also(a::setContentView) }
-    private val relays = OfflineRelays(root, { panes }, { base }, { overSetup }, { checks++; up }, { now }, { it.run() }, { it.run() })
+    private val relays = OfflineRelays(root, { panes.runningRelays(definitions) }, { base }, { overSetup }, { checks++; up }, { now }, { it.run() }, { it.run() })
 
     private fun run(seconds: Int, network: Boolean = true, screenOn: Boolean = true) = repeat(seconds / 2) {
         now += 2_000
@@ -222,6 +233,37 @@ class OfflineRelaysTest {
         base = "http://homeassistant.local:8123"
         run(30)
         assertEquals("one relay", "Relay", tab().contentDescription)
+    }
+
+    @Test fun aRelayPaneThatIsOffHasNoTab() {
+        up = false
+        definitions.single().switch.on = false
+        run(40)
+        assertEquals(0, checks)
+        assertEquals(0, root.childCount)
+        definitions.single().switch.on = true
+        run(40)
+        pull()
+        assertEquals(2, toggles().size)
+        definitions.single().switch.on = false // while the panel is open: its relays are no longer read
+        run(2)
+        assertTrue(views().filterIsInstance<RelaysOverlay>().isEmpty())
+    }
+
+    @Test fun anOpenPanelFollowsTheRelaysOfARestartedPane() {
+        up = false
+        run(40)
+        pull()
+        val after = arrayOf(false, false)
+        panes = listOf(object : Pane, LocalRelays {
+            override val id = "relay"
+            override val localRelays = (1..2).map { i -> LocalRelay(i, { after[i - 1] }, { after[i - 1] = it }) }
+        })
+        run(2)
+        assertEquals(listOf(false, false), toggles().map { it.checked })
+        toggles()[1].performClick()
+        assertEquals(listOf(false, true), after.toList())
+        assertEquals("the old pane's relays are left alone", listOf<Boolean?>(true, false), states.toList())
     }
 
     @Test fun checksAreRareWhileHomeAssistantAnswers() {

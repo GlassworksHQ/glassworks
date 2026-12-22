@@ -8,7 +8,6 @@ import android.widget.FrameLayout
 import dev.glassworks.edge.EdgeLights
 import dev.glassworks.pane.LocalRelay
 import dev.glassworks.pane.LocalRelays
-import dev.glassworks.pane.Pane
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -19,7 +18,8 @@ import java.util.concurrent.Executors
  */
 class OfflineRelays(
     private val root: FrameLayout,
-    private val panes: () -> List<Pane>,
+    /** The relays of the panes that run ([dev.glassworks.pane.runningRelays]). */
+    private val relays: () -> List<LocalRelay>,
     /** The Home Assistant to ask, or null while there is none to miss (the panel is being set up, a test's dashboard). */
     private val homeAssistant: () -> String?,
     /** Setup's Wi-Fi step covers the screen, on a panel that lost its network: the tab comes without its name. */
@@ -52,7 +52,7 @@ class OfflineRelays(
 
     /** Every couple of seconds. */
     fun tick(hasNetwork: Boolean, screenOn: Boolean) {
-        val relays = panes().filterIsInstance<LocalRelays>().flatMap { it.localRelays }
+        val relays = this.relays()
         val base = if (relays.isEmpty()) null else homeAssistant()
         if (base != asked) { asked = base; reach.reset() }
         if (base != null && !checking && reach.due(screenOn)) {

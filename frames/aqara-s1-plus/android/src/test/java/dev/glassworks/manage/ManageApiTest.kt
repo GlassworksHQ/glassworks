@@ -101,6 +101,19 @@ class ManageApiTest {
         assertEquals(0, f.onMainCalls)
     }
 
+    @Test fun aRelayIsNeverCopiedNorSwitchedFromAnotherPanel() {
+        var on = false
+        val relays = SettingsSection("relay", "Relay", listOf(dev.glassworks.pane.LocalRelay(1, { on }, { on = it }).setting("Relay", "")))
+        f.statusFn = { f.status.copy(sections = listOf(relays)) }
+        val row = json(page().get()).getJSONArray("sections").getJSONObject(0).getJSONArray("items").getJSONObject(0)
+        assertEquals("off", row.getString("value"))
+        assertFalse(row.getBoolean("copy"))
+        val r = page().post("section" to "relay", "key" to "Relay", "value" to "on")
+        assertEquals(422, r.status)
+        assertEquals(ManageApi.PER_PANEL, json(r).getString("problem"))
+        assertFalse(on)
+    }
+
     @Test fun aSignInSaysOnlyWhetherItIsSet() {
         val camera = json(page().get()).getJSONArray("sections").getJSONObject(2).getJSONArray("items").getJSONObject(0)
         assertEquals("sign-in", camera.getString("kind"))

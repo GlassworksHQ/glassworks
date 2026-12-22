@@ -38,7 +38,7 @@ class RelaysOverlay(context: Context, private val clock: () -> Long, private val
     private val g = Glass(context)
     private fun px(v: Float) = g.px(v)
 
-    private class Row(val relay: LocalRelay, val view: View, val toggle: Glass.Toggle, val unknown: View) { var tappedAt: Long? = null }
+    private class Row(val number: Int, val view: View, val toggle: Glass.Toggle, val unknown: View) { var tappedAt: Long? = null }
 
     private var relays: List<LocalRelay> = emptyList()
     private var rows: List<Row> = emptyList()
@@ -294,10 +294,13 @@ class RelaysOverlay(context: Context, private val clock: () -> Long, private val
         refresh()
     }
 
+    /** Relay [number] of the pane that runs now: a restarted panel has a new one under an open panel. */
+    private fun relay(number: Int) = relays.firstOrNull { it.number == number }
+
     private fun row(r: LocalRelay): Row {
         val name = if (relays.size == 1) T("panel.relays.one") else T("panel.relays.relay", "n" to r.number.toString())
         lateinit var row: Row
-        val toggle = g.toggle(false) { on -> row.tappedAt = clock(); onSwitch(r, on) }
+        val toggle = g.toggle(false) { on -> row.tappedAt = clock(); relay(r.number)?.let { onSwitch(it, on) } }
         val unknown = g.text(13.5f, Glass.FA).apply { text = T("panel.relays.unknown") }
         val view = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -311,14 +314,14 @@ class RelaysOverlay(context: Context, private val clock: () -> Long, private val
             addView(toggle)
             setOnClickListener { if (toggle.isEnabled) toggle.performClick() } // the whole row, as a wall switch is a big target
         }
-        row = Row(r, view, toggle, unknown)
+        row = Row(r.number, view, toggle, unknown)
         return row
     }
 
     /** Each toggle as its relay reads now. One just tapped keeps the tap for [SETTLE_MS]: a wall base confirms after a moment. */
     fun refresh() {
         for (r in rows) {
-            val on = r.relay.on()
+            val on = relay(r.number)?.on?.invoke()
             r.toggle.isEnabled = on != null
             r.toggle.alpha = if (on != null) 1f else 0.4f
             r.unknown.visibility = if (on == null) VISIBLE else GONE

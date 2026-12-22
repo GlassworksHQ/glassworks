@@ -28,6 +28,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.Executors
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -186,6 +187,13 @@ class NsPanelGen2RelayPaneTest {
         assertEquals(listOf(null, false), pane.localRelays.map { it.on() })
     }
 
+    /** The settings page's toggle switches on a thread of its own. */
+    private fun SettingsItem.Switch.switchTo(on: Boolean) {
+        val done = CountDownLatch(1)
+        save(on) { why -> assertNull(why); done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+    }
+
     @Test fun definitionExposesPaneSwitchAndLiveSettingsRows() {
         val dir = Files.createTempDirectory("gen2-relays-def").toFile()
         File(dir, "relay1").writeText("1\n")
@@ -203,7 +211,8 @@ class NsPanelGen2RelayPaneTest {
         assertEquals(setOf("relay_1", "relay_2"), section.covers)
         val rows = section.items.filterIsInstance<SettingsItem.Switch>()
         assertEquals(listOf("Relay 1" to true, "Relay 2" to false), rows.map { it.title to it.value() })
-        rows[1].save(true) {}
+        assertTrue("copying another panel's settings never switches this one's relays", rows.all { it.perPanel })
+        rows[1].switchTo(true)
         assertEquals("1", File(dir, "relay2").readText().trim())
         assertEquals("relay 1 is left alone", "1", File(dir, "relay1").readText().trim())
         pane.localRelays[0].set(false)

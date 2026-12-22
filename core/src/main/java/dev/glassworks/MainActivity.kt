@@ -27,6 +27,7 @@ import dev.glassworks.engine.TrustedPages
 import dev.glassworks.pane.applyFrom
 import dev.glassworks.pane.intentExtras
 import dev.glassworks.pane.permissionsToAsk
+import dev.glassworks.pane.runningRelays
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
 import dev.glassworks.platform.HotspotFailure
@@ -249,7 +250,7 @@ open class MainActivity : Activity() {
 
     /** The panel's own relays, on screen while Home Assistant is unreachable (#3524), but not while the panel is being set up. */
     private val offlineRelays by lazy {
-        dev.glassworks.relays.OfflineRelays(root, { glassworks.panes },
+        dev.glassworks.relays.OfflineRelays(root, { glassworks.panes.runningRelays(panes) },
             homeAssistant = { prefs.haBase.takeIf { touchScreen && !setupPreview && !setupOverlay.settingUp && glassworks.screen.testDashboard == null } },
             overSetup = { setupOverlay.isShowing })
     }

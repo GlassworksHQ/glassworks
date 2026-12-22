@@ -4,6 +4,8 @@
 
 package dev.glassworks.pane
 
+import java.util.concurrent.Executors
+
 /**
  * A [Pane] that switches mains relays wired to the panel. The core shows a toggle for each while Home Assistant is
  * unreachable (#3524), so a light on the panel's own relay still has a switch. Home Assistant stays the way to switch
@@ -22,4 +24,25 @@ class LocalRelay(
     val on: () -> Boolean?,
     /** Switches it, exactly as Home Assistant's switch does. May block on the hardware, so never on the main thread. */
     val set: (Boolean) -> Unit,
-)
+) {
+    /**
+     * The relay's toggle on its pane's settings page. Never copied from another panel, which would switch what is wired
+     * to this one. It switches on a thread of its own, one tap after another.
+     */
+    fun setting(title: String, detail: String) = SettingsItem.Switch(title, detail, value = { on() == true }, perPanel = true) { to, done ->
+        saving.execute { done(runCatching { set(to) }.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }) }
+    }
+
+    private companion object {
+        val saving by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "gw-relay-setting").apply { isDaemon = true } } }
+    }
+}
+
+/**
+ * The relays of the panes that run, in order. The shell builds a pane that is turned off in [definitions] too, but its
+ * relays were never read, or no longer are.
+ */
+fun List<Pane>.runningRelays(definitions: List<PaneDefinition>): List<LocalRelay> {
+    val off = definitions.filter { it.switch?.on == false }.map { it.id }.toSet()
+    return filter { it.id !in off }.filterIsInstance<LocalRelays>().flatMap { it.localRelays }
+}

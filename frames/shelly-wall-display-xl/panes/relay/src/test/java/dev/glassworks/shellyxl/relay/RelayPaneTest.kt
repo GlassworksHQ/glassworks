@@ -250,6 +250,13 @@ class RelayPaneTest {
         assertTrue("no page while the pane doesn't run", d.settings(null).isEmpty())
     }
 
+    /** The settings page's toggle switches on a thread of its own. */
+    private fun SettingsItem.Switch.switchTo(on: Boolean) {
+        val done = CountDownLatch(1)
+        save(on) { why -> assertNull(why); done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+    }
+
     @Test fun thePageShowsStatusWallSwitchLinkAndFourButtonModes() {
         val file = RuntimeEnvironment.getApplication().getSharedPreferences("relay-page-test", Context.MODE_PRIVATE)
         file.edit().clear().commit()
@@ -265,7 +272,8 @@ class RelayPaneTest {
         )
         val (relay, sw) = items.filterIsInstance<SettingsItem.Switch>()
         assertTrue(relay.value())
-        relay.save(false) {}
+        assertTrue("copying another panel's settings never switches this one's relay", relay.perPanel)
+        relay.switchTo(false)
         assertEquals("the page's toggle switches the relay", false, p.relayOn)
         p.localRelays.single().set(true)
         assertEquals("and so does the on-screen one (#3524)", true, p.relayOn)
@@ -421,7 +429,8 @@ class RelayPaneTest {
         assertEquals(0, writes1)
         assertEquals(1, writes2)
 
-        rows[0].save(true) {}
+        assertTrue(rows.all { it.perPanel })
+        rows[0].switchTo(true)
         assertEquals("1", f1.readText())
         assertEquals(true, p.relayOn)
         assertEquals(false, p.relay2On)
