@@ -9,16 +9,16 @@ import android.view.View
 /**
  * Vitro's side of a pop-up screen (a case's `popup`, #3362). The run asks here, and not in DeviceParityRun, so that
  * drawing pop-ups natively changes no file the web cache's key holds (lib/webcache.mjs, `GLOBAL_INPUTS`).
- *
- * Vitro draws no pop-up yet: a view with one goes to a web card or to Home Assistant's frontend, so there's nothing to
- * open and no surface, and the report says that Vitro shows no pop-up.
  */
 object PopUpStep {
     /** Follows the link [hash] (`#kitchen`) on the view drawn in [root]. Main thread. */
-    @Suppress("UNUSED_PARAMETER")
-    fun open(root: View, hash: String) = Unit
+    fun open(root: View, hash: String) {
+        val v = VitroDump.vitroView(root) ?: return
+        val view = v.dashboard?.views?.getOrNull(v.currentViewIndex) ?: return
+        // One Vitro doesn't draw has nothing to show, and the report says so.
+        if (v.popUps.draws(view, hash)) v.popUps.follow(view, hash)
+    }
 
     /** The open pop-up's surface in [root], once it no longer moves, or null. Main thread. */
-    @Suppress("UNUSED_PARAMETER")
-    fun surface(root: View): View? = null
+    fun surface(root: View): View? = VitroDump.vitroView(root)?.popUps?.sheet?.takeUnless { it.dismissed }?.shell?.takeIf { it.isLaidOut && it.translationY == 0f }
 }

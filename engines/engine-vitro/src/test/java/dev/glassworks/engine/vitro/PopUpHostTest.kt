@@ -153,6 +153,48 @@ class PopUpHostTest {
         assertTrue(vv.popUps.sheet != null)
     }
 
+    /** A finger from [from] to [to] in [ms], let go [held] ms after its last move. */
+    private fun swipe(from: Float, to: Float, ms: Long, held: Long = 0) {
+        val x = sheet().shell.let { (it.left + it.right) / 2f }
+        fun send(action: Int, y: Float, at: Long) = MotionEvent.obtain(1_000, 1_000 + at, action, x, y, 0).let { vv.dispatchTouchEvent(it); it.recycle() }
+        send(MotionEvent.ACTION_DOWN, from, 0)
+        for (i in 1..10) send(MotionEvent.ACTION_MOVE, from + (to - from) * i / 10, ms * i / 10)
+        send(MotionEvent.ACTION_UP, to, ms + held)
+        settle()
+    }
+
+    @Test fun aSwipeDownClosesItWhereBubbleLetsIt() {
+        fun open(options: String = "", vararg cards: String = arrayOf(tile("Inside"))): View {
+            show(dashboard(new(*cards, options = options)))
+            if (vv.popUps.sheet == null) follow("#kitchen")
+            return sheet().shell
+        }
+        var s = open()
+        swipe(s.top + 30f, s.top + 90f, ms = 400, held = 200)
+        assertTrue("a short slow drag puts it back", vv.popUps.sheet != null)
+        assertEquals(0f, s.translationY)
+        moves.clear()
+        swipe(s.top + 30f, s.top + 230f, ms = 200)
+        assertNull("a quick one closes it", vv.popUps.sheet)
+        assertEquals("and takes the hash off", listOf("https://ha.example/lovelace/a"), moves)
+
+        s = open(""""slide_to_close": false,""")
+        swipe(s.top + 30f, s.top + 230f, ms = 200)
+        assertTrue("slide_to_close: false", vv.popUps.sheet != null)
+
+        s = open(""""slide_to_close": "header",""")
+        swipe(s.top + 150f, s.top + 350f, ms = 200)
+        assertTrue("header: not from its cards", vv.popUps.sheet != null)
+        swipe(s.top + 30f, s.top + 230f, ms = 200)
+        assertNull("header: from its header", vv.popUps.sheet)
+
+        // Its cards scrolled down, the finger scrolls them back instead.
+        s = open("", *Array(40) { tile("Lamp $it") })
+        swipe(550f, 250f, ms = 400, held = 200)
+        swipe(300f, 500f, ms = 200)
+        assertTrue("scrolled away from its top", vv.popUps.sheet != null)
+    }
+
     @Test fun anotherViewClosesItAndComingBackDoesNotOpenIt() {
         show(dashboard(new(tile("Inside"))))
         follow("#kitchen")
