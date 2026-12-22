@@ -1,0 +1,126 @@
+{
+ "title": "picture-elements: right-to-left page with explicitly sized elements in ElementBox",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAC0CAIAAABqhmJGAAACJ0lEQVR4nO3TsQkAIBDAwJ/D0sr9J3QHGwkc3ABpMmsfIGq+FwDPDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhjADQ5iBIczAEGZgCDMwhBkYwgwMYQaGMANDmIEhzMAQZmAIMzCEGRjCDAxhBoYwA0OYgSHMwBBmYAgzMIQZGMIMDGEGhrALxNbpGhTfUGMAAAAASUVORK5CYII=",
+  "elements": [
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "prefix": "Ink ",
+    "style": {
+     "left": "50%",
+     "top": "18%",
+     "width": "160px",
+     "height": "36px"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "light.hall_ceiling",
+    "style": {
+     "left": "25%",
+     "top": "48%",
+     "width": "100px"
+    }
+   },
+   {
+    "type": "icon",
+    "icon": "mdi:sofa",
+    "style": {
+     "left": "72%",
+     "top": "48%",
+     "width": "100px",
+     "color": "#4caf50"
+    }
+   },
+   {
+    "type": "service-button",
+    "title": "Go",
+    "action": "light.turn_on",
+    "style": {
+     "left": "28%",
+     "top": "78%",
+     "width": "140px"
+    }
+   },
+   {
+    "type": "state-badge",
+    "entity": "sensor.printer_black_ink",
+    "style": {
+     "left": "75%",
+     "top": "76%",
+     "width": "120px"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "light.hall_ceiling": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "color_mode": "rgb",
+     "brightness": 255,
+     "rgb_color": [
+      255,
+      120,
+      0
+     ],
+     "friendly_name": "Hall Ceiling",
+     "supported_features": 40
+    }
+   },
+   "sensor.printer_black_ink": {
+    "state": "74",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "friendly_name": "Office Printer Black ink"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.hall_ceiling",
+    "pl": "zha",
+    "tk": "light",
+    "di": "dev-hall",
+    "en": "Ceiling",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "dev-printer",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-hall",
+    "name": "Hall"
+   },
+   {
+    "id": "dev-printer",
+    "name": "Office Printer"
+   }
+  ]
+ }
+}
