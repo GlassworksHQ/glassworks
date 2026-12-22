@@ -1014,8 +1014,9 @@ export async function pageProbe(opts, topLevelViewCards) {
     // t-layout-removed-to-added`, `layout-card`, `x-layout-card-tile-plain-glass`). The probe once stopped at the
     // viewport on the belief that Vitro's dump did, and the two lanes met in batch 6 (docs/research/vitro-device-parity.md).
     // More Info owns the whole sheet. A group member's nested ha-card is inside its scroller,
-    // so follow the slots up to the dialog and intersect those clips with the visible screen (#2231).
-    const sheet = opts?.moreInfo && opts.dialog?.el;
+    // so follow the slots up to the dialog and intersect those clips with the visible screen (#2231). A pop-up scrolls
+    // its cards the same way: what is past its bottom edge isn't read, as in Vitro's dump (#3362).
+    const sheet = popUpMode ? opts.popUpInfo?.el : opts?.moreInfo && opts.dialog?.el;
     const clip = sheet ? { l: 0, t: 0, r: innerWidth, b: innerHeight } : { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
     let ell = null;
     let clamp = 0;

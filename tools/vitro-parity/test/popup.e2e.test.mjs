@@ -24,6 +24,7 @@ const CARDS = [
   { type: 'markdown', content: 'On the dashboard' },
   popUp('#kitchen', 'Kitchen', { cards: [inside('Kitchen lights')] }),
   { type: 'vertical-stack', cards: [popUp('#garage', 'Garage'), inside('Garage door')] },
+  popUp('#attic', 'Attic', { cards: Array.from({ length: 30 }, (_, i) => inside(`Attic ${i}`)) }),
 ];
 
 /**
@@ -114,6 +115,22 @@ test('the device probe opens a Bubble pop-up by its hash and reads it alone, in 
       await page.reload();
       await settled(null, (r) => r.texts.some((t) => t.visible === 'On the dashboard'));
     }
+    // A pop-up taller than the screen: only what shows of it is read, scrolled or not.
+    const long = await settled('#attic', (r) => r.slots.length === 1 && r.texts.some((t) => t.visible === 'Attic 0'));
+    const read = (r) => r.texts.filter((t) => t.slot === 0 && /^Attic \d/.test(t.visible)).map((t) => Number(t.visible.slice(6)));
+    const [slot] = long.slots;
+    const top = read(long);
+    assert.ok(top.length > 3 && top.length < 20, `cards 0 to ${top.at(-1)}`);
+    assert.deepEqual(top, top.map((_, i) => i), 'the first ones, without a gap');
+    assert.ok(long.texts.every((t) => t.box.y < slot.y + slot.h), 'nothing below its bottom edge');
+    await page.evaluate(() => {
+      const all = (root) => [...root.querySelectorAll('*')].flatMap((e) => [e, ...(e.shadowRoot ? all(e.shadowRoot) : [])]);
+      const open = all(document).find((e) => e.classList.contains('bubble-pop-up') && e.classList.contains('is-popup-opened'));
+      const scroller = [open, ...all(open)].find((e) => e.scrollHeight > e.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(e).overflowY));
+      scroller.scrollTop = scroller.scrollHeight;
+    });
+    const end = read(await settled('#attic', (r) => read(r).includes(29)));
+    assert.ok(!end.includes(0), 'nor above its scroller');
   } finally {
     await browser.close();
     fake.stop();
