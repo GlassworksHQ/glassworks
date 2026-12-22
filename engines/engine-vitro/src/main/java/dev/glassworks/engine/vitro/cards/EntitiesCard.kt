@@ -555,7 +555,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 row.bindName(nameView, rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
                 switchView?.contentDescription = "Toggle $spokenName"
-                if (control?.hideName == true) row.contentDescription = spokenName
+                // A row that doesn't show its name still says it: it's a control of its own.
+                if (control != null) row.contentDescription = spokenName.takeIf { control.hidesName(s) }
                 if (control != null && !control.hideName) row.hideName(control.hidesName(s), nameBox, control.view)
                 if (secondaryView != null && control?.secondary != null) secondaryView.text = control.secondary.invoke(s)
                 else if (secondaryView != null) {
