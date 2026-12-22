@@ -112,7 +112,7 @@ object WebFallback {
         if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
             wrappedBuiltIn(card.raw)?.let { return Decision("a `$type` card wrapping the built-in `$it` card", type) }
         }
-        if (holdsOldPopUp(card)) return Decision(T("vitro.fallback.oldPopUp"), "custom:bubble-card")
+        if (holdsOldPopUp(card)) return Decision(T("vitro.handoff.old_pop_up"), "custom:bubble-card")
         if (type == "shortcut") shortcutReason(card)?.let { return Decision(it, type) }
         // An iframe of HA's own pages (a relative or root-relative `url`) needs HA's origin: HA sends
         // `X-Frame-Options: SAMEORIGIN`, so a frame in a loopback island page is refused. HA's frontend draws it.
