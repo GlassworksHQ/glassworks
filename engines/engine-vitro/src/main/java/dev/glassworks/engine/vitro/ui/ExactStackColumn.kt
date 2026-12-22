@@ -584,16 +584,19 @@ open class ExactRow(
 }
 
 /**
- * A card header's [text] (one line or more) in a block that reports its exact height (#2475): [padCss] CSS px of
- * padding over and under it, and [linePx] device px a line, as GeckoView stacks them. The stacks' `h1.card-header` has
- * a 28.8 CSS px line (24 px at 1.2), 43.2 device px at 1.5x, where the view's line is 43.
+ * A card header's [text] (one line or more) in a block that reports its exact height (#2475): [topCss] and [bottomCss]
+ * CSS px of padding over and under it, and [linePx] device px a line, as GeckoView stacks them. The stacks'
+ * `h1.card-header` has a 28.8 CSS px line (24 px at 1.2), 43.2 device px at 1.5x, where the view's line is 43. Its
+ * baselines snap from the block's own exact top (#3502): "Lights" in a card at 0.4 px, its baseline 65.1 px down, is
+ * drawn at 65.5, so 66.
  */
 internal class ExactTextBlock(
     context: Context,
     val text: TextView,
-    private val padCss: Float,
+    private val topCss: Float,
+    private val bottomCss: Float,
     private val linePx: Float,
-) : FrameLayout(context), ExactHeight {
+) : FrameLayout(context), ExactHeight, MeasuresFromOriginY {
     init {
         clipChildren = false
         clipToPadding = false
@@ -601,7 +604,23 @@ internal class ExactTextBlock(
     }
 
     override val exactHeightPx: Float
-        get() = padCss * resources.displayMetrics.density + exactLinesPx(text, linePx)
+        get() = (topCss + bottomCss) * resources.displayMetrics.density + exactLinesPx(text, linePx)
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // From where the view starts its lines to where GeckoView does: the block's fraction, and the padding's own.
+        text.startLinesAt(ExactOrigin.ofY(this) + topCss * resources.displayMetrics.density - text.paddingTop)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}
+
+/** Snaps the baselines of a one-block text ([dev.glassworks.engine.vitro.cards.lineBox]) from [px] past its view's own start. Before its measure. */
+internal fun TextView.startLinesAt(px: Float) {
+    val span = (text as? android.text.Spanned)?.let { it.getSpans(0, it.length, dev.glassworks.engine.vitro.cards.CssLineBoxSpan::class.java).firstOrNull() }
+    if (span == null || span.origin == px) return
+    span.origin = px
+    // Set to itself, it drops the old layout, which keeps the text ([dev.glassworks.engine.vitro.cards.MdStack]).
+    breakStrategy = breakStrategy
+    forceLayout()
 }
 
 /** A text's exact height, device px: [linePx] for each of its lines. NaN when it's GONE or has no lines. */

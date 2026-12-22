@@ -40,6 +40,7 @@ class ExactScreensTest {
     @Test fun anErrorCardInAStackKeepsTheRowsUnderItExact() = check("b726")
     @Test fun anErrorCardAndAnEmptyLayoutCardAmongGaugesKeepTheRowsUnderThemExact() = check("b616")
     @Test fun aMarkdownCardOfTwoParagraphsKeepsTheRowsUnderItExact() = check("b194")
+    @Test fun aButtonCardWithTextKeepsTheRowsUnderItExact() = check("b732b")
 
     // The device run's own alignment (WholeTops): the screens of #3501, #3495 and #3497 where HA's card was moved to a
     // whole px and Vitro's wasn't.

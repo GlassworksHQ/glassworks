@@ -494,7 +494,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         val title = config.name(s) ?: s?.displayName ?: "Alarm"
         if (titleView.text.toString() != title) {
             titleView.text = title
-            if (title.isNotEmpty()) lineBox(ctx, titleView, 24f, 1.2f)
+            if (title.isNotEmpty()) lineBox(ctx, titleView, 24f, 1.2f, gecko = true)
         }
         // `.card-header { display: flex; justify-content: space-between }`: an empty name leaves no text in the header,
         // so the state chip is its only item and sits at its start ([AlarmHeader]).

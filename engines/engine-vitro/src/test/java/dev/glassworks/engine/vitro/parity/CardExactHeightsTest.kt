@@ -197,12 +197,12 @@ class CardExactHeightsTest {
         assertEquals(emptyList<String>(), off)
     }
 
-    @Test fun aButtonInAGridRowOfItsOwnHeightReportsNone() {
-        // The row is 48.5 px, the icon cell in it 48.2: the card is as tall as the row.
+    @Test fun aButtonInAGridRowOfItsOwnHeightIsAsTallAsTheRow() {
+        // The row is 48.5 CSS px, the icon cell in it 48.2: 72.75 px and the 2 of border, not 74.3.
         val card = dev.glassworks.engine.vitro.cards.CustomButtonCardView(context(screen()), config("""{"type":"custom:button-card","icon":"mdi:home","show_name":false,
             "styles":{"card":[{"padding":"0"}],"img_cell":[{"height":"48.2px"}],"grid":[{"grid-template-areas":"\"i\""},{"grid-template-rows":"48.5px"}]}}""")).at(screen(), 486)
         assertEquals(75, card.measuredHeight)
-        assertTrue("the cell's own height isn't the card's", exact(card).isNaN())
+        assertEquals(74.75, exact(card), 0.001)
     }
 
     @Test fun aClockWeatherCardsErrorIsAsTallWhetherItDrewBeforeOrNot() {
@@ -267,6 +267,27 @@ class CardExactHeightsTest {
             assertEquals("$extra px taller: where the line ends", line.last(), fill.zipWithNext().first { (_, b) -> b >= chart.height - 1 }.first, 0.04f)
             if (extra == 1) assertEquals("the fill's edge", chart.height.toFloat(), fill.max(), 1e-3f)
         }
+    }
+
+    @Test fun aReadingOnTheGraphsBottomStaysOnItsLineInTheFill() {
+        // `height: 100`, `line_width: 5` and bounds of 10 and 70 put 2.5 right on the SVG's bottom, 96.8 px down at 484.
+        val graph = dev.glassworks.engine.vitro.cards.MiniGraphGraph(hours = 3.0, points = 1.0, aggregate = "avg", smoothing = false, marginX = 0.0, marginY = 5.0, svgHeight = 100.0)
+        val hour = 3_600_000.0
+        graph.update(doubleArrayOf(0.5 * hour, 1.5 * hour, 2.5 * hour), doubleArrayOf(40.0, 2.5, 40.0), 3 * hour)
+        graph.min = 10.0
+        graph.max = 70.0
+        val coords = graph.drawnCoords()
+        assertEquals(100.0, coords.y[1], 1e-9)
+        val line = graph.path(coords)
+        val chart = dev.glassworks.engine.vitro.cards.MiniGraphChart(screen(), 0)
+        chart.setGraph(listOf(dev.glassworks.engine.vitro.cards.MiniGraphChart.Series(line, graph.fill(line, coords), null, -1, null, null)), 100.0, 5.0, filled = true, fade = false)
+        chart.layout(0, 0, 484, 98)
+        chart.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(484, 98, android.graphics.Bitmap.Config.ARGB_8888)))
+        fun points(name: String) = field<List<android.graphics.Path?>>(chart, name).first()!!.approximate(0.001f).let { at -> (0 until at.size / 3).map { at[3 * it + 1] to at[3 * it + 2] } }
+        val drawn = points("linePaths")
+        assertEquals("the reading on its line", 96.8f, drawn.maxOf { it.second }, 1e-3f)
+        assertEquals("the fill's curve", drawn, points("fillPaths").take(drawn.size))
+        assertEquals("its closing edge", listOf(98f, 98f), points("fillPaths").drop(drawn.size).map { it.second }.take(2))
     }
 
     @Test fun aGraphsLowerLabelStaysAtItsBottom() {

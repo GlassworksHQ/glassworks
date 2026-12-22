@@ -178,7 +178,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 this.text = t
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), 0)
-                lineBox(ctx, this, 24f, 1.2f)
+                lineBox(ctx, this, 24f, 1.2f, gecko = true)
                 exacts.setLines(this, 1.2f * textSize)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }

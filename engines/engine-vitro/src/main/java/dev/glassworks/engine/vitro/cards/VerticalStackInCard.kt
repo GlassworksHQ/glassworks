@@ -91,7 +91,7 @@ class VerticalStackInCardView(
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
                 lineBox(ctx, this, 24f, 1.2f, gecko = true)
             }
-            column.addView(ExactTextBlock(ctx.context, header, 20f + 24f, 1.2f * header.textSize), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            column.addView(ExactTextBlock(ctx.context, header, 20f, 24f, 1.2f * header.textSize), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         // A row of one card wraps it (as HA's horizontal stack does here): MATCH_PARENT alone in a WRAP_CONTENT row.
         val childHeight = if (horizontal && config.childCards.size >= 2) MATCH_PARENT else WRAP_CONTENT

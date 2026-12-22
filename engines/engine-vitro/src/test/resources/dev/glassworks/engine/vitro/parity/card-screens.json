@@ -1,5 +1,5 @@
 {
-  "_from": "The three screens #3496 names and #3244's b194, as CI's device runs (50956181446, #3497's) drew them in HA: each card's case and width (CSS px), in the view's order, and where HA draws its top (device px at 1.5x, from the first row's; the probe rounds some cards' tops, so a row has its tiles'). `_cards`: #3492's cases, by their shape.",
+  "_from": "The three screens #3496 names, #3244's b194 and #3500's b732b, as CI's device runs (50956181446, #3497's) drew them in HA: each card's case and width (CSS px), in the view's order, and where HA draws its top (device px at 1.5x, from the first row's; the probe rounds some cards' tops, so a row has its tiles'). `_cards`: #3492's cases, by their shape.",
   "_cards": {
     "picture-elements-image": {"type": "picture-elements", "image": "/static/icons/favicon-192x192.png", "aspect_ratio": "16:9", "elements": []},
     "picture-elements-sized-and-order": {"type": "picture-elements", "image": "/static/icons/favicon-192x192.png", "aspect_ratio": "16:9", "elements": []},
@@ -414,5 +414,35 @@
     ["markdown-cardmod-ellipsis", 150, 6297.0],
     ["markdown-inline-code", 150, 6705.0],
     ["s-bubble-card_type-separator", 150, 6705.0]
+  ],
+  "b732b": [
+    ["tile-update-installing", 672, 0.0],
+    ["tile-update-installing", 324, 0.0],
+    ["tile-vertical-hide-state", 672, 120.0],
+    ["tile-vertical-hide-state", 324, 120.0],
+    ["todo-list", 672, 336.0],
+    ["todo-list", 324, 336.0],
+    ["toggle-group", 672, 1236.0],
+    ["toggle-group", 324, 1236.0],
+    ["vertical-stack", 672, 1356.0],
+    ["vertical-stack", 324, 1356.0],
+    ["vertical-stack-in-card-horizontal", 672, 1620.0],
+    ["vertical-stack-in-card-horizontal", 324, 1620.0],
+    ["x-census-button-card-template-header", 672, 1739.0],
+    ["x-census-button-card-template-header", 324, 1739.0],
+    ["tile-update-installing", 498, 1858.0],
+    ["tile-vertical-hide-state", 498, 1858.0],
+    ["todo-list", 498, 2074.0],
+    ["toggle-group", 498, 2074.0],
+    ["vertical-stack", 498, 2974.0],
+    ["vertical-stack-in-card-horizontal", 498, 2974.0],
+    ["x-census-button-card-template-header", 498, 3238.4],
+    ["tile-update-installing", 150, 3238.4],
+    ["tile-vertical-hide-state", 150, 3238.4],
+    ["todo-list", 150, 3238.4],
+    ["toggle-group", 150, 4522.0],
+    ["vertical-stack", 150, 4522.0],
+    ["vertical-stack-in-card-horizontal", 150, 4522.0],
+    ["x-census-button-card-template-header", 150, 4522.0]
   ]
 }
