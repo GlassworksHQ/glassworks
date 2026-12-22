@@ -743,9 +743,13 @@ jobs:
         with:
           packages: libgbm1
       - name: The island end to end's browser and cards
+        env:
+          ISLANDS_HIT: ${{ steps.vitro-islands.outputs.cache-hit }}
         run: |
           npm ci --prefix tools/vitro-parity
-          node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
+          if [ "$ISLANDS_HIT" != 'true' ] || ! find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f 2>/dev/null | grep -q .; then
+            node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
+          fi
           python3 tools/vitro-parity/cards.py fetch
 
       - name: Vitro parity, generated cases (shard ${{ matrix.shard }} of ${{ env.VITRO_GENERATED_SHARDS }})
