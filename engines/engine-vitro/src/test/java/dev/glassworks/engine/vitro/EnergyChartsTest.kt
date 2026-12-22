@@ -145,9 +145,9 @@ class EnergyChartsTest {
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString().replace('\u00A0', ' ').replace('\u202F', ' ') }
     private fun chart(v: View) = all(v).filterIsInstance<ChartView>().single()
 
-    private fun <T : View> show(card: T): T {
+    private fun <T : View> show(card: T, width: Float = 480f): T {
         (card.parent as? ViewGroup)?.removeView(card)
-        activity.setContentView(LinearLayout(activity).apply { addView(card, LinearLayout.LayoutParams(720, LinearLayout.LayoutParams.WRAP_CONTENT)) })
+        activity.setContentView(LinearLayout(activity).apply { addView(card, LinearLayout.LayoutParams(ctx.px(width), LinearLayout.LayoutParams.WRAP_CONTENT)) })
         idle()
         chart(card).draw(Canvas(Bitmap.createBitmap(chart(card).width.coerceAtLeast(1), chart(card).height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)))
         return card
@@ -432,15 +432,38 @@ class EnergyChartsTest {
         growth = emptyMap()
         val words = "There is no data to show. It can take up to 2 hours for new data to arrive after you configure your energy dashboard."
         val c = show(card("energy-usage-graph"))
-        assertEquals(listOf(words), texts(c))
+        fun lines(v: View) = texts(v).map { it.replace('\n', ' ') }
+        assertEquals(listOf(words), lines(c))
         assertTrue("one request for a period of nothing", calls.count { it.getString("type") == "recorder/statistics_during_period" } == 1)
         // Read from the start of their room once they wrap, on 22.4 px lines, as wide as the card less a fifth on each side.
-        val said = all(c).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == words }
-        assertEquals(480f - 2 - 32 - 2 * 0.2f * 480f, said.width / ctx.dp, 1f)
+        val said = all(c).filterIsInstance<TextView>().single { it.isShown && it.contentDescription?.toString() == words }
+        assertEquals(0.6f * (480f - 2) - 32, said.width / ctx.dp, 1f)
         assertEquals(0f, said.layout.getLineLeft(0), 0.5f)
         assertEquals(22.4f, (said.layout.getLineTop(1) - said.layout.getLineTop(0)) / ctx.dp, 0.7f)
         sources = null
-        assertEquals("no energy set up", listOf(words), texts(show(card("energy-usage-graph", ",collection_key:'energy_other'"))))
+        assertEquals("no energy set up", listOf(words), lines(show(card("energy-usage-graph", ",collection_key:'energy_other'"))))
+    }
+
+    /** `position: absolute`: at 150 px HA's words are as wide as their longest one, and the card as tall as without them. */
+    @Test
+    fun theWordsOfAnEmptyChartNeitherBreakNorMakeANarrowCardTaller() {
+        growth = emptyMap()
+        val empty = show(card("energy-usage-graph"), 150f)
+        val said = all(empty).filterIsInstance<TextView>().single { it.isShown && it.contentDescription?.startsWith("There is no data") == true }
+        assertTrue(said.text.toString(), "dashboard." in said.text.split('\n') && "configure" in said.text.split('\n', ' '))
+        assertTrue("${said.height} px of words in ${empty.height}", empty.height < said.height)
+    }
+
+    /** `.card-header`'s flex row at 150 px, as GeckoView lays it out: the total on two lines beside a title on two. */
+    @Test
+    fun aNarrowHeaderWrapsItsTitleAndItsTotals() {
+        val c = show(card("energy-usage-graph", ",title:'Energy usage'"), 150f)
+        val title = all(c).filterIsInstance<TextView>().single { it.isShown && it.text.toString().replace('\n', ' ') == "Energy usage" }
+        val chip = all(c).filterIsInstance<TextView>().first { it.isShown && "kWh" in it.text && it.tag != null }
+        assertEquals(listOf(2, 2), listOf(title.lineCount, chip.lineCount))
+        fun x(v: View): Int { var at = 0; var w = v; while (w !== c) { at += w.left; w = w.parent as View }; return at }
+        val ends = x(title) + title.layout.getLineMax(0)
+        assertTrue("the total starts at ${x(chip)} px and the title ends at $ends", x(chip) + 1 >= ends)
     }
 
     @Test

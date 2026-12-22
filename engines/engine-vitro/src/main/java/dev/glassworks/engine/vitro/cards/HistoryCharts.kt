@@ -98,27 +98,37 @@ internal fun timeLabelLayout(
     ticks: List<ECharts.TimeTick>, xOf: (Long) -> Double, minutes: Double,
     estimateXOf: ((Long) -> Double)? = null, period: String? = null,
 ): List<TimeLabel> {
-    val labels = ticks.filter { !it.notNice }.map {
+    val labels = ticks.map {
         val (text, bold) = HaChartFormat.timeLabel(it.value, minutes, period)
         TimeLabel(it, text, bold, ChartView.width(text, 12f, bold))
     }
-    // labelIntersect with a 0.05 px touch threshold on each box.
-    fun hideOverlap(order: List<TimeLabel>): Set<TimeLabel> {
+    // labelIntersect, with a touch threshold on each box.
+    fun overlap(a: TimeLabel, b: TimeLabel, touch: Double) = a.left + touch <= b.right - touch && b.left + touch <= a.right - touch
+
+    /**
+     * One pass over the labels where [at] puts them, [ignored] the ones the pass before it dropped: `fixMinMaxLabelShow` first
+     * (the axis' first and last label go when they aren't on a nice time, or were dropped before, or touch the next one),
+     * then `hideOverlap` over the rest.
+     */
+    fun pass(at: (Long) -> Double, ignored: Set<TimeLabel>): Set<TimeLabel> {
+        for (l in labels) l.x = at(l.tick.value)
+        val gone = HashSet<TimeLabel>()
+        fun outmost(out: TimeLabel?, inner: TimeLabel?) {
+            if (out == null || inner == null) return
+            if (out.tick.notNice || out in ignored) gone += out
+            else if (inner in ignored) gone += inner
+            else if (out !in gone && inner !in gone && overlap(out, inner, 0.1)) gone += out
+        }
+        outmost(labels.getOrNull(0), labels.getOrNull(1))
+        outmost(labels.getOrNull(labels.size - 1), labels.getOrNull(labels.size - 2))
         val shown = LinkedHashSet<TimeLabel>()
-        for (l in order) {
-            val overlaps = shown.any { o -> l.left + 0.05 <= o.right - 0.05 && o.left + 0.05 <= l.right - 0.05 }
-            if (!overlaps) shown += l
+        for (l in labels.filter { it !in gone && !it.tick.notNice }.sortedWith(compareByDescending<TimeLabel> { it in ignored }.thenByDescending { it.tick.level })) {
+            if (shown.none { overlap(l, it, 0.05) }) shown += l
         }
         return shown
     }
-    val byLevel = compareByDescending<TimeLabel> { it.tick.level }
-    for (l in labels) l.x = (estimateXOf ?: xOf)(l.tick.value)
-    var shown = hideOverlap(labels.sortedWith(byLevel))
-    if (estimateXOf != null) {
-        val estimated = shown
-        for (l in labels) l.x = xOf(l.tick.value)
-        shown = hideOverlap(labels.sortedWith(compareBy<TimeLabel> { it in estimated }.then(byLevel)))
-    }
+    var shown = pass(estimateXOf ?: xOf, emptySet())
+    if (estimateXOf != null) shown = pass(xOf, labels.toSet() - shown)
     return shown.sortedBy { it.x }
 }
 

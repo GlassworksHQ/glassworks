@@ -46,12 +46,20 @@ internal object DeviceBars {
         val t = ctx.theme
         val s = ChartScene()
         // `measureTextWidth(name, 12) + 5`, cut at 100 px on a phone and 200 elsewhere.
-        val names = min(if (mobile) 100f else 200f, (devices.maxOfOrNull { ChartView.measure(it.name) } ?: 0f) + 5f)
+        val names = min(if (mobile) 100f else 200f, (devices.maxOfOrNull { ceil(ChartView.drawnWidth(it.name, ctx.dp)) } ?: 0f) + 5f)
         val top = devices.maxOfOrNull { max(it.value, it.compared ?: 0.0) } ?: 0.0
         val scale = ECharts.valueScale(0.0, max(0.0, top), null, null, 0.0)
-        // The last number is centered on the grid's end, inside the room it's given.
-        val past = ChartView.width(plain(scale.max)) / 2 + ChartText.LABEL_PAD_X
-        val grid = RectF(EDGE + names + NAME_GAP, EDGE, widthCss - RIGHT - past, heightCss - 8f - ChartText.X_LABEL_H)
+        // `layOutGridByOuterBounds`: over the grid as configured first, less what the names and the numbers' ends take from it.
+        val whole = widthCss - EDGE - RIGHT
+        val numbers = scale.ticks.map { it to ChartView.width(plain(it)) }
+        var shown = numbersShown(numbers, scale.max, whole, null)
+        val past = shown.maxOfOrNull { (v, w) -> (v / scale.max).toFloat().let { at -> if (at > 0f) (w / 2 + ChartText.LABEL_PAD_X - whole * (1 - at)) / at else 0f } }?.coerceAtLeast(0f) ?: 0f
+        val before = names + NAME_GAP
+        val room = whole - before - past
+        // `expandOrShrinkRect`: with no room left the grid is a line where the two would meet by their shares.
+        val left = EDGE + if (room >= 0f) before else whole * before / (before + past)
+        val grid = RectF(left, EDGE, left + max(0f, room), heightCss - 8f - ChartText.X_LABEL_H)
+        shown = numbersShown(numbers, scale.max, grid.width(), shown)
         fun x(v: Double) = (grid.left + v / scale.max * grid.width()).toFloat()
         val lines = Path()
         val marks = Path()
@@ -84,9 +92,27 @@ internal object DeviceBars {
             s.text(ChartScene.Text(cut(d.name, names), grid.left - NAME_GAP, middle(i), Paint.Align.RIGHT, t.primaryTextColor, false, rtl = pageRtl()))
             if (d.opens != null) hits += RectF(EDGE, middle(i) - place / 2, grid.left - NAME_GAP, middle(i) + place / 2) to d.opens
         }
-        for (v in scale.ticks) s.text(ChartScene.Text(plain(v), x(v), grid.bottom + 8f + ChartText.X_LABEL_H / 2, Paint.Align.CENTER, t.primaryTextColor, false))
+        for ((v, _) in shown) s.text(ChartScene.Text(plain(v), x(v), grid.bottom + 8f + ChartText.X_LABEL_H / 2, Paint.Align.CENTER, t.primaryTextColor, false))
         s.text(ChartScene.Text("kWh", grid.right + 15f, grid.bottom, Paint.Align.LEFT, t.primaryTextColor, false))
         return DeviceScene(s, hits) { px, py -> bars.firstOrNull { it.first.contains(px, py) }?.second }
+    }
+
+    /**
+     * `fixMinMaxLabelShow` for the axis' [numbers] (each with its width) on a grid [width] wide: the first and the last give way
+     * to the one beside them where the two touch, and stay away when [before], the pass over the wider grid, dropped them.
+     */
+    private fun numbersShown(numbers: List<Pair<Double, Float>>, top: Double, width: Float, before: List<Pair<Double, Float>>?): List<Pair<Double, Float>> {
+        val gone = HashSet<Pair<Double, Float>>()
+        fun at(n: Pair<Double, Float>) = (n.first / top * width).toFloat()
+        fun outmost(out: Pair<Double, Float>?, inner: Pair<Double, Float>?) {
+            if (out == null || inner == null) return
+            if (before != null && out !in before) gone += out
+            else if (before != null && inner !in before) gone += inner
+            else if (out !in gone && inner !in gone && abs(at(out) - at(inner)) + 0.2f <= (out.second + inner.second) / 2) gone += out
+        }
+        outmost(numbers.getOrNull(0), numbers.getOrNull(1))
+        outmost(numbers.getOrNull(numbers.size - 1), numbers.getOrNull(numbers.size - 2))
+        return numbers - gone
     }
 
     private fun cut(name: String, room: Float): String = ZrText.truncate(name, room.toDouble(), { ChartView.width(it).toDouble() }, { ZrText.charWidth(it) })

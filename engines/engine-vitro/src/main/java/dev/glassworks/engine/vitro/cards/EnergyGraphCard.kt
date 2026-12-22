@@ -36,17 +36,21 @@ import dev.glassworks.engine.vitro.energy.StatisticValue
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** What an energy card calls its statistics: by the names Home Assistant gives their entities and devices. */
 internal class EnergyStatNames(private val ctx: VitroCardContext, private val data: EnergyData) : EnergyNames {
@@ -85,7 +89,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     private val words = energyMessage(ctx, "")
 
     /** The words in the middle of the card: a block as wide as its room once they wrap, read from its start. */
-    private val message = FrameLayout(ctx.context).apply { addView(words, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER)) }
+    private val message = NoData(ctx, words)
     private val choices = if (kind == Kind.DEVICES) EnergyChartChoice(ctx, "energy-devices-hidden-stats") else null
 
     /** The series hidden by the legend, by HA's ids. */
@@ -108,8 +112,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         }
         column.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        // Over the whole card, 32 px in from its start.
-        addView(message, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { if (pageRtl(message)) rightMargin = ctx.px(32f) else leftMargin = ctx.px(32f) })
+        addView(message, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         legend.expanded = truthy(config.raw.opt("expand_legend"))
         legend.onToggle = ::toggle
         if (kind == Kind.DEVICES) legend.onLabel = { ctx.openMoreInfo(EnergyDeviceGraphs.statistic(it)) }
@@ -121,8 +124,6 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         // `_getDefaultHeight`: half its width, 200 px at least and `--chart-max-height` (350) at most.
         val width = (MeasureSpec.getSize(widthMeasureSpec) - drawnBorderAcrossPx) / ctx.dp - 32f
         chart.sizeInCard(this, (width / 2).coerceIn(200f, 350f))
-        val side = (MeasureSpec.getSize(widthMeasureSpec) * 0.2f).toInt()
-        if (message.paddingLeft != side) message.setPadding(side, side, side, side)
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -316,19 +317,59 @@ internal fun ChartView.sizeInCard(card: View, heightCss: Float) {
     generateSequence<View>(this) { it.parent as? View }.takeWhile { it !== card }.forEach { it.forceLayout() }
 }
 
+/**
+ * `.no-data`: [words] over the middle of the whole card, 32 px in from its start and a fifth of its width from each side. They
+ * take their longest word's width where that leaves less, and never make the card taller (`position: absolute`).
+ */
+@SuppressLint("ViewConstructor")
+private class NoData(private val ctx: VitroCardContext, private val words: TextView) : ViewGroup(ctx.context) {
+    init {
+        clipChildren = false
+        addView(words)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val said = words.contentDescription?.toString() ?: words.text.toString()
+        val least = said.split(' ').maxOf { CssFlex.width(words, it) }
+        val width = min(CssFlex.width(words, said), max(room(w), least))
+        words.measure(MeasureSpec.makeMeasureSpec(ceil(width).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else 0)
+    }
+
+    private fun room(w: Int) = max(0f, w * 0.6f - 32f * ctx.dp)
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val w = r - l
+        val start = 32f * ctx.dp + w * 0.2f + (room(w) - words.measuredWidth) / 2f
+        val x = (if (pageRtl(this)) w - start - words.measuredWidth else start).roundToInt()
+        val y = (b - t - words.measuredHeight) / 2
+        words.layout(x, y, x + words.measuredWidth, y + words.measuredHeight)
+    }
+}
+
 /** `.card-header`: the title and, at the row's end, the [chips]. */
-internal fun energyChartHeader(ctx: VitroCardContext, title: String, chips: View): View = ChartHeader(ctx, cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+internal fun energyChartHeader(ctx: VitroCardContext, title: String, chips: Chips): View = ChartHeader(ctx, cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
     text = title
+    setCssLetterSpacing(HEADER_SPACING)
     lineBox(ctx, this, 24f, 1.2f, gecko = true)
-}, chips)
+}, title, chips)
+
+/** `.card-header { letter-spacing: -0.012em }`, which the chips inherit as the length it is at 24 px. */
+internal const val HEADER_SPACING = -0.012f
 
 /**
  * The flex row of a chart's header: where the [title] and the [chips] don't both fit, each gives way by its share of the
- * width, the title to its longest word and the chips to their widest, and then they wrap.
+ * width, the title to its longest word and the chips to theirs, and they wrap. What still doesn't fit runs out at the
+ * row's end, past the card too, as nothing in HA's page cuts it.
  */
 @SuppressLint("ViewConstructor")
-private class ChartHeader(private val ctx: VitroCardContext, private val title: TextView, private val chips: View) : ViewGroup(ctx.context) {
+private class ChartHeader(ctx: VitroCardContext, private val title: TextView, private val words: String, private val chips: Chips) : ViewGroup(ctx.context) {
     private val top = ctx.px(20f)
+    private val spill = CardSpill(this)
+
+    /** Where the chips start, device px from the row's start edge. */
+    private var chipsAt = 0
 
     init {
         setPadding(ctx.px(16f), top, ctx.px(16f), 0)
@@ -336,39 +377,36 @@ private class ChartHeader(private val ctx: VitroCardContext, private val title: 
         addView(chips)
     }
 
-    private fun widest(v: View): Int {
-        v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        return v.measuredWidth
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val room = (width - paddingLeft - paddingRight).toFloat()
+        val base = floatArrayOf(CssFlex.width(title, words), chips.natural())
+        val least = floatArrayOf(words.split(' ').maxOf { CssFlex.width(title, it) }, chips.least())
+        val fit = CssFlex.shrink(base, floatArrayOf(1f, 1f), least, room)
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        fun exact(px: Float) = MeasureSpec.makeMeasureSpec(ceil(px).toInt(), MeasureSpec.EXACTLY)
+        // `justify-content: space-between`: the chips at the end, or right after a title that leaves them too little.
+        title.measure(exact(max(fit[0], room - fit[1])), free)
+        chips.measure(exact(fit[1]), free)
+        chipsAt = paddingStart + max(room - chips.measuredWidth, fit[0]).roundToInt()
+        setMeasuredDimension(width, top + max(title.measuredHeight, chips.measuredHeight))
+        if (chipsAt + chips.measuredWidth > width) spill.spill() else spill.unspill()
     }
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-        var t = widest(title)
-        var c = widest(chips)
-        val over = t + c - room
-        if (over > 0) {
-            val word = title.text.split(' ').maxOf { title.paint.measureText(it) }.toInt() + 1
-            val chip = (chips as? Chips)?.widest() ?: c
-            val given = Math.round(over.toFloat() * c / (t + c))
-            c = max(chip, c - given)
-            t = max(word, room - c)
-            c = min(c, max(chip, room - t))
-        } else t = room - c
-        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        title.measure(MeasureSpec.makeMeasureSpec(t, MeasureSpec.EXACTLY), free)
-        chips.measure(MeasureSpec.makeMeasureSpec(c, MeasureSpec.EXACTLY), free)
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), top + max(title.measuredHeight, chips.measuredHeight))
+    override fun onDetachedFromWindow() {
+        spill.unspill()
+        super.onDetachedFromWindow()
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val rtl = pageRtl(this)
-        fun put(v: View, atStart: Boolean) {
-            val x = if (atStart != rtl) paddingLeft else r - l - paddingRight - v.measuredWidth
+        fun put(v: View, start: Int) {
+            val x = if (rtl) r - l - start - v.measuredWidth else start
             val y = top + (b - t - top - v.measuredHeight) / 2
             v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
         }
-        put(title, true)
-        put(chips, false)
+        put(title, paddingStart)
+        put(chips, chipsAt)
     }
 }
 
@@ -376,25 +414,35 @@ private class ChartHeader(private val ctx: VitroCardContext, private val title: 
 @SuppressLint("ViewConstructor")
 internal class Chips(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
     private val gap = ctx.px(8f)
-    private val all get() = (0 until childCount).map(::getChildAt)
+    private val all get() = (0 until childCount).map { getChildAt(it) as TextView }
 
-    fun widest(): Int = all.maxOfOrNull { it.measuredWidth } ?: 0
+    private fun around(v: TextView) = (v.paddingLeft + v.paddingRight).toFloat()
 
-    private fun rows(width: Int): List<List<View>> {
-        val rows = ArrayList<ArrayList<View>>()
-        var x = 0
+    /** A chip's own words: a wrapped one's text is its lines. */
+    private fun words(v: TextView) = v.tag as String
+    private fun whole(v: TextView) = CssFlex.width(v, words(v)) + around(v)
+    private fun least(v: TextView) = words(v).split(' ').maxOf { CssFlex.width(v, it) } + around(v)
+
+    /** All of them in one row, device px. */
+    fun natural(): Float = all.sumOf { whole(it).toDouble() }.toFloat() + gap * max(0, childCount - 1)
+
+    /** The widest longest word. */
+    fun least(): Float = all.maxOfOrNull { least(it) } ?: 0f
+
+    private fun rows(width: Int): List<List<TextView>> {
+        val rows = ArrayList<ArrayList<TextView>>()
+        var x = 0f
         for (v in all) {
-            if (rows.isEmpty() || x + gap + v.measuredWidth > width) { rows += arrayListOf(v); x = v.measuredWidth }
-            else { rows.last() += v; x += gap + v.measuredWidth }
+            if (rows.isEmpty() || x + gap + whole(v) > width + 0.5f) { rows += arrayListOf(v); x = whole(v) }
+            else { rows.last() += v; x += gap + whole(v) }
         }
         return rows
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        for (v in all) v.measure(free, free)
-        val natural = all.sumOf { it.measuredWidth } + gap * max(0, childCount - 1)
-        val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) natural else MeasureSpec.getSize(widthMeasureSpec)
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        // One wider than the row gives way to it, down to its longest word.
+        for (v in all) v.measure(MeasureSpec.makeMeasureSpec(ceil(min(whole(v), max(w.toFloat(), least(v)))).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val rows = rows(w)
         setMeasuredDimension(w, rows.sumOf { r -> r.maxOf { it.measuredHeight } } + gap * max(0, rows.size - 1))
     }
@@ -415,12 +463,13 @@ internal class Chips(private val ctx: VitroCardContext) : ViewGroup(ctx.context)
     }
 }
 
-/** `hui-energy-graph-chip`: a total in a rounded border, said in full on a tap. */
-internal fun energyChip(ctx: VitroCardContext, words: String, said: String): TextView = cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+/** `hui-energy-graph-chip`: a total in a rounded border, said in full on a tap. It wraps between words where it has to. */
+internal fun energyChip(ctx: VitroCardContext, words: String, said: String): TextView = cssBlockText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
     text = words
-    maxLines = 1
+    tag = words
+    setCssLetterSpacing(HEADER_SPACING * 24f / 14f)
     // The header's line height.
-    lineBox(ctx, this, 14f, 1.2f, gecko = true)
+    lineBox(ctx, this, 14f, 1.2f, cumulative = true, gecko = true)
     val line = dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
     setPadding(ctx.px(8f) + line, ctx.px(4f) + line + paddingTop, ctx.px(8f) + line, ctx.px(4f) + line + paddingBottom)
     background = GradientDrawable().apply { cornerRadius = 8f * ctx.dp; setStroke(line, ctx.theme.dividerColor) }

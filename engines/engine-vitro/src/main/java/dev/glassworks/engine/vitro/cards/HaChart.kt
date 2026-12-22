@@ -903,6 +903,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     companion object {
         private val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val drawnPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.LINEAR_TEXT_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
 
         /**
          * How far below a label's center its baseline sits, in em: where GeckoView's software canvas puts a
@@ -929,6 +930,13 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         /** HA's `measureTextWidth(text, size)`: the width of [text] in its chart font, rounded up (CSS px). */
         fun measure(text: String, size: Float = 12f, bold: Boolean = false): Float =
             ceil(width(text, size, bold).toDouble()).toFloat()
+
+        /** The width [text] is drawn at in its chart font at 12 px, CSS px: a panel's own Roboto isn't as wide at [MEASURE_SIZE]. */
+        fun drawnWidth(text: String, density: Float): Float {
+            drawnPaint.cssTypeface = VitroFonts.system(400)
+            drawnPaint.textSize = 12f * density
+            return drawnPaint.measureText(text) / density
+        }
 
         /**
          * The size text is measured at: Roboto's em (2048 units), where each glyph's advance is a whole number of

@@ -131,6 +131,21 @@ class HaChartAxisTest {
         assertEquals(listOf("Oct 17", "Oct 21", "Oct 25", "Oct 29", "Nov 2", "Nov 5", "Nov 9"), twice)
     }
 
+    /** A day's axis as GeckoView labels it on the energy charts at 324 and 150 px: the day gives way to 4:00 AM beside it. */
+    @Test
+    fun theFirstLabelGivesWayToTheOneItTouches() {
+        val day = java.time.LocalDate.of(2026, 11, 12).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val last = day + 24 * 3_600_000L - 1
+        fun labels(estimate: Double, final: Double): List<String> {
+            fun over(width: Double): (Long) -> Double = { (it - day).toDouble() / (last - day) * width }
+            return timeLabels(ECharts.timeTicks(day, last), over(final), 1440.0, 0f, Color.WHITE, over(estimate)).map { it.text.replace('\u202F', ' ') }
+        }
+        assertEquals("324 px", listOf("8:00 AM", "4:00 PM"), labels(288.0, 254.0))
+        assertEquals("150 px", listOf("8:00 AM"), labels(114.0, 87.5))
+        assertEquals("150 px without values beside it", listOf("8:00 AM", "8:00 PM"), labels(114.0, 109.0))
+        assertEquals("with room for it", listOf("Nov 12", "4:00 AM", "8:00 AM", "12:00 PM", "4:00 PM", "8:00 PM"), labels(620.0, 590.0))
+    }
+
     @Test
     fun theStatisticsGraphLabelsItsMonthLikeHa() {
         val ctx = chartTestContext(end)

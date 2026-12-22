@@ -5,11 +5,13 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
@@ -25,9 +27,11 @@ import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import org.json.JSONArray
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import org.json.JSONArray
 
 /**
  * HA's devices chart (hui-energy-devices-graph-card.ts, frontend 20261125.5): what each device used over the collection's
@@ -51,6 +55,18 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
     private var names: List<Pair<android.graphics.RectF, String>> = emptyList()
     private var hit: (Float, Float) -> DeviceScene.Hit? = { _, _ -> null }
 
+    /** `.chart-legend { overflow-y: auto }`: a drag that starts on a legend with more to see moves it, not the dashboard. */
+    private val legendBox = object : ScrollView(ctx.context) {
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN && (canScrollVertically(1) || canScrollVertically(-1))) parent?.requestDisallowInterceptTouchEvent(true)
+            return super.onInterceptTouchEvent(ev)
+        }
+    }.apply {
+        isVerticalScrollBarEnabled = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        addView(legend, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+
     init {
         val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         val title = config.raw.truthyText("title")
@@ -60,6 +76,7 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), 0)
             addView(if (title == null) View(ctx.context) else cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
                 text = title
+                setCssLetterSpacing(HEADER_SPACING)
                 lineBox(ctx, this, 24f, 1.2f, gecko = true)
             }, LinearLayout.LayoutParams(0, if (title == null) 0 else WRAP_CONTENT, 1f))
             if (modes.size > 1) addView(pickerButton(ctx, "mdi:chart-bar", HaText.ui(PREFIX + "change_chart_type")) { turn() }.apply {
@@ -72,7 +89,7 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(16f))
             addView(chart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(legend, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(legendBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         legend.expanded = truthy(config.raw.opt("expand_legend"))
@@ -131,14 +148,17 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
     private var legendIds: List<String> = emptyList()
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        // `height`: 300 px for the donut's sake (100 without it), or 28 an entry and 50; the legend takes its part of it, 60 % at most.
+        // `height`: 300 px for the donut's sake (100 without it), or 28 an entry and 50; the legend takes its part of it: 60 % at
+        // most and its 12 px padding (`max-height: 60%` on a content box), and scrolls from there.
         val whole = max(if (PIE in modes) 300f else 100f, entries * 28f + 50f)
         val inner = MeasureSpec.getSize(widthMeasureSpec) - drawnBorderAcrossPx - 2 * ctx.px(16f)
         var under = 0f
         if (legend.visibility != GONE) {
             legend.measure(MeasureSpec.makeMeasureSpec(max(0, inner), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            under = min(legend.measuredHeight / ctx.dp, whole * 0.6f)
+            under = min(legend.measuredHeight / ctx.dp, whole * 0.6f + 12f)
         }
+        val box = if (legend.measuredHeight / ctx.dp > under) (under * ctx.dp).roundToInt() else WRAP_CONTENT
+        if (legendBox.layoutParams.height != box) legendBox.layoutParams = legendBox.layoutParams.apply { height = box }
         chart.sizeInCard(this, whole - under)
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
@@ -152,6 +172,7 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         val pie = mode == PIE
         glyph.setIcon(if (pie) "mdi:chart-bar" else "mdi:chart-donut", ctx.theme.secondaryTextColor)
         legend.visibility = if (pie) VISIBLE else GONE
+        legendBox.visibility = legend.visibility
         legend.padWhenEmpty = true
         val d = data
         val local = collection?.calendar()?.first?.local
