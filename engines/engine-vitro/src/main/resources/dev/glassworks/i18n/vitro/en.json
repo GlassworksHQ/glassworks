@@ -1,9 +1,9 @@
 {
   "vitro.fallback.glanceColor": "an unsupported theme color for a Glance icon",
-  "vitro.fallback.moreInfoTab": "More Info ({tab})",
-  "vitro.fallback.popUp": "a Bubble Card pop-up",
   "vitro.handoff.cancel": "Cancel",
   "vitro.handoff.opening": "Opening {name}",
   "vitro.handoff.opening_page": "Opening page",
+  "vitro.handoff.page_tab": "More Info ({tab})",
+  "vitro.handoff.pop_up": "a Bubble Card pop-up",
   "vitro.handoff.slow": "This is taking longer than usual"
 }

@@ -42,7 +42,7 @@ internal object FrontendLinks {
     private val NON_INFO_MORE_INFO_VIEWS = setOf("history", "settings", "related", "add_to", "details")
 
     /** Why Labs says HA's frontend shows the view while a Bubble Card pop-up is open. */
-    fun popUpReason(): String = T("vitro.fallback.popUp")
+    fun popUpReason(): String = T("vitro.handoff.pop_up")
 
     /**
      * The `#…` fragment of [url] encoded with the WHATWG URL fragment percent-encode set (matching browser
@@ -573,7 +573,7 @@ internal class FrontendLinkState(private val main: Handler) {
             try {
                 val tab = action.moreInfoView
                 if (tab == null) view.openMoreInfo(entityId)
-                else view.moreInfoInFrontend(entityId, tab, T("vitro.fallback.moreInfoTab", "tab" to tab))
+                else view.moreInfoInFrontend(entityId, tab, T("vitro.handoff.page_tab", "tab" to tab))
             } finally {
                 pendingSourceUrl = null
             }
