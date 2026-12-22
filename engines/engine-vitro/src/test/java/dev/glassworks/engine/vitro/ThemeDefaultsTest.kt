@@ -185,7 +185,7 @@ class ThemeDefaultsTest {
             indirect.findAll(file.readText()).map { file.name + "/" + it.groupValues[1] }
         }.groupingBy { it }.eachCount()
         val known = mapOf(
-            "CameraStreamInfo.kt/theme" to 1, "CardSurface.kt/theme" to 1, "ErrorCard.kt/theme" to 1,
+            "CameraStreamInfo.kt/theme" to 1, "CardSurfaceStyling.kt/theme" to 1, "ErrorCard.kt/theme" to 1,
             "HaButton.kt/theme" to 1, "HaHistory.kt/theme" to 1, "HaSwitchView.kt/theme" to 1,
             "HomeAdminCards.kt/theme" to 1, "ThemeResolver.kt/ThemeDefaults" to 2,
             // The card CSS parser and the graph's series colors have the same method name.

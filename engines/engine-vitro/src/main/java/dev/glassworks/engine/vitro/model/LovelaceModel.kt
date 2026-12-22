@@ -941,16 +941,19 @@ object CardRouter {
 
     /**
      * The children a container builds, with their index in its `cards:`. A vertical layout-card consumes its
-     * `custom:layout-break` markers instead of building them ([dev.glassworks.engine.vitro.cards.LayoutCardView]).
+     * `custom:layout-break` markers instead of building them ([dev.glassworks.engine.vitro.cards.LayoutCardView]),
+     * and `custom:vertical-stack-in-card` builds `divider` items as `hui-divider-row` rather than standalone cards.
      */
     fun builtChildren(card: CardConfig): List<IndexedValue<CardConfig>> {
         val all = card.childCards.withIndex().toList()
+        if (card.type == "custom:vertical-stack-in-card") return all.filter { it.value.type != DIVIDER_ROW }
         if (card.type != "custom:layout-card") return all
         val layout = card.raw.optString("layout_type", "masonry-layout").removePrefix("custom:")
         return if (layout == "vertical-layout" || layout == "vertical") all.filter { it.value.type != LAYOUT_BREAK } else all
     }
 
     const val LAYOUT_BREAK = "custom:layout-break"
+    const val DIVIDER_ROW = "divider"
 
     /**
      * Every card [card]'s config produces, one level down, each with an index for report paths: a container's or a
