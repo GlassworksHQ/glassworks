@@ -445,7 +445,7 @@ class IslandPopUpLinksTest {
                     {
                         "type": "vertical-stack",
                         "cards": [
-                            {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#lights"},
+                            {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#lights", "cards": []},
                             {"type": "entities", "entities": ["light.kitchen"]}
                         ]
                     }

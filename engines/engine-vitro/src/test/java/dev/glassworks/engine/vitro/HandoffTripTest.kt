@@ -127,7 +127,9 @@ class HandoffTripTest {
     }
 
     private fun open(url: String) { page.load(url); idle() }
-    private fun covered(why: String) { settleHandoff(); assertEquals(why, View.VISIBLE, native.visibility) }
+    private fun veil() = (page.view as ViewGroup).run { (0 until childCount).map(::getChildAt).filterIsInstance<HandoffVeil>().singleOrNull() }
+    /** The native side has the panel: the dashboard, or the veil once it's solid, with the dashboard not drawn under it. */
+    private fun covered(why: String) { settleHandoff(); assertEquals(why, if (veil()?.alpha == 1f) View.INVISIBLE else View.VISIBLE, native.visibility) }
     private fun uncovered(why: String) { settleHandoff(); assertEquals(why, View.GONE, native.visibility); assertEquals(why, View.VISIBLE, fp.view.visibility) }
 
     @Test fun theNativeViewStaysUntilHomeAssistantsPageIsReadyNotJustPainted() {
@@ -195,6 +197,35 @@ class HandoffTripTest {
         covered("a late connection of the cancelled page")
         document("$base/todo").says("ready")
         uncovered("this trip's")
+    }
+
+    /**
+     * The first page after an app update loads twice: Gecko put the app's new helper in place while it loaded, and the
+     * engine loads it again with that one (GeckoEngine's `replacing` keeps the first load's end to itself).
+     */
+    @Test fun aPageLoadedAgainForItsHelperStaysCoveredUntilTheSecondLoadIsReady() {
+        open("$base/energy")
+        after(300)
+        // The old helper got as far as this before it was stopped, or there was none at all.
+        for (old in listOf(document("$base/energy"), null)) {
+            if (old == null) frontend.onPageStart("$base/energy")
+            frontend.onFirstPaint()
+            covered("HA without the app's helper: its \"Unable to connect\" isn't shown")
+            after(500)
+            val again = document("$base/energy")
+            old?.says("ready")
+            covered("the old helper's last word")
+            again.says("launch")
+            after(12_000)
+            covered("its own launch, as long as it needs")
+            assertEquals("the same trip: one veil, and its Cancel", View.VISIBLE, veil()!!.cancel.visibility)
+            again.says("ready")
+            uncovered("ready")
+            page.goBack()
+            settleHandoff()
+            open("$base/energy")
+            after(300)
+        }
     }
 
     @Test fun aHelperThatConnectsBeforeThisTripsPageStartsIsTheLastVisits() {
@@ -549,7 +580,7 @@ class HandoffTripTest {
         awaitCondition("home again", tick = { idle() }) { shown().loads.last() == configured }
         assertEquals("the native view covers it", View.VISIBLE, native.visibility)
         after(HandoffCurtain.CANCEL_AFTER_MS + 500)
-        val veil = (page.view as ViewGroup).run { (0 until childCount).map(::getChildAt).filterIsInstance<HandoffVeil>().single() }
+        val veil = veil()!!
         assertEquals("nowhere to cancel to", View.INVISIBLE, veil.cancel.visibility)
         page.goBack(); settleHandoff()
         assertEquals("Back shows HA's page", View.GONE, native.visibility)
@@ -606,7 +637,6 @@ class HandoffTripTest {
         try {
             for ((url, name) in listOf("$base/energy" to "Energie", "$base/config/areas" to "Einstellungen", "$base/web-test/home" to "Upstairs", "https://example.com/energy" to null)) {
                 open(url)
-                fun veil() = (page.view as ViewGroup).run { (0 until childCount).map(::getChildAt).filterIsInstance<HandoffVeil>().singleOrNull() }
                 awaitCondition("the veil for $url", tick = { after(50) }) { veil() != null }
                 val veil = veil()!!
                 assertEquals(url, if (name == null) "Opening page" else "Opening $name", veil.label.text.toString())
