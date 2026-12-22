@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -444,13 +445,28 @@ class ThemeResolverTest {
 
     @Test
     fun backgroundUrlIsAnImageWithTheFallbackColor() {
-        assertEquals(ThemeBackground.ImageUrl("/local/bg.jpg", 0x22), ThemeResolver.parseBackground("url('/local/bg.jpg') center / cover", 0x22))
-        assertEquals(ThemeBackground.ImageUrl("/local/bg.png", 0x22), ThemeResolver.parseBackground("""url("/local/bg.png")""", 0x22))
-        assertEquals(ThemeBackground.ImageUrl("/local/bg.webp", 0x22), ThemeResolver.parseBackground("url(/local/bg.webp)", 0x22))
-        assertEquals(
-            ThemeBackground.ImageUrl("http://192.0.2.10:8123/local/bg.jpg", 0x22),
-            ThemeResolver.parseBackground("URL( 'http://192.0.2.10:8123/local/bg.jpg' )", 0x22),
-        )
+        val cover = ThemeResolver.parseBackground("url('/local/bg.jpg') center / cover", 0x22) as ThemeBackground.ImageUrl
+        assertEquals("/local/bg.jpg", cover.url)
+        assertEquals(0x22, cover.fallbackColor)
+        assertEquals(ViewImageBackground.Size.Cover, cover.style.size)
+        assertEquals(ViewImageBackground.Align.Fraction(0.5f), cover.style.alignX)
+        assertEquals(ViewImageBackground.Align.Fraction(0.5f), cover.style.alignY)
+        assertTrue(cover.style.repeatX && cover.style.repeatY)
+
+        val plain = ThemeResolver.parseBackground("""url("/local/bg.png")""", 0x22) as ThemeBackground.ImageUrl
+        assertEquals("/local/bg.png", plain.url)
+        assertEquals(0x22, plain.fallbackColor)
+        assertEquals(ViewImageBackground.Size.Auto, plain.style.size)
+        assertEquals(ViewImageBackground.Align.Fraction(0f), plain.style.alignX)
+        assertEquals(ViewImageBackground.Align.Fraction(0f), plain.style.alignY)
+
+        val unquoted = ThemeResolver.parseBackground("url(/local/bg.webp)", 0x22) as ThemeBackground.ImageUrl
+        assertEquals("/local/bg.webp", unquoted.url)
+        assertEquals(0x22, unquoted.fallbackColor)
+
+        val upper = ThemeResolver.parseBackground("URL( 'http://192.0.2.10:8123/local/bg.jpg' )", 0x22) as ThemeBackground.ImageUrl
+        assertEquals("http://192.0.2.10:8123/local/bg.jpg", upper.url)
+        assertEquals(0x22, upper.fallbackColor)
     }
 
     @Test
@@ -641,7 +657,9 @@ class ThemeResolverTest {
         assertEquals(argb(0xFF0A0A14), themed.backgroundColor)
 
         val view = resolveWith(vars, viewBackground = "url(/local/x.png)")
-        assertEquals(ThemeBackground.ImageUrl("/local/x.png", argb(0xFF0A0A14)), view.background)
+        val img = view.background as ThemeBackground.ImageUrl
+        assertEquals("/local/x.png", img.url)
+        assertEquals(argb(0xFF0A0A14), img.fallbackColor)
 
         // A blank view background does not hide the theme's.
         assertTrue(resolveWith(vars, viewBackground = "  ").background is ThemeBackground.LinearGradient)

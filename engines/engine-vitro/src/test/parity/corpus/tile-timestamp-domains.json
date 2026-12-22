@@ -1,0 +1,65 @@
+{
+ "title": "Tiles: an event, a picture's, a date's and a notifier's times",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "event.doorbell"
+   },
+   {
+    "type": "tile",
+    "entity": "image.floor_plan"
+   },
+   {
+    "type": "tile",
+    "entity": "datetime.next_service",
+    "time_format": {
+     "type": "datetime",
+     "style": "short"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "notify.kitchen_display"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "event.doorbell": {
+    "state": "@-40m",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "doorbell",
+     "event_types": [
+      "ring"
+     ],
+     "event_type": "ring",
+     "friendly_name": "Doorbell"
+    }
+   },
+   "image.floor_plan": {
+    "state": "@-2h",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Floor plan"
+    }
+   },
+   "datetime.next_service": {
+    "state": "@+5d",
+    "last_changed": "-2d",
+    "attributes": {
+     "friendly_name": "Next service"
+    }
+   },
+   "notify.kitchen_display": {
+    "state": "@-3h",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Kitchen display"
+    }
+   }
+  }
+ }
+}

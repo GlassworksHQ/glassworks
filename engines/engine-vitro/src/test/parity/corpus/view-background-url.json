@@ -1,0 +1,36 @@
+{
+  "title": "View background (CSS url() shorthand: color, top left / contain no-repeat)",
+  "frames": [
+    "s1"
+  ],
+  "view_config": {
+    "background": "#1a2433 top left / contain no-repeat url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAYCAIAAAAH5iiXAAAAOElEQVR42mPQjm4hG53MsiYbMYxaPGrxqMWjFo9aTLTFtlVRZKNqvx6y0ajFoxaPWjxq8ajFRCMAc6iQXUrkKSEAAAAASUVORK5CYII=')",
+    "cards": [
+      {
+        "type": "tile",
+        "entity": "light.hall_lamp"
+      },
+      {
+        "type": "markdown",
+        "content": "View background from CSS url() shorthand."
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "light.hall_lamp": {
+        "state": "on",
+        "last_changed": "-40m",
+        "attributes": {
+          "supported_color_modes": [
+            "brightness"
+          ],
+          "color_mode": "brightness",
+          "brightness": 180,
+          "friendly_name": "Hall Lamp",
+          "supported_features": 40
+        }
+      }
+    }
+  }
+}

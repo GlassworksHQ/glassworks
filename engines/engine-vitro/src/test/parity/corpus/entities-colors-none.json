@@ -1,0 +1,95 @@
+{
+ "title": "Entities: `state_color: false`, with a row by its state, one in amber and one in a color of its own",
+ "card": {
+  "type": "entities",
+  "state_color": false,
+  "entities": [
+   "light.desk_lamp",
+   "switch.fan",
+   {
+    "entity": "binary_sensor.front_door",
+    "state_color": true
+   },
+   {
+    "entity": "switch.heater",
+    "color": "amber"
+   },
+   {
+    "entity": "lock.back_door",
+    "color": "#8844ff"
+   },
+   "climate.living_room"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk_lamp": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 255,
+     "friendly_name": "Desk lamp"
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.heater": {
+    "state": "off",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Heater"
+    }
+   },
+   "binary_sensor.front_door": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Front door"
+    }
+   },
+   "lock.back_door": {
+    "state": "locked",
+    "last_changed": "-3h",
+    "attributes": {
+     "supported_features": 0,
+     "friendly_name": "Back door"
+    }
+   },
+   "climate.living_room": {
+    "state": "heat",
+    "last_changed": "-5m",
+    "attributes": {
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "preset_mode": "eco",
+     "preset_modes": [
+      "none",
+      "eco"
+     ],
+     "hvac_action": "heating",
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "heat_cool"
+     ],
+     "supported_features": 401,
+     "friendly_name": "Living room"
+    }
+   }
+  }
+ }
+}

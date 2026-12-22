@@ -187,8 +187,7 @@ data class EntityState(
     /**
      * The state as `hui-timestamp-display` draws it where HA's cards use one (`state-display`, the sensor row, the
      * glance card), or null when they'd show [formattedState] instead: unavailable, unknown, or not a timestamp.
-     * [format] is the display's: `relative` ("In 3 hours", "5 minutes ago"), `total` (an uptime's "3 days"),
-     * `datetime`, `date` or `time`; null picks HA's default, `total` for an uptime and `relative` otherwise.
+     * [format] is the display's ([HaTimestamp.format]); null picks HA's default, `total` for an uptime and `relative` otherwise.
      * [anyDomain] is `state-display`'s test, which reads the `device_class` of any entity, not only a sensor's.
      */
     fun timestampDisplay(nowMs: Long, format: String? = null, anyDomain: Boolean = false): String? {
@@ -196,16 +195,7 @@ data class EntityState(
         val timestamp = isTimestampState || (anyDomain && deviceClass in TIMESTAMP_CLASSES)
         if (!timestamp) return null
         val ts = jsDateMs(state) ?: return HaText.ui("ui.panel.lovelace.components.timestamp-display.invalid").ifEmpty { "Invalid timestamp" }
-        val text = when (format ?: if (deviceClass == "uptime") "total" else "relative") {
-            "relative" -> HaFormat.relativeTime(ts, nowMs)
-            "total" -> HaFormat.relativeTime(nowMs, ts, includeTense = false)
-            "datetime" -> HaFormat.formatDateTime(ts)
-            "date" -> HaFormat.formatDate(ts)
-            "time" -> HaFormat.formatTime(ts)
-            else -> return HaText.ui("ui.panel.lovelace.components.timestamp-display.invalid_format").ifEmpty { "Invalid display format" }
-        }
-        // `capitalize` applies to the relative and total forms only (the formatters' own text is left alone).
-        return if (format == null || format == "relative" || format == "total") HaFormat.capitalize(text) else text
+        return HaTimestamp.text(ts, format ?: if (deviceClass == "uptime") "total" else "relative", nowMs)
     }
 
     /**

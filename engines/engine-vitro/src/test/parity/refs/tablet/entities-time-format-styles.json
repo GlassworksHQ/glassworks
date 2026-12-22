@@ -1,0 +1,292 @@
+{
+ "case": "entities-time-format-styles",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "4679c5b9a3420c549a5236d302e8ece0bf99089a350b7e7491902e1217cd0f14",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 382,
+  "y": 16,
+  "width": 516,
+  "height": 287
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 390,
+   "y": 24,
+   "w": 500,
+   "h": 270.78,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Next sunrise",
+   "x": 73,
+   "y": 28.8,
+   "w": 77.81,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "11/12/2026, 1:08 PM",
+   "x": 350.86,
+   "y": 28.8,
+   "w": 132.14,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Last boot",
+   "x": 73,
+   "y": 76.8,
+   "w": 58.81,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2 days ago",
+   "x": 415.5,
+   "y": 76.8,
+   "w": 67.5,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Router uptime",
+   "x": 73,
+   "y": 124.8,
+   "w": 87.75,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3 days",
+   "x": 442.42,
+   "y": 124.8,
+   "w": 40.58,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Fan",
+   "x": 73,
+   "y": 164,
+   "w": 22.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "9:43:00 AM",
+   "x": 73,
+   "y": 186.39,
+   "w": 70.92,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sun",
+   "x": 73,
+   "y": 225.58,
+   "w": 23.75,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "11/13/2026",
+   "x": 408.56,
+   "y": 225.58,
+   "w": 74.44,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.last_boot": {
+   "s": "2026-11-10T16:08:00+00:00",
+   "a": {
+    "device_class": "timestamp",
+    "friendly_name": "Last boot"
+   },
+   "lc": 1794326880,
+   "lu": 1794326880
+  },
+  "sensor.next_sunrise": {
+   "s": "2026-11-12T19:08:00+00:00",
+   "a": {
+    "device_class": "timestamp",
+    "friendly_name": "Next sunrise"
+   },
+   "lc": 1794481680,
+   "lu": 1794481680
+  },
+  "sensor.router_uptime": {
+   "s": "2026-11-09T16:08:00+00:00",
+   "a": {
+    "device_class": "uptime",
+    "friendly_name": "Router uptime"
+   },
+   "lc": 1794240480,
+   "lu": 1794240480
+  },
+  "sun.sun": {
+   "s": "above_horizon",
+   "a": {
+    "next_rising": "2026-11-13T06:08:00+00:00",
+    "next_setting": "2026-11-12T19:08:00+00:00",
+    "elevation": 20.5,
+    "friendly_name": "Sun"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "switch.fan": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Fan"
+   },
+   "lc": 1794498180,
+   "lu": 1794498180
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor",
+    "sun",
+    "switch"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "timestamp": {
+      "default": "mdi:clock"
+     },
+     "uptime": {
+      "default": "mdi:clock-start"
+     }
+    },
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.timestamp.name": "Timestamp",
+    "component.sensor.entity_component.uptime.name": "Uptime",
+    "component.sun.entity_component._.state.above_horizon": "Above horizon",
+    "component.sun.entity_component._.state.below_horizon": "Below horizon",
+    "component.switch.entity_component._.state.off": "Off",
+    "component.switch.entity_component._.state.on": "On"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}
