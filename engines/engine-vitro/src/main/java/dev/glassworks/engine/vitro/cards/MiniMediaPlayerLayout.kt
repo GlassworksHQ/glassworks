@@ -453,11 +453,12 @@ internal class MmpLayout(
 
     companion object {
         // HA 2026.12's `ha-icon-button` is `display: inline-block` holding a 48 px `ha-button` (`vertical-align:
-        // baseline`, whose 14 px line-height: 1 baseline sits 28.67 px below its top). When the card's inherited
-        // `font-size: 0.35 * unit` strut (Roboto `line-height: 1.6`, 1.1418 em above baseline) exceeds 28.67 px
-        // (scale > ~1.79), the host grows vertically and pushes the 48 px inner button down by the difference.
+        // baseline`, whose 14 px inner baseline sits 27.94 px below its top in GeckoView on Android; 28.67 px in
+        // Linux Chromium). When the card's inherited `font-size: 0.35 * unit` strut (Roboto `line-height: 1.6`,
+        // 1.1418 em above baseline) exceeds that baseline (scale > ~1.75), the host grows vertically and pushes the
+        // 48 px inner button down by the difference (at scale 2 / unit 80: +4.03 px top offset, 52.03 px row height).
         private const val BUTTON_SIZE = 48f
-        private const val BUTTON_BASELINE = 28.67f
+        private const val BUTTON_BASELINE = 27.94f
         private const val STRUT_ABOVE_EM = 1.1418f
 
         fun buttonTopOffset(unit: Float): Float {

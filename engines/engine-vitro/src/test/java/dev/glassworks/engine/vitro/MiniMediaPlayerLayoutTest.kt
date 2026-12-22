@@ -206,11 +206,12 @@ class MiniMediaPlayerLayoutTest {
                 controls(flow = false), floatArrayOf(16f, 16f, 16f, 16f), 0f, false, false,
             ),
         )
-        // At scale 2.0 (font 28 px), ha-icon-button grows to 51.30 px tall and 80 px wide (probe: card height 266.19).
-        assertEquals(266.2f, s20.height, 0.1f)
-        box(s20.at(MmpStrip.POWER), 403f, 56.15f, 80f, 51.3f)
-        box(s20.at(MmpControl.MUTE).single(), 113f, 146.6f, 80f, 51.3f)
-        assertEquals(3.30f, MmpLayout.buttonTopOffset(80f), 0.05f)
+        // At scale 2.0 (font 28 px), ha-icon-button grows to 52.03 px tall and 80 px wide in GeckoView (b004: 4.03 px
+        // baseline offset, 52.03 px row height, card height 267.00 at 1px device border / 267.66 at 1px CSS border).
+        assertEquals(267.66f, s20.height, 0.1f)
+        box(s20.at(MmpStrip.POWER), 403f, 55.78f, 80f, 52.03f)
+        box(s20.at(MmpControl.MUTE).single(), 113f, 146.6f, 80f, 52.03f)
+        assertEquals(4.03f, MmpLayout.buttonTopOffset(80f), 0.05f)
         assertEquals(0f, MmpLayout.buttonTopOffset(60f), 0.01f)
     }
 }
