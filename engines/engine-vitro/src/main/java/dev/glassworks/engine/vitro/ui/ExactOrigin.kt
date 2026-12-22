@@ -110,14 +110,15 @@ internal object ExactOrigin {
      * fraction changes and whose whole-px bounds don't would otherwise keep its content, since View skips measure and
      * layout at the same specs and bounds. Flags only: no layout request up the tree, no allocation.
      */
-    fun give(child: View, f: Float, exactWidthPx: Float = Float.NaN) {
+    fun give(child: View, f: Float, exactWidthPx: Float = Float.NaN, widthKnown: Boolean = false) {
         val c = child.layoutParams as? Carrier ?: return
         // A stack card's exact width (#2919) is read the same way: a new one lays it out again too.
         val p = c as? CarrierParams
         val sameWidth = p == null || p.exactWidthPx == exactWidthPx || (p.exactWidthPx.isNaN() && exactWidthPx.isNaN())
-        if (c.originFraction == f && sameWidth) return
+        if (c.originFraction == f && sameWidth && (p == null || p.widthKnown == widthKnown)) return
         c.originFraction = f
         p?.exactWidthPx = exactWidthPx
+        p?.widthKnown = widthKnown
         relayout(child)
     }
 
@@ -202,6 +203,16 @@ internal object ExactOrigin {
             v = parent
         }
         return null
+    }
+
+    /**
+     * Whether [exactWidthOf] gives [view] GeckoView's width: a section's cell's, or a row's share of one. A row nobody
+     * gave an exact width shares its own whole px ([CarrierParams.widthKnown]).
+     */
+    fun knowsWidth(view: View): Boolean {
+        val lp = generateSequence(view) { it.parent as? View }.takeWhile { it !is VitroView }
+            .map { it.layoutParams }.firstOrNull { it is HaGridLayout.LayoutParams || it is CarrierParams }
+        return lp is HaGridLayout.LayoutParams || lp is CarrierParams && lp.widthKnown
     }
 
     /**
@@ -411,6 +422,9 @@ internal class CarrierParams : LinearLayout.LayoutParams, ExactOrigin.Carrier {
 
     /** The card's exact width, device px, as the stack shares it ([HorizontalStackRow]); NaN when it isn't known. */
     var exactWidthPx = Float.NaN
+
+    /** Whether [exactWidthPx] is a share of an exact width, not of the row's whole px. */
+    var widthKnown = false
 
     constructor(width: Int, height: Int) : super(width, height)
     constructor(source: android.view.ViewGroup.LayoutParams) : super(source)

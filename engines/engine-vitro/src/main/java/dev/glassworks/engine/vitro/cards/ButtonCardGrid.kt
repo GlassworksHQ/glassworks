@@ -469,8 +469,9 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         val gap = rowGap?.let { if (it.unit == "%") return Float.NaN else geckoPaddingPx(it, 0f, dp) } ?: 0f
         val heights = flow.associateWith { v ->
             val p = v.layoutParams as Params
-            val margins = p.margins.takeIf { it.size == 4 }?.let { m -> listOf(m[0], m[2]).sumOf { if (it.isAuto) 0.0 else (it.px(0f, p.fontPx) * dp).toDouble() }.toFloat() } ?: 0f
+            val margins = p.margins.takeIf { it.size == 4 }?.let { m -> listOf(m[0], m[2]).sumOf { if (it.isAuto) 0.0 else (it.px(Float.NaN, p.fontPx) * dp).toDouble() }.toFloat() } ?: 0f
             val own = p.cssHeight?.takeIf { it.unit != "%" }
+            // NaN with a vertical margin in %, which is drawn as 0.
             margins + when {
                 own != null -> own.px(0f, p.fontPx) * dp
                 v is TextView -> v.exactTextOf(p)

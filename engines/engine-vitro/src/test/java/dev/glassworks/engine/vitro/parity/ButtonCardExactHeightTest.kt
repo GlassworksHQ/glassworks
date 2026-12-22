@@ -17,9 +17,13 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.testContext
 import dev.glassworks.engine.vitro.testTheme
+import dev.glassworks.engine.vitro.ui.CarrierParams
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
+import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -150,6 +154,43 @@ class ButtonCardExactHeightTest {
         grid.pass(486)
         assertEquals(71.7, exact(stack.children.single()), 0.01)
         assertEquals(73.7, exact(stack), 0.01)
+    }
+
+    @Test fun aRowsShareOfAWidthNobodyKnowsIsNotExactEither() {
+        // A third of 1024 px less the gaps is 338.667 px in HA and 338 here: the row shares the 338, not the exact width.
+        val json = """{"icon":"mdi:home","name":"Lamp"}"""
+        fun row(vararg cards: View) = HorizontalStackRow(activity, 8).apply { cards.forEach(::addView) }
+        fun stack(vararg cards: View) = ExactStackColumn(activity).apply { for (c in cards) addView(c, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        fun masonry(card: View) = MasonryColumnsLayout(activity, 1000).apply { for (v in listOf(card, View(activity), View(activity))) addView(stack(v)) }
+        for (n in 1..2) {
+            val buttons = List(n) { button(json) }
+            val row = row(*Array(n) { stack(buttons[it]) })
+            masonry(row).pass(1024)
+            assertEquals(341, row.width)
+            for (b in buttons) {
+                assertTrue("$n in a masonry column: ${exact(b)}", exact(b).isNaN())
+                assertEquals("the row still shares its px", (341f - 8 * (n - 1)) / n, ((b.parent as View).layoutParams as CarrierParams).exactWidthPx, 1e-3f)
+            }
+        }
+        // A `grid` card's columns are its own: a third of 486 px less two gaps, laid out in whole px.
+        val inGrid = button(json)
+        GridCardLayout(activity, 3, 12, false).apply { for (v in listOf(row(inGrid), View(activity), View(activity))) addView(v) }.inCell(487)
+        assertTrue("in a grid card: ${exact(inGrid)}", exact(inGrid).isNaN())
+        // In a section's cell the shares are exact, a row in a row's too: 4% and 40% of 239 px and of 115.5.
+        val (one, two) = button(json) to button(json)
+        row(row(one, View(activity)), two).inCell(486)
+        assertEquals(2 * 9.55 + 2 + 94.8 + 33, exact(two), 0.06)
+        assertEquals(2 * 4.6 + 2 + 45.4 + 33, exact(one), 0.06)
+    }
+
+    @Test fun whatVitroDoesntDrawAsHaIsNotExact() {
+        fun card(more: String) = exact(button("""{"show_icon":false,"name":"Lamp",$more}""").inCell(486))
+        for (name in listOf("""{"margin-top":"5%"}""", """{"padding":"5% 0"}""")) assertTrue(name, card(""""styles":{"name":[$name]}""").isNaN())
+        assertTrue("7.1.1 returns the blank card before its ratio's box", exact(button("""{"color_type":"blank-card","aspect_ratio":"3/1"}""").inCell(486)).isNaN())
+        // `pre-line` collapses blanks, not a new line.
+        val style = """"styles":{"card":[{"padding":"0"}],"custom_fields":{"a":[{"white-space":"pre-line"}]}}"""
+        assertEquals(35.0, card(""""custom_fields":{"a":"  "},$style"""), 0.01)
+        assertTrue("a new line keeps its line", card(""""custom_fields":{"a":" \n "},$style""").let { it.isNaN() || it > 60 })
     }
 
     @Test fun aPictureInACellOfUnknownWidthIsNotExact() {

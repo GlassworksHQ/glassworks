@@ -388,7 +388,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             else -> Gravity.CENTER_HORIZONTAL
         } or Gravity.CENTER_VERTICAL
         // Blanks alone collapse, unless `white-space` keeps them.
-        val empty = value.isEmpty() || !whiteSpace.startsWith("pre") && whiteSpace != "break-spaces" && value.all { it in " \t\n\r\u000C" }
+        val blanks = when (whiteSpace) { "pre", "pre-wrap", "break-spaces" -> ""; "pre-line" -> " \t\r\u000C"; else -> " \t\n\r\u000C" }
+        val empty = value.all { it in blanks }
         tv.text = if (empty) "" else transform(value, st.transform)
         tv.alpha = decls["opacity"]?.let { opacity(it.value) } ?: 1f
         decls["background-color"]?.let { resolveColor(it.value, vars) }?.let { bg ->
@@ -401,8 +402,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val normal = st.lineHeight == null || st.lineHeight.trim() == "normal"
         val (extraTop, extraBottom) = if (normal && !empty) normalLines(tv) else 0 to 0
         tv.setPadding(px(pad[3].px(0f, sp)), px(pad[0].px(0f, sp)) + extraTop, px(pad[1].px(0f, sp)), px(pad[2].px(0f, sp)) + extraBottom)
-        // Its lines are whole device px, its paddings may not be; a line height of its own isn't worked out.
-        val exactPad = (pad[0].px(0f, sp) + pad[2].px(0f, sp)) * ctx.dp - px(pad[0].px(0f, sp)) - px(pad[2].px(0f, sp))
+        // Its lines are whole device px, its paddings may not be; a line height of its own isn't worked out, nor a % padding (drawn as 0).
+        val exactPad = (pad[0].px(Float.NaN, sp) + pad[2].px(Float.NaN, sp)) * ctx.dp - px(pad[0].px(0f, sp)) - px(pad[2].px(0f, sp))
         (tv.layoutParams as? ButtonGridLayout.Params)?.textRemainder = if (normal || empty) exactPad else Float.NaN
     }
 
@@ -713,8 +714,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // Whatever height a stretch gives it: View's measure cache answers the next measure at its own.
         slotPx = hostH?.takeIf { aspectRatio == null && (cardHeight?.let { it.unit == "%" } ?: sectionMode) } ?: -1
         val fixed = cardHeight?.takeIf { it.unit != "%" }?.let { it.px(0f, BASE_FONT_PX) * ctx.dp }
-        ownExactPx = if (surface.failure != null || surface.visibility == GONE) Float.NaN else
-            grid.exactCardHeight(wCss, exactW != null, cardPadding, surface.contentInsets, aspectRatio, fixed, cardMinHeight?.let { it.px(0f) * ctx.dp })
+        ownExactPx = if (surface.failure != null || surface.visibility == GONE || blank && aspectRatio != null) Float.NaN else
+            grid.exactCardHeight(wCss, exactW != null && ExactOrigin.knowsWidth(this), cardPadding, surface.contentInsets, aspectRatio, fixed, cardMinHeight?.let { it.px(0f) * ctx.dp })
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
