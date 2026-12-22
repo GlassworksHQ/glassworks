@@ -1080,7 +1080,11 @@
     { "what": "a tile's trend graph of 0 hours: HA's window collapses", "route": "frontend",
       "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph", "hours_to_show": 0 }] } },
     { "what": "an empty string is ambiguous for a strict false check", "route": "frontend",
-      "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph", "detail": "" }] } }
+      "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph", "detail": "" }] } },
+    { "what": "#3354: markdown card with tap, hold and double-tap actions stays native", "route": "native",
+      "card": { "type": "markdown", "content": "Tap or visit [Kitchen](/kitchen).", "tap_action": { "action": "navigate", "navigation_path": "/dashboard/home" }, "hold_action": { "action": "perform-action", "perform_action": "homeassistant.restart" }, "double_tap_action": { "action": "more-info", "entity": "sensor.temp" } } },
+    { "what": "#3354: picture card with tap, hold and double-tap actions stays native", "route": "native",
+      "card": { "type": "picture", "image": "/local/rooms/kitchen.jpg", "tap_action": { "action": "navigate", "navigation_path": "/dashboard/kitchen" }, "hold_action": { "action": "more-info", "entity": "light.kitchen" }, "double_tap_action": { "action": "perform-action", "perform_action": "light.toggle", "target": { "entity_id": "light.kitchen" } } } }
   ],
   "views": [
     { "what": "sections with a large maximum", "route": "native",

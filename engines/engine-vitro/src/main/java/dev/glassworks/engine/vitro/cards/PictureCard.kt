@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -35,9 +36,12 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
+import dev.glassworks.engine.vitro.ui.hasConfiguredAction
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import java.util.Locale
@@ -311,22 +315,37 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     /**
-     * hui-picture-card's `image_entity` and `alt_text` (frontend 20261125.1, hui-picture-card.ts:134-270): an image
+     * hui-picture-card's `image_entity`, `alt_text` and actions (frontend 20261125.6, hui-picture-card.ts): an image
      * entity's picture (`computeImageUrl`, none without its `access_token`), a person's `entity_picture` (else the
-     * card's `image`), any other entity's the card's `image`; HA's warning while the entity doesn't exist; a tap that
-     * opens its More Info unless `tap_action` says otherwise. The picture's `alt` is `alt_text`, else the entity's name.
+     * card's `image`), any other entity's the card's `image`; HA's warning while the entity doesn't exist; tap, hold
+     * and double-tap actions (`tap_action` defaults to `more-info` when `image_entity` is set, else `none`; #3354).
+     * The picture's `alt` is `alt_text`, else the entity's name.
      */
     private fun bindImageEntity(imageEntity: String?, staticImage: String?, showPicture: (String?) -> Unit) {
         val alt = config.raw.text("alt_text")
+        val defaultTap = if (imageEntity != null) "more-info" else "none"
+        val interactive = (imageEntity != null && config.raw.optJSONObject("tap_action") == null) ||
+            hasConfiguredAction(config.raw, "tap_action") ||
+            hasConfiguredAction(config.raw, "hold_action") ||
+            hasConfiguredAction(config.raw, "double_tap_action")
+        if (interactive) {
+            bindHaActions(ctx, config.raw, imageEntity, defaultTap = defaultTap, defaultHold = "none")
+            isClickable = true
+            isFocusable = true
+            applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+            VitroAccess.role(this, A11yRole.BUTTON)
+        } else {
+            VitroAccess.role(this, A11yRole.IMAGE)
+            isFocusable = false
+        }
         if (imageEntity == null) {
-            alt?.let { contentDescription = it }
+            contentDescription = when {
+                alt != null -> alt
+                interactive -> pictureFileName(staticImage)
+                else -> null
+            }
             return
         }
-        isClickable = true
-        // setConfig's `{tap_action: {action: "more-info"}, ...config}`: an explicit `tap_action: {}` stays, and
-        // handleAction finds no action in it, so it does nothing.
-        val tap = config.raw.optJSONObject("tap_action")?.let { ActionConfig.parse(it, "none") } ?: ActionConfig("more-info")
-        setGuardedClickListener { ctx.performAction(tap, imageEntity) }
         observe(imageEntity) { s ->
             // The picture's `alt`: `alt_text`, else the entity's name (formatEntityName); while HA has no such entity,
             // its id, as picture-entity names a bare picture. HA's warning then takes the card's place.
@@ -339,6 +358,13 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             }
             showPicture(pic)
         }
+    }
+
+    /** The last path segment of [url] ("kitchen.jpg"), decoded; null for a `data:` image, which has no file. */
+    private fun pictureFileName(url: String?): String? {
+        if (url == null || url.trimStart().startsWith("data:")) return null
+        val name = url.substringBefore('#').substringBefore('?').trimEnd('/').substringAfterLast('/')
+        return runCatching { java.net.URLDecoder.decode(name, "UTF-8") }.getOrDefault(name).ifBlank { null }
     }
 
     /**

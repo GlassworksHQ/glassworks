@@ -76,12 +76,6 @@
         "call-service": {"keys": {"action": "any", "perform_action": "any", "service": "any", "data": "any", "service_data": "any", "target": "any", "confirmation": "@confirmation"}}
       }
     },
-    "noAction": {
-      "by": "action",
-      "default": "none",
-      "why": "Vitro doesn't run this action on this card",
-      "cases": {"none": {"keys": {"action": "any"}}}
-    },
     "miniGraphAction": {
       "by": "action",
       "default": "more-info",
@@ -865,12 +859,6 @@
     "stateLabelStyle": {
       "keys": {"left": "@elementPosition", "top": "@elementPosition", "opacity": {"range": [0, 1]}, "font-size": "@cssPx", "color": "@cssColorLiteral", "width": "@elementSize", "height": "@elementSize", "transform": "@elementTransform"},
       "why": "Vitro reads only a state label's left, top, width, height, opacity, font-size, color and 2D transform"
-    },
-    "unboundAction": {
-      "by": "action",
-      "default": "none",
-      "why": "the picture card binds no actions natively (it has no entity to bind them to)",
-      "cases": {"none": {"keys": {"action": "any"}}}
     },
     "pictureGlanceEntity": {
       "anyOf": [
@@ -1941,9 +1929,9 @@
         "card_size": {"range": [null, null], "numberOnly": true},
         "entity_id": "any",
         "entity_ids": "any",
-        "tap_action": "@noAction",
-        "hold_action": "@noAction",
-        "double_tap_action": "@noAction"
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
       }
     },
     "todo-list": "@todoOptions",
@@ -1994,9 +1982,9 @@
         "image": "@imageUrl",
         "image_entity": {"entity": ["*"]},
         "alt_text": "text",
-        "tap_action": "@unboundAction",
-        "hold_action": "@unboundAction",
-        "double_tap_action": "@unboundAction"
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
       }
     },
     "picture-entity": {

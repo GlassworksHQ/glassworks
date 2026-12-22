@@ -1053,18 +1053,6 @@
           }
         }
       },
-      "noAction": {
-        "by": "action",
-        "default": "none",
-        "why": "Vitro doesn't run this action on this card",
-        "cases": {
-          "none": {
-            "keys": {
-              "action": "any"
-            }
-          }
-        }
-      },
       "miniGraphAction": {
         "by": "action",
         "default": "more-info",
@@ -1302,8 +1290,43 @@
         "list": "text",
         "note": "HA 2026.12 hui-generic-entity-row passes secondary_info straight to state-display after migrateSecondaryInfoConfig: legacy values, last_changed/last_updated/last_triggered, name parts (area_name, device_name, parent_device_name, floor_name), attribute names, empty string/list, and lists of them. device_class is the integration's translated name for the class (computeAttributeValueDisplay), as HaStateDisplay writes it."
       },
+      "timeFormat": {
+        "anyOf": [
+          {
+            "values": [
+              "relative",
+              "total",
+              "date",
+              "time",
+              "datetime"
+            ]
+          },
+          {
+            "keys": {
+              "type": {
+                "values": [
+                  "relative",
+                  "total",
+                  "date",
+                  "time",
+                  "datetime"
+                ]
+              },
+              "style": {
+                "values": [
+                  "short",
+                  "long"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        ],
+        "why": "a timestamp format Home Assistant doesn't have"
+      },
       "rowTimeFormat": {
-        "why": "a timestamp format Home Assistant doesn't have",
         "anyOf": [
           "@timeFormat",
           {
@@ -1311,7 +1334,8 @@
               ""
             ]
           }
-        ]
+        ],
+        "why": "a timestamp format Home Assistant doesn't have"
       },
       "plainRow": {
         "keys": {
@@ -1630,6 +1654,26 @@
             }
           }
         ]
+      },
+      "badgeColor": {
+        "anyOf": [
+          "@cssColor",
+          {
+            "values": [
+              "state",
+              "none",
+              "",
+              "light-grey",
+              "dark-grey",
+              "primary-text",
+              "secondary-text"
+            ]
+          },
+          {
+            "pattern": "^var\\(--(primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled)-color\\)$"
+          }
+        ],
+        "why": "a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default"
       },
       "glanceEntity": {
         "anyOf": [
@@ -2735,18 +2779,6 @@
         },
         "why": "Vitro reads only a state label's left, top, width, height, opacity, font-size, color and 2D transform"
       },
-      "unboundAction": {
-        "by": "action",
-        "default": "none",
-        "why": "the picture card binds no actions natively (it has no entity to bind them to)",
-        "cases": {
-          "none": {
-            "keys": {
-              "action": "any"
-            }
-          }
-        }
-      },
       "pictureGlanceEntity": {
         "anyOf": [
           {
@@ -3006,6 +3038,63 @@
             ]
           }
         }
+      },
+      "stateEntity": {
+        "entity": [
+          "alarm_control_panel",
+          "alert",
+          "automation",
+          "binary_sensor",
+          "button",
+          "calendar",
+          "camera",
+          "climate",
+          "counter",
+          "cover",
+          "date",
+          "datetime",
+          "device_tracker",
+          "event",
+          "fan",
+          "group",
+          "humidifier",
+          "image",
+          "input_boolean",
+          "input_button",
+          "input_datetime",
+          "input_number",
+          "input_select",
+          "input_text",
+          "lawn_mower",
+          "light",
+          "lock",
+          "media_player",
+          "notify",
+          "number",
+          "person",
+          "plant",
+          "remote",
+          "scene",
+          "schedule",
+          "script",
+          "select",
+          "sensor",
+          "siren",
+          "sun",
+          "switch",
+          "text",
+          "time",
+          "timer",
+          "todo",
+          "update",
+          "vacuum",
+          "valve",
+          "water_heater",
+          "weather",
+          "zone"
+        ],
+        "why": "a domain whose state HA may show differently",
+        "note": "Where HA writes an entity's state: a view's and a heading's badges through state-display (a light's brightness, a fan's speed, a cover's and a valve's state and position, a climate's state and temperature, a humidifier's state and humidity, a timer's countdown, an update's status, a timestamp domain's relative time), a glance (a timestamp domain's relative time, else formatEntityState) and a button card's show_state (formatEntityState: a timestamp domain's date and time). Compared in view-badges-domains, heading-badges, heading-badges-options, heading-badges-domains, heading-badges-times, heading-badges-dates, glance-timestamp-domains, glance-dates, glance-pictures and button-state-times"
       },
       "entityBadge": {
         "keys": {
@@ -3931,7 +4020,7 @@
             "pattern": "^[a-z0-9_.*-]+$"
           }
         ],
-        "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 \u00b0C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation"
+        "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 °C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation"
       },
       "autoEntitiesRule": {
         "keys": {
@@ -4679,7 +4768,7 @@
           "grid-template-columns": {
             "pattern": "^\\s*(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\))(?:\\s+(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\)))*\\s*$",
             "why": "tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat()",
-            "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, \u2026). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
+            "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, …). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
           },
           "grid-gap": {
             "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)\\s*$",
@@ -4730,119 +4819,6 @@
           "margin": "@cssBox",
           "padding": "@cssBox"
         }
-      },
-      "timeFormat": {
-        "anyOf": [
-          {
-            "values": [
-              "relative",
-              "total",
-              "date",
-              "time",
-              "datetime"
-            ]
-          },
-          {
-            "keys": {
-              "type": {
-                "values": [
-                  "relative",
-                  "total",
-                  "date",
-                  "time",
-                  "datetime"
-                ]
-              },
-              "style": {
-                "values": [
-                  "short",
-                  "long"
-                ]
-              }
-            },
-            "required": [
-              "type"
-            ]
-          }
-        ],
-        "why": "a timestamp format Home Assistant doesn't have"
-      },
-      "badgeColor": {
-        "anyOf": [
-          "@cssColor",
-          {
-            "values": [
-              "state",
-              "none",
-              "",
-              "light-grey",
-              "dark-grey",
-              "primary-text",
-              "secondary-text"
-            ]
-          },
-          {
-            "pattern": "^var\\(--(primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled)-color\\)$"
-          }
-        ],
-        "why": "a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default"
-      },
-      "stateEntity": {
-        "entity": [
-          "alarm_control_panel",
-          "alert",
-          "automation",
-          "binary_sensor",
-          "button",
-          "calendar",
-          "camera",
-          "climate",
-          "counter",
-          "cover",
-          "date",
-          "datetime",
-          "device_tracker",
-          "event",
-          "fan",
-          "group",
-          "humidifier",
-          "image",
-          "input_boolean",
-          "input_button",
-          "input_datetime",
-          "input_number",
-          "input_select",
-          "input_text",
-          "lawn_mower",
-          "light",
-          "lock",
-          "media_player",
-          "notify",
-          "number",
-          "person",
-          "plant",
-          "remote",
-          "scene",
-          "schedule",
-          "script",
-          "select",
-          "sensor",
-          "siren",
-          "sun",
-          "switch",
-          "text",
-          "time",
-          "timer",
-          "todo",
-          "update",
-          "vacuum",
-          "valve",
-          "water_heater",
-          "weather",
-          "zone"
-        ],
-        "why": "a domain whose state HA may show differently",
-        "note": "Where HA writes an entity's state: a view's and a heading's badges through state-display (a light's brightness, a fan's speed, a cover's and a valve's state and position, a climate's state and temperature, a humidifier's state and humidity, a timer's countdown, an update's status, a timestamp domain's relative time), a glance (a timestamp domain's relative time, else formatEntityState) and a button card's show_state (formatEntityState: a timestamp domain's date and time). Compared in view-badges-domains, heading-badges, heading-badges-options, heading-badges-domains, heading-badges-times, heading-badges-dates, glance-timestamp-domains, glance-dates, glance-pictures and button-state-times"
       }
     },
     "common": {
@@ -5631,9 +5607,9 @@
           },
           "entity_id": "any",
           "entity_ids": "any",
-          "tap_action": "@noAction",
-          "hold_action": "@noAction",
-          "double_tap_action": "@noAction"
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action"
         }
       },
       "todo-list": "@todoOptions",
@@ -5796,9 +5772,9 @@
             ]
           },
           "alt_text": "text",
-          "tap_action": "@unboundAction",
-          "hold_action": "@unboundAction",
-          "double_tap_action": "@unboundAction"
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action"
         }
       },
       "picture-entity": {
@@ -7504,7 +7480,7 @@
         }
       },
       "custom:clock-weather-card": {
-        "note": "clock-weather-card 3.1.0 (ClockWeatherCardView, cards/ClockWeatherCard.kt and cards/ClockWeatherCardModel.kt, ported from its source at the v3.1.0 tag): the header with its default rows (the weather icon, the temperature and condition, the clock and the date), the forecast strip with the precipitation chance and sunrise and sunset, and the forecast list's temperature bars, in the card's still Meteocons. Parity cases clock-weather-card*. Animated icons, custom header rows and segments, `additional_sensors`, the strip's other attributes, time patterns and font sizes, and the list's row height, bar thickness and other attributes go to the island. The v2 keys 3.x ignores (`forecast_rows`, `time_format`, \u2026) are allowed",
+        "note": "clock-weather-card 3.1.0 (ClockWeatherCardView, cards/ClockWeatherCard.kt and cards/ClockWeatherCardModel.kt, ported from its source at the v3.1.0 tag): the header with its default rows (the weather icon, the temperature and condition, the clock and the date), the forecast strip with the precipitation chance and sunrise and sunset, and the forecast list's temperature bars, in the card's still Meteocons. Parity cases clock-weather-card*. Animated icons, custom header rows and segments, `additional_sensors`, the strip's other attributes, time patterns and font sizes, and the list's row height, bar thickness and other attributes go to the island. The v2 keys 3.x ignores (`forecast_rows`, `time_format`, …) are allowed",
         "required": [
           "entity"
         ],
@@ -7567,7 +7543,7 @@
         }
       },
       "custom:modern-circular-gauge": {
-        "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt and cards/McgDial.kt): the standard 270\u00b0 ring filling its slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, and its countdown to a timestamp sensor's time (McgCountdown). Parity cases modern-circular-gauge*. A timer, button or scene (their countdowns), templates, the half and full gauges, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
+        "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt and cards/McgDial.kt): the standard 270° ring filling its slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, and its countdown to a timestamp sensor's time (McgCountdown). Parity cases modern-circular-gauge*. A timer, button or scene (their countdowns), templates, the half and full gauges, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
         "keys": {
           "entity": {
             "entity": [
@@ -7643,7 +7619,7 @@
             "values": [
               "standard"
             ],
-            "why": "Vitro draws the standard 270\u00b0 gauge only"
+            "why": "Vitro draws the standard 270° gauge only"
           },
           "header_position": {
             "values": [

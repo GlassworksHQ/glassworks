@@ -312,7 +312,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.action.cases.fire-dom-event.why` | a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page |
 | `defs.namePart.why` | a name part HA's name picker doesn't write |
 | `defs.entitylessAction.why` | a card without an entity has nothing to toggle or show More-Info for |
-| `defs.noAction.why` | Vitro doesn't run this action on this card |
 | `defs.miniGraphAction.why` | mini-graph-card runs only more-info, navigate, url and call-service (handleClick.js) |
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
@@ -363,7 +362,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.stateIconStyle.why` | Vitro reads only a state icon's left, top, width, height, opacity, --mdc-icon-size, transform and (ignored) color |
 | `defs.iconElementStyle.why` | Vitro reads only an icon's left, top, width, height, opacity, --mdc-icon-size, color and 2D transform |
 | `defs.stateLabelStyle.why` | Vitro reads only a state label's left, top, width, height, opacity, font-size, color and 2D transform |
-| `defs.unboundAction.why` | the picture card binds no actions natively (it has no entity to bind them to) |
 | `defs.pictureGlanceEntity.anyOf[1].keys.show_state.why` | Vitro draws no state under the icons |
 | `defs.serviceButton.why` | HA's service button needs an action or a service |
 | `defs.serviceButtonAction.why` | HA's service button shows an error for an action without a domain and an action name |
