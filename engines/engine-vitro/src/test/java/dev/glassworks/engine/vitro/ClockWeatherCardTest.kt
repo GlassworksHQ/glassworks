@@ -99,7 +99,7 @@ class ClockWeatherCardTest {
         val rows = m.visibleRows(hours, true, 4, now, sun, "°C")
         assertEquals("Now", rows.first().label)
         val items = m.stripItems(rows, false, sun, now)
-        assertEquals(listOf("Now", "11:00 AM", "12:00 PM", "12:30 PM"), items.map { it.label })
+        assertEquals(listOf("Now", "11:00 AM", "12:00 PM", "12:30 PM"), items.map { it.label })
         // 4 % rounds to 0 and hides; 15 % rounds half up to 20 %.
         assertEquals(listOf(null, "20%", null, null), items.map { it.attribute })
         assertEquals(false, items[3].sunrise)
@@ -167,11 +167,11 @@ class ClockWeatherCardTest {
         activity.setContentView(host)
         host.addView(view)
         ShadowLooper.idleMainLooper()
-        assertEquals("10:08 AM", view.timeView.text.toString())
+        assertEquals("10:08 AM", view.timeView.text.toString())
         assertTrue(view.ticking)
         clock += 60_000L
         ShadowLooper.idleMainLooper(60_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
-        assertEquals("10:09 AM", view.timeView.text.toString())
+        assertEquals("10:09 AM", view.timeView.text.toString())
         // Detached: the timer is released, and nothing redraws the clock any more.
         host.removeView(view)
         assertFalse(view.ticking)
@@ -180,11 +180,11 @@ class ClockWeatherCardTest {
         assertEquals(java.time.Duration.ZERO, org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).nextScheduledTaskTime)
         clock += 60_000L
         ShadowLooper.idleMainLooper(120_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
-        assertEquals("10:09 AM", view.timeView.text.toString())
+        assertEquals("10:09 AM", view.timeView.text.toString())
         // Back: the time at once, and the timer again.
         host.addView(view)
         ShadowLooper.idleMainLooper()
-        assertEquals("10:10 AM", view.timeView.text.toString())
+        assertEquals("10:10 AM", view.timeView.text.toString())
         assertTrue(view.ticking)
     }
 
@@ -204,15 +204,15 @@ class ClockWeatherCardTest {
         activity.setContentView(host)
         host.addView(view)
         ShadowLooper.idleMainLooper()
-        assertEquals("10:08 AM", view.timeView.text.toString())
+        assertEquals("10:08 AM", view.timeView.text.toString())
         val minute = now + 60_000L
         reads += minute - 1
         clock = minute
         ShadowLooper.idleMainLooper(30_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
-        assertEquals("10:08 AM", view.timeView.text.toString())
+        assertEquals("10:08 AM", view.timeView.text.toString())
         clock = minute + 2
         ShadowLooper.idleMainLooper(5L, java.util.concurrent.TimeUnit.MILLISECONDS)
-        assertEquals("10:09 AM", view.timeView.text.toString())
+        assertEquals("10:09 AM", view.timeView.text.toString())
     }
 
     @Test
@@ -1008,7 +1008,7 @@ class ClockWeatherCardTest {
         assertTrue("the strip was rebuilt", after === scroll)
         assertTrue("its items were rebuilt", (after.getChildAt(0) as android.view.ViewGroup).getChildAt(0) === firstItem)
         assertEquals(60, after.scrollX)
-        assertEquals("10:09 AM", view.timeView.text.toString().replace(' ', ' '))
+        assertEquals("10:09 AM", view.timeView.text.toString())
     }
 
     @Test

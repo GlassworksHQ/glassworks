@@ -175,11 +175,8 @@ internal object WeatherForecastHelpers {
         return grouped.values.toList()
     }
 
-    /**
-     * HA's hourly time label (`formatTime`), replacing ICU's narrow no-break space (U+202F) with a normal space
-     * so labels match GeckoView's spacing and width.
-     */
-    fun forecastTimeLabel(ms: Long): String = HaFormat.formatTime(ms).replace('\u202F', ' ')
+    /** HA's hourly time label (`formatTime`). */
+    fun forecastTimeLabel(ms: Long): String = HaFormat.formatTime(ms)
 
     /** HA's weekday short label (`formatDateWeekdayShort`). */
     fun forecastDayLabel(ms: Long): String = HaFormat.formatDateWeekdayShort(ms)

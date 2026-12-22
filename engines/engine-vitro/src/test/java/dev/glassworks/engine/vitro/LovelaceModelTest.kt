@@ -28,7 +28,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.HaGridSize
-import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.ViewBadge
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -883,31 +883,24 @@ class LovelaceModelTest {
     }
 
     @Test
-    fun badgeTextShowsStateAndOptionallyTheName() {
-        val home = EntityState("person.alex", "home", mapOf("friendly_name" to "Alex"))
-        assertEquals("Home", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex"}"""), home))
-        assertEquals("Alex · Home", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex", "show_name": true}"""), home))
-        assertEquals("Al · Home", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex", "name": "Al"}"""), home))
-        assertEquals("Alex", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex", "show_name": true, "show_state": false}"""), home))
-    }
-
-    @Test
     fun badgeLinesStackTheNameAboveTheStateOnlyWhenTheNameShows() {
         val temp = EntityState("sensor.outdoor", "7.4", mapOf("friendly_name" to "Outdoor temperature", "unit_of_measurement" to "°C"))
-        assertEquals(null to "7.4\u00A0°C", VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor"}"""), temp))
+        assertEquals(null to "7.4\u00A0°C", ViewBadge.lines(badge("""{"type": "entity", "entity": "sensor.outdoor"}"""), temp))
         assertEquals(
             "Outdoor temperature" to "7.4\u00A0°C",
-            VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true}"""), temp),
+            ViewBadge.lines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true}"""), temp),
         )
-        assertEquals("Out" to "7.4\u00A0°C", VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Out"}"""), temp))
+        // `show_name` is false by default, whatever `name` says (hui-entity-badge's DEFAULT_CONFIG).
+        assertEquals(null to "7.4\u00A0°C", ViewBadge.lines(badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Out"}"""), temp))
+        assertEquals("Out" to "7.4\u00A0°C", ViewBadge.lines(badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Out", "show_name": true}"""), temp))
         assertEquals(
             "Outdoor temperature" to null,
-            VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true, "show_state": false}"""), temp),
+            ViewBadge.lines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true, "show_state": false}"""), temp),
         )
         // Icon only: neither line.
         assertEquals(
             null to null,
-            VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_icon": true, "show_name": false, "show_state": false}"""), temp),
+            ViewBadge.lines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_icon": true, "show_name": false, "show_state": false}"""), temp),
         )
     }
 

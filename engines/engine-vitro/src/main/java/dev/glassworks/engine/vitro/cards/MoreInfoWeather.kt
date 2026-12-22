@@ -530,8 +530,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 val ms = EntityStore.parseIsoEpochSeconds(day.datetime)?.let { (it * 1000).toLong() }
                 label.text = when {
                     ms == null -> ""
-                    // Replace ICU's narrow no-break space (U+202F) with a normal space so "1:00 PM" breaks between time and meridiem as HA does.
-                    hourly -> HaFormat.formatTime(ms).replace('\u202F', ' ')
+                    hourly -> HaFormat.formatTime(ms)
                     dayNight -> HaText.ui(if (day.isDaytime != false) "ui.card.weather.day" else "ui.card.weather.night")
                     else -> HaFormat.formatDateWeekdayShort(ms)
                 }

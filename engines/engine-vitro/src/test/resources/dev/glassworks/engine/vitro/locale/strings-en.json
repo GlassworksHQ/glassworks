@@ -27,6 +27,7 @@
  "state_badge.default.unknown": "Unk",
  "state_badge.person.home": "Home",
  "state_badge.person.not_home": "Away",
+ "ui.badge.entity.not_found": "Entity not found",
  "ui.card.alarm_control_panel.arm": "Arm",
  "ui.card.alarm_control_panel.arm_away": "Arm away",
  "ui.card.alarm_control_panel.arm_custom_bypass": "Custom bypass",

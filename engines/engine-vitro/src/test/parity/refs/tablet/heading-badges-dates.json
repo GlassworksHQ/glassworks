@@ -1,0 +1,212 @@
+{
+ "case": "heading-badges-dates",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "6e7351204e22507009d0624c2022459e4ed18a7392b40bcbdba3904b2e931ab3",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 382,
+  "y": 16,
+  "width": 516,
+  "height": 42
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 390,
+   "y": 24,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Plan",
+   "x": 4,
+   "y": 3,
+   "w": 31.92,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10:15 PM",
+   "x": 131.63,
+   "y": 4.8,
+   "w": 60.17,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "December 5, 2026",
+   "x": 218.8,
+   "y": 4.8,
+   "w": 114.22,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "6:45 AM",
+   "x": 360.02,
+   "y": 4.8,
+   "w": 52.5,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "In 2 days",
+   "x": 439.52,
+   "y": 4.8,
+   "w": 56.48,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "date.trip": {
+   "s": "2026-12-05",
+   "a": {
+    "friendly_name": "Trip"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "datetime.party": {
+   "s": "2026-11-14T19:30:00+00:00",
+   "a": {
+    "friendly_name": "Party"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "input_datetime.bed": {
+   "s": "22:15:00",
+   "a": {
+    "has_date": false,
+    "has_time": true,
+    "hour": 22,
+    "minute": 15,
+    "second": 0,
+    "timestamp": 80100,
+    "editable": true,
+    "friendly_name": "Bedtime"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "time.alarm": {
+   "s": "06:45:00",
+   "a": {
+    "friendly_name": "Alarm"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "date",
+    "datetime",
+    "input_datetime",
+    "time"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "date": {
+     "_": {
+      "default": "mdi:calendar"
+     }
+    },
+    "datetime": {
+     "_": {
+      "default": "mdi:calendar-clock"
+     }
+    },
+    "time": {
+     "_": {
+      "default": "mdi:clock"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_datetime.entity_component._.state_attributes.day.name": "Day",
+    "component.input_datetime.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_datetime.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_datetime.entity_component._.state_attributes.editable.state.true": "Yes",
+    "component.input_datetime.entity_component._.state_attributes.hour.name": "Hour",
+    "component.input_datetime.entity_component._.state_attributes.minute.name": "Minute",
+    "component.input_datetime.entity_component._.state_attributes.month.name": "Month",
+    "component.input_datetime.entity_component._.state_attributes.second.name": "Second",
+    "component.input_datetime.entity_component._.state_attributes.timestamp.name": "Timestamp",
+    "component.input_datetime.entity_component._.state_attributes.year.name": "Year"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

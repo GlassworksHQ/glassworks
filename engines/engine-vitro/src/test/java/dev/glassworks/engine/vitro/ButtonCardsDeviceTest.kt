@@ -159,6 +159,58 @@ class ButtonCardsDeviceTest {
         }
     }
 
+    /** `.with-fixed-footer .footer { bottom: 0 }`: three rows of buttons in a 150 px card end at its bottom, whole. */
+    @Test
+    @Config(qualifiers = "w960dp-h900dp-hdpi")
+    fun anEntityCardsFooterButtonsEndAtItsBottomHoweverManyRows() {
+        for (id in listOf("light.desk", "switch.fan", "scene.movie")) store.putLocal(EntityState(id, "on", mapOf("friendly_name" to "A longer name")))
+        store.putLocal(EntityState("sensor.living", "21.4", mapOf("friendly_name" to "Living room", "unit_of_measurement" to "°C")))
+        val card = show(dev.glassworks.engine.vitro.cards.EntityCardView(ctx("sections").also { it.cardLayout = "grid" }, LovelaceParser.parseCard(JSONObject(
+            """{"type": "entity", "entity": "sensor.living", "footer": {"type": "buttons", "entities": [
+                {"entity": "light.desk", "show_name": true}, {"entity": "switch.fan", "show_name": true}, {"entity": "scene.movie", "show_name": true}]}}""",
+        ))), 150, 120)
+        val chips = all(card).filterIsInstance<android.widget.TextView>().filter { it.text.toString() == "A longer name" }.map { it.parent as View }
+        assertEquals(3, chips.size)
+        // 32 px each, 8 px apart, 8 px over the bottom border; the first row runs over the top of the card's content.
+        val bottom = card.height - 1 - 12
+        assertEquals(listOf(bottom - 168, bottom - 108, bottom - 48), chips.map { at(card, it).second })
+        assertEquals(listOf(48, 48, 48), chips.map { it.height })
+    }
+
+    /**
+     * A wrapped name's and state's lines, each where GeckoView centers it by its own width, its left rounded to a device px.
+     * In a 45 px button ("December 5, 2026" at 150 px in the device run's `button-state-times`) they were drawn a px right,
+     * and the cut word showed other letters.
+     */
+    @Test
+    fun aWrappedSpansLinesAreEachCenteredByTheirOwnWidth() {
+        store.putLocal(EntityState("sensor.trip", "December 5, 2026", mapOf("friendly_name" to "The long way home")))
+        for (width in listOf(44.667f, 45f, 60f, 90f)) {
+            val card = ButtonCardView(ctx("sections"), LovelaceParser.parseCard(JSONObject("""{"type": "button", "entity": "sensor.trip", "show_state": true}""")))
+            val px = (width * dp).roundToInt()
+            show(card, 90) // attached, then at its own width
+            card.layoutParams = FrameLayout.LayoutParams(px, ViewGroup.LayoutParams.WRAP_CONTENT)
+            repeat(3) { idle() }
+            assertEquals(px, card.width)
+            for (tv in all(card).filterIsInstance<android.widget.TextView>()) {
+                val layout = tv.layout
+                val exact = tv as dev.glassworks.engine.vitro.ui.ExactTextClip
+                assertTrue("${tv.text} wraps in $width", layout.lineCount > 1)
+                val pixels = android.graphics.Bitmap.createBitmap(tv.width + 40, tv.height, android.graphics.Bitmap.Config.ARGB_8888)
+                android.graphics.Canvas(pixels).let { it.translate(20f, 0f); tv.draw(it) }
+                for (line in 0 until layout.lineCount) {
+                    val start = layout.getLineStart(line)
+                    val left = at(card, tv).first + (exact.drawnX(start) ?: (tv.totalPaddingLeft + layout.getPrimaryHorizontal(start)))
+                    assertEquals("$width px, line $line of ${tv.text}", px / 2f - layout.getLineMax(line) / 2f, left, 0.52f)
+                    // And that's where its first letter is drawn: its ink starts up to 3 px into it.
+                    val rows = layout.getLineTop(line) until layout.getLineBottom(line)
+                    val ink = (0 until pixels.width).first { x -> rows.any { y -> android.graphics.Color.alpha(pixels.getPixel(x, y)) > 60 } } - 20 + at(card, tv).first
+                    assertTrue("$width px, line $line of ${tv.text}: drawn from $ink, placed at $left", ink - left in -0.6f..3f)
+                }
+            }
+        }
+    }
+
     /**
      * hui-button-card's `color`, `state_color` and `icon_height` (frontend 20261125.1): `setConfig` makes
      * `state_color: false` a `color: none`, `_computeColor` gives `color` only while the entity is active, the

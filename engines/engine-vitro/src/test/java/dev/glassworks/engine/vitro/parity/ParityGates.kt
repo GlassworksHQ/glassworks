@@ -622,12 +622,26 @@ object ParityGates {
      * box, as the web probe cuts its own box, while [box] keeps the glyphs whole for the ink and shape gates to leave out
      * (VitroDump, RunBox). [inner] and [outer]: what shows read half a device px inside and outside the clip's edges,
      * when a character sits that near one (null: [visible] both ways), each line apart (a "\n" between them), for
-     * [sameButEdge] and [sameLinesButEdge].
+     * [sameButEdge] and [sameLinesButEdge]. [faded]: a fade lies over part of it (the web's dump, [rowEnd]).
      */
     data class Run(
         val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int,
         val color: Int? = null, val weighBox: IntArray? = null, val inner: String? = null, val outer: String? = null,
+        val faded: Boolean = false,
     )
+
+    /**
+     * How the edge of its row leaves [run] with only part of its ink, or null when it doesn't: the row's fade (a
+     * `mask-image`, [Run.faded]) lies over some of it, or a scroller cuts its one line with no "…". The last character
+     * is then a few faint or cut pixels, whose weight and width a fraction of a px swings ("12:" of "12:34 (Paused)"
+     * under a heading's fade: weight -12%, width +18%, for the same picture). Its words and place are still compared.
+     */
+    fun rowEnd(run: Run): String? {
+        if (run.faded) return "faded at its row's end"
+        val shown = norm(run.visible)
+        val whole = norm(run.text)
+        return "cut at its row's end".takeIf { run.lines == 1 && shown.isNotEmpty() && '…' !in shown && shown != whole && shown in whole }
+    }
 
     /**
      * A web run against Vitro's: [vitro] null when no Vitro run shows those words; [problems] in words. On a Vitro run

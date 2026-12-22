@@ -17,11 +17,14 @@ import dev.glassworks.engine.vitro.cards.DatePick
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.HaInputField
+import dev.glassworks.engine.vitro.cards.HaTimeField
 import dev.glassworks.engine.vitro.cards.HaTimeInput
 import dev.glassworks.engine.vitro.cards.InputRows
 import dev.glassworks.engine.vitro.cards.MediaPlayerRow
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -39,6 +42,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.TimeZone
@@ -52,8 +56,14 @@ class InputRowsTest {
     private val calls = ArrayList<String>()
     private val zone = TimeZone.getDefault()
 
-    @Before fun chicago() = TimeZone.setDefault(TimeZone.getTimeZone("America/Chicago"))
-    @After fun back() = TimeZone.setDefault(zone)
+    @Before fun chicago() = at(TimeZone.getTimeZone("America/Chicago"))
+    @After fun back() = at(zone)
+
+    /** The panel's zone, and not the one Vitro kept from an earlier test. */
+    private fun at(zone: TimeZone) {
+        TimeZone.setDefault(zone)
+        HaLocale.deviceZoneChanged(null)
+    }
 
     private val ctx by lazy {
         VitroCardContext(
@@ -272,13 +282,89 @@ class InputRowsTest {
     }
 
     @Test fun theFieldsShareANarrowRowAsHasDo() {
-        fun slots(row: Int, date: Int, time: Int) = InputRows.bothSlots(row, 40, date, time, 4, 32).let { listOf(it.width, it.dateLeft, it.dateWidth, it.timeLeft) }
+        fun slots(row: Int, date: Int, time: Int) = InputRows.bothSlots(row, 40, date, time, 4).let { listOf(it.width, it.dateLeft, it.dateWidth, it.timeLeft) }
         assertEquals("a wide row's stand at its end", listOf(960, 960 - 436, 228, 960 - 204), slots(1000, 228, 204))
         assertEquals("290.67 px: the date gives way", listOf(291, 0, 83, 87), slots(291, 228, 204))
-        assertEquals("116.67 px: they run out of its start", listOf(117, -123, 32, -87), slots(117, 228, 204))
+        assertEquals("116.67 px: the date gives way to nothing, and the time runs out of its start", listOf(117, -91, 0, -87), slots(117, 228, 204))
         assertEquals("half the row at most", 146, InputRows.dateWidth(291, 40, 228, 24))
         assertEquals(46, InputRows.dateWidth(117, 40, 228, 24))
         assertEquals(228, InputRows.dateWidth(700, 40, 228, 24))
+    }
+
+    /**
+     * The fraction of a px past Vitro's whole ones where GeckoView draws a date's and a time's texts: the device run of
+     * `entities-date-time-unset` (12 hours) and `rtl-he-entities-input-rows` (24) at its four widths, 1.5 device px a px. A
+     * card 498 px wide is 746.7 device px in its section.
+     */
+    @Test fun theFieldsTextsAreDrawnAtGeckoViewsFractionOfAPx() {
+        val rows = listOf(Triple(958, 0f, 672), Triple(697, -0.3f, 498), Triple(436, 0f, 324), Triple(175, 0f, 150))
+        fun shifts(both: Boolean, rtl: Boolean) = rows.map { (row, spare, _) ->
+            InputRows.shifts(both, rtl, row, spare, 60, 342, if (rtl) 190 else 307, if (rtl) 190.5f else 306.525f, 6)
+        }
+        fun same(what: String, expected: List<Float>, got: List<Float>) = expected.zip(got).forEachIndexed { i, (e, g) -> assertEquals("$what at ${rows[i].third}", e, g, 0.01f) }
+        same("a time", listOf(0.475f, 0.175f, 0.475f, 0f), shifts(both = false, rtl = false).map { it.time })
+        same("a time beside a date", listOf(0.475f, 0f, 0.475f, 0.475f), shifts(both = true, rtl = false).map { it.time })
+        same("a date beside a time", listOf(0.475f, 0f, 0f, 0.475f), shifts(both = true, rtl = false).map { it.date })
+        same("a time, right to left", listOf(0f, 0f, 0f, -0.5f), shifts(both = false, rtl = true).map { it.time })
+        same("a time beside a date, right to left", listOf(0f, 0f, 0f, 0f), shifts(both = true, rtl = true).map { it.time })
+        same("a date beside a time, right to left", listOf(0.5f, 0.5f, 0f, 0.5f), shifts(both = true, rtl = true).map { it.date })
+    }
+
+    /** "Team" over "meeting" in a 32 px field: each line starts at the page's start, the right in a right-to-left one. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real widths, so that it wraps
+    @Test fun aLabelsWrappedLinesStartAtThePagesStart() {
+        for ((language, atRight) in listOf("en" to false, "he" to true)) {
+            HaLocale.set(FrontendLocale(language = language), notify = false)
+            try {
+                put("input_datetime.party", "2026-11-30 13:05:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 11, "day" to 30, "friendly_name" to "Team meeting")
+                val label = all(one<HaInputField>(card("input_datetime.party", width = 150))).filterIsInstance<TextView>().single { it.text.toString() == "Team meeting" }
+                val layout = label.layout
+                assertEquals(2, layout.lineCount)
+                val free = layout.width - layout.getLineMax(0)
+                assertTrue("the first line is the shorter: $free", free > 3f)
+                assertEquals(language, if (atRight) free else 0f, layout.getLineLeft(0), 1f)
+            } finally {
+                HaLocale.set(FrontendLocale(), notify = false)
+            }
+        }
+    }
+
+    /** GeckoView's 24-hour row 150 px wide (the device run's `entities-date-time-24h`): the date's 32 px box starts 4 px before the time. */
+    @Test fun inAVeryNarrowRowTheTimeCoversTheDateButItsLabel() {
+        put("input_datetime.party", "2026-11-30 13:05:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 11, "day" to 30)
+        val fields = one<DateTimeFields>(card("input_datetime.party", width = 150))
+        assertEquals(fields.time.left - ctx.px(4f), fields.date.left)
+        assertEquals("its sides", ctx.px(32f), fields.date.width)
+        assertTrue("the time is the one on top, and the one a tap finds", fields.indexOfChild(fields.time) > fields.indexOfChild(fields.date))
+        val drawn = ArrayList<String>()
+        val canvas = object : android.graphics.Canvas(android.graphics.Bitmap.createBitmap(600, 200, android.graphics.Bitmap.Config.ARGB_8888)) {}
+        fields.date.drawLabel(canvas)
+        drawn += dev.glassworks.engine.vitro.device.VitroDump.drawnTextStrings(fields)
+        assertTrue("$drawn has the label, and no field's value", "Row" in drawn && drawn.none { "2026" in it || it == "13" || it == "05" })
+    }
+
+    @Test fun aDatesIconStartsAfterTheFieldsSide() {
+        put("date.trip", "2026-01-05")
+        val wide = one<HaInputField>(card("date.trip", width = 480))
+        val icon = { f: HaInputField -> (0 until f.childCount).map(f::getChildAt).single { it is dev.glassworks.engine.vitro.ui.MdiIconView } }
+        assertEquals("16 px from its end", wide.width - ctx.px(16f), icon(wide).right)
+        val narrow = one<HaInputField>(card("date.trip", width = 150))
+        assertTrue("narrower than its icon and sides", narrow.width < ctx.px(56f))
+        assertEquals(ctx.px(16f), icon(narrow).left)
+    }
+
+    /** GeckoView's 324 px card: the time field is 204.35 px wide, which leaves the name room for "W…" (#3541's device run). */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun aTimeFieldLeavesTheNameTheRoomItHasInABrowser() {
+        put("time.wake", "unknown", "friendly_name" to "Wake-up alarm")
+        val card = card("time.wake", width = 324)
+        val field = one<HaTimeField>(card)
+        assertEquals(307, field.width)
+        val half = all(field).filterIsInstance<TextView>().single { it.text.toString() == "AM" }
+        assertEquals("AM is 16 px into its box, 120 px into the field", ctx.px(120f) + ctx.px(16f), (half.parent as View).left + half.left)
+        assertTrue(half.isShown && half.width > 0 && (half.parent as View).right >= field.width)
+        val name = all(card).filterIsInstance<TextView>().single { it.text.toString() == "Wake-up alarm" }
+        assertEquals("W…", (name.transformationMethod?.getTransformation(name.text, name) ?: name.text).toString())
     }
 
     @Test fun aHelperThatGainsATimeTakesTheNamesPlace() {
@@ -432,6 +518,15 @@ class InputRowsTest {
     }
 
     // ---- media players ----
+
+    /** GeckoView's seven buttons (the device run's `entities-media-rows-off`): 48 px each, a 3.47 px space between two. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun aMediaPlayersButtonsAreASpaceApart() {
+        put("media_player.x", "on", "assumed_state" to true, "supported_features" to (TURN_ON or TURN_OFF or PLAY or PAUSE or STOP or PREVIOUS or NEXT))
+        val buttons = all(card("media_player.x", width = 672)).filterIsInstance<MediaPlayerRow.RoundButton>().filter { it.isShown }
+        assertEquals(7, buttons.size)
+        assertEquals(463, buttons.last().left - buttons.first().left)
+    }
 
     private fun media(state: String, features: Int, vararg more: Pair<String, Any?>) = state("media_player.x", state, "supported_features" to features, *more)
     private fun services(buttons: List<dev.glassworks.engine.vitro.cards.MediaRowButton>) = buttons.map { it.service }

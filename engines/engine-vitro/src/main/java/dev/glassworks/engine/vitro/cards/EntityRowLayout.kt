@@ -255,12 +255,12 @@ internal class EntityRowLayout(
     private var badgePicture: EntityRowSupport.RowBadgePicture? = null
     private var pictureTop = 0
 
-    fun setPicture(ctx: VitroCardContext, url: String?, square: Boolean) {
+    fun setPicture(ctx: VitroCardContext, url: String?, corners: Float) {
         if (url == null && badgePicture == null) return
         // The icon (child 0) gives way to a picture loading or shown, and comes back when there's none to draw.
         (badgePicture ?: EntityRowSupport.RowBadgePicture(this) {
             getChildAt(0)?.visibility = if (badgePicture?.hidesIcon == true) INVISIBLE else VISIBLE
-        }.also { badgePicture = it }).bind(ctx, url, square)
+        }.also { badgePicture = it }).bind(ctx, url, corners)
     }
 
     override fun dispatchDraw(canvas: Canvas) {

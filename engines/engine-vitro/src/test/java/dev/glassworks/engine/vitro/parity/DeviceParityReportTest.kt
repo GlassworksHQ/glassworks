@@ -528,7 +528,7 @@ class DeviceParityReportTest {
                     }
                     val counts = WeightCounts()
                     val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density, webRuns, vitroRuns, counts)
-                    val unjudged = counts.unjudged
+                    val unjudged = counts.unjudged + counts.rowEnds
                     if (counts.flat > 0) notes += "Flat background for ${counts.flat} paired runs"
                     if (unjudged.isNotEmpty()) notes += "Weight and width not judged for ${unjudged.size} runs: ${unjudged.joinToString()}"
                     val leftOut = pairs.filter { it !in weighed }
@@ -718,6 +718,9 @@ class DeviceParityReportTest {
     private class WeightCounts {
         var flat = 0
         val unjudged = mutableListOf<String>()
+
+        /** The texts a row's end cuts or fades, not weighed ([ParityGates.rowEnd]). */
+        val rowEnds = mutableListOf<String>()
     }
 
     /** Each run's weight and width ratios over [pairs], each side's profile from its own screenshot. */
@@ -728,6 +731,7 @@ class DeviceParityReportTest {
         pairs.mapNotNull { p ->
             val v = p.vitro ?: return@mapNotNull null
             if (p.problems.isNotEmpty() || !ParityGates.samePairedText(p)) return@mapNotNull null
+            ParityGates.rowEnd(p.web)?.let { counts.rowEnds += "${p.web.visible.trim()} ($it)"; return@mapNotNull null }
             val (pw, pv) = ParityGates.pairedProfiles(p, a, aw, ah, b, bw, bh, density, webRuns, vitroRuns)
                 ?: return@mapNotNull null
             if (pw == null || pv == null) return@mapNotNull null
