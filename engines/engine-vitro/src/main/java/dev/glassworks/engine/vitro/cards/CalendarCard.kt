@@ -387,7 +387,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         return exact - whole
     }
 
-    private fun colorOf(calendarId: String): Int = feed.color(calendarId)
+    private fun colorOf(calendarId: String): Int = feed.colorOf(calendarId)
 
     /** HA's `_handleEventClick`: what's known of the event, in a dialog that goes when the card does. */
     private fun open(e: CalendarEvent) {

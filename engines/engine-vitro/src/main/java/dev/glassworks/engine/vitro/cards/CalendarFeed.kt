@@ -163,7 +163,7 @@ internal class CalendarFeed(private val ctx: VitroCardContext, private val calen
      * `getCalendarColors`: the calendar's own color when it's one (a theme color's name, a hex or a CSS color), else the
      * graph color of its place in the card's list, the last one of a calendar named twice.
      */
-    fun color(id: String): Int = colors[id]?.let(::parse) ?: HaGraphColors.byIndex(ctx.theme, calendars.lastIndexOf(id).coerceAtLeast(0))
+    fun colorOf(id: String): Int = colors[id]?.let(::parse) ?: HaGraphColors.byIndex(ctx.theme, calendars.lastIndexOf(id).coerceAtLeast(0))
 
     private fun parse(color: String): Int? = ThemeResolver.parseColor(ctx.theme.vars["$color-color"]) ?: MushroomColors.parse(color, ctx.theme)
 
