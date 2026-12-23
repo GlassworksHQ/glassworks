@@ -196,7 +196,7 @@ class KotlinTest(unittest.TestCase):
             listed = set(re.findall(r"^        (\w+),$", fh.read(), re.M))
         self.assertEqual({name for _, name in specs}, listed)
         self.assertEqual(len(set(specs.values())), len(specs))
-        self.assertEqual(len(specs), 99)
+        self.assertEqual(len(specs), 101)
 
     def climb(self, *changed, m=None):
         m = m or module()

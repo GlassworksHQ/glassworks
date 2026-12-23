@@ -122,6 +122,8 @@ NATIVE_HACS_TYPES = {
     "custom:swipe-card",
     "custom:weather-card",
     "custom:mod-card",
+    "custom:gap-card",
+    "custom:layout-break",
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
@@ -2023,6 +2025,13 @@ def pop_up_reason(card: dict) -> str | None:
 
 # A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
 THEME_COLORS_NOTE = "colors from your theme: check on the panel"
+# The script sees the dashboard, not what's in a theme it names.
+THEME_CARD_MOD_NOTE = "card-mod styles from your theme, other than `card-mod-card`, aren't drawn: check on the panel"
+
+
+def names_theme(config: dict) -> bool:
+    theme = config.get("theme")
+    return isinstance(theme, str) and theme.strip() not in ("", "default", "Backend-selected")
 
 
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
@@ -2113,6 +2122,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
 
     if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
         warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
+    if names_theme(card):
+        warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
     children = produced_cards(card, ctype, False)
     param = generated_param(card) if ctype == "custom:auto-entities" else None
     if param:
@@ -2237,7 +2248,7 @@ def audit(data: dict) -> int:
         vname = view.get("path") or view.get("title") or f"view_{vi}"
         vcounts = {"tier1": 0, "tier2": 0, "tier3": 0}
         vtriggers: list[str] = []
-        vwarnings: list[str] = []
+        vwarnings: list[str] = [f"  WARN  {vname}: {THEME_CARD_MOD_NOTE}"] if names_theme(view) else []
 
         original_states = is_original_states(view)
         view_for_check = view

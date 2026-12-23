@@ -98,7 +98,9 @@
     "custom:mushroom-empty-card",
     "custom:swipe-card",
     "custom:weather-card",
-    "custom:mod-card"
+    "custom:mod-card",
+    "custom:gap-card",
+    "custom:layout-break"
   ],
   "containerTypes": [
     "grid",
@@ -8728,6 +8730,25 @@
         }
       },
       "custom:mushroom-empty-card": {
+        "keys": {}
+      },
+      "custom:gap-card": {
+        "keys": {
+          "height": {
+            "range": [
+              0,
+              null
+            ]
+          },
+          "size": {
+            "range": [
+              0,
+              null
+            ]
+          }
+        }
+      },
+      "custom:layout-break": {
         "keys": {}
       },
       "custom:bubble-card": {

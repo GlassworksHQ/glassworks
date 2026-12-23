@@ -40,7 +40,7 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
     expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
     expect(published.nativeCoreTypes).toHaveLength(65);
-    expect(published.nativeHacsTypes).toHaveLength(31);
+    expect(published.nativeHacsTypes).toHaveLength(33);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
@@ -783,6 +783,14 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       cards: [{ type: "custom:mushroom-template-card", primary: "a" }],
       card_mod: { style: "ha-card { height: 100%; box-sizing: border-box; background: none; border: none; padding: 16px 20px; --vertical-stack-card-gap: 8px; }" },
     });
+  });
+
+  it("says that a named theme's other card-mod styles aren't drawn", () => {
+    const warnings = (view: object, card: object) => auditDashboard(JSON.stringify({ views: [{ ...view, cards: [{ type: "tile", entity: "light.a", ...card }] }] })).warnings.filter((w) => w.includes("card-mod styles from your theme"));
+    expect(warnings({}, {})).toEqual([]);
+    expect(warnings({}, { theme: "default" })).toEqual([]);
+    expect(warnings({}, { theme: "Glass" })).toHaveLength(1);
+    expect(warnings({ theme: "Glass" }, {})).toHaveLength(1);
   });
 
   it("says that a Bubble Card's colors from the theme are for the panel to check", () => {

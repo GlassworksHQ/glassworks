@@ -2140,6 +2140,10 @@ function backgroundProblem(value: string, allowGradient: boolean): string | null
   return null;
 }
 
+/** The checker sees the dashboard, not what's in a theme it names. */
+const THEME_CARD_MOD_NOTE = "card-mod styles from your theme, other than `card-mod-card`, aren't drawn: check on the panel";
+const namesTheme = (o: Obj) => typeof o.theme === "string" && !["", "default", "Backend-selected"].includes(o.theme.trim());
+
 // ---- The dashboard (CompatChecker.walk) ----
 
 /**
@@ -2159,6 +2163,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
+  if (namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
   // What a closed pop-up holds isn't part of its view.
   if (drawsNothing(card)) {
     view.tier2++;
@@ -2283,6 +2288,7 @@ export function auditDashboard(input: string): VitroAuditResult {
     // view option checks run, replacing any saved `cards`. Generated cards can still send the view to HA's frontend
     // (`map` when a `geo_location` exists),
     // so report it as "check on the panel" instead of PASS.
+    if (namesTheme(v)) view.warnings.push(`${name}: ${THEME_CARD_MOD_NOTE}`);
     const originalStates = isOriginalStates(v);
     let viewForCheck = v;
     if (originalStates) {

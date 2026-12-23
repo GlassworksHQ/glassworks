@@ -425,7 +425,7 @@ class LayoutCardView(
             }
             row = null
         }
-        for (child in config.childCards) {
+        for (child in config.childCards) if (!isBreak(child)) {
             val span = spanOf(child, cols)
             // An explicit start line (`grid-column: 3 / 4`, `3 / span 2`, `3`) puts the card in that column.
             val start = startOf(child, cols)?.coerceAtMost(cols - span)
