@@ -219,8 +219,13 @@ export interface IgnoredOptions {
   cards: Record<string, Record<string, string>>;
 }
 
-/** A template that names `config`, or runs another that may: an include is given the context, an import on request. */
-const CONFIG_READER = /config|include|with context/;
+/** A template that names `config`, or runs another that may: one it includes or extends gets the context, an import on request. */
+const CONFIG_READER = /config|include|extends|with\s+context/;
+
+/** Whether a text anywhere in `value` may read the config. */
+const readsConfig = (value: unknown): boolean =>
+  typeof value === "string" ? CONFIG_READER.test(value) : typeof value === "object" && value !== null && Object.values(value).some(readsConfig);
+
 const ACTION_ENTITY_KEYS = ["entity", "camera_image", "image_entity"];
 const ACTION_KEYS = ["tap_action", "hold_action", "double_tap_action"];
 
@@ -230,7 +235,7 @@ function ignoredKeys(list: IgnoredOptions, type: string, card: Obj): (path: stri
   const anywhere = !list.anyCardExcept.includes(type);
   // A markdown card's template is given its whole config, and its actions the entity keys handleAction reads.
   const markdown = (key: string) =>
-    has(own, "*") && !CONFIG_READER.test(String(card.content ?? "")) && (!ACTION_ENTITY_KEYS.includes(key) || !ACTION_KEYS.some((a) => has(card, a)));
+    has(own, "*") && !readsConfig(card.content) && (!ACTION_ENTITY_KEYS.includes(key) || !ACTION_KEYS.some((a) => has(card, a)));
   return (path, key) => {
     const parent = path.replace(/\[\d+\]/g, "[]");
     if (has(own, parent === "" ? key : `${parent}.${key}`)) return true;
@@ -243,7 +248,7 @@ function ignoredKeys(list: IgnoredOptions, type: string, card: Obj): (path: stri
 export function cardOptionReasons(schema: NativeOptionsSchema, type: string, card: Obj, reads?: HaReads): string[] {
   if (!has(schema.cards, type)) return [];
   // card-mod hands its templates the card's whole config: one that may read it leaves no key nothing reads.
-  const open = isObj(card.card_mod) && CONFIG_READER.test(JSON.stringify(card.card_mod));
+  const open = readsConfig(card.card_mod);
   const read = !open && reads && has(reads.cards, type) ? new Set(reads.cards[type]) : null;
   const w = new Walk(schema, `\`${type}\``, read, open ? null : ignoredKeys(schema.ignored, type, card));
   w.check(card, schema.cards[type], "", schema.common as Obj);

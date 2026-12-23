@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.actionOr
 import java.time.Duration
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,9 +52,8 @@ class ActionTextTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
-    /** Presses and long presses everything the card has to press; what ran. */
-    private fun pressed(json: String): List<String> {
-        events.clear()
+    /** The card on screen, its events going to [events]. */
+    private fun shown(json: String): View {
         val session = testSession(store = store, openMoreInfo = { events += "more-info" }, navigate = { events += "navigate" }, showToast = { events += "toast" },
             callService = { domain, service, _, _ -> events += "$domain.$service" })
         val card = LovelaceParser.parseCard(JSONObject(json))
@@ -70,6 +70,21 @@ class ActionTextTest {
         val v = CardBuild(testContext(activity, store, session = session), card, activity, false, null, { View(activity) }, host).build()
         activity.setContentView(v)
         shadowOf(Looper.getMainLooper()).idle()
+        return v
+    }
+
+    /** What a tap on each of the card's controls runs, alone: no hold, and no other control's tap. */
+    private fun taps(json: String): List<List<String>> = all(shown(json)).filter { it.isClickable && VitroAccess.isControl(it) }.map {
+        events.clear()
+        it.performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        events.toList()
+    }
+
+    /** Presses and long presses everything the card has to press; what ran. */
+    private fun pressed(json: String): List<String> {
+        val v = shown(json)
+        events.clear()
         for (target in all(v).filter { it.isClickable }) {
             target.performClick()
             target.performLongClick()
@@ -130,8 +145,9 @@ class ActionTextTest {
             """"type": "entities", "entities": [{"type": "button", "entity": "light.a", "name": "Lamp", "tap_action": null}]""",
             """"type": "picture-glance", "image": "/local/a.png", "entities": [{"entity": "light.a", "tap_action": null}]""",
         )) {
-            val ran = pressed("{$card}")
-            assertTrue("$card ran $ran", "more-info" in ran && ran.none { it.startsWith("light.") || it.startsWith("homeassistant.") })
+            // The light card's other control is its own More Info button.
+            val controls = if ("\"light\"," in card) 2 else 1
+            assertEquals(card, List(controls) { listOf("more-info") }, taps("{$card}"))
         }
     }
 
@@ -163,7 +179,7 @@ class ActionTextTest {
         assertFalse(plain.raw.has("title"))
         assertEquals("the dashboard's own map keeps it", "Old", plain.source.getString("title"))
         assertEquals(emptyList<String>(), plain.unsupportedOptions)
-        for (style in listOf("ha-card { color: {{ config.title }} }", "{% include 'a.jinja' %}", "{% import 'a.jinja' as a with context %}")) {
+        for (style in listOf("ha-card { color: {{ config.title }} }", "{% include 'a.jinja' %}", "{% import 'a.jinja' as a with\n  context %}", "{% extends 'a.jinja' %}")) {
             assertEquals(style, "Old", card(style).raw.getString("title"))
             assertEquals(style, listOf("`gauge` `title` isn't drawn natively"), card(style).unsupportedOptions)
         }

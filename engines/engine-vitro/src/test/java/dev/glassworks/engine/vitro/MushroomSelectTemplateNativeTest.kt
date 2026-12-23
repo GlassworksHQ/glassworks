@@ -356,6 +356,11 @@ class MushroomSelectTemplateNativeTest {
         assertFalse(cfg.has("fill_container") || cfg.has("icon_color") || cfg.has("layout"))
         assertEquals("more-info", cfg.getJSONObject("tap_action").getString("action"))
         assertEquals("toggle", cfg.getJSONObject("icon_tap_action").getString("action"))
+        // A template it runs may name config.
+        for (t in listOf("{% include 'a.jinja' %}", "{% extends 'a.jinja' %}", "{% import 'a.jinja' as a with\n  context %}")) {
+            assertTrue(t, withTemplateCardVariables(t, null, null, null, cfg).startsWith("{% set config = "))
+        }
+        assertEquals("{% import 'a.jinja' as a %}", withTemplateCardVariables("{% import 'a.jinja' as a %}", null, null, null, cfg))
         val sent = withTemplateCardVariables("{{ config.entity }}", "light.desk", null, null, cfg)
         assertTrue(sent, sent.startsWith("{% set config = \"{") && sent.endsWith(" | from_json %}{% set entity = 'light.desk' %}{{ config.entity }}"))
 

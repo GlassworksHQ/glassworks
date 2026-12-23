@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.model.text
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -34,8 +35,8 @@ internal class IgnoredKeys(private val list: JSONObject, private val type: Strin
         !readsConfig(card.text("content").orEmpty()) && (key !in ENTITIES || ACTIONS.none { card.has(it) })
 
     companion object {
-        /** A template that names `config`, or runs another that may: an include is given the context, an import on request. */
-        private val CONFIG_READER = Regex("config|include|with context")
+        /** A template that names `config`, or runs another that may: one it includes or extends gets the context, an import on request. */
+        private val CONFIG_READER = Regex("""config|include|extends|with\s+context""")
 
         private fun readsConfig(template: String) = CONFIG_READER.containsMatchIn(template)
 
@@ -43,7 +44,15 @@ internal class IgnoredKeys(private val list: JSONObject, private val type: Strin
          * Whether [card]'s card_mod templates may read any of its keys: card-mod hands them its whole config
          * (src/patch/ha-card.ts:25-31). Then no key of the card is one nothing reads, HA's or anyone's.
          */
-        fun cardModReadsConfig(card: JSONObject): Boolean = card.opt("card_mod")?.let { readsConfig(it.toString()) } == true
+        fun cardModReadsConfig(card: JSONObject): Boolean = anyText(card.opt("card_mod"), ::readsConfig)
+
+        /** Whether a text anywhere in [value] passes [test]. */
+        private fun anyText(value: Any?, test: (String) -> Boolean): Boolean = when (value) {
+            is String -> test(value)
+            is JSONObject -> value.keys().asSequence().any { anyText(value.opt(it), test) }
+            is JSONArray -> (0 until value.length()).any { anyText(value.opt(it), test) }
+            else -> false
+        }
 
         private val ITEM = Regex("""\[\d+]""")
         private val ENTITIES = setOf("entity", "camera_image", "image_entity")

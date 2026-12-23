@@ -21,7 +21,8 @@ internal fun withEntityVariable(template: String, entityId: String?): String =
 
 private val USER_VARIABLE = Regex("""\buser\b""")
 private val AREA_VARIABLE = Regex("""\barea\b""")
-private val CONFIG_VARIABLE = Regex("""\bconfig\b""")
+/** Named here, or maybe by a template this one includes or extends, or a macro it imports with its context. */
+private val CONFIG_VARIABLE = Regex("""\b(config|include|extends|with\s+context)\b""")
 
 /** [s] as a double-quoted Jinja (Python) string literal. */
 private fun jinjaString(s: String): String = buildString {

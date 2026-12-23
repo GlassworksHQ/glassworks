@@ -170,7 +170,8 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     private fun ActionConfig.idleWithoutEntity(): Boolean {
         if (confirmation != null && action != "none") return false
         return when (action) {
-            "none", "toggle" -> true
+            // "": a map or a text with no `action`, which handleAction has no case for.
+            "", "none", "toggle" -> true
             "more-info" -> entity == null
             "navigate" -> navigationPath.isNullOrEmpty()
             "url" -> urlPath.isNullOrEmpty()
