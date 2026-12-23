@@ -25,6 +25,12 @@ enum class RadioMode(val id: String, val label: String, val needsHelper: Boolean
     /** Thread repeater (FTD) joining an existing network with a dataset from HA; no BR/REST/mDNS. */
     THREAD_ROUTER("thread_router", "Thread router (repeater)", true, minHelperVersion = 2);
 
+    /**
+     * The mode opens the radio to the network (Zigbee's TCP port, the border router's REST API), so who may connect matters.
+     * The repeaters listen on nothing outside the panel, and off runs nothing.
+     */
+    val listens: Boolean get() = this == ZIGBEE_TCP || this == THREAD
+
     // Concurrent Zigbee + Thread on the one multi-PAN radio (shared channel) is deliberately not a
     // mode here: Home Assistant deprecated multiprotocol for the same hardware design (frames/aqara-s1-plus/docs/radio.md).
     // The helper still accepts the experimental id "zigbee_tcp_thread" when set by hand.

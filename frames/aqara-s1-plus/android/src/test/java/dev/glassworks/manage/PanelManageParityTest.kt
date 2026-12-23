@@ -280,5 +280,9 @@ class PanelManageParityTest {
             listOf(sec.id, sec.heading, sec.master?.title, items)
         }
         assertEquals(shape(menu.sections), shape(manage.status().sections))
+        // What the menu says only the Manage page has is what this app's Manage page was built with.
+        val only = manage.onlyHere().map { it.title }
+        assertEquals(manage.actions.canReboot, "Reboot" in only)
+        assertTrue(only.toString(), only.containsAll(listOf("All panels", "Search the log", "Signed-in browsers")))
     }
 }

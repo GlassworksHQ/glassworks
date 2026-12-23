@@ -187,7 +187,7 @@ class RadioController(
         private set
     /** Who the helper's firewall lets in now (setup channel); recomputed by [refresh]. */
     @Volatile private var allowedShown: String? = null
-    /** The radio runs with a helper too old for a firewall, so anyone on the network may connect; recomputed by [refresh]. */
+    /** The radio is open to the network ([RadioMode.listens]) with a helper too old for a firewall, so anyone on the network may connect; recomputed by [refresh]. */
     @Volatile private var firewallMissing = false
 
     /** Text for the "Radio status" sensor. Cheap: no process spawn on the caller's thread. */
@@ -344,7 +344,7 @@ class RadioController(
         val allowed = if (helper) RadioReports.parseAllowed(radio.status(RadioStatus.ALLOWED)) else null
         allowedShown = allowed?.takeIf { RadioReports.parseStatus(raw)?.mode != RadioMode.OFF }
             ?.let { if (it.any) RadioAllow.ANY else it.addresses.joinToString(" ") }
-        firewallMissing = helper && allowed == null && RadioReports.parseStatus(raw)?.mode.let { it != null && it != RadioMode.OFF } &&
+        firewallMissing = helper && allowed == null && RadioReports.parseStatus(raw)?.mode?.listens == true &&
             !agent.offers(AgentCapability.RADIO_FIREWALL)
         helperFactsShown = HelperFacts(helper, if (helper) helperVersion() else 0, radio.modeCommandFile != null)
         helperFactsKnown = true

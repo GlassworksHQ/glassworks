@@ -183,6 +183,9 @@ class RadioControllerTest {
         assertTrue(lacks(2, "ok zigbee_tcp: listening on :6638"))
         assertFalse("not reported yet", lacks(3, "ok zigbee_tcp: listening on :6638"))
         assertFalse(lacks(2, "ok off: Aqara radio services stopped, radio idle"))
+        assertTrue("its REST API is on the network", lacks(2, "ok thread: leader"))
+        assertFalse("a repeater listens on nothing", lacks(2, "ok zigbee_router: joined"))
+        assertFalse("a repeater listens on nothing", lacks(2, "ok thread_router: router"))
     }
 
     @Test

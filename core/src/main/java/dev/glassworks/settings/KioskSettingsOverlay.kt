@@ -488,12 +488,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val o = overview ?: return
         val log = o.log
         if (id == LOG_PAGE && log != null) {
-            val card = LogCard(context, log, logReader, o.only().filter { it.section == id }) { row ->
+            val card = LogCard(context, log, logReader, { scroll.scrollY == 0 }, o.only().filter { it.section == id }) { row ->
                 o.address()?.let { sheet.manage(row, it) } ?: showProblem(settingsText("settings.manage.offline"))
             }
             addBlock(card)
-            // Lines come in at the top: only while that is on screen, so what someone reads further down stays put.
-            live += { if (scroll.scrollY == 0) card.refresh() }
+            live += { card.refresh() }
             return
         }
         if (o.only().none { it.section == id }) return

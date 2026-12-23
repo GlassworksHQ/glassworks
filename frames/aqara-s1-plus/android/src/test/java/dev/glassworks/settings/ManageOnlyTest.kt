@@ -87,6 +87,7 @@ class ManageOnlyTest {
     @Test fun onlyWhatThisPanelsManagePageHas() {
         val none = onlyOnManage(adb = false, networkAdb = false, installs = false, reboot = false).map { it.title }
         assertEquals(listOf("All panels", "Search the log", "Download diagnostics", "Signed-in browsers"), none)
+        assertTrue("each opens a page: http://<address><path>", onlyOnManage(adb = true, networkAdb = true, installs = true, reboot = true).all { it.path.startsWith("/") })
         val o = page(open(), "screen")
         assertFalse("nothing is missing from Screen", "Only on the Manage page" in texts(o))
         page(o, "overview")
@@ -112,6 +113,49 @@ class ManageOnlyTest {
         repeat(105) { line(LogEntry.Level.ERROR, "App", "line $it") }
         o.refresh(); Mockup.idle()
         assertEquals("bounded", 100, lines().size)
+    }
+
+    /** On a panel the log is read on a thread of its own, which can be done before the card is on the screen. */
+    @Test fun aLogReadBeforeTheCardIsShownStillShows() {
+        line(LogEntry.Level.INFO, "App", "Glassworks started")
+        val o = open()
+        o.logReader = { read -> Thread(read).apply { start(); join() } }
+        page(o, "log")
+        assertTrue(texts(o).any { it.endsWith("Glassworks started") })
+    }
+
+    @Test fun aReadThatFailsKeepsTheLinesAndIsTriedAgain() {
+        repeat(40) { line(LogEntry.Level.INFO, "App", "line $it") }
+        val o = open()
+        var pending: (() -> Unit)? = null
+        o.logReader = { pending = it }
+        page(o, "log")
+        fun finish() { pending!!(); pending = null; Mockup.idle(); Mockup.layout(o, Mockup.W, Mockup.H) }
+        fun has(t: String) = texts(o).any { it.endsWith(t) }
+        finish()
+        assertTrue(has("line 39"))
+        // The person scrolls down while new lines are read: nothing moves until they're back at the top.
+        line(LogEntry.Level.INFO, "App", "second")
+        o.refresh()
+        val top = Mockup.label(o, "All")
+        o.previewScrollTo(texts(o).first { it.endsWith("line 5") }.let { Mockup.label(o, it) })
+        finish()
+        assertFalse(has("second"))
+        o.refresh()
+        assertEquals("not read while further down", null, pending)
+        o.previewScrollTo(top, alignBottom = true); o.refresh(); finish()
+        assertTrue(has("second"))
+        // A file that can't be read isn't an empty log.
+        line(LogEntry.Level.INFO, "App", "third")
+        o.refresh()
+        val file = java.io.File(f.dir, "log/log.0")
+        val bytes = file.readBytes()
+        file.delete(); file.mkdir()
+        finish()
+        assertTrue("the lines stay", has("second"))
+        file.delete(); file.writeBytes(bytes)
+        o.refresh(); finish()
+        assertTrue("read again", has("third"))
     }
 
     private fun sample() {

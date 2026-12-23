@@ -5,6 +5,8 @@
 package dev.glassworks.settings
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -29,16 +31,20 @@ import dev.glassworks.ui.Wrap
  *
  * What only the Manage page does with the log ([only]) sits after the filters, grayed out: under the lines nobody would see it.
  *
- * The file is read [inBackground], and again on [refresh] only once it changed.
+ * The file is read [inBackground], and again on [refresh] only once it changed. New lines come in at the top, so they wait
+ * while the page isn't [atTop]: what someone reads further down stays put.
  */
 internal class LogCard(
     context: Context, private val log: ManageLog, private val inBackground: (() -> Unit) -> Unit,
+    private val atTop: () -> Boolean = { true },
     only: List<OnlyOnManage> = emptyList(), onOnly: (OnlyOnManage) -> Unit = {},
 ) : LinearLayout(context) {
     private class Line(val time: String, val source: String, val text: String, val level: LogEntry.Level)
 
     private val g = Glass(context)
     private val pages = ManagePages()
+    /** Not [View.post]: the read can end before this card is in a window, where Android 6 would lose the draw. */
+    private val main = Handler(Looper.getMainLooper())
     private val lines = LinearLayout(context).apply { orientation = VERTICAL }
     private var level = LogEntry.Level.INFO
     /** What the lines were last read from: the log as it was, and the level. */
@@ -71,10 +77,12 @@ internal class LogCard(
     private fun pick(l: LogEntry.Level) {
         level = l
         chips.forEach { (of, chip) -> chip.chosen = of == l }
-        refresh()
+        read(picked = true)
     }
 
-    fun refresh() {
+    fun refresh() { if (atTop()) read(picked = false) }
+
+    private fun read(picked: Boolean) {
         val from = log.stamp() to level
         if (from == readFrom) return
         readFrom = from
@@ -82,9 +90,16 @@ internal class LogCard(
         inBackground {
             val read = runCatching {
                 log.read(worse, limit = LIMIT).map { Line(pages.time(it.timeMs), LogSource.shown(it.source) ?: it.source, Redact.text(it.text), it.level) }
-            }.getOrDefault(emptyList())
+            }.getOrNull()
             // A later read (another level, a new line) draws its own.
-            post { if (readFrom == from) draw(read) }
+            main.post {
+                when {
+                    readFrom != from -> {}
+                    // It couldn't be read, or the person scrolled down meanwhile: what's shown stays, and the next refresh reads again.
+                    read == null || (!picked && lines.childCount > 0 && !atTop()) -> readFrom = null
+                    else -> draw(read)
+                }
+            }
         }
     }
 

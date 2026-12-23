@@ -382,8 +382,8 @@ class RadioDefinition(
             save = ::saveAllow,
         ).keyed("IP addresses or ranges, or any")
         val allowedNow = when {
-            // Off, nobody can connect: nothing to say.
-            running && readout.mode() == RadioMode.OFF -> null
+            // Off or a repeater, nobody can connect: nothing to say.
+            running && !readout.mode().listens -> null
             running && readout.lacksFirewall() -> SettingsItem.Info({ radioText("radio.noFirewall") }, { radioText("radio.noFirewallDetail") }, fixable = { true })
             else -> SettingsItem.Note { allowedNow(running, readout.allowedNow()) }
         }

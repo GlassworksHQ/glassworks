@@ -38,7 +38,7 @@ class SettingsWordsTest {
             .settings().single().items.filterIsInstance<SettingsItem.Group>().single().items
 
     @Test fun whoTheRadioLetsInShowsOnlyWhileItRuns() {
-        assertEquals("off: nobody can connect", 1, access(RadioMode.OFF, null).size)
+        for (m in listOf(RadioMode.OFF, RadioMode.ZIGBEE_ROUTER, RadioMode.THREAD_ROUTER)) assertEquals("$m: nobody can connect", 1, access(m, null).size)
         assertEquals("Allowed now: 192.0.2.20", (access(RadioMode.ZIGBEE_TCP, "192.0.2.20")[1] as SettingsItem.Note).text())
         assertEquals("Allowed now: not reported yet", (access(RadioMode.ZIGBEE_TCP, null)[1] as SettingsItem.Note).text())
     }
@@ -57,6 +57,10 @@ class SettingsWordsTest {
         assertTrue("When it hears you" in groups.map { it.title })
     }
 
+    /** A label in the pictures' language (-Ps1MockupLang). */
+    private fun word(catalog: String, key: String) = dev.glassworks.i18n.Catalog(catalog)("$catalog.$key")
+    private val allowed get() = word("radio", "addresses")
+
     private fun shots(size: String, w: Int, h: Int) {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
         java.io.File(Mockup.dir!!, "words").mkdirs()
@@ -67,7 +71,7 @@ class SettingsWordsTest {
         fun shot(o: KioskSettingsOverlay, name: String) { Mockup.idle(); Mockup.layout(o, w, h); Mockup.save("words/$size-$name", o, w, h) }
         val all: List<Pane> = panes.all()
         val o = open(panes.model(all))
-        for ((page, end) in listOf("assist" to "Wake sound", "radio" to "Allowed addresses", "notifications" to "Send a test notification", "dashboard" to "Trusted HTTP addresses")) {
+        for ((page, end) in listOf("assist" to word("assist", "sound"), "radio" to allowed, "notifications" to word("notifications", "test"), "dashboard" to word("settings", "dashboard.hosts"))) {
             o.previewSection(page)
             shot(o, page)
             o.previewScrollTo(Mockup.label(o, end), alignBottom = true)
@@ -78,10 +82,10 @@ class SettingsWordsTest {
             val m = MenuFixture.model(a, radioDefinition(a, FixedReadout(panes.coordinator.copy(mode = mode), running = true, lacksFirewall = lacks)))
             val r = open { m }
             r.previewSection("radio"); Mockup.idle()
-            r.previewScrollTo(Mockup.label(r, if (lacks) "No firewall" else "Allowed addresses"), alignBottom = true)
+            r.previewScrollTo(Mockup.label(r, if (lacks) word("radio", "noFirewall") else allowed), alignBottom = true)
             shot(r, name)
             if (lacks) return
-            generateSequence(Mockup.label(r, "Allowed addresses") as android.view.View) { it.parent as? android.view.View }.first { it.isClickable }.performClick()
+            generateSequence(Mockup.label(r, allowed) as android.view.View) { it.parent as? android.view.View }.first { it.isClickable }.performClick()
             shot(r, "$name-edit")
         }
         radio("radio-off", RadioMode.OFF, false)
