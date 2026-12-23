@@ -38,6 +38,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.GeckoUnderline
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineSpan
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -556,38 +557,13 @@ class MdTableView(
         if (text.isEmpty()) return 0f
         var widest = 0f
         var start = 0
-        for (end in lineBreaks(text.toString())) {
+        for (end in GeckoWrap.lineBreaks(text.toString())) {
             var e = end
             while (e > start && text[e - 1] in " \t\n") e--
             if (e > start) widest = max(widest, android.text.Layout.getDesiredWidth(text, start, e, tv.paint))
             start = end
         }
         return widest + tv.compoundPaddingLeft + tv.compoundPaddingRight
-    }
-
-    /** The ends of [text]'s runs between line-break opportunities: ICU's line breaker where there is one, as Android breaks. */
-    private fun lineBreaks(text: String): List<Int> {
-        val out = ArrayList<Int>()
-        if (Platform.hasIcuBreakIterator) {
-            val it = android.icu.text.BreakIterator.getLineInstance()
-            it.setText(text)
-            it.first()
-            var end = it.next()
-            while (end != android.icu.text.BreakIterator.DONE) {
-                out += end
-                end = it.next()
-            }
-        } else {
-            val it = java.text.BreakIterator.getLineInstance()
-            it.setText(text)
-            it.first()
-            var end = it.next()
-            while (end != java.text.BreakIterator.DONE) {
-                out += end
-                end = it.next()
-            }
-        }
-        return out
     }
 
     /**

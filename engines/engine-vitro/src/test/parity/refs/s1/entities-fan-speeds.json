@@ -1,0 +1,439 @@
+{
+ "case": "entities-fan-speeds",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "64505d4efb4ba76d40ecb6d89e718fabb352a949b36102dd6ed4530cb2c08019",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 485
+ },
+ "docSize": {
+  "width": 960,
+  "height": 516
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 468.36,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Fans",
+   "x": 17,
+   "y": 21,
+   "w": 50.39,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Vent",
+   "x": 73,
+   "y": 77.59,
+   "w": 28.33,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 465.64,
+   "y": 77.59,
+   "w": 17.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Attic fan with a long name",
+   "x": 73,
+   "y": 125.59,
+   "w": 162.23,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Off",
+   "x": 463.64,
+   "y": 125.59,
+   "w": 19.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Duct",
+   "x": 73,
+   "y": 173.59,
+   "w": 28.81,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 465.64,
+   "y": 173.59,
+   "w": 17.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bath",
+   "x": 73,
+   "y": 221.59,
+   "w": 28.63,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 465.64,
+   "y": 221.59,
+   "w": 17.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Cellar",
+   "x": 73,
+   "y": 269.59,
+   "w": 35.69,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": true,
+   "text": "Unavailable",
+   "x": 431.64,
+   "y": 269.59,
+   "w": 71.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ceiling",
+   "x": 73,
+   "y": 317.59,
+   "w": 42.31,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Vent",
+   "x": 73,
+   "y": 356.8,
+   "w": 28.33,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "35 minutes ago",
+   "x": 73,
+   "y": 379.19,
+   "w": 96.44,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 465.64,
+   "y": 367.98,
+   "w": 17.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bath",
+   "x": 73,
+   "y": 409.58,
+   "w": 28.63,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "35 minutes ago",
+   "x": 73,
+   "y": 431.97,
+   "w": 96.44,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 465.64,
+   "y": 420.77,
+   "w": 17.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "fan.attic": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Attic fan with a long name",
+    "supported_features": 1,
+    "percentage": 0,
+    "percentage_step": 1
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "fan.bath": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Bath",
+    "supported_features": 0
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "fan.ceiling": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Ceiling",
+    "supported_features": 49,
+    "percentage": 40,
+    "percentage_step": 10
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "fan.duct": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Duct",
+    "supported_features": 1,
+    "percentage": 66,
+    "percentage_step": 33.333333333333336
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "fan.gone": {
+   "s": "unavailable",
+   "a": {
+    "friendly_name": "Cellar",
+    "supported_features": 1
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "fan.vent": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Vent",
+    "supported_features": 1,
+    "percentage": 40,
+    "percentage_step": 10
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "fan.attic",
+    "pl": "demo",
+    "en": "Attic fan with a long name"
+   },
+   {
+    "ei": "fan.bath",
+    "pl": "demo",
+    "en": "Bath"
+   },
+   {
+    "ei": "fan.ceiling",
+    "pl": "demo",
+    "en": "Ceiling"
+   },
+   {
+    "ei": "fan.duct",
+    "pl": "demo",
+    "en": "Duct"
+   },
+   {
+    "ei": "fan.gone",
+    "pl": "demo",
+    "en": "Cellar"
+   },
+   {
+    "ei": "fan.vent",
+    "pl": "demo",
+    "en": "Vent"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "fan"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "fan": {
+     "_": {
+      "default": "mdi:fan",
+      "state": {
+       "off": "mdi:fan-off"
+      },
+      "state_attributes": {
+       "direction": {
+        "default": "mdi:rotate-right",
+        "state": {
+         "reverse": "mdi:rotate-left"
+        }
+       },
+       "preset_mode": {
+        "default": "mdi:circle-medium",
+        "state": {}
+       }
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.fan.entity_component._.state.off": "Off",
+    "component.fan.entity_component._.state.on": "On",
+    "component.fan.entity_component._.state_attributes.direction.name": "Direction",
+    "component.fan.entity_component._.state_attributes.direction.state.forward": "Forward",
+    "component.fan.entity_component._.state_attributes.direction.state.reverse": "Reverse",
+    "component.fan.entity_component._.state_attributes.oscillating.name": "Oscillating",
+    "component.fan.entity_component._.state_attributes.oscillating.state.false": "No",
+    "component.fan.entity_component._.state_attributes.oscillating.state.true": "Yes",
+    "component.fan.entity_component._.state_attributes.percentage.name": "Speed",
+    "component.fan.entity_component._.state_attributes.percentage_step.name": "Speed step",
+    "component.fan.entity_component._.state_attributes.preset_mode.name": "Preset mode",
+    "component.fan.entity_component._.state_attributes.preset_modes.name": "Available preset modes"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

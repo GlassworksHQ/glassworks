@@ -1,0 +1,280 @@
+{
+ "case": "entities-slider-long-state",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "1d7e99b6991dc39da2411684de427e3a43e2aad5b61819345ac26ddc9eef5ecb",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 234
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 218,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Boiler",
+   "x": 73,
+   "y": 28.8,
+   "w": 35.66,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": true,
+   "text": "Unavailable",
+   "x": 431.64,
+   "y": 28.8,
+   "w": 71.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Flow",
+   "x": 73,
+   "y": 76.8,
+   "w": 29.64,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": true,
+   "text": "81,250 m³",
+   "x": 436.77,
+   "y": 76.8,
+   "w": 62.94,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Power",
+   "x": 73,
+   "y": 124.8,
+   "w": 39.41,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": true,
+   "text": "11,250 W",
+   "x": 438,
+   "y": 124.8,
+   "w": 57.95,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Level",
+   "x": 73,
+   "y": 172.8,
+   "w": 32.38,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "35%",
+   "x": 457.02,
+   "y": 172.8,
+   "w": 25.98,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "input_number.flow": {
+   "s": "81250",
+   "a": {
+    "friendly_name": "Flow",
+    "min": 0,
+    "max": 100000,
+    "step": 10,
+    "mode": "slider",
+    "unit_of_measurement": "m³"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "input_number.gone": {
+   "s": "unavailable",
+   "a": {
+    "friendly_name": "Boiler",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "mode": "slider"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "input_number.level": {
+   "s": "35",
+   "a": {
+    "friendly_name": "Level",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "mode": "slider",
+    "unit_of_measurement": "%"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "number.power": {
+   "s": "11250",
+   "a": {
+    "friendly_name": "Power",
+    "min": 0,
+    "max": 20000,
+    "step": 100,
+    "mode": "slider",
+    "unit_of_measurement": "W"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "input_number.flow",
+    "pl": "demo",
+    "en": "Flow"
+   },
+   {
+    "ei": "input_number.gone",
+    "pl": "demo",
+    "en": "Boiler"
+   },
+   {
+    "ei": "input_number.level",
+    "pl": "demo",
+    "en": "Level"
+   },
+   {
+    "ei": "number.power",
+    "pl": "demo",
+    "en": "Power"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "input_number",
+    "number"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "number": {
+     "_": {
+      "default": "mdi:ray-vertex"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_number.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_number.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_number.entity_component._.state_attributes.editable.state.true": "Yes",
+    "component.input_number.entity_component._.state_attributes.initial.name": "Initial value",
+    "component.input_number.entity_component._.state_attributes.max.name": "Maximum",
+    "component.input_number.entity_component._.state_attributes.min.name": "Minimum",
+    "component.input_number.entity_component._.state_attributes.mode.name": "Mode",
+    "component.input_number.entity_component._.state_attributes.mode.state.auto": "Automatic",
+    "component.input_number.entity_component._.state_attributes.mode.state.box": "Input field",
+    "component.input_number.entity_component._.state_attributes.mode.state.slider": "Slider",
+    "component.input_number.entity_component._.state_attributes.step.name": "Step",
+    "component.number.entity_component._.state_attributes.max.name": "Maximum",
+    "component.number.entity_component._.state_attributes.min.name": "Minimum",
+    "component.number.entity_component._.state_attributes.mode.name": "Mode",
+    "component.number.entity_component._.state_attributes.mode.state.auto": "Automatic",
+    "component.number.entity_component._.state_attributes.mode.state.box": "Input field",
+    "component.number.entity_component._.state_attributes.mode.state.slider": "Slider",
+    "component.number.entity_component._.state_attributes.step.name": "Step"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

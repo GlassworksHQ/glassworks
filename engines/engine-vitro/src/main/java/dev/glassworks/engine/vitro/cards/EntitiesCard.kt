@@ -470,7 +470,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val hasDomainControl = EntityRowControls.hasControl(rowCfg)
             val isCover = rowCfg.rowType == "entity" && rowCfg.entity.startsWith("cover.")
             val hasAttrAffix = EntityRowSupport.hasAttributeAffix(rowCfg)
-            if (EntityRowView.enabled && !isCover && !hasSecondary && !hasDomainControl && !mode.twoLines && !hasAttrAffix) {
+            // A fan that may have a speed slider, or that the page has no state for yet.
+            val isFan = mode == EntityRowSupport.RowMode.FAN && !FanRow.turnsOnOrOff(ctx.store[rowCfg.entity])
+            if (EntityRowView.enabled && !isFan && !isCover && !hasSecondary && !hasDomainControl && !mode.twoLines && !hasAttrAffix) {
                 return flatEntityRow(rowCfg, mode)
             }
             val idx = rowViews.size
@@ -516,7 +518,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 EntityRowSupport.rowStateDisplay(mode, rowCfg, st, nowMs, ctx.haConfig()).takeIf { it.tickMs != null }?.text
             }
             control?.rowHeightDp?.let { row.minimumHeight = ctx.px(it) }
-            row.clipsEnd = control?.clipsRowEnd == true
+            val fan = if (isFan) FanRow(ctx, rowCfg.entity, { spokenName }, { row.contentWidth }) else null
+            row.clipsEnd = control?.clipsRowEnd == true || isFan
             if (control?.spills == true) row.clipChildren = false
             val badge = control?.badge != false
             if (!badge) iconView.visibility = GONE
@@ -545,6 +548,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 cover == null -> {
                     switchView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
                     valueView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)); row.value = it; row.wrapEnd = it }
+                    fan?.let { row.addView(it.view, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
                 }
             }
 
@@ -596,6 +600,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
                             ctx.showRelativeOr(valueView, s, disp.text, stateTicker)
                         }
+                        if (fan?.bind(s) == true) valueView?.visibility = GONE
                     }
                 }
             }

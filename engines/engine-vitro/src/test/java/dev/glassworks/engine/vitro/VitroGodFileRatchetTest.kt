@@ -263,7 +263,7 @@ class VitroGodFileRatchetTest {
             "cards/CustomButtonCard.kt" to 1440,
             "cards/TileCard.kt" to 1410,
             "clarity/VitroClarity.kt" to 1354,
-            "cards/EntityRowControls.kt" to 1110, // lowered from 1285: its slider moved to HaRowSlider.kt (#861)
+            "cards/EntityRowControls.kt" to 1026, // lowered from 1110: its slider with the state moved to SliderAndState.kt
             "cards/WebIslandCardView.kt" to 1258,
             "ui/VitroView.kt" to 1282, // raised from 1230: #1515 and #1520 (no native card renders unseen) took it to 1232
             "cards/MoreInfoControls.kt" to 1009,

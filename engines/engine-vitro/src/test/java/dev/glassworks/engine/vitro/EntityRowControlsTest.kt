@@ -113,6 +113,55 @@ class EntityRowControlsTest {
 
     // ---- numbers ----
 
+    /**
+     * `.state` wraps in the box it shrank to, where GeckoView breaks it: at a space, and after a slash before a letter (Chrome
+     * doesn't there; the device run's `entities-slider-long-state` at 498 px had "1,250 m³/" over "h"). TalkBack reads it whole.
+     */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aLongStateBesideASliderWrapsAndTheRowGrows() {
+        fun row(state: String, unit: String): Pair<View, TextView> {
+            put("input_number.flow", state, "min" to 0, "max" to 100000, "step" to 10, "mode" to "slider", "unit_of_measurement" to unit, "friendly_name" to "Flow")
+            val c = entities("\"input_number.flow\"")
+            layout(c, 474)
+            return c to all(c).filterIsInstance<TextView>().single { shown(it, c) && it.text.any(Char::isDigit) }
+        }
+        val dp = activity.resources.displayMetrics.density
+        val (short, one) = row("1250", "W")
+        assertEquals(1, one.lineCount)
+        val (tall, two) = row("1250", "m³/hour")
+        assertEquals(listOf("1,250\u00A0m³/", "hour"), two.text.toString().split('\n'))
+        assertEquals("1,250\u00A0m³/hour", two.contentDescription.toString())
+        // Two lines of 22.4 px in place of the row's 40.
+        assertEquals(4.8f * dp, (tall.height - short.height).toFloat(), 1.01f)
+        val (_, cut) = row("81250", "m³")
+        assertEquals("no place to break it", 1, cut.lineCount)
+        assertTrue("cut at the box's end", cut.width > (cut.parent as View).width)
+        assertEquals("from its start", 0, cut.left)
+        assertEquals("the row's end cuts it", (cut.parent as View).width, (cut.parent as View).clipBounds.right)
+        assertNull("nothing to cut", (row("35", "%").second.parent as View).clipBounds)
+        // Between any two characters of a Japanese word, as Unicode has it.
+        val (_, japanese) = row("1250", "利用不可能な")
+        assertTrue("wrapped: ${japanese.text}", japanese.lineCount > 1)
+    }
+
+    /** Without a value the slider compares with NaN, so its lowest place is news too (#3768). */
+    @Test fun aSliderRowWithoutAValueCanBeSetToItsLowest() {
+        put("input_number.volume", "unknown", "min" to 10, "max" to 100, "step" to 5, "mode" to "slider")
+        val c = entities("\"input_number.volume\"")
+        layout(c, 500)
+        val slider = all(c).filterIsInstance<HaRowSlider>().single { shown(it, c) }
+        touch(slider, MotionEvent.ACTION_DOWN, 0f)
+        touch(slider, MotionEvent.ACTION_UP, 0f)
+        idle()
+        assertEquals(listOf(10L), calls.map { (it.third!!.get("value") as Number).toLong() })
+        put("input_number.volume", "10", "min" to 10, "max" to 100, "step" to 5, "mode" to "slider")
+        calls.clear()
+        touch(slider, MotionEvent.ACTION_DOWN, 0f)
+        touch(slider, MotionEvent.ACTION_UP, 0f)
+        idle()
+        assertTrue("nothing for the value it has", calls.isEmpty())
+    }
+
     @Test fun aSliderRowSendsTheSteppedValueWhenLetGo() {
         put("input_number.volume", "35.0", "min" to 0, "max" to 100, "step" to 5, "mode" to "slider", "friendly_name" to "Volume")
         val c = entities("\"input_number.volume\"")
