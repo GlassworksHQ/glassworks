@@ -470,10 +470,12 @@ internal class ThermostatDialView(
     /** The targets Home Assistant reported last, under the presses it wasn't told yet. */
     private fun showTargets() {
         setTarget((steps.target ?: boundTarget)?.let { if (steps.target == null) it else it.coerceIn(min, max) })
-        // An end that waits gives way to one Home Assistant moved past it, and to the device's limits.
-        val high = steps.high?.let { maxOf(it, steps.low ?: boundLow ?: it).coerceIn(min, max) } ?: boundHigh
+        // An end that waits gives way to one Home Assistant moved past it, and to the device's limits. The other one shows as it's
+        // sent with it, within the limits too: a device can report one outside them.
+        fun other(end: Double?) = if (steps.waiting) end?.coerceIn(min, max) else end
+        val high = steps.high?.let { maxOf(it, steps.low ?: boundLow ?: it).coerceIn(min, max) } ?: other(boundHigh)
         this.high = high
-        low = steps.low?.let { minOf(it.coerceIn(min, max), high ?: it) } ?: boundLow
+        low = steps.low?.let { minOf(it.coerceIn(min, max), high ?: it) } ?: other(boundLow)
     }
 
     /**
@@ -486,9 +488,9 @@ internal class ThermostatDialView(
             if (lo == low && hi == high) return
             low = lo
             high = hi
-            afterRangeMove()
             steps.press(selected, if (selected == ClimateHandle.LOW) lo else hi)
-            if (dragging || keyPending) steps.hold()
+            if (dragging || keyPending) steps.hold() else showTargets()
+            afterRangeMove()
             return
         }
         val t = target ?: return
