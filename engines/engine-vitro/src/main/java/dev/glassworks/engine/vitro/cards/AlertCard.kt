@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
@@ -54,8 +55,8 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val border = borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
         wash.cornerRadius = (ctx.theme.cardBorderRadiusDp * ctx.dp - border).coerceAtLeast(0f)
         addView(washView, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(border, border, border, border) })
-        val tap = ActionConfig.parse(raw.optJSONObject("tap_action"), "more-info")
-        val hold = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
+        val tap = ActionConfig.parse(raw.actionOf("tap_action"), "more-info")
+        val hold = ActionConfig.parse(raw.actionOf("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(raw)
         tappable = tap.action != "none" || hold.action != "none" || doubleTap != null
         if (tappable) {

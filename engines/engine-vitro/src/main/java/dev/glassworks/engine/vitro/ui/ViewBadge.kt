@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.ui.Inter
@@ -149,9 +150,9 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
     var renderedDisplay = store.displayGeneration
     var renderedMissing = store.isMissing(eid)
     render(rendered)
-    val tap = ActionConfig.parse(badge.raw.optJSONObject("tap_action"), "more-info")
+    val tap = ActionConfig.parse(badge.raw.actionOf("tap_action"), "more-info")
     pill.setGuardedClickListener { ctx.performAction(tap, eid) }
-    pill.bindHoldAction(ctx, ActionConfig.parse(badge.raw.optJSONObject("hold_action"), "none"), eid)
+    pill.bindHoldAction(ctx, ActionConfig.parse(badge.raw.actionOf("hold_action"), "none"), eid)
     pill.bindDoubleTapAction(ctx, ActionConfig.doubleTap(badge.raw), eid)
     fun redraw() {
         rendered = store[eid]
