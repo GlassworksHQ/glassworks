@@ -52,6 +52,16 @@ internal class PictureFooterBoth(context: Context) : ViewGroup(context) {
 }
 
 /**
+ * Puts a picture card's [text] where GeckoView draws it, centered in the footer on its `line-height: 16px` (a glance
+ * title's taller line centers the same): Android's own centering drops a half px, a px too high (#4022).
+ */
+internal fun captionOnItsLine(text: TextView, dp: Float) {
+    val bar = text.parent as? View ?: return
+    if (text.visibility != View.VISIBLE || text.layout == null) return
+    text.baselineAt(GeckoSnap.centeredBaseline(0, GeckoSnap.au(bar.height.toFloat(), dp), GeckoSnap.au(16f * dp, dp), text.paint, dp))
+}
+
+/**
  * hui-picture-glance-card's `.box`: a flex row with `justify-content: space-between` holding the title (when it has
  * one) and the two icon rows. The icon rows take their width first and the title what is left (it ellipsizes); the
  * free space goes evenly between the items. The title centers vertically (`align-self: center`); the icon rows start
