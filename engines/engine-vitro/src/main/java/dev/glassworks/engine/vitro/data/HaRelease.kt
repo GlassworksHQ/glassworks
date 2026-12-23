@@ -130,4 +130,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A camera's More Info in the bottom sheet fills the sheet with its player, the picture fitted inside. */
     CAMERA_MORE_INFO_FILL(2026, 12),
+
+    /** A visibility condition core answers with an error leaves the card to an `or`'s other branch; before, it hid the card. */
+    CONDITION_ERROR_SIBLINGS(2026, 12),
 }

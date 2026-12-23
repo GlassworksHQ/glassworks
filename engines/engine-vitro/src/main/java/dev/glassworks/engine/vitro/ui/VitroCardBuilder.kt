@@ -35,6 +35,8 @@ import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.VisibilityCondition
@@ -485,24 +487,27 @@ internal fun VitroView.contain(card: CardConfig, built: View, ctx: VitroCardCont
 
 /**
  * Whether [card] shows now: the conditions [wrapVisibility] gives its view (its `visibility`, a conditional's
- * `conditions`) hold for the store's states, the time, the screen's width and the signed-in user, as its view
+ * `conditions`) hold for the store's states, the time, the window's size and the signed-in user, as its view
  * decides when it's built.
  */
 internal fun VitroView.shownNow(card: CardConfig, ctx: VitroCardContext): Boolean =
-    conditionsHoldNow(card.visibility + card.conditionalConditions(), ctx)
+    ctx.holds(card.visibility + card.conditionalConditions())
 
 /** HA's screen query follows the window, even when the card occupies just one narrow column. */
 internal fun VitroCardContext.windowWidthDp(): Int = with(context.resources) {
     configuration.screenWidthDp.takeIf { it > 0 } ?: (displayMetrics.widthPixels / displayMetrics.density).toInt()
 }
 
-/** Whether every one of [conds] holds now, as [wrapConditions] checks them as it's built ([shownNow]). */
-internal fun VitroView.conditionsHoldNow(conds: List<VisibilityCondition>, ctx: VitroCardContext): Boolean {
+/** The whole window's height, as the page of a full-screen kiosk has it. */
+private fun VitroCardContext.windowHeightDp(): Int = context.resources.displayMetrics.let { (it.heightPixels / it.density).toInt() }
+
+/** Whether every one of [conds] holds now: for the store's states, the time, the window's size and the signed-in user. */
+internal fun VitroCardContext.holds(conds: List<VisibilityCondition>, by: VisibilityCondition.By = VisibilityCondition.By.CORE): Boolean {
     if (conds.isEmpty()) return true
-    val widthDp = ctx.windowWidthDp()
-    val userId = ctx.haUser().optString("id", "").ifEmpty { null }
-    val nowMs = ctx.now()
-    return conds.all { VisibilityCondition.evaluateAt(it, nowMs, store::get, widthDp, userId, ctx.scope.viewColumns) }
+    return VisibilityCondition.allHold(
+        conds, now(), store::get, windowWidthDp(), windowHeightDp(), haUser().optString("id", "").ifEmpty { null }, scope.viewColumns, by,
+        anErrorHides = !HaRelease.has(HaChange.CONDITION_ERROR_SIBLINGS, haConfig()),
+    )
 }
 
 internal fun VitroView.wrapVisibility(
@@ -589,7 +594,7 @@ internal fun VitroView.wrapConditions(
     // [snap]: no fade (the first attach's catch-up, which would otherwise keep a hidden card's room for the fade).
     fun check(snap: Boolean) {
         val contentMet = contentShown?.invoke() ?: true
-        val visible = contentMet && conditionsHoldNow(conds, ctx)
+        val visible = contentMet && ctx.holds(conds)
         if (visible != shown) {
             shown = visible
             // HA hides a section whose cards are all hidden with no fade of its own.

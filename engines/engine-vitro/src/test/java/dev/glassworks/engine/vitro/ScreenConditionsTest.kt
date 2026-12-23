@@ -45,7 +45,7 @@ class ScreenConditionsTest {
         ShadowLooper.idleMainLooper()
     }
 
-    private fun attach(mixed: Boolean = false): Pair<View, View> {
+    private fun attach(mixed: Boolean = false, query: String = "(min-width: 1024px)"): Pair<View, View> {
         light("on")
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
@@ -53,7 +53,7 @@ class ScreenConditionsTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
-        val screen = """{"condition":"screen","media_query":"(min-width: 1024px)"}"""
+        val screen = """{"condition":"screen","media_query":"$query"}"""
         val conditions = if (mixed) """[{"condition":"and","conditions":[$screen,
             {"condition":"state","entity":"light.kitchen","state":"on"}]}]""" else "[$screen]"
         val config = LovelaceParser.parseCard(JSONObject("""{"type":"conditional","conditions":$conditions,
@@ -118,5 +118,20 @@ class ScreenConditionsTest {
         views.expect(View.GONE)
         resize(true)
         views.expect(View.VISIBLE)
+    }
+
+    /** `matchMedia` hears every kind of change: the height and the orientation too (#3751). */
+    @Test fun theOrientationAndTheHeightAreCheckedAgainToo() {
+        for (query in listOf("(orientation: landscape)", "(max-height: 900px)", "(max-width: 100px), (min-width: 1024px) and (max-width: 1300px)")) {
+            RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land-mdpi")
+            column.removeAllViews()
+            dashboard.removeAllViews()
+            val views = attach(query = query)
+            views.expect(View.VISIBLE)
+            resize(false)
+            views.expect(View.GONE)
+            resize(true)
+            views.expect(View.VISIBLE)
+        }
     }
 }

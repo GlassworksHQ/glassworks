@@ -1172,6 +1172,10 @@
           }
         ]
       },
+      "mediaQuery": {
+        "pattern": "^(\\s*((screen|all)\\s+and\\s+)?\\(\\s*((min|max)-(width|height)\\s*:\\s*[0-9]+(\\.[0-9]+)?px|orientation\\s*:\\s*(portrait|landscape))\\s*\\)(\\s+and\\s+\\(\\s*((min|max)-(width|height)\\s*:\\s*[0-9]+(\\.[0-9]+)?px|orientation\\s*:\\s*(portrait|landscape))\\s*\\))*\\s*(,\\s*((screen|all)\\s+and\\s+)?\\(\\s*((min|max)-(width|height)\\s*:\\s*[0-9]+(\\.[0-9]+)?px|orientation\\s*:\\s*(portrait|landscape))\\s*\\)(\\s+and\\s+\\(\\s*((min|max)-(width|height)\\s*:\\s*[0-9]+(\\.[0-9]+)?px|orientation\\s*:\\s*(portrait|landscape))\\s*\\))*\\s*)*)?$",
+        "why": "Vitro reads a width or a height in px and the orientation in a media query"
+      },
       "visibility": {
         "list": "@condition"
       },
@@ -1205,7 +1209,7 @@
           "screen": {
             "keys": {
               "condition": "any",
-              "media_query": "any"
+              "media_query": "@mediaQuery"
             }
           },
           "view_columns": {
@@ -4106,10 +4110,7 @@
           "screen": {
             "keys": {
               "condition": "any",
-              "media_query": {
-                "pattern": "^\\s*((screen|all)\\s+and\\s+)?\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\)(\\s+and\\s+\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\))*\\s*$",
-                "why": "Vitro reads a minimum and a maximum width in px here"
-              }
+              "media_query": "@mediaQuery"
             }
           },
           "view_columns": {
@@ -9894,7 +9895,7 @@
         }
       },
       "custom:bar-card": {
-        "note": "bar-card 3.2.0 (BarCardView, cards/BarCard.kt and cards/BarCardModel.kt, ported from its source at the 3.2.0 tag): the header, the bars in rows of `columns`, horizontal or vertical (`direction: up`), each with its icon, indicator, name, min/max and value inside, outside or off, the value as bar-card keeps it (the state's own digits, `decimal`'s toFixed, `limit_value`, `complementary`, a space before the unit), the last matching severity range's color, icon and `hide`, change animation (`animation.state: on`, throttled for low panel CPU), and a full bar for a state that isn't a number. Parity cases bar-card*. `target`, `width`, `stack` and `entity_row` go to the island. `align`, `title_position`, `padding`, `show_icon`, `rounding` and `entity_config` are bar-card 1.x keys 3.2.0 doesn't read",
+        "note": "bar-card 3.2.0 (BarCardView, cards/BarCard.kt and cards/BarCardModel.kt, ported from its source at the 3.2.0 tag): the header, the bars in rows of `columns`, horizontal or vertical (`direction: up`), each with its icon, indicator, name, min/max and value inside, outside or off, the value as bar-card keeps it (the state's own digits, `decimal`'s toFixed, `limit_value`, `complementary`, a space before the unit), the last matching severity range's color, icon and `hide`, change animation (`animation.state: on`, throttled for low panel CPU), and a full bar for a state that isn't a number. Parity cases bar-card*. `target`, `width`, `stack` and `entity_row` go to the island. `align`, `title_position`, `padding`, `show_icon`, `rounding` and `entity_config` are bar-card 1.x keys 3.2.0 doesn't read. A `toggle` works on a valve or a button, where bar-card's own old command table sends one that doesn't exist (on purpose, #3758)",
         "keys": {
           "entity": {
             "entity": [

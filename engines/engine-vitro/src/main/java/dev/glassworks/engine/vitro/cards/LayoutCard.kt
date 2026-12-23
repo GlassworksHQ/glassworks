@@ -15,7 +15,6 @@ import android.widget.Space
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.HaCardSize
-import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -25,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.ExactRow
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.holds
 import dev.glassworks.engine.vitro.ui.styleVars
 import org.json.JSONObject
 import kotlin.math.floor
@@ -784,14 +784,7 @@ class LayoutCardView(
  * Whether [c] shows now, by its `visibility` and a conditional's `conditions` (as VitroView's `shownNow`): a card
  * inside one that doesn't has no state object, which its masonry weight follows ([HaCardSize.of]).
  */
-internal fun shownNow(ctx: VitroCardContext, c: CardConfig): Boolean {
-    val conds = c.visibility + c.conditionalConditions()
-    if (conds.isEmpty()) return true
-    val widthDp = ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024
-    val uid = ctx.haUser().optString("id", "").ifEmpty { null }
-    val nowMs = ctx.now()
-    return conds.all { VisibilityCondition.evaluateAt(it, nowMs, { id -> ctx.store[id] }, widthDp, uid, ctx.scope.viewColumns) }
-}
+internal fun shownNow(ctx: VitroCardContext, c: CardConfig): Boolean = ctx.holds(c.visibility + c.conditionalConditions())
 
 internal object LayoutCardSpec : CardSpec(
     type = "custom:layout-card",

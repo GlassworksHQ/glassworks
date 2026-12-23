@@ -344,6 +344,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.namePart.why` | a name part HA's name picker doesn't write |
 | `defs.entitylessAction.why` | a card without an entity has nothing to toggle or show More-Info for |
 | `defs.miniGraphAction.why` | mini-graph-card runs only more-info, navigate, url and call-service (handleClick.js) |
+| `defs.mediaQuery.why` | Vitro reads a width or a height in px and the orientation in a media query |
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
 | `defs.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
@@ -428,7 +429,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSubAttribute.why` | Bubble formats a forecast or a nested attribute its own way |
 | `defs.bubbleSubContent.why` | Bubble writes a template, a nested attribute, a forecast or a device's, area's or floor's name its own way |
 | `defs.bubbleSubCondition.why` | a visibility condition Vitro doesn't check on a Bubble Card sub-button |
-| `defs.bubbleSubCondition.cases.screen.keys.media_query.why` | Vitro reads a minimum and a maximum width in px here |
 | `defs.bubbleSubButton.why` | Vitro draws Bubble's plain sub-buttons, not its menus and sliders |
 | `defs.bubbleSubMenu.gap` | a sub-button on a select entity, which opens a menu |
 | `defs.bubbleShortStack.gap` | a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both |

@@ -37,9 +37,9 @@ import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
+import dev.glassworks.engine.vitro.ui.holds
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
-import dev.glassworks.engine.vitro.ui.windowWidthDp
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -249,14 +249,9 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         if (conditions.isNotEmpty()) showWhile(view, conditions)
     }
 
-    /** Shows [view] while [conditions] pass, checked again as their entities or the window's width change, and each second for the clock or the user. */
+    /** Shows [view] while [conditions] pass, checked again as their entities or the window's size change, and each second for the clock or the user. */
     private fun showWhile(view: View, conditions: List<VisibilityCondition>) {
-        val update = {
-            val widthDp = ctx.windowWidthDp()
-            val userId = ctx.haUser().optString("id", "").ifEmpty { null }
-            val shown = conditions.all { VisibilityCondition.evaluateAt(it, ctx.now(), ctx.store::get, widthDp, userId, ctx.scope.viewColumns) }
-            view.visibility = if (shown) VISIBLE else GONE
-        }
+        val update = { view.visibility = if (ctx.holds(conditions)) VISIBLE else GONE }
         val refs = LinkedHashSet<String>()
         conditions.forEach { it.referencedEntities(refs) }
         refs.forEach { id -> observe(id) { update() } }
