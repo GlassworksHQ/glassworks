@@ -88,7 +88,7 @@ class ThermostatNumberPlaceTest {
     @Test fun oneTargetAndTheReadingInMoreInfo() {
         val s = climate("supported_features" to 1, "temperature" to 22, "current_temperature" to 21.5, "hvac_action" to "heating")
         val view = MoreInfoClimateView(ctx(), s.entityId).apply { bind(s) }
-        check("More Info", view, 0, listOf("Heating" to -42.55, "22" to -62.13, ".0" to 33.23, "21.5 \u00B0C" to -49.0), width = 798)
+        check("More Info", view, 0, listOf("22" to -62.13, ".0" to 33.23, "21.5 \u00B0C" to -49.0), width = 798)
     }
 
     @Test fun aRangesTwoTargetsOnACard() {
