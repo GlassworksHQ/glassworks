@@ -642,7 +642,7 @@ class FixtureHttp(
          */
         val ownLoopback: String by lazy {
             val own = loopback(ProcessHandle.current().pid())
-            if (runCatching { java.net.ServerSocket(0, 1, java.net.InetAddress.getByName(own)).close() }.isSuccess) own else "127.0.0.1"
+            if (runCatching { HttpServer.create(InetSocketAddress(own, 0), 0).stop(0) }.isSuccess) own else "127.0.0.1"
         }
 
         /** The address in 127.0.0.0/8 for process [pid]: its low 24 bits, more than Linux's process IDs use. */
