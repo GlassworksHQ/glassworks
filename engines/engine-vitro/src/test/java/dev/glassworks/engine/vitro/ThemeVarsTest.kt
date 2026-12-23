@@ -6,8 +6,13 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.AreaCardView
+import dev.glassworks.engine.vitro.cards.HeadingCardView
+import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.TileInfoStyle
 import dev.glassworks.engine.vitro.cards.cssVar
@@ -16,13 +21,17 @@ import dev.glassworks.engine.vitro.cards.cssVarFontSize
 import dev.glassworks.engine.vitro.cards.headerText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.ui.Inter
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -55,7 +64,7 @@ class ThemeVarsTest {
         assertEquals(0xFF00FF00.toInt(), ctx(theme, mapOf("ha-slider-thumb-color" to "var(--my-green)")).cssVarColor("ha-slider-thumb-color"))
         assertEquals("a theme may name one of HA's own", "16px", ctx(mapOf("x" to "var(--ha-space-4)")).cssVar("x"))
         assertNull(ctx(theme).cssVarColor("ha-heading-card-title-color"))
-        for (word in listOf("inherit", "initial", "unset", "Inherit", " ")) assertNull(word, ctx(mapOf("x" to word)).cssVar("x"))
+        for (word in listOf("inherit", "initial", "unset", "revert", "revert-layer", "Inherit", " ")) assertNull(word, ctx(mapOf("x" to word)).cssVar("x"))
     }
 
     @Test fun aFontSizeIsWhatTheThemeSaysWhateverTheFontScale() {
@@ -65,7 +74,10 @@ class ThemeVarsTest {
         val scaled = ctx(mapOf("s" to "20px", "ha-font-size-m" to "28px"))
         assertEquals(2f, scaled.theme.fontScale, 0.001f)
         assertEquals(20f, scaled.scaledSp(scaled.cssVarFontSize("s")!!), 0.01f)
-        for (bad in listOf("big", "-4px", "0px", "red")) assertNull(bad, ctx(mapOf("s" to bad)).cssVarFontSize("s"))
+        assertEquals("no size is a size", 0f, ctx(mapOf("s" to "0px")).cssVarFontSize("s")!!, 0f)
+        // `html { font-size: 14px }`, alone and in a calc().
+        for (rem in listOf("1rem", "calc(1rem + 0px)", "calc(0.5rem * 2)")) assertEquals(rem, 14f, ctx(mapOf("s" to rem)).cssVarFontSize("s")!!, 0.01f)
+        for (bad in listOf("big", "-4px", "red")) assertNull(bad, ctx(mapOf("s" to bad)).cssVarFontSize("s"))
     }
 
     @Test fun onlyTitlesTakeTheTitleFont() {
@@ -112,5 +124,67 @@ class ThemeVarsTest {
             assertTrue("$theme: $row in a row, $column in a column", abs(row - column) <= 1)
         }
         assertTrue("the theme's are closer", apart(false, vars) < apart(false, vars - "ha-tile-info-primary-line-height"))
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    /** [view] laid out 486 device px wide, and its text that reads [text]. */
+    private fun shown(view: View, text: String): TextView {
+        activity.setContentView(FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams(486, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+        ShadowLooper.idleMainLooper()
+        return all(view).filterIsInstance<TextView>().first { it.text.toString() == text }
+    }
+
+    /** The dashboard's font scale is in HA's own sizes only: a theme's px are the px drawn, and HA's `0.1px` stays 0.1 px. */
+    @Test fun aThemesPixelsStayThePixelsDrawnAtAnyFontScale() {
+        for (scale in listOf(0.7f, 1f, 2f)) {
+            val base = mapOf("vitro-font-scale" to "$scale")
+            val dp = activity.resources.displayMetrics.density
+            fun check(what: String, want: Float, px: Float) = assertEquals("$what at $scale", want, px / dp, 0.06f)
+            HaDisplay.applyAreas(JSONArray("""[{"area_id": "hall", "name": "Hall"}]"""))
+            fun area(theme: Map<String, String>) = shown(AreaCardView(ctx(base + theme), LovelaceParser.parseCard(JSONObject("""{"type": "area", "area": "hall"}"""))), "Hall")
+            fun tile(theme: Map<String, String>): TextView {
+                val ctx = ctx(base + theme)
+                ctx.store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Hall")))
+                return shown(TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.a"}"""))), "Hall")
+            }
+            val vars = mapOf("ha-tile-info-primary-font-size" to "20px", "ha-tile-info-primary-line-height" to "30px", "ha-tile-info-primary-letter-spacing" to "2px")
+            for ((name, text) in listOf("area" to ::area, "tile" to ::tile)) {
+                text(emptyMap()).let {
+                    check("$name, HA's size", 14f * scale, it.textSize)
+                    check("$name, HA's spacing", 0.1f, it.letterSpacing * it.textSize)
+                }
+                text(vars).let {
+                    check("$name, the theme's size", 20f, it.textSize)
+                    check("$name, the theme's spacing", 2f, it.letterSpacing * it.textSize)
+                    assertEquals("$name, the theme's line at $scale", 30 * dp, it.height.toFloat(), 0.5f)
+                }
+                val em = text(vars + ("ha-tile-info-primary-letter-spacing" to "0.1em"))
+                check("$name, a spacing in em", 2f, em.letterSpacing * em.textSize)
+            }
+            fun heading(theme: Map<String, String>) = HeadingCardView(ctx(base + theme), LovelaceParser.parseCard(JSONObject("""{"type": "heading", "heading": "Hall"}""")))
+            val own = heading(emptyMap())
+            check("HA's heading", 16f * scale, shown(own, "Hall").textSize)
+            check("its row", maxOf(24f, 25.6f * scale), own.exactHeightPx)
+            val themed = heading(mapOf("ha-heading-card-title-font-size" to "20px"))
+            check("the theme's heading", 20f, shown(themed, "Hall").textSize)
+            check("its row", 32f, themed.exactHeightPx)
+            val none = heading(mapOf("ha-heading-card-title-font-size" to "0px"))
+            check("a heading of no size", 0f, shown(none, "Hall").textSize)
+            check("its row", 24f, none.exactHeightPx)
+        }
+    }
+
+    @Test fun aMarkdownTitleFollowsTheFontATemplateSets() {
+        val card = MarkdownCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "markdown", "title": "Notes", "content": "Text"}""")))
+        val title = shown(card, "Notes")
+        val own = title.typeface
+        val mono = VitroFonts.typeface(ctx(mapOf("ha-card-header-font-family" to "monospace")).headerText().context, Inter.REGULAR, 24f)
+        assertNotSame(own, mono)
+        card.applyStyleCss("ha-card { --ha-card-header-font-family: monospace; }")
+        assertSame("the font the template gives once it's rendered", mono, title.typeface)
+        assertEquals("Notes", title.text.toString())
+        card.applyStyleCss("ha-card { color: red; }")
+        assertSame("the card's own again", own, title.typeface)
     }
 }

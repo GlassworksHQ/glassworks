@@ -356,6 +356,26 @@ object VitroSupport {
         "ha-tile-info-secondary-letter-spacing", "ha-tile-info-secondary-color",
     )
 
+    /**
+     * The card types that read a variable of [CARD_VARIABLES], by how its name starts: on any other one it does nothing,
+     * in Home Assistant either, unless the card holds cards, which it reaches. The rest are read by any card.
+     */
+    val CARD_VARIABLE_READERS = mapOf(
+        "ha-card-header-font-family" to setOf(
+            "alarm-panel", "entities", "glance", "history-graph", "iframe", "logbook", "markdown", "shopping-list", "statistics-graph", "todo-list",
+            "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-detail-graph",
+            "energy-devices-graph", "power-sources-graph", "energy-distribution", "energy-sources-table",
+            "energy-sankey", "power-sankey", "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey",
+            "custom:bar-card", "custom:clock-weather-card",
+        ),
+        "ha-switch-" to setOf("entities"),
+        "ha-slider-thumb-color" to setOf("entities"),
+        "ha-heading-card-title-" to setOf("heading"),
+        "ha-tile-info-" to setOf(
+            "tile", "area", "toggle-group", "shortcut", "alert", "home-summary", "updates", "repairs", "discovered-devices",
+        ),
+    )
+
     // ---------------------------------------------------------------------------------------------------------
     // CSS: the cascade (Markdown and clock sheets)
     // ---------------------------------------------------------------------------------------------------------

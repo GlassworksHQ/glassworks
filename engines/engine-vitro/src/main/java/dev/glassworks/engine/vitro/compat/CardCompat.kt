@@ -312,6 +312,7 @@ object CardCompat {
                 notes += "card_mod on `${card.type}`: known gap, $notApplied"
             } else {
                 checkSheet(card, key, css, sheet, reasons, reasons, notes)
+                if (sheet == Sheet.CARD) CardVariables.unread(card, css).forEach { notes += variableGap("--$it", card.type) }
             }
         }
     }
@@ -671,7 +672,7 @@ object CardCompat {
             // A templated or var() value can't be checked here: the property alone decides.
             val checkable = TPL !in value && "var(" !in value
             if (name.startsWith("--")) {
-                if (!cascade && name.removePrefix("--") !in VitroSupport.CARD_VARIABLES) notes += gap("card variable", "`$name` on `$type`")
+                if (!cascade && name.removePrefix("--") !in VitroSupport.CARD_VARIABLES) notes += variableGap(name, type)
                 continue
             }
             val asCard = surface && (name in VitroSupport.CARD_PROPERTIES ||
@@ -859,6 +860,8 @@ object CardCompat {
 
     /** A known-gap note: what it's about, then why it stays native. */
     private fun gap(key: String, subject: String): String = "$subject: known gap, " + (VitroSupport.KNOWN_GAP_PROPERTIES[key] ?: key)
+
+    private fun variableGap(name: String, type: String) = gap("card variable", "`$name` on `$type`")
 
     private fun objects(arr: JSONArray?): List<JSONObject> =
         if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }

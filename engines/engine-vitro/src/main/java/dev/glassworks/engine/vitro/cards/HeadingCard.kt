@@ -395,7 +395,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             }
             // The heading's icon and a tap_action's chevron (`ha-icon-next`) are 18 px flex items of the row (`--mdc-icon-size`).
             val icons = !config.icon.isNullOrBlank() || ActionConfig.parse(config.raw.actionOf("tap_action"), "none").action != "none"
-            return maxOf(if (isSubtitle) 16.8f else 1.6f * sizeCss, if (icons) 18f else 0f, badgeHeight)
+            return maxOf(ctx.scaledSp(if (isSubtitle) 16.8f else 1.6f * sizeCss), if (icons) 18f else 0f, badgeHeight)
         }
         var rowHeight = 0f
         minCss = cardMinHeight
@@ -417,7 +417,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val hView = cutTextView(ctx, sizeCss, textColor, if (isSubtitle) Inter.MEDIUM else Inter.REGULAR).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setCssLetterSpacing(0.1f / sizeCss)
+            setCssLetterSpacing(ctx.spacingEm(0.1f, sizeCss))
         }
         // `.content`'s line-height (`--ha-line-height-normal`, 1.6, or the subtitle's condensed 1.2), with the title's
         // baseline where GeckoView puts it in that line box. The line is centered in the row (a subtitle's 16.8 px line
@@ -507,7 +507,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // HA's badge sets no `direction`: its state takes the page's, "C° 21.4" on a Hebrew page (#3027).
         val state = textView(ctx, 14f, ctx.theme.secondaryTextColor).apply {
             maxLines = 1
-            setCssLetterSpacing(0.1f / 14f)
+            setCssLetterSpacing(ctx.spacingEm(0.1f, 14f))
             transformationMethod = dev.glassworks.engine.vitro.ui.PageParagraph
         }
         // A flex row: from the right in a right-to-left page (#3027).

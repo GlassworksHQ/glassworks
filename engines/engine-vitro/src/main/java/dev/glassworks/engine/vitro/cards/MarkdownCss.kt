@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import java.util.Locale
 
@@ -1028,7 +1029,7 @@ object MdCascade {
         return sb.toString().trim()
     }
 
-    /** A CSS length in px: px, em (of [em]), rem (16 px), %, pt, a bare 0, and simple `calc()`. */
+    /** A CSS length in px: px, em (of [em]), rem (HA's root, 14 px), %, pt, a bare 0, and simple `calc()`. */
     fun length(v: String, em: Float, percentBase: Float): Float? {
         val t = v.trim().lowercase(Locale.ROOT)
         if (t.startsWith("calc(") && t.endsWith(")")) return calc(t, em)?.pixelsAt(percentBase)
@@ -1038,7 +1039,7 @@ object MdCascade {
             "px" -> n
             "" -> if (n == 0f) 0f else null
             "em" -> n * em
-            "rem" -> n * 16f
+            "rem" -> n * CssLength.HA_ROOT_FONT_PX
             "%" -> n * percentBase / 100f
             "pt" -> n * 4f / 3f
             "vw", "vh" -> null

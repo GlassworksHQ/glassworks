@@ -28,6 +28,7 @@ internal fun VitroCardContext.cssVarColor(name: String): Int? = cssVar(name)?.le
 /**
  * [cssVar] as a font size in CSS px, or null when it isn't a length: `em` and `%` are of [parent], the size of the text
  * around it. The dashboard's font scale is only in HA's own `--ha-font-size-*`, so it's taken out here: texts add it.
+ * `0px` is a size too: the text takes no room.
  */
 internal fun VitroCardContext.cssVarFontSize(name: String, parent: Float = 14f): Float? {
     val value = cssVar(name) ?: return null
@@ -35,7 +36,7 @@ internal fun VitroCardContext.cssVarFontSize(name: String, parent: Float = 14f):
     // HA's own sizes are a calc() themselves, so one in a theme's calc() is nested: there it's only parentheses.
     val px = if (value.startsWith("calc(", ignoreCase = true)) MdCascade.length("calc" + value.replace("calc(", "(", ignoreCase = true), em, em)
     else CssLength.parse(value)?.toDp(em, em)
-    return px?.takeIf { it > 0f }?.let { it / theme.fontScale }
+    return px?.takeIf { it >= 0f && it.isFinite() }?.let { it / theme.fontScale }
 }
 
 /**
@@ -47,7 +48,8 @@ internal class TileInfoStyle(private val ctx: VitroCardContext, private val own:
     /** [ha]: the line's height is HA's own for its size, which is what a card's places are worked out with. */
     class Line(val size: Float, val weight: Int, val line: Float, val spacingEm: Float, val color: Int, private val ha: Boolean = true) {
         /** [text]'s line box in GeckoView's app units, [ratio] times its size unless a theme sets it. */
-        fun boxAu(text: TextView, ratio: Float, dp: Float): Int = GeckoSnap.au((if (ha) ratio else line / size) * text.textSize, dp)
+        fun boxAu(text: TextView, ratio: Float, dp: Float): Int =
+            GeckoSnap.au((if (ha || size == 0f) ratio else line / size) * text.textSize, dp)
     }
 
     val primary = line("ha-tile-info-primary", 14f, Inter.MEDIUM, 22.4f, 0.1f)
@@ -62,7 +64,7 @@ internal class TileInfoStyle(private val ctx: VitroCardContext, private val own:
             px,
             ctx.cssVar("$name-font-weight")?.let(ThemeResolver::parseFontWeight) ?: weight,
             own ?: if (px == size) height else px * (height / size),
-            (ctx.cssVarLength("$name-letter-spacing", px) ?: spacing) / px,
+            ctx.spacingEm(ctx.cssVarLength("$name-letter-spacing", px) ?: spacing, px),
             ctx.cssVarColor("$name-color") ?: color,
             ha = own == null,
         )
@@ -71,11 +73,14 @@ internal class TileInfoStyle(private val ctx: VitroCardContext, private val own:
 
 /** [cssVar] as a `line-height` in CSS px before the font scale: a number or a length, for text of [size]. */
 private fun VitroCardContext.cssVarLine(name: String, size: Float): Float? =
-    cssVar(name)?.toFloatOrNull()?.takeIf { it > 0f }?.let { it * size } ?: cssVarFontSize(name, size)
+    cssVar(name)?.toFloatOrNull()?.takeIf { it > 0f }?.let { it * size } ?: cssVarFontSize(name, size)?.takeIf { it > 0f }
 
-/** [cssVar] as a length in CSS px, negative too; `em` is of [size]. */
+/** [cssVar] as a length in CSS px as drawn, negative too; `em` is of a text of [size], which the font scale makes larger. */
 private fun VitroCardContext.cssVarLength(name: String, size: Float): Float? =
-    CssLength.parse(cssVar(name), allowNegative = true, allowPercent = false)?.toDp(emFontDp = size)?.takeIf { it.isFinite() }
+    CssLength.parse(cssVar(name), allowNegative = true, allowPercent = false)?.toDp(emFontDp = size * theme.fontScale)?.takeIf { it.isFinite() }
+
+/** A `letter-spacing` of [px] CSS px in em of a text of [size]: the font scale makes the text larger, and not the spacing. */
+internal fun VitroCardContext.spacingEm(px: Float, size: Float): Float = if (size > 0f) px / (size * theme.fontScale) else 0f
 
 /**
  * This context for a card's title, whose font `ha-card` reads from `--ha-card-header-font-family` (the card's own by
@@ -87,4 +92,4 @@ internal fun VitroCardContext.headerText(): VitroCardContext {
 }
 
 /** What a variable can hold that gives the text around it back. */
-private val KEYWORDS = setOf("inherit", "initial", "unset", "revert")
+private val KEYWORDS = setOf("inherit", "initial", "unset", "revert", "revert-layer")
