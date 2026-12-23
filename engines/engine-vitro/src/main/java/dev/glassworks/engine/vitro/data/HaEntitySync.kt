@@ -106,6 +106,9 @@ internal class HaEntitySync(
 
     private val guests = java.util.concurrent.CopyOnWriteArrayList<Guest>()
 
+    /** What guests followed that were released before the page said what it follows: theirs or the page's, not known yet. */
+    private val unclaimed = HashSet<String>()
+
     /** The page follows every entity (or will, once connected). */
     private fun followsAll() = scopeSelected && activeEntityFilter.isEmpty() && !followsNothing()
 
@@ -197,31 +200,36 @@ internal class HaEntitySync(
         }
     }
 
-    /** Of [ids], the ones neither the page nor a guest follows. */
+    /** Of [ids], the ones neither the page nor a guest follows. None until the page has said what it follows ([unclaimed]). */
     private fun notFollowed(ids: Collection<String>): Set<String> =
-        if (followsAll()) emptySet() else ids.filterTo(LinkedHashSet()) { id -> !pageFollows(id) && guests.none { id in it.ids } }
+        if (!scopeSelected || followsAll()) emptySet() else ids.filterTo(LinkedHashSet()) { id -> !pageFollows(id) && guests.none { id in it.ids } }
 
     /**
-     * [guest] is done: its subscriptions end, and the states only it brought leave the store, where nothing would keep
-     * them current. Called on the main thread, so it never waits for [storeWriteLock] ([replaceEntitySubs]).
+     * [guest] is done: its subscriptions end, and the states of what only it followed leave the store, where nothing would
+     * keep them current: one an earlier connection or client brought, too. Called on the main thread, so it never waits for [storeWriteLock] ([replaceEntitySubs]).
      */
     private fun release(guest: Guest) {
-        val brought = entitySubLock.locked {
+        entitySubLock.locked {
             if (!guest.open) return
             guest.open = false
             guests -= guest
             if (guest.gen == transport.generation) guest.subs.forEach { transport.unsubscribe(it) }
             // Another guest may have counted on this one's.
             followGuests()
-            guest.cover + guest.answered
+            if (!scopeSelected) unclaimed += guest.ids
         }
-        if (!closed.get()) store.forget(notFollowed(brought))
+        if (!closed.get()) store.forget(notFollowed(guest.ids))
     }
 
     /** See [HaDashboardClient.followEntities]. */
     fun followEntities(entityIds: Set<String>, first: Set<String>, additive: Boolean) {
         followPage(entityIds, first, additive)
-        entitySubLock.locked { followGuests() }
+        val left = entitySubLock.locked {
+            followGuests()
+            if (unclaimed.isEmpty() || !scopeSelected) return
+            unclaimed.toSet().also { unclaimed.clear() }
+        }
+        if (!closed.get()) store.forget(notFollowed(left))
     }
 
     private fun followPage(entityIds: Set<String>, first: Set<String>, additive: Boolean) {

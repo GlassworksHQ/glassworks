@@ -134,6 +134,29 @@ class MoreInfoFollowTest {
         close(s)
     }
 
+    @Test fun aVacuumsBatteryStaysThroughItsHistory() {
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray("""[{"ei":"vacuum.robot","pl":"x","di":"d"},{"ei":"sensor.robot_battery","pl":"x","di":"d"}]""")))
+        entries = JSONObject("""{"sensor.robot_battery":{"device_class":"battery","original_device_class":null}}""")
+        store.putLocal(EntityState("vacuum.robot", "docked", mapOf("supported_features" to 8192)))
+        val s = sheet("vacuum.robot")
+        store.putLocal(EntityState("sensor.robot_battery", "80", mapOf("device_class" to "battery")))
+        idle()
+        assertTrue("80%" in texts(s))
+        fun press(label: String) = all(s).single { it.isShown && it.isClickable && it.contentDescription == label }.performClick().also { idle() }
+        press(dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.history"))
+        assertEquals("in its History", setOf(setOf("vacuum.robot"), setOf("sensor.robot_battery")), open.toSet())
+        // A new level while it's hidden, and one after.
+        store.putLocal(EntityState("sensor.robot_battery", "79", mapOf("device_class" to "battery")))
+        press(dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.back_to_info"))
+        assertTrue("79%" in texts(s))
+        store.putLocal(EntityState("sensor.robot_battery", "78", mapOf("device_class" to "battery")))
+        idle()
+        assertTrue("78%" in texts(s))
+        assertEquals("looked for once", 1, ws.count { it.optString("type") == "config/entity_registry/get_entries" })
+        assertEquals(2, asked.size)
+        close(s)
+    }
+
     @Test fun aGroupsMembersStayFollowedInItsHistoryAndInAMembersDialog() {
         store.putLocal(light("light.group", "entity_id" to listOf("light.m1", "light.m2")))
         val s = sheet("light.group")

@@ -1587,6 +1587,48 @@ class VitroEngineTest {
         awaitMain("followed on it") { asked() == 2 }
     }
 
+    /** A dialog of [id], open while the page restarts, and closed (off the screen, and its follow over) once [then]. */
+    private fun closedAfterARestart(id: String, before: () -> Unit, then: (VitroView) -> Unit): VitroView {
+        val page = readyPage(vitro().also { it.configRetryMs = longArrayOf(2_000, 2_000, 2_000) })
+        val view = vitroView(page)
+        view.openMoreInfo(id)
+        awaitMain("its state") { view.store[id] != null }
+        before()
+        page.restart()
+        then(view)
+        assertNotNull(view.openSheet)
+        view.closeMoreInfo()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        assertNull(view.openSheet)
+        return view
+    }
+
+    private fun asksFor(id: String) = server.commands("subscribe_entities").count { m -> m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).any { a.getString(it) == id } } == true }
+
+    @Test
+    fun aDialogClosedBeforeTheRestartedConnectionIsUpLeavesNothingFollowed() {
+        val power = "sensor.unreferenced_power"
+        val view = closedAfterARestart(power, before = { server.refuseConnections = true }) { idle() }
+        server.refuseConnections = false
+        awaitMain("the dashboard again") { view.store["light.lounge_lamp"] != null && server.commands("auth").size == 2 }
+        idle()
+        assertEquals("only before the restart", 1, asksFor(power))
+        assertNull(view.store[power])
+    }
+
+    @Test
+    fun aDialogClosedBeforeTheRestartedDashboardIsThereLeavesItsLightAlone() {
+        val lamp = "light.lounge_lamp"
+        val view = closedAfterARestart(lamp, before = { server.configError = "home_assistant_error" }) { shown ->
+            awaitMain("the dialog's own answer") { server.commands("auth").size == 2 && asksFor(lamp) == 2 && shown.store[lamp] != null }
+        }
+        assertNotNull("its card still shows it", view.store[lamp])
+        server.configError = null
+        awaitMain("the dashboard's own") { asksFor(lamp) >= 3 }
+        idle()
+        assertNotNull(view.store[lamp])
+    }
+
     @Test
     fun aRestartTellsTheIslandsTheOldConnectionWentBeforeTheNewOneIsUp() {
         val page = readyPage()

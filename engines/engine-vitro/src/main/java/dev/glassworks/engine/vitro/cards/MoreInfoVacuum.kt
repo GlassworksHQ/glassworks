@@ -43,14 +43,17 @@ internal object MoreInfoVacuumPresenter : MoreInfoPresenter {
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val view = MoreInfoVacuumView(host.ctx, entityId) { VacuumCleanAreas.open(host, entityId) }
         MoreInfoFlex.mount(host, view)
-        val battery = VacuumBattery(host.ctx, entityId) { view.update(host.ctx.store[entityId]) }
+        val battery = host.follows.battery(entityId)
+        battery.onChange = { view.update(host.ctx.store[entityId]) }
         return object : MoreInfoBinding {
             override fun bind(state: EntityState?) {
                 battery.follow()
                 view.update(state)
             }
 
-            override fun release() = battery.release()
+            override fun release() {
+                battery.onChange = null
+            }
         }
     }
 }

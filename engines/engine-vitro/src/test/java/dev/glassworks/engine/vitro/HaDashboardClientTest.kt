@@ -1925,6 +1925,36 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun aDialogClosedBeforeANewConnectionAnswersTakesItsOldStateAlong() {
+        val c = paged("light.lounge_lamp")
+        val end = c.followWhile(setOf("sensor.kitchen_temp"))
+        awaitCondition("its state") { store["sensor.kitchen_temp"] != null }
+        server.holdEntitySnapshot = true
+        server.dropConnection()
+        awaitConnection(2, "both asked for again") { subs().size == 4 }
+        readerBarrier(c)
+        assertNotNull("the last connection's", store["sensor.kitchen_temp"])
+        end()
+        assertNull(store["sensor.kitchen_temp"])
+        assertNotNull("the page's stays", store["light.lounge_lamp"])
+    }
+
+    @Test
+    fun aDialogClosedBeforeThePageSaysWhatItFollowsTakesOnlyWhatThePageDoesnt() {
+        // A new client under an open dialog, as after a restart: the page's old view still shows the lamp.
+        val c = newClient()
+        val end = c.followWhile(setOf("light.lounge_lamp", "sensor.kitchen_temp"))
+        c.start(null)
+        awaitCondition("the dialog's states") { store["light.lounge_lamp"] != null && store["sensor.kitchen_temp"] != null }
+        readerBarrier(c)
+        end()
+        assertNotNull("not known to be the dialog's alone yet", store["light.lounge_lamp"])
+        c.followEntities(setOf("light.lounge_lamp"), additive = true)
+        assertNotNull("the page's", store["light.lounge_lamp"])
+        assertNull("nobody's", store["sensor.kitchen_temp"])
+    }
+
+    @Test
     fun aDialogsEntityIsAskedForOnceThePagesSubscriptionNoLongerBringsIt() {
         val c = paged("light.lounge_lamp", "binary_sensor.front_door", "sensor.kitchen_temp")
         c.followEntities(setOf("light.lounge_lamp", "binary_sensor.front_door"), additive = true)
