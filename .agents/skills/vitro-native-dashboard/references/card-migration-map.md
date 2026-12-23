@@ -237,7 +237,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `custom:bubble-card` when `card_type: separator` — `card_layout: normal | large | large-2-rows | large-sub-buttons-grid`, `grid_options`, `icon`, `modules`, `name`, `rows`, `styles`, `sub_button`
 - `custom:clock-weather-card` — `date_pattern`, `entity`, `forecast_rows`, `hide_clock`, `hide_date`, `hide_dividers`, `hide_forecast_section`, `hide_today_section`, `hourly_forecast`, `locale`, `round_temperatures: true | false`, `sections`, `show_decimal`, `show_humidity`, `sun_entity`, `tap_action`, `temperature_unit: celsius | fahrenheit`, `time_format`, `time_pattern`, `time_zone`, `title`, `use_browser_time`, `weather_icon_type: fill | flat | line | monochrome`
 - `custom:layout-card` when `layout_type: (unset)` — `cards`, `column_width`, `layout`, `layout_options`
-- `custom:layout-card` when `layout_type: custom:grid | custom:grid-layout | custom:horizontal | custom:horizontal-layout | custom:masonry | custom:masonry-layout | custom:vertical | custom:vertical-layout | grid | grid-layout | horizontal | horizontal-layout | masonry | masonry-layout | vertical | vertical-layout` — `cards`, `layout`
+- `custom:layout-card` when `layout_type: custom:grid | custom:grid-layout | custom:horizontal | custom:horizontal-layout | custom:masonry | custom:masonry-layout | custom:vertical | custom:vertical-layout | grid | grid-layout | horizontal | horizontal-layout | masonry | masonry-layout | vertical | vertical-layout` — `cards`, `layout`, `layout_options`
 - `custom:mini-graph-card` — `aggregate_func: avg | median | max | min | first | last | sum | delta | diff`, `animate: true | false`, `bar_spacing`, `cache`, `color_thresholds`, `color_thresholds_transition: smooth | hard`, `compress`, `decimals: 0 | 1 | 2 | 3 | 4 | 5 | 6`, `double_tap_action`, `entities`, `entity`, `font_size`, `font_size_header`, `group_by: interval | date | hour`, `height`, `hold_action`, `hour24: true | false`, `hours_to_show`, `icon`, `line_color`, `line_width`, `lower_bound`, `lower_bound_secondary`, `min_bound_range`, `min_bound_range_secondary`, `name`, `points_per_hour`, `show`, `smoothing: true | false`, `tap_action`, `title`, `unit`, `upper_bound`, `upper_bound_secondary`
 - `custom:mini-media-player` — `artwork: default | none | cover | full-cover | full-cover-fit`, `artwork_border`, `entity`, `group: true | false`, `hide`, `icon`, `idle_view`, `info: default | short`, `jump_amount`, `max_volume`, `min_volume`, `name`, `replace_mute: play | play_pause | stop | play_stop | next`, `scale`, `show_progress`, `show_source`, `source: default | icon | full`, `tap_action`, `toggle_power: true | false`, `volume_stateless: true | false`, `volume_step`
 - `custom:mod-card` — `card`, `report_size`
@@ -463,6 +463,16 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.stackInCardKeep.why` | stack-in-card reads each flag of keep as true or false |
 | `defs.cssBox.why` | Vitro reads CSS padding shorthands in px, em, rem, % and 0 |
 | `defs.cssMarginBox.why` | Vitro reads CSS margin shorthands in px, em, rem, % and 0 (including negative lengths) |
+| `defs.layoutCardShow.anyOf[1].keys.mediaquery.why` | a screen query of min-width and max-width in px |
+| `defs.layoutCardCells.list.keys.view_layout.keys.grid-column.anyOf[0].why` | a column's number |
+| `defs.layoutCardCells.list.keys.view_layout.keys.grid-column.anyOf[1].why` | a column, a span, or a column to another |
+| `defs.layoutCardCells.list.keys.view_layout.keys.grid-column-start.gap` | a place in the grid Vitro doesn't draw |
+| `defs.layoutCardCells.list.keys.view_layout.keys.grid-column-end.gap` | a place in the grid Vitro doesn't draw |
+| `defs.layoutCardCells.list.keys.view_layout.keys.grid-row.gap` | a place in the grid Vitro doesn't draw |
+| `defs.layoutCardCells.list.keys.view_layout.keys.grid-row-start.gap` | a place in the grid Vitro doesn't draw |
+| `defs.layoutCardCells.list.keys.view_layout.keys.grid-row-end.gap` | a place in the grid Vitro doesn't draw |
+| `defs.layoutCardCells.list.keys.view_layout.keys.grid-area.gap` | a place in the grid Vitro doesn't draw |
+| `defs.layoutCardCells.list.keys.view_layout.keys.place-self.gap` | a place in the grid Vitro doesn't draw |
 | `defs.layoutCardGrid.keys.grid-template-columns.why` | tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat() |
 | `defs.layoutCardGrid.keys.grid-gap.why` | one px value, or two (the rows' gap, then the columns') |
 | `defs.columnCount.why` | the column count must be a positive whole number |
