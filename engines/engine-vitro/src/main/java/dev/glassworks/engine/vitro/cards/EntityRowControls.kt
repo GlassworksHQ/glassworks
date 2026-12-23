@@ -211,9 +211,9 @@ internal object EntityRowControls {
      * Web Awesome button's `:host([disabled]) { opacity: 0.5 }` (HA's own `.button.disabled { opacity: 1 }` resets only
      * the inner button). The device run measured it: a disabled "Press" is #5e5e5e at 50 % on the card.
      */
-    private fun setEnabled(ctx: VitroCardContext, button: TextView, enabled: Boolean, color: Int) {
+    private fun setEnabled(ctx: VitroCardContext, button: TextView, enabled: Boolean, color: Int, keepClickable: Boolean = false) {
         button.isEnabled = enabled
-        button.isClickable = enabled
+        button.isClickable = enabled || keepClickable
         button.setTextColor(if (enabled) color else disabledText(ctx))
         button.alpha = if (enabled) 1f else DISABLED_BUTTON_OPACITY
     }
@@ -230,17 +230,17 @@ internal object EntityRowControls {
         label: (EntityState?) -> String, guardTap: Boolean = false,
         press: (EntityState) -> Unit,
     ): Control {
-        val button = plainButton(ctx).also { if (guardTap) dev.glassworks.engine.vitro.ui.ActionGestures.guardTap(it) }
+        var current: EntityState? = null
+        val button = plainButton(ctx).also { if (guardTap) dev.glassworks.engine.vitro.ui.ActionGestures.guardTap(it) { current?.state } }
         val strip = ButtonStrip(ctx, rowContentWidth)
         strip.addView(button, buttonParams(ctx, last = true))
-        var current: EntityState? = null
         // A disabled button doesn't press (HA's `.disabled`), even when clicked from code or TalkBack.
         button.setOnGuardedClick { current?.takeIf { it.state != "unavailable" }?.let(press) }
         return Control(strip, update = { s ->
             current = s
             button.text = row.actionName?.takeIf { row.entity.startsWith("scene.") } ?: label(s)
             button.contentDescription = "${button.text} ${name()}".trim()
-            setEnabled(ctx, button, s != null && s.state != "unavailable", brandText(ctx))
+            setEnabled(ctx, button, s != null && s.state != "unavailable", brandText(ctx), keepClickable = guardTap)
         })
     }
 

@@ -527,7 +527,7 @@ private fun TileCardView.buildFeatureView(
             val knobIcon = MdiIconView(ctx.context)
             knob.addView(knobIcon, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
             bar.addView(knob, LayoutParams(0, MATCH_PARENT))
-            val explicitGroup = ButtonGroup(ctx, absorbDisabled = true, solidActive = true)
+            val explicitGroup = ButtonGroup(ctx, guardTap = true, absorbDisabled = true, solidActive = true)
             val holder = FrameLayout(ctx.context).apply {
                 addView(bar, LayoutParams(MATCH_PARENT, MATCH_PARENT))
                 addView(explicitGroup, LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -560,7 +560,7 @@ private fun TileCardView.buildFeatureView(
                 ctx.callService(domain, if (on) "turn_on" else "turn_off", data(), null)
             }
             bar.setGuardedClickListener { send(!switchChecked) }
-            cancelSwitchGesture = installControlSwitchGestures(bar, ctx.dp, vertical = false, reversed = false, onSwipe = ::send)
+            cancelSwitchGesture = installControlSwitchGestures(bar, ctx.dp, vertical = false, reversed = false, tapToken = { switchChecked }, onSwipe = ::send)
             installControlSwitchKeys(bar, vertical = false, reversed = false, arrows = false, isChecked = { switchChecked }, onDirectional = ::send)
             featureBinders += { s ->
                 holder.visibility = if (s != null) VISIBLE else GONE
