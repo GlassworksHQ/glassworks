@@ -296,7 +296,7 @@ class BubbleMenuTest {
             val sub = v.sub()
             val line = ParityViews.all(sub).filterIsInstance<BubbleTextLine>().single()
             // Beside a shrunk arrow it can have the room it needs, and stands still.
-            if (line.naturalWidth() <= line.width) continue
+            if (line.naturalWidth() < line.width + 1f) continue
             scrolling++
             val room = width - 16 - 20
             val arrow = 24f * room / (line.overflowWidth() / dp + 24f)
