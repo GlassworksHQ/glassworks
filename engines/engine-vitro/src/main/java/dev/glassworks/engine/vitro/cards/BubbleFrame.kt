@@ -48,8 +48,8 @@ internal class BubbleFrame private constructor(val border: BubbleLook.Border?, p
         fun of(type: String, theme: ResolvedTheme, outer: Map<String, String> = emptyMap()): BubbleFrame {
             fun first(vararg names: String) = names.firstNotNullOfOrNull { (outer[it] ?: theme.vars[it])?.trim()?.ifEmpty { null } }
             // A separator's stylesheet says `--bubble-separator-border: none`, and a pop-up has no shadow of the theme's.
-            val border = if (type == "separator") null else first("bubble-$type-border", "bubble-border")
-            val shadow = if (type == "pop-up") null else first("bubble-$type-box-shadow", "bubble-box-shadow")
+            val border = if (type == "separator") null else first("bubble-" + type + "-border", "bubble-border")
+            val shadow = if (type == "pop-up") null else first("bubble-" + type + "-box-shadow", "bubble-box-shadow")
             return read(border, shadow, theme)
         }
 
