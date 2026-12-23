@@ -399,7 +399,7 @@ class TileNativeOptionsTest {
             // The icon's default toggle still runs from its box, under the picture.
             val iconBox = view.all().first { it.isShown && it.isClickable && it.contentDescription?.toString() == "Toggle Fountain" }
             iconBox.performClick()
-            assertEquals("switch.toggle", calls.lastOrNull()?.let { "${it.domain}.${it.service}" } ?: "none")
+            assertEquals("switch.turn_off", calls.lastOrNull()?.let { "${it.domain}.${it.service}" } ?: "none")
         } finally {
             server.stop(0)
         }

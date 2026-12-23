@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -390,7 +391,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 else -> 20f
             }
             // The heading's icon and a tap_action's chevron (`ha-icon-next`) are 18 px flex items of the row (`--mdc-icon-size`).
-            val icons = !config.icon.isNullOrBlank() || ActionConfig.parse(config.raw.optJSONObject("tap_action"), "none").action != "none"
+            val icons = !config.icon.isNullOrBlank() || ActionConfig.parse(config.raw.actionOf("tap_action"), "none").action != "none"
             return maxOf(if (isSubtitle) 16.8f else 25.6f, if (icons) 18f else 0f, badgeHeight)
         }
         var rowHeight = 0f
@@ -420,7 +421,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // in a 20 px row of badges), so the title's box is the row's, and only the baseline is rounded, once: 2.4 + 19.6
         // px is 22, where rounding each would give 23.
         val titleLine = hView.textSize * (if (isSubtitle) 1.2f else 1.6f)
-        val headingAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "none")
+        val headingAction = ActionConfig.parse(config.raw.actionOf("tap_action"), "none")
         // hui-heading-card inserts the heading as literal text, including braces in a section title.
         if (heading.isNotEmpty() && headingAction.action != "none") {
             val au = GeckoSnap.perPx(ctx.dp)
@@ -496,8 +497,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val colorSpec = cfg.text("color")
         val content = HaStateDisplay.contentOf(cfg.opt("state_content"))
         val configuredName = cfg.text("name")
-        val tap = ActionConfig.parse(cfg.optJSONObject("tap_action"), "none")
-        val hold = ActionConfig.parse(cfg.optJSONObject("hold_action"), "none")
+        val tap = ActionConfig.parse(cfg.actionOf("tap_action"), "none")
+        val hold = ActionConfig.parse(cfg.actionOf("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(cfg)
         val icon = MdiIconView(ctx.context)
         // HA's badge sets no `direction`: its state takes the page's, "C° 21.4" on a Hebrew page (#3027).
@@ -610,8 +611,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 lineBox(ctx, this, 12f, 1f)
             }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
-        val tap = ActionConfig.parse(cfg.optJSONObject("tap_action"), "none")
-        val hold = ActionConfig.parse(cfg.optJSONObject("hold_action"), "none")
+        val tap = ActionConfig.parse(cfg.actionOf("tap_action"), "none")
+        val hold = ActionConfig.parse(cfg.actionOf("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(cfg)
         if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
             item.isClickable = true

@@ -783,7 +783,7 @@ class EntityRowViewTest {
         assertFalse("no hold_action: HA has no hold (#3639)", rows[1].isLongClickable)
         assertFalse("hold_action none: no long press", rows[2].isLongClickable)
         assertTrue(rows[0].switch!!.performClick())
-        assertEquals("light" to "toggle", calls.last().first to calls.last().second)
+        assertEquals("light" to "turn_off", calls.last().first to calls.last().second)
         assertEquals("light.desk", calls.last().third!!.optString("entity_id"))
     }
 
