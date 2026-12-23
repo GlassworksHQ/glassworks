@@ -984,12 +984,18 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
         frontend({ type: "markdown", content }, "Markdown alerts");
       }
     }
-    for (const content of ["- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b"]) {
+    for (const content of ["> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]"]) {
+      frontend({ type: "markdown", content }, "Markdown alerts");
+    }
+    for (const content of ["- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
+      "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b"]) {
       frontend({ type: "markdown", content }, "Markdown checkboxes");
     }
     for (const content of [
       "```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a", "[!NOTE] no quote",
       "> [!HINT]", "> a quote", "- [link](/a)", "- []", "a - [ ] b", "[ ] a",
+      "```\n    ```\n- [ ] a\n```", "> ```\n> - [ ] a\n> ```", "- ```\n  - [ ] a\n  ```", "> a\n>\n> [!NOTE]", "> a\n> [!NOTE]",
+      "> - [!NOTE]", "- [ ]", "a\n2. [ ] b", "- - -", "* a\n\n      - [ ] code",
     ]) {
       native({ type: "markdown", content });
     }

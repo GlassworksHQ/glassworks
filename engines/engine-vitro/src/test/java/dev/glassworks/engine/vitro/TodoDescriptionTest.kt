@@ -75,13 +75,15 @@ class TodoDescriptionTest {
         assertEquals(listOf("One" to 12f, "Two" to 0f) to 12f, blocks("1. One\n2. Two"))
         assertEquals("a table is left out", listOf("Shops" to 0f, "North first" to 0f) to 0f, blocks("# Shops\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nNorth first"))
         assertEquals("a picture too", listOf("the blue one" to 0f) to 0f, blocks("![tile](/local/tile.png) the blue one"))
+        assertEquals("a rule too", listOf("One" to 0f, "Two" to 0f) to 0f, blocks("One\n\n---\n\nTwo"))
+        assertEquals("nothing but a rule", emptyList<Pair<String, Float>>() to 0f, blocks("---"))
         assertEquals("nothing to show", emptyList<Pair<String, Float>>() to 0f, blocks("![tile](/local/tile.png)"))
     }
 
     @Test
     fun plainTextSkipsTheParser() {
         for (s in listOf("About the kitchen tap, mornings only", "Call at 10.30", "It's 5 o'clock", "a - b")) assertTrue(s, TodoMarkdown.isPlain(s))
-        for (s in listOf("**now**", "- a", "1. a", "2) b", "a\nb", "see https://x.example", "www.x.example", "me@x.example", "a & b", "`x`")) assertFalse(s, TodoMarkdown.isPlain(s))
+        for (s in listOf("**now**", "- a", "1. a", "2) b", "a\nb", "see https://x.example", "www.x.example", "me@x.example", "a & b", "`x`", "---", "----", " - - -", "-")) assertFalse(s, TodoMarkdown.isPlain(s))
     }
 
     @Test

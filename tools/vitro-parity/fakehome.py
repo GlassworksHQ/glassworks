@@ -598,7 +598,8 @@ def history(entity_ids, start, end, no_attributes=True, minimal=True):
         # Without a series, the history is the current state from its last change (or the window's start).
         if s:
             # `"kept": "-3d"`: the recorder has purged the states before that, and only the statistics go back further.
-            pts = s.changes_between(max(t0, at(s.spec["kept"])) if s.spec.get("kept") else t0, t1)
+            since = max(t0, at(s.spec["kept"])) if s.spec.get("kept") else t0
+            pts = s.changes_between(since, t1) if since <= t1 else []
         elif cur and cur["last_changed"] <= t1:
             pts = [(max(cur["last_changed"], t0), cur["state"])]
         else:

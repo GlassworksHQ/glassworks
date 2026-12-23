@@ -526,12 +526,19 @@ class CompatCheckerTest {
                 assertTrue(text, reason(text).toString().contains("alerts"))
             }
         }
-        for (text in listOf("- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b")) {
+        // The first line of a quote, wherever it says so. The same texts in vitroCompat.test.ts and test_audit_vitro_dashboard.py.
+        for (text in listOf("> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]")) {
+            assertTrue(text, reason(text).toString().contains("alerts"))
+        }
+        for (text in listOf("- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
+            "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b")) {
             assertTrue(text, reason(text).toString().contains("checkboxes"))
         }
         for (text in listOf(
             "```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a", "[!NOTE] no quote",
             "> [!HINT]", "> a quote", "- [link](/a)", "- []", "a - [ ] b", "[ ] a",
+            "```\n    ```\n- [ ] a\n```", "> ```\n> - [ ] a\n> ```", "- ```\n  - [ ] a\n  ```", "> a\n>\n> [!NOTE]", "> a\n> [!NOTE]",
+            "> - [!NOTE]", "- [ ]", "a\n2. [ ] b", "- - -", "* a\n\n      - [ ] code",
         )) assertNull(text, reason(text))
     }
 

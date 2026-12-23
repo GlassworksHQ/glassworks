@@ -144,6 +144,40 @@ class TodoStatusAndDueTest {
     }
 
     @Test
+    fun anAnswerAfterTheCardWentStartsNoReadAndItsListIsRightWhenItsBack() {
+        for (accepted in listOf(true, false)) {
+            store.putLocal(EntityState("todo.chores", "2", mapOf("supported_features" to 2)))
+            val answers = mutableListOf<(Boolean) -> Unit>()
+            val reads = mutableListOf<(JSONObject) -> Unit>()
+            val ctx = testContext(activity, store, session = testSession(
+                store, now = { now }, haConfig = { JSONObject().put("version", "2026.12.0") },
+                callServiceThen = { _, _, _, _, done -> answers += done },
+                // The live subscription is refused; every read after it answers when the test says.
+                subscribeWs = { _, onEvent, onError -> if (reads.isEmpty()) onError(JSONObject()); reads += onEvent; ({ }) },
+            ))
+            fun list(vararg uids: String) = JSONObject().put("items", JSONArray(uids.map { item(it, "needs_action") }))
+            val card = TodoListCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "todo-list", "entity": "todo.chores"}""")))
+            activity.setContentView(card)
+            idle(100)
+            reads.last()(list("a", "b"))
+            idle(100)
+            deletes(row(card, "a")).single().performClick()
+            idle()
+            activity.setContentView(View(activity))
+            val before = reads.size
+            answers.single()(accepted)
+            idle()
+            assertEquals("accepted $accepted: no read off the screen", before, reads.size)
+            activity.setContentView(card)
+            idle(100)
+            assertTrue("accepted $accepted: it reads when it's back", reads.size > before)
+            reads.last()(if (accepted) list("b", "c") else list("a", "b", "c"))
+            idle(100)
+            assertEquals("accepted $accepted", if (accepted) listOf("Item b", "Item c") else listOf("Item a", "Item b", "Item c"), texts(card).filter { it.startsWith("Item ") })
+        }
+    }
+
+    @Test
     fun noUncheckedItemsShowsOnlyWhenBothSectionsAreEmpty() {
         assertTrue(word("no_unchecked_items") !in texts(card(4, JSONArray().put(item("b", null)))))
         assertTrue(word("no_unchecked_items") in texts(card(4, JSONArray().put(item("a", "completed")))))

@@ -227,6 +227,14 @@
   [
    "_a_.",
    "<p><em>a</em>.</p>\n"
+  ],
+  [
+   "![outer ![inner](a)](b)",
+   "<p><img src=\"b\" alt=\"outer inner\"></p>\n"
+  ],
+  [
+   "![a ![*b*](x) c](y)",
+   "<p><img src=\"y\" alt=\"a b c\"></p>\n"
   ]
  ],
  "lists": [

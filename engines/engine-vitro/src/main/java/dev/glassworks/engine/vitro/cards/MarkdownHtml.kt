@@ -34,6 +34,9 @@ class MdNode(val tag: String, val attrs: Map<String, String> = emptyMap(), val t
     /** All the text below this node, as the DOM's `textContent`. */
     fun textContent(): String = if (isText) text else buildString { children.forEach { append(it.textContent()) } }
 
+    /** What an image's `alt` says of this: its text, and the `alt` of an image in it. */
+    fun altText(): String = if (tag == "img") attrs["alt"].orEmpty() else if (isText) text else children.joinToString("") { it.altText() }
+
     override fun toString(): String = if (isText) "\"$text\"" else "<$tag$attrs>$children"
 
     companion object {
@@ -471,7 +474,7 @@ object MarkedLite {
                     val link = if (i < lastLink) link(s, i + 1, to) else null
                     if (link != null) {
                         sb.append("<img src=\"").append(escapeAttr(link.url)).append("\" alt=\"")
-                            .append(escapeAttr(MdHtml.parse(buildString { inlineInto(s, link.labelStart, link.labelEnd, this, depth + 1) }).textContent())).append("\">")
+                            .append(escapeAttr(MdHtml.parse(buildString { inlineInto(s, link.labelStart, link.labelEnd, this, depth + 1) }).altText())).append("\">")
                         i = link.end
                         token = true
                     } else {

@@ -126,6 +126,8 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
         fun isPlain(s: String): Boolean {
             if (s.any { it in "*_[]<>#`~|&\\\n@+=" }) return false
             val t = s.trimStart()
+            // A rule (`---`), or an empty list (`-`).
+            if (t.all { it == '-' || it == ' ' }) return false
             if (t.startsWith("- ") || "://" in t || "www." in t) return false
             val digits = t.takeWhile { it in '0'..'9' }.length
             return digits == 0 || t.getOrNull(digits) !in setOf('.', ')')

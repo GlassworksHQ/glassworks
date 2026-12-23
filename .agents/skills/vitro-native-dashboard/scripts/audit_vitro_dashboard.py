@@ -2123,42 +2123,97 @@ def names_theme(config: dict) -> bool:
     return isinstance(theme, str) and theme.strip() not in ("", "default", "Backend-selected")
 
 
+MD_ALERT = re.compile(r"\[!(?:caution|important|note|tip|warning)\]", re.IGNORECASE)
+MD_QUOTE = re.compile(r" {0,3}> ?")
+MD_ITEM = re.compile(r"( {0,3}(?:[-*+]|[0-9]{1,9}[.)]))( +|\Z)")
+MD_FENCE = re.compile(r" {0,3}(?:(`{3,})[^`]*|(~{3,}).*)\Z")
+MD_HEADING = re.compile(r" {0,3}#{1,6}(?: |\Z)")
+
+
+def _md_rule(rest):
+    """A rule across the card: three or more of one mark."""
+    marks = rest.replace(" ", "")
+    return re.match(r" {0,3}[-*_]", rest) is not None and len(marks) >= 3 and marks == marks[0] * len(marks)
+
+
+def _md_starts_block(rest):
+    """Whether `rest` ends the paragraph above it."""
+    return bool(re.match(r" {0,3}(?:>|(?:[-*+]|1[.)]) +[^ ])", rest) or MD_HEADING.match(rest) or MD_FENCE.match(rest) or _md_rule(rest))
+
+
+def _md_spaces(rest):
+    return len(rest) - len(rest.lstrip(" "))
+
+
+def _md_enter(boxes, rest):
+    """How many of the quotes and list items in `boxes` the line is in, and what's left of it."""
+    for inside, box in enumerate(boxes):
+        quote = MD_QUOTE.match(rest) if box["width"] == 0 else None
+        if quote is None and (box["width"] == 0 or (rest and _md_spaces(rest) < box["width"])):
+            return inside, rest
+        rest = rest[quote.end() if quote else box["width"]:]
+    return len(boxes), rest
+
+
+def _md_open(boxes, rest, paragraph):
+    """Opens the quotes and list items `rest` starts: what's left of it, whether the paragraph goes on, whether one is a task."""
+    task = False
+    while rest:
+        quote = MD_QUOTE.match(rest)
+        item = None if quote or _md_rule(rest) or (paragraph and not _md_starts_block(rest)) else MD_ITEM.match(rest)
+        if not quote and not item:
+            break
+        for box in boxes:
+            box["first"] = False
+        paragraph = False
+        width = 0
+        if item:
+            spacing = len(item.group(2))
+            width = len(item.group(1)) + (spacing if 1 <= spacing <= 4 else 1)
+        boxes.append({"width": width, "first": not item})
+        rest = rest[quote.end() if quote else width:]
+        if item and re.match(r" {0,3}\[[ xX]\] +[^ ]", rest):
+            task = True
+    return rest, paragraph, task
+
+
 def markdown_form_reasons(content):
-    """GitHub's alerts and task lists outside code blocks, which HA draws as an alert box and checkboxes (CardCompat.markdownFormReasons)."""
-    alert = task = in_list = False
+    """GitHub's alerts and task lists outside code blocks, which HA draws as an alert box and checkboxes (MarkdownForms, and
+    the site's markdownFormReasons). An alert is a quote whose first line says so."""
+    alert = task = paragraph = False
     fence = None
+    boxes = []  # the quotes (width 0) and list items the line is in, and whether each still waits for its first line
     for raw in content.split("\n"):
-        line = raw.replace("\t", "    ").rstrip()
-        rest = line.lstrip(" ")
-        indent = len(line) - len(rest)
-        if fence is not None:
-            if len(rest) >= len(fence) and set(rest) == {fence[0]}:
+        inside, rest = _md_enter(boxes, raw.replace("\t", "    ").rstrip())
+        if fence and inside < fence["depth"]:
+            fence = None
+        if fence:
+            code = rest.lstrip(" ")
+            if _md_spaces(rest) < 4 and len(code) >= len(fence["mark"]) and code == fence["mark"][0] * len(code):
                 fence = None
+            elif fence["first"] and MD_ALERT.search(rest):
+                alert = True
             continue
-        # Four spaces in are code, but not under a list item.
-        if not rest or (indent >= 4 and not in_list):
-            continue
-        opened = re.match(r"(`{3,})[^`]*$|(~{3,}).*$", rest)
-        if opened:
-            fence = opened.group(1) or opened.group(2)
-            continue
-        if indent == 0:
-            in_list = False
-        quote = False
-        while True:
-            if rest.startswith(">"):
-                quote = True
-                rest = rest[1:].lstrip(" ")
+        if inside < len(boxes):
+            # A paragraph goes on without its quote's or item's marks.
+            if paragraph and rest and not _md_starts_block(rest) and not MD_ITEM.match(rest):
                 continue
-            item = re.match(r"(?:[-*+]|[0-9]{1,9}[.)])[ ]+", rest)
-            if not item:
-                break
-            in_list = True
-            rest = rest[item.end():]
-            if re.match(r"\[[ xX]\][ ]", rest + " "):
-                task = True
-        if quote and re.search(r"\[!(?:caution|important|note|tip|warning)\]", rest, re.IGNORECASE):
+            del boxes[inside:]
+            paragraph = False
+        rest, paragraph, ticked = _md_open(boxes, rest, paragraph)
+        task = task or ticked
+        if not rest:
+            paragraph = False
+            continue
+        first = bool(boxes) and boxes[-1]["first"]
+        if boxes:
+            boxes[-1]["first"] = False
+        opened = MD_FENCE.match(rest)
+        if opened:
+            fence = {"mark": opened.group(1) or opened.group(2), "depth": len(boxes), "first": first}
+        elif first and MD_ALERT.search(rest):
             alert = True
+        paragraph = not opened and not _md_rule(rest) and not MD_HEADING.match(rest) and (paragraph or _md_spaces(rest) < 4)
     return (["Markdown alerts (`> [!NOTE]`) aren't drawn natively"] if alert else []) + (
         ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] if task else [])
 
