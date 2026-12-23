@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 
 /** Which of a `card_mod` sheet's variables do nothing on the card they're set on ([VitroSupport.CARD_VARIABLE_READERS]). */
@@ -21,7 +22,7 @@ internal object CardVariables {
     /** The variables Vitro knows that [css], a sheet of [card]'s own, sets where neither it nor a card in it reads them. */
     fun unread(card: CardConfig, css: String): List<String> {
         if ("--ha-" !in css || passesOn(card)) return emptyList()
-        val subtitle = card.raw.optString("heading_style") == "subtitle"
+        val subtitle = card.raw.text("heading_style") == "subtitle"
         return SET.findAll(ThemeResolver.stripCssComments(css)).map { it.groupValues[1] }.distinct().filter { name ->
             val readers = VitroSupport.CARD_VARIABLE_READERS.entries.firstOrNull { name.startsWith(it.key) }?.value
             name in VitroSupport.CARD_VARIABLES && readers != null && (card.type !in readers || (subtitle && name.startsWith(HEADING_TITLE)))
