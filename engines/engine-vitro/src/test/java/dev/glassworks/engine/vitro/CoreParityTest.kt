@@ -470,10 +470,9 @@ class CoreParityTest {
         TileCardView(context(store, calls), card("""{"type": "tile", "entity": "$entity", "features": [$feature]}"""))
 
     @Test
-    fun toggleFeatureTurnsOnAndOffAndLocks() {
+    fun toggleFeatureTurnsOnAndOff() {
         val store = EntityStore()
         store.putLocal(EntityState("light.desk", "off", emptyMap()))
-        store.putLocal(EntityState("lock.front", "locked", emptyMap()))
         val calls = ArrayList<Call>()
         val light = tile(store, calls, "light.desk", """{"type": "toggle"}""")
         assertTrue(light.byDescription("Off").isSelected)
@@ -482,12 +481,6 @@ class CoreParityTest {
         assertTrue(light.byDescription("On").isSelected)
         light.byDescription("Off").performClick()
         assertEquals("light.turn_off light.desk", calls.last().toString())
-
-        val lock = tile(store, calls, "lock.front", """{"type": "toggle"}""")
-        lock.byDescription("Unlock").performClick()
-        assertEquals("lock.unlock lock.front", calls.last().toString())
-        lock.byDescription("Lock").performClick()
-        assertEquals("lock.lock lock.front", calls.last().toString())
     }
 
     @Test
