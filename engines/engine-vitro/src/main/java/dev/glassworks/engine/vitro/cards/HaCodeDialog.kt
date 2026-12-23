@@ -450,6 +450,7 @@ internal class EnterCodeView(
                 else -> controlButton(digit = value, name = value)
             }
             key.setOnClickListener { if (key.isEnabled) press(value) }
+            if (value == "submit") key.ignoresEarlyTouches()
             keys[value] = key
             grid.addView(key)
         }
@@ -524,6 +525,7 @@ internal class EnterCodeView(
         val submit = HaButton(ctx, accent = true).apply {
             setFooterLabel(submitText?.ifEmpty { null } ?: HaText.ui("ui.common.submit").ifEmpty { "Submit" })
             setOnClickListener { onSubmit(code) }
+            ignoresEarlyTouches()
         }
         val row = object : LinearLayout(ctx.context) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

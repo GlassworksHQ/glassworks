@@ -17823,14 +17823,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-devices-detail-graph-card.ts:128 => config",
     "src/panels/lovelace/cards/energy/hui-energy-devices-detail-graph-card.ts:334 {config}"
@@ -18211,14 +18210,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-gas-graph-card.ts:148 => config"
    ]
@@ -18761,14 +18759,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-solar-graph-card.ts:121 => config"
    ]
@@ -19099,14 +19096,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-usage-graph-card.ts:162 => config"
    ]
@@ -19210,14 +19206,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-water-graph-card.ts:128 => config"
    ]
@@ -25365,14 +25360,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-power-sources-graph-card.ts:106 => config"
    ]

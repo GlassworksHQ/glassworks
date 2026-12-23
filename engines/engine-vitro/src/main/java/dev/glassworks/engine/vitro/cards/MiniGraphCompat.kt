@@ -17,11 +17,16 @@ internal object MiniGraphCompat {
         val hours = MiniGraphConfig.num(raw.opt("hours_to_show")) ?: 24.0
         // The card reads its window back from now by `hours_to_show`; Vitro's history reads whole hours.
         if (hours != Math.rint(hours) || hours < 1) reasons += "mini-graph-card `hours_to_show` that isn't a whole number of hours"
-        val show = raw.optJSONObject("show") ?: JSONObject()
-        val extrema = show.optBoolean("extrema", false) || show.optBoolean("average", false)
-        // Past a day the extrema's times gain a day and a weekday (buildConfig.js:158), which Vitro doesn't write.
-        if (extrema && hours > 24) reasons += "mini-graph-card `show.extrema` over more than 24 hours"
+        val map = raw.optJSONArray("state_map")
+        // `conf.state_map.forEach` reads a label off each (buildConfig.js:143-148), and an empty one has none.
+        if (map != null && (0 until map.length()).any { map.isNull(it) }) reasons += "mini-graph-card with an empty `state_map` entry (the card shows an error)"
         if (entities != null) {
+            // Without a `state_map` such an entity has no number to graph, and the card waits for one with its spinner.
+            val numbers = map != null && map.length() > 0 || (0 until entities.length()).all { i ->
+                val id = entities.opt(i).let { if (it is JSONObject) it.opt("entity") else it }
+                id !is String || id.substringBefore('.') in NUMERIC
+            }
+            if (!numbers) reasons += "mini-graph-card graphs only numbers without a `state_map`"
             var secondaries = 0
             for (i in 1 until entities.length()) {
                 if ((entities.opt(i) as? JSONObject)?.optBoolean("show_state", false) == true) secondaries++
@@ -52,6 +57,9 @@ internal object MiniGraphCompat {
         }
         if (colors.any { !drawableColor(it) }) reasons += "mini-graph-card color that isn't a CSS color or the theme's accent or primary color"
     }
+
+    /** The domains whose states are numbers. */
+    private val NUMERIC = setOf("sensor", "input_number", "number", "counter")
 
     private fun drawableColor(raw: String): Boolean {
         val v = raw.trim().replace(" ", "")

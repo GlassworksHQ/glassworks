@@ -11,11 +11,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.AnimatorScale
+import dev.glassworks.engine.vitro.cards.HaCodeDialog
+import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -118,5 +123,40 @@ class MushroomAlarmCardTest {
         put("triggered")
         assertNull(card.pulse?.animator)
         assertEquals(1f, shape.alpha)
+    }
+
+    /** A press waits for the registry's default code: under another sign-in or Home Assistant, its answer does nothing. */
+    @Test fun aLookupThatEndsUnderAnotherSignInSendsAndAsksNothing() {
+        store.putLocal(EntityState("alarm_control_panel.a", "disarmed", mapOf("code_format" to "number", "code_arm_required" to true, "supported_features" to 3)))
+        val calls = ArrayList<String>()
+        val held = ArrayList<() -> Unit>()
+        var entry = JSONObject()
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { d, s, _, _ -> calls += "$d.$s" },
+            callWs = { _, done -> val answer = entry; held += { done(true, answer, null) } },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"custom:mushroom-alarm-control-panel-card","entity":"alarm_control_panel.a","states":["armed_home"]}"""))
+        val card = MushroomAlarmControlPanelCardView(ctx, config)
+        activity.setContentView(card)
+        idleMainLooper()
+        HaCodeDialog.lastView = null
+        val arm = all(card).first { it !== card && it.isClickable && it.contentDescription?.contains("home", ignoreCase = true) == true }
+        for (answer in listOf("{}", """{"options": {"alarm_control_panel": {"default_code": "9999"}}}""")) {
+            entry = JSONObject(answer)
+            arm.performClick()
+            assertEquals("it looks the code up", 1, held.size)
+            HaConfirmDialog.forgetServer(activity, FakeHaServer.BASE)
+            held.removeAt(0)()
+            idleMainLooper()
+            assertNull(answer, HaCodeDialog.lastView)
+            assertEquals(answer, emptyList<String>(), calls)
+        }
+        // With no change, the same press sends.
+        arm.performClick()
+        held.removeAt(0)()
+        idleMainLooper()
+        assertEquals(listOf("alarm_control_panel.alarm_arm_home"), calls)
     }
 }

@@ -109,7 +109,7 @@ internal object EntityRowControls {
             "input_number", "number" -> numberControl(ctx, row, name, rowContentWidth)
             "input_select", "select" -> selectControl(ctx, row, name, rowContentWidth)
             "script" -> scriptControl(ctx, row, name, rowContentWidth)
-            "scene" -> singleButton(ctx, row, name, rowContentWidth, { HaText.ui("ui.card.scene.activate") }) { _ ->
+            "scene" -> singleButton(ctx, row, name, rowContentWidth, { row.actionName ?: HaText.ui("ui.card.scene.activate") }) { _ ->
                 ctx.callService("scene", "turn_on", JSONObject().put("entity_id", row.entity), null)
             }
             "button", "input_button" -> singleButton(ctx, row, name, rowContentWidth, { HaText.ui("ui.card.button.press") }) { _ ->
@@ -221,7 +221,22 @@ internal object EntityRowControls {
     /** Web Awesome's disabled button opacity. */
     private const val DISABLED_BUTTON_OPACITY = 0.5f
 
-    /** One button whose [label] and [press] are the domain's; disabled while the entity is unavailable. */
+    /**
+     * Runs [press] once the row's `confirmation` is answered OK, or at once with none or for an exempt user: HA's
+     * `confirmAction` (`common/confirm-action.ts`), which names the action by its button's [label]. What was pressed is
+     * what runs: a state that changes while it asks (unavailable, a lock turned by hand) neither closes the dialog nor
+     * changes the call, as in HA.
+     */
+    private fun confirmed(ctx: VitroCardContext, row: EntityRowConfig, label: String, press: () -> Unit) {
+        val confirmation = row.confirmation
+        if (confirmation == null || !ctx.asks(confirmation)) press()
+        else HaConfirmDialog.ask(ctx, HaConfirmDialog.words(confirmation, label), onConfirm = { ctx.guarded(press) })
+    }
+
+    /**
+     * One button whose [label] and [press] are the domain's, asking the row's `confirmation` first ([confirmed]);
+     * disabled while the entity is unavailable.
+     */
     private fun singleButton(
         ctx: VitroCardContext,
         row: EntityRowConfig,
@@ -235,10 +250,12 @@ internal object EntityRowControls {
         val strip = ButtonStrip(ctx, rowContentWidth)
         strip.addView(button, buttonParams(ctx, last = true))
         // A disabled button doesn't press (HA's `.disabled`), even when clicked from code or TalkBack.
-        button.setOnGuardedClick { current?.takeIf { it.state != "unavailable" }?.let(press) }
+        button.setOnGuardedClick {
+            current?.takeIf { it.state != "unavailable" }?.let { s -> confirmed(ctx, row, label(s)) { press(s) } }
+        }
         return Control(strip, update = { s ->
             current = s
-            button.text = row.actionName?.takeIf { row.entity.startsWith("scene.") } ?: label(s)
+            button.text = label(s)
             button.contentDescription = "${button.text} ${name()}".trim()
             setEnabled(ctx, button, s != null && s.state != "unavailable", brandText(ctx), keepClickable = guardTap)
         })
@@ -258,7 +275,7 @@ internal object EntityRowControls {
         cancel.setOnGuardedClick {
             ctx.callService("script", "turn_off", JSONObject().put("entity_id", row.entity), null)
         }
-        run.setOnGuardedClick { ctx.store[row.entity]?.takeIf { it.state != "unavailable" && canRun(it) }?.let { runScript(ctx, row.entity) } }
+        run.setOnGuardedClick { ctx.store[row.entity]?.takeIf { it.state != "unavailable" && canRun(it) }?.let { runScript(ctx, row) } }
         return Control(box, update = { s ->
             val on = s?.state == "on"
             val maxRuns = (s?.attributes?.get("max") as? Number)?.toInt()
@@ -320,13 +337,13 @@ internal object EntityRowControls {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
 
-        /** The buttons' widths in a row [rowPx] wide: [flexShrink]. */
+        /** The buttons' widths in a row [rowPx] wide: [entityRowFlexShrink]. */
         private fun flexWidths(shown: List<TextView>, rowPx: Int): IntArray {
             val natural = shown.map { it.measuredWidth.toFloat() }
             if (rowPx <= 0 || shown.isEmpty()) return natural.map { it.toInt() }.toIntArray()
             val least = shown.map { b -> widestWord(b) + b.paddingLeft + b.paddingRight }
             val margins = shown.sumOf { (it.layoutParams as MarginLayoutParams).marginEnd }.toFloat()
-            return flexShrink(ctx.dp, rowPx.toFloat(), natural, least, margins).map { it.roundToInt() }.toIntArray()
+            return entityRowFlexShrink(ctx.dp, rowPx.toFloat(), natural, least, margins).map { it.roundToInt() }.toIntArray()
         }
 
         private fun widestWord(b: TextView): Float {
@@ -370,37 +387,6 @@ internal object EntityRowControls {
         }
     }
 
-    /**
-     * `hui-generic-entity-row`'s flex shrink for [natural] button widths (px, their end margins totalling [margins]):
-     * the row is [rowPx] wide with a [density]-scaled 40 px badge and a `.info` of 24 px padding around a 30 % basis,
-     * and each button gives up its share of the overflow by its own width, unless that goes under its [least] width,
-     * where it stops and the others share the rest.
-     */
-    internal fun flexShrink(density: Float, rowPx: Float, natural: List<Float>, least: List<Float>, margins: Float): List<Float> {
-        val basis = 0.3f * rowPx
-        val fixed = 40f * density + 24f * density + margins + basis
-        val target = natural.toMutableList()
-        val frozen = BooleanArray(natural.size)
-        repeat(natural.size + 1) {
-            val live = natural.indices.filter { !frozen[it] }
-            val liveBase = live.sumOf { natural[it].toDouble() }.toFloat() + basis
-            val used = fixed + natural.indices.sumOf { (if (frozen[it]) target[it] else natural[it]).toDouble() }.toFloat()
-            val over = used - rowPx
-            if (over <= 0f) return target
-            var violated = false
-            for (i in live) {
-                target[i] = natural[i] - over * natural[i] / liveBase
-                if (target[i] < least[i]) {
-                    target[i] = least[i]
-                    frozen[i] = true
-                    violated = true
-                }
-            }
-            if (!violated) return target
-        }
-        return target
-    }
-
     /** HA's `canRun`: off, or running in `queued` / `parallel` mode below its `max`. */
     internal fun canRun(s: EntityState): Boolean {
         if (s.state == "off") return true
@@ -411,11 +397,15 @@ internal object EntityRowControls {
     }
 
     /** hui-script-entity-row uses turn_on by entity id. It doesn't need the script's own action. */
-    private fun runScript(ctx: VitroCardContext, entityId: String) {
-        val name = entityId.substringAfter('.')
+    private fun runScript(ctx: VitroCardContext, row: EntityRowConfig) {
+        val name = row.entity.substringAfter('.')
+        val home = HaConfirmDialog.home
         scriptServices(ctx, name) { services ->
-            if (services == null || hasFields(action(services, name))) ctx.openMoreInfo(entityId)
-            else ctx.callService("script", "turn_on", JSONObject().put("entity_id", entityId), null)
+            if (home != HaConfirmDialog.home) return@scriptServices
+            if (services == null || hasFields(action(services, name))) ctx.openMoreInfo(row.entity)
+            else confirmed(ctx, row, row.actionName ?: HaText.ui("ui.card.script.run")) {
+                ctx.callService("script", "turn_on", JSONObject().put("entity_id", row.entity), null)
+            }
         }
     }
 
@@ -471,10 +461,14 @@ internal object EntityRowControls {
             if (s.attributes["code_format"] == null) {
                 send(null)
             } else {
+                val home = HaConfirmDialog.home
                 ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", row.entity)) { ok, result, _ ->
                     val defaultCode = if (ok) (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("lock")
                         ?.optString("default_code", "")?.takeIf { it.isNotEmpty() } else null
-                    ctx.main.post { if (defaultCode != null) send(null) else askCode(ctx, service) { send(it) } }
+                    ctx.main.post {
+                        // Another Home Assistant or sign-in since: the press was for the last one's lock.
+                        if (home == HaConfirmDialog.home) { if (defaultCode != null) send(null) else askCode(ctx, service) { send(it) } }
+                    }
                 }
             }
         }

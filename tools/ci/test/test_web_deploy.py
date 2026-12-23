@@ -12,6 +12,10 @@ from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'tools'))
+import scratch_git  # noqa: E402
+
+scratch_git.leave_the_real_one()
 spec = importlib.util.spec_from_file_location('web_deploy', ROOT / 'tools/ci/web_deploy.py')
 wd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(wd)

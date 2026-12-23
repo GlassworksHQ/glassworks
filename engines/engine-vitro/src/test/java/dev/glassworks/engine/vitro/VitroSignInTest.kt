@@ -11,10 +11,16 @@ import android.os.Looper
 import android.view.ViewGroup
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.cards.HaCodeDialog
+import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.HaControlSwitchView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
@@ -50,7 +56,7 @@ class VitroSignInTest {
     private val base = FakeHaServer.BASE
     private val living = "$base/wall-test/living"
     private val authorize = "$base/auth/authorize"
-    private val settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = living)
+    private var settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = living)
     private lateinit var activity: Activity
     private val host = RecordingHost()
     private val fallback = RecordingEngine()
@@ -215,6 +221,50 @@ class VitroSignInTest {
         assertNotNull("a new client, connecting as the new sign-in", client(p))
         assertNull("no state of the old user's stays", store["light.lounge_lamp"])
         assertNull("no view built from them stays", vitroView(p).dashboard)
+    }
+
+    /** A question still open belongs to the Home Assistant it was asked for: its OK could unlock the next one's door. */
+    private fun openQuestionsGoWhen(change: (Page) -> Unit) {
+        val p = readyPage()
+        val sent = ArrayList<String>()
+        val ctx = VitroCardContext(
+            context = activity, haBase = base, store = EntityStore(), theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { d, s, _, _ -> sent += "$d.$s" },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        try {
+            ctx.performAction(ActionConfig.parse(JSONObject("""{"action": "toggle", "confirmation": {"text": "Sure?"}}""")), "switch.kettle")
+            HaCodeDialog.ask(ctx, "text", "Unlock", "Unlock") { sent += "lock.unlock $it" }
+            idle()
+            val question = HaConfirmDialog.lastShown!!
+            val code = HaCodeDialog.lastShown!!
+            val ok = HaConfirmDialog.lastView!!.confirmButton
+            assertTrue(question.isShowing && code.isShowing)
+            change(p)
+            idle()
+            assertFalse("the confirmation went", question.isShowing)
+            assertFalse("the code dialog went", code.isShowing)
+            ok.performClick()
+            idle()
+            assertEquals(emptyList<String>(), sent)
+        } finally {
+            HaConfirmDialog.forget()
+            HaCodeDialog.closeFor(activity)
+            HaCodeDialog.lastView = null
+        }
+    }
+
+    @Test fun aNewSignInClosesTheLastOnesQuestions() = openQuestionsGoWhen { p ->
+        server.refuseConnections = true
+        cached = HaToken.Ok("kid-token", signIn = 1)
+        p.load(living)
+    }
+
+    @Test fun anotherHomeAssistantClosesTheLastOnesQuestions() = openQuestionsGoWhen { p ->
+        server.refuseConnections = true
+        val other = "http://192.0.2.20:8123/wall-test/living"
+        settings = settings.copy(dashboard = other)
+        p.load(other)
     }
 
     @Test fun aNewSignInIsFollowedWithoutALoadOnTheNextTokenCheck() {

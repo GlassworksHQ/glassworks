@@ -124,7 +124,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         ShardLayer(root, covered, hideMenu, page)
 
     private inner class ShardLayer(
-        private val root: FrameLayout, private val covered: () -> Boolean, hideMenu: () -> Unit, page: PanelExtensions.Page?,
+        private val root: FrameLayout, private val covered: () -> Boolean, hideMenu: () -> Unit, private val page: PanelExtensions.Page?,
     ) : FrameLayout(root.context), PanelExtensions.Layer {
         private val shardPanel = panel(root.context)
         private val touch = WakeTouch()
@@ -147,6 +147,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 root, { active.firstOrNull { it.shardId == id }?.screensaver },
                 prefs.screensaverSec.coerceAtLeast(1) * 1000L,
                 covered = { childCount > 0 || covered() },
+                coversPage = { page?.setCovered(it) },
             )
             runtime.screen.onIdle = display?.let { it::idle }
         }

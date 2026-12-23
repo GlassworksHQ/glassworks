@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.ActionConfirmation
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -67,11 +68,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit,
         fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
             { ids, hours, _, done -> fetchHistory(ids, hours, done) },
+        fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit =
+            { _, _, _, _, _ -> },
         subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
         islandServer: VitroIslandServer? = null,
         openIslandPage: ((url: String) -> Page?)? = null,
         subscribeForecast: (entityId: String, forecastType: String, onForecast: (List<ForecastDay>) -> Unit) -> () -> Unit = { _, _, _ -> {} },
         haUser: () -> JSONObject = { JSONObject() },
+        knownUserId: () -> String? = { null },
         cameraPlayers: CameraPlayers? = null,
         subscribeWs: (msg: JSONObject, onEvent: (JSONObject) -> Unit, onError: (JSONObject?) -> Unit) -> () -> Unit = { _, _, _ -> {} },
         subscribeWsFresh: (
@@ -124,11 +128,13 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             openMoreInfo = openMoreInfo,
             fetchHistory = fetchHistory,
             fetchHistoryUntil = fetchHistoryUntil,
+            fetchStateHistory = fetchStateHistory,
             subscribeTemplate = subscribeTemplate,
             islandServer = islandServer,
             openIslandPage = openIslandPage,
             subscribeForecast = subscribeForecast,
             haUser = haUser,
+            knownUserId = knownUserId,
             cameraPlayers = cameraPlayers,
             subscribeWs = subscribeWs,
             subscribeWsFresh = subscribeWsFresh,
@@ -201,6 +207,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val openMoreInfo: (entityId: String) -> Unit get() = session.openMoreInfo
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistory
     val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistoryUntil
+    val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit get() = session.fetchStateHistory
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit get() = session.subscribeTemplate
     val islandServer: VitroIslandServer? get() = session.islandServer
     val openIslandPage: ((url: String) -> Page?)? get() = session.openIslandPage
@@ -266,28 +273,28 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * a `confirmation` the signed-in user isn't exempt from, HA's confirmation dialog asks first
      * ([dev.glassworks.engine.vitro.cards.HaConfirmDialog]) and the action only runs on its OK.
      */
-    fun performAction(action: ActionConfig, defaultEntityId: String?) {
-        // A tap runs in its own message, outside the card's guards: a throw here is logged, the tap does nothing.
+    fun performAction(action: ActionConfig, defaultEntityId: String?) = guarded { performActionNow(action, defaultEntityId) }
+
+    /**
+     * Runs an action. A tap and a dialog's button run in their own messages, outside the card's guards: a throw here is
+     * logged, and the action does nothing.
+     */
+    fun guarded(run: () -> Unit) {
         try {
-            performActionNow(action, defaultEntityId)
+            run()
         } catch (e: Exception) {
             VitroFailures.report("action", null, e)
         }
     }
 
+    /** Whether [confirmation] asks the signed-in user. HA reads who that is at each press. */
+    fun asks(confirmation: ActionConfirmation?): Boolean = confirmation != null && !confirmation.exempts(session.knownUserId())
+
     private fun performActionNow(action: ActionConfig, defaultEntityId: String?) {
         val prompt = action.confirmation
         // HA's handleAction: `exemptions` lists the users it never asks (`e.user === hass.user?.id`).
-        val userId = haUser().optString("id", "").ifEmpty { null }
-        if (prompt != null && action.action != "none" && !prompt.exempts(userId)) {
-            // The dialog's button runs on its own message, outside [performAction]'s guard.
-            dev.glassworks.engine.vitro.cards.HaConfirmDialog.ask(this, action, prompt) {
-                try {
-                    runAction(action, defaultEntityId)
-                } catch (e: Exception) {
-                    VitroFailures.report("action", null, e)
-                }
-            }
+        if (prompt != null && action.action != "none" && asks(prompt)) {
+            dev.glassworks.engine.vitro.cards.HaConfirmDialog.ask(this, action, prompt) { guarded { runAction(action, defaultEntityId) } }
             return
         }
         runAction(action, defaultEntityId)
