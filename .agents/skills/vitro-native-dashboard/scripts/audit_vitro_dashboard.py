@@ -1531,6 +1531,10 @@ def card_mod_reason(card: dict, card_type: str):
         unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True)
     if unsupported:
         return "card_mod uses an unsupported selector, at-rule or declaration"
+    # card-mod's ID for each browser, which only its own script has (CardModTemplate.named).
+    texts = style.values() if isinstance(style, dict) else [style]
+    if any(re.search(r"\bbrowser\b", block) for t in texts if isinstance(t, str) for block in re.findall(r"\{\{.*?\}\}|\{%.*?%\}", t, re.S)):
+        return "card_mod names `browser` in a template"
     return None
 
 

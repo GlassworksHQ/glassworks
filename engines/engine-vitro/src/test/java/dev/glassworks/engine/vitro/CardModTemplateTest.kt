@@ -1,0 +1,152 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.drawable.GradientDrawable
+import android.os.Looper
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** The variables card-mod 4.2.1 gives a style's template (`bind_template`, #3736), and when it asks again. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class CardModTemplateTest {
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    private class Ask(val message: JSONObject, val answer: (JSONObject) -> Unit) {
+        var ended = false
+        val variables: JSONObject? get() = message.optJSONObject("variables")
+    }
+
+    private val asked = ArrayList<Ask>()
+    private val plain = ArrayList<String>()
+    private var user: String? = "Ana"
+    private var url = "https://ha.example/lovelace/kitchen"
+    private val userWatchers = ArrayList<() -> Unit>()
+    private val pageWatchers = ArrayList<() -> Unit>()
+
+    private val ctx by lazy {
+        val store = EntityStore().apply { putLocal(EntityState("light.desk", "on", emptyMap())) }
+        testContext(activity, viewIndex = 3, session = testSession(store,
+            haUser = { JSONObject().apply { user?.let { put("name", it) } } }, pageUrl = { url },
+            subscribeTemplate = { t, _ -> plain += t; {} },
+            subscribeWs = { m, onEvent, _ -> Ask(m, onEvent).let { a -> asked += a; { a.ended = true } } },
+            watchToken = { w -> userWatchers += w; { userWatchers -= w } },
+            watchPage = { w -> pageWatchers += w; { pageWatchers -= w } },
+            cardModPanel = { view -> JSONObject().put("viewTitle", "View ${view.viewIndex}") }))
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun tile(value: String): TileCardView {
+        val raw = JSONObject().put("type", "tile").put("entity", "light.desk")
+            .put("card_mod", JSONObject().put("style", "ha-card { background: $value; user-select: none; }"))
+        val config = LovelaceParser.parseCard(raw)
+        return TileCardView(ctx, config).also { it.applyCardMod(config); idle() }
+    }
+
+    private fun TileCardView.color() = (background as? GradientDrawable)?.color?.defaultColor
+
+    private fun Ask.says(css: String) { answer(JSONObject().put("result", css)); idle() }
+
+    @Test fun onlyWhatATemplateNamesIsSent() {
+        tile("{{ 'red' if is_state('light.desk', 'on') else 'blue' }}")
+        assertEquals("names none: as before", 1, plain.size)
+        assertEquals(0, asked.size)
+        tile("{{ 'red' if is_state(entity, 'on') else 'blue' }}")
+        assertEquals("card-mod has no `entity`", "ha-card {", plain.last().take(9))
+
+        tile("{{ 'red' if is_state(config.entity, 'on') else 'blue' }}")
+        val ask = asked.single()
+        assertEquals("render_template", ask.message.getString("type"))
+        assertEquals("as written", "ha-card { background: {{ 'red' if is_state(config.entity, 'on') else 'blue' }}; user-select: none; }", ask.message.getString("template"))
+        assertEquals(listOf("config"), ask.variables!!.keys().asSequence().toList())
+        assertEquals("light.desk", ask.variables!!.getJSONObject("config").getString("entity"))
+        assertNull("not strict, as card-mod asks", ask.message.opt("strict"))
+
+        url += "#lamp"
+        tile("{% if user == 'Ana' and hash == 'lamp' %}red{% else %}{{ panel.viewTitle }}{% endif %}")
+        val all = asked.last().variables!!
+        assertEquals(setOf("user", "hash", "panel"), all.keys().asSequence().toSet())
+        assertEquals("Ana", all.getString("user"))
+        assertEquals("lamp", all.getString("hash"))
+        assertEquals("View 3", all.getJSONObject("panel").getString("viewTitle"))
+    }
+
+    @Test fun theStyleIsWhatHomeAssistantAnswers() {
+        val tile = tile("{{ config.name }}")
+        val own = tile.color()
+        asked.single().says("ha-card { background: #ffb300; }")
+        assertEquals(0xFFFFB300.toInt(), tile.color())
+        // No answer comes for a template it can't render: the card keeps its own look.
+        assertEquals(own, tile("{{ config.a.b }}").color())
+    }
+
+    @Test fun itWaitsForTheUserAndAsksAgainForAnother() {
+        user = null
+        val tile = tile("{{ 'red' if user == 'Ana' else 'blue' }}")
+        assertEquals(0, asked.size)
+        user = "Ana"
+        userWatchers.toList().forEach { it() }; idle()
+        val ana = asked.single()
+        userWatchers.toList().forEach { it() }; idle()
+        assertEquals("the same user: nothing new", 1, asked.size)
+        user = "Ben"
+        userWatchers.toList().forEach { it() }; idle()
+        assertEquals(true, ana.ended)
+        assertEquals("Ben", asked.last().variables!!.getString("user"))
+        asked.last().says("ha-card { background: #112233; }")
+        ana.says("ha-card { background: #ffb300; }")
+        assertEquals("a late answer for the user before", 0xFF112233.toInt(), tile.color())
+    }
+
+    @Test fun itFollowsTheAddressOnlyWhenItReadsIt() {
+        tile("{{ config.entity }}")
+        assertEquals("reads no address", 0, pageWatchers.size)
+        val tile = tile("{{ 'red' if hash == 'lamp' else 'blue' }}")
+        assertEquals("", asked.last().variables!!.getString("hash"))
+        asked.last().says("ha-card { background: #112233; }")
+        url += "#lamp"
+        pageWatchers.toList().forEach { it() }; idle()
+        assertEquals("lamp", asked.last().variables!!.getString("hash"))
+        assertEquals("the style stays until the answer", 0xFF112233.toInt(), tile.color())
+        val open = asked.last()
+        tile.endSubscriptions()
+        assertEquals("the card is gone: its question too", true, open.ended)
+        assertEquals(0, pageWatchers.size)
+    }
+
+    @Test fun theBrowsersIdIsNotSent() {
+        tile("{{ 'red' if browser == 'x' else 'blue' }}")
+        assertEquals(0, asked.size)
+        assertEquals(1, plain.size)
+    }
+
+    /** `_current_panel_state` (helpers/panel.ts). */
+    @Test fun thePanelIsAsHomeAssistantsPageHasIt() {
+        val dashboard = LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "path": "home", "cards": []}, {"cards": []}]}"""))
+        val answer = JSONObject("""{"title": "Upstairs", "icon": "mdi:stairs", "component_name": "lovelace", "require_admin": true}""")
+        val home = dev.glassworks.engine.vitro.data.CardModPanel.of("dash-up", answer, dashboard.views[0], 0, narrow = true)
+        assertEquals("""{"title":"Upstairs - Home","fullUrlPath":"dash-up/home","panelTitle":"Upstairs","panelUrlPath":"dash-up","panelComponentName":"lovelace",""" +
+            """"panelIcon":"mdi:stairs","panelNarrow":true,"panelRequireAdmin":true,"viewTitle":"Home","viewUrlPath":"home","viewNarrow":true}""", home.toString().replace("\\/", "/"))
+        val second = dev.glassworks.engine.vitro.data.CardModPanel.of("lovelace", null, dashboard.views[1], 1, narrow = false)
+        assertEquals("no path: its number", "lovelace/1", second.getString("fullUrlPath"))
+        assertEquals("", second.getString("viewTitle"))
+        assertEquals(false, second.getBoolean("panelRequireAdmin"))
+    }
+}

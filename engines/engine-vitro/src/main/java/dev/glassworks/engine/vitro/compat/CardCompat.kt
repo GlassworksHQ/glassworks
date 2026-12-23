@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.cards.CardModTemplate
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.cards.MdNode
@@ -295,6 +296,8 @@ object CardCompat {
                 continue
             }
             if (css.isBlank()) continue
+            // An ID card-mod makes up for each browser: only its own script has one.
+            if ("browser" in CardModTemplate.named(css)) reasons += unsupportedHere(key, "`browser`")
             val sheet = when {
                 key == "ha-markdown$" -> Sheet.MARKDOWN_CONTENT
                 key == "hui-clock-card-digital$" -> Sheet.CLOCK_DIGITAL
@@ -313,6 +316,8 @@ object CardCompat {
             }
         }
     }
+
+    private fun unsupportedHere(key: String, what: String) = "card_mod `$key` $what isn't supported here"
 
     private const val TPL = "__vitro_tpl__"
     private val JINJA_BLOCK = Regex("""\{%.*?%\}|\{#.*?#\}""", RegexOption.DOT_MATCHES_ALL)
@@ -683,7 +688,7 @@ object CardCompat {
                     name in VitroSupport.KNOWN_GAP_PROPERTIES -> notes += gap(name, shown())
                     // Offsets without a position do nothing in the browser either.
                     name in OFFSETS && (position == null || position == "static") -> Unit
-                    else -> reasons += "card_mod `$key` ${shown()} isn't supported here"
+                    else -> reasons += unsupportedHere(key, shown())
                 }
                 continue
             }

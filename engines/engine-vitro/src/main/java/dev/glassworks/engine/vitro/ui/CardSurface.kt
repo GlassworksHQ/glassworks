@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewParent
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.subscribeCardModTemplate
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.data.EntityState
@@ -778,9 +779,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
         if (rawStyle != null && ("{{" in rawStyle || "{%" in rawStyle)) {
             apply(null)
-            val entity = config.entity
-            val tpl = if (entity != null && ENTITY_WORD.containsMatchIn(rawStyle)) "{% set entity = '$entity' %}$rawStyle" else rawStyle
-            renewing { ctx.subscribeTemplate(tpl) { r -> ctx.main.post { apply(r) } } }
+            renewing { ctx.subscribeCardModTemplate(rawStyle, config.raw, ::apply) }
         } else apply(rawStyle)
     }
 
@@ -1077,7 +1076,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             val perPx = Math.round(60f / density).coerceAtLeast(1)
             return (au / perPx).coerceAtLeast(1)
         }
-        private val ENTITY_WORD = Regex("""\bentity\b""")
 
         /** CSS gradient angle (0 = to top, clockwise) → the nearest of [GradientDrawable]'s eight orientations. */
         fun orientationFor(angleDeg: Float): GradientDrawable.Orientation {
