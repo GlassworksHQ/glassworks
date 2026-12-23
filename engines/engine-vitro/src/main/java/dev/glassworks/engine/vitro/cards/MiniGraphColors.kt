@@ -24,17 +24,23 @@ internal class MiniGraphColors(
     /**
      * `computeColor(state, i)` (`main.js:670-693`): the entity's own `color`, else its threshold color for [state] (the
      * threshold below it, blended toward the one above), else its `line_color`.
+     * One the page can't make out, a variable no theme sets say, fills black there, as an SVG does without a `fill`.
      */
     fun of(state: String?, i: Int): Int = of(jsNumber(state), i)
 
     /** [of] for a value on the graph. */
-    fun of(value: Double, i: Int): Int = own.getOrNull(i) ?: thresholdColor(value) ?: line.getOrNull(i) ?: 0xFF000000.toInt()
+    fun of(value: Double, i: Int): Int = (if (byThresholds(i)) thresholdColor(value) else fixed.getOrNull(i)) ?: BLACK
 
-    // Each color is resolved once, on whichever thread asks first: a graph asks for one a point.
-    private val own: List<Int?> by lazy { config.entities.map { it.color?.let(resolve) } }
-    private val line: List<Int?> by lazy {
-        val first = config.lineColors.firstOrNull()?.let(resolve)
-        config.entities.indices.map { config.lineColors.getOrNull(it)?.let(resolve) ?: first }
+    /** Whether the page can make out entity [i]'s color: a text of one it can't keeps its own, and a point has no outline. */
+    fun known(i: Int): Boolean = byThresholds(i) || fixed.getOrNull(i) != null
+
+    private fun byThresholds(i: Int) = config.thresholds.isNotEmpty() && config.entities.getOrNull(i)?.color == null
+
+    /** `entities[i].color || line_color[i] || line_color[0]`, resolved once, on whichever thread asks first: a graph asks for one a point. */
+    private val fixed: List<Int?> by lazy {
+        config.entities.mapIndexed { i, e ->
+            (e.color ?: config.lineColors.getOrNull(i)?.ifEmpty { null } ?: config.lineColors.firstOrNull())?.let(resolve)
+        }
     }
     private val stops: List<Int?> by lazy { config.thresholds.map { resolve(it.color) } }
     private val stopRgba: List<DoubleArray> by lazy { stops.map(::rgba) }
@@ -78,7 +84,7 @@ internal class MiniGraphColors(
                 color = interpolateRgb(stopRgba[index - 1], stopRgba[index], factor)
             }
             val offset = if (scale <= 0) 0.0 else (max - stop.value) * (100 / scale)
-            GradientStop(color ?: stops[index] ?: 0xFF000000.toInt(), offset)
+            GradientStop(color ?: stops[index] ?: BLACK, offset)
         }
     }
 
@@ -89,6 +95,8 @@ internal class MiniGraphColors(
     }
 
     companion object {
+        private const val BLACK = 0xFF000000.toInt()
+
         /**
          * d3-interpolate's `interpolateRgb(a, b)(t)` (gamma 1), formatted as d3-color's `rgb()` formats it: each
          * channel rounded and clamped, the opacity clamped (NaN is 1).

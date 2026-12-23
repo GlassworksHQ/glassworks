@@ -24,7 +24,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -34,7 +33,8 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
  * Native HA `statistics-graph` card (`hui-statistics-graph-card` and `statistics-chart`): the statistics' metadata,
  * then `recorder/statistics_during_period` over `days_to_show` (30) days by `period` (hour), drawn as HA draws a
  * line chart of them: per statistic its mean line, and its min and max as a band (both lines at half opacity, the
- * area between at a quarter), smoothed at 0.4, with the y axis' line and the legend under it.
+ * area between at a quarter), smoothed at 0.4, with the y axis' line and the legend under it. `chart_type: bar` draws a
+ * bar for each type instead ([StatisticsBarChart]).
  */
 class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val ids: List<String> = statisticIds(config)
@@ -184,8 +184,8 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     private fun fetchStatistics(gen: Int, metadata: Map<String, JSONObject>) {
         val now = ctx.now()
-        val cal = Calendar.getInstance().apply { timeInMillis = now }
-        cal.add(Calendar.HOUR_OF_DAY, -(24 * days + 1).toInt())
+        // `subHours` takes parts of an hour too: `days_to_show: 0.1` is 3.4 hours back.
+        val from = (now - (24 * days + 1) * HaGraph.HOUR_MS).toLong()
         // The card's `unit` picks the statistic whose display unit it is; else the first statistic's unit class.
         fun classOf(m: JSONObject?) = m?.optString("unit_class")?.takeIf { it.isNotEmpty() && it != "null" }
         val cfgUnit = config.raw.truthyText("unit")
@@ -202,7 +202,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         }
         val msg = JSONObject()
             .put("type", "recorder/statistics_during_period")
-            .put("start_time", HaGraph.isoString(picked?.start ?: cal.timeInMillis))
+            .put("start_time", HaGraph.isoString(picked?.start ?: from))
         picked?.let { msg.put("end_time", HaGraph.isoString(it.end)) }
         msg.put("statistic_ids", JSONArray(ids))
             .put("period", period)
@@ -289,6 +289,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** What the chart needs from the card and the entities now, read on the main thread for [prepare]. */
     private fun render(result: JSONObject, metadata: Map<String, JSONObject>, cardUnit: String?) {
+        val bars = config.raw.truthyText("chart_type") == "bar"
         val unit = cardUnit ?: ids.mapNotNull { displayUnit(it, metadata[it]) }.distinct().singleOrNull()
         lastInput = StatisticsChartData.Input(
             ids = ids,
@@ -306,8 +307,9 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             fitYData = config.raw.optBoolean("fit_y_data", false),
             since202612 = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()),
             period = period as? String,
-            picked = picked,
             typeNames = statTypes.associateWith { t -> TYPE_NAMES[t]?.let { HaText.ui(it) }.orEmpty().ifEmpty { t } },
+            picked = if (bars) picked?.let { StatisticsBarChart.toLastPlace(it, period, feed?.collection?.calendar()?.first?.local) } else picked,
+            bars = bars,
         )
         preparedWidth = Float.NaN
         prepare()
@@ -334,14 +336,14 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     private fun apply(out: StatisticsChartData.Prepared) {
         val input = lastInput
-        if (out.lines.isEmpty() && (input == null || input.ids.none { input.result.has(it) })) {
+        if (out.empty && (input == null || input.ids.none { input.result.has(it) })) {
             // A successful answer with no statistic in it: HA's "No statistics found." in place of the chart.
             return say(HaText.ui("ui.components.statistics_charts.no_statistics_found"))
         }
         chart.visibility = VISIBLE
         info.visibility = GONE
         legend.setItems(out.legend)
-        if (out.lines.isEmpty() && input?.picked == null) {
+        if (out.empty && input?.picked == null) {
             // Statistics whose rows hold none of the types asked for: HA draws the chart anyway, with blank axes and
             // its legend's empty list (still 12 px of padding unless `hide_legend`).
             legend.padWhenEmpty = !hideLegend
@@ -352,10 +354,16 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             return
         }
         // Over a picked period only the values' axis is blank.
-        legend.padWhenEmpty = out.lines.isEmpty() && !hideLegend
-        val spec = out.spec(defaultChartHeight(preparedWidth))
-        chart.heightCss = spec.heightCss
-        chart.setSizedScene { w, h -> HaLineChart.scene(spec, w, ctx, h) }
+        legend.padWhenEmpty = out.empty && !hideLegend
+        val height = defaultChartHeight(preparedWidth)
+        chart.heightCss = height
+        val bars = out.bars
+        if (bars != null) {
+            chart.setSizedScene { w, h -> bars.scene(w, h, ctx) }
+        } else {
+            val spec = out.spec(height)
+            chart.setSizedScene { w, h -> HaLineChart.scene(spec, w, ctx, h) }
+        }
         chart.requestLayout()
     }
 

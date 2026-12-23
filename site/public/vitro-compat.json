@@ -6869,7 +6869,8 @@
           },
           "chart_type": {
             "values": [
-              "line"
+              "line",
+              "bar"
             ]
           },
           "unit": "text",
@@ -9737,6 +9738,12 @@
                         false
                       ]
                     },
+                    "show": {
+                      "anyOf": [
+                        "any"
+                      ],
+                      "note": "mini-graph-card reads no `show` of an entity"
+                    },
                     "aggregate_func": "@miniGraphAggregate"
                   },
                   "required": [
@@ -10720,6 +10727,7 @@
         }
       },
       "custom:auto-entities": {
+        "note": "With `card_param: cards` and no `type` in `options`, each match is drawn as a tile on purpose. Home Assistant shows \"Configuration error\" for it (#3839)",
         "keys": {
           "card": "any",
           "card_param": "text",

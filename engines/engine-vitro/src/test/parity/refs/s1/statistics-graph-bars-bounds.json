@@ -1,0 +1,611 @@
+{
+ "case": "statistics-graph-bars-bounds",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "64df96f6d6df1d549075ba2551902bc39610c25b9b3de1899c371d824ea6cb24",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 335
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 319,
+   "type": "hui-statistics-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bath",
+   "x": 209.36,
+   "y": 274.8,
+   "w": 24.53,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bedroom",
+   "x": 274.89,
+   "y": 274.8,
+   "w": 48.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.bath": {
+   "s": "78.6",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "%",
+    "device_class": "humidity",
+    "friendly_name": "Bath"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.bedroom": {
+   "s": "53.8",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "%",
+    "device_class": "humidity",
+    "friendly_name": "Bedroom"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "humidity": {
+      "default": "mdi:water-percent"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.bath",
+     "sensor.bedroom"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.bath",
+     "display_unit_of_measurement": "%",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "%",
+     "unit_class": null
+    },
+    {
+     "statistic_id": "sensor.bedroom",
+     "display_unit_of_measurement": "%",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "%",
+     "unit_class": null
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T12:44:00.000Z",
+    "statistic_ids": [
+     "sensor.bath",
+     "sensor.bedroom"
+    ],
+    "period": "5minute",
+    "types": [
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.bath": [
+     {
+      "start": 1794487200000,
+      "end": 1794487500000,
+      "mean": 72
+     },
+     {
+      "start": 1794487500000,
+      "end": 1794487800000,
+      "mean": 72
+     },
+     {
+      "start": 1794487800000,
+      "end": 1794488100000,
+      "mean": 73
+     },
+     {
+      "start": 1794488100000,
+      "end": 1794488400000,
+      "mean": 73
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794488700000,
+      "mean": 72
+     },
+     {
+      "start": 1794488700000,
+      "end": 1794489000000,
+      "mean": 72
+     },
+     {
+      "start": 1794489000000,
+      "end": 1794489300000,
+      "mean": 73.1
+     },
+     {
+      "start": 1794489300000,
+      "end": 1794489600000,
+      "mean": 73.1
+     },
+     {
+      "start": 1794489600000,
+      "end": 1794489900000,
+      "mean": 73.9
+     },
+     {
+      "start": 1794489900000,
+      "end": 1794490200000,
+      "mean": 73.9
+     },
+     {
+      "start": 1794490200000,
+      "end": 1794490500000,
+      "mean": 72.9
+     },
+     {
+      "start": 1794490500000,
+      "end": 1794490800000,
+      "mean": 72.9
+     },
+     {
+      "start": 1794490800000,
+      "end": 1794491100000,
+      "mean": 74
+     },
+     {
+      "start": 1794491100000,
+      "end": 1794491400000,
+      "mean": 74
+     },
+     {
+      "start": 1794491400000,
+      "end": 1794491700000,
+      "mean": 77.3
+     },
+     {
+      "start": 1794491700000,
+      "end": 1794492000000,
+      "mean": 77.3
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794492300000,
+      "mean": 75.7
+     },
+     {
+      "start": 1794492300000,
+      "end": 1794492600000,
+      "mean": 75.7
+     },
+     {
+      "start": 1794492600000,
+      "end": 1794492900000,
+      "mean": 72.8
+     },
+     {
+      "start": 1794492900000,
+      "end": 1794493200000,
+      "mean": 72.8
+     },
+     {
+      "start": 1794493200000,
+      "end": 1794493500000,
+      "mean": 74
+     },
+     {
+      "start": 1794493500000,
+      "end": 1794493800000,
+      "mean": 74
+     },
+     {
+      "start": 1794493800000,
+      "end": 1794494100000,
+      "mean": 74.1
+     },
+     {
+      "start": 1794494100000,
+      "end": 1794494400000,
+      "mean": 74.1
+     },
+     {
+      "start": 1794494400000,
+      "end": 1794494700000,
+      "mean": 79.1
+     },
+     {
+      "start": 1794494700000,
+      "end": 1794495000000,
+      "mean": 79.1
+     },
+     {
+      "start": 1794495000000,
+      "end": 1794495300000,
+      "mean": 77
+     },
+     {
+      "start": 1794495300000,
+      "end": 1794495600000,
+      "mean": 77
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794495900000,
+      "mean": 74
+     },
+     {
+      "start": 1794495900000,
+      "end": 1794496200000,
+      "mean": 74
+     },
+     {
+      "start": 1794496200000,
+      "end": 1794496500000,
+      "mean": 73.9
+     },
+     {
+      "start": 1794496500000,
+      "end": 1794496800000,
+      "mean": 73.9
+     },
+     {
+      "start": 1794496800000,
+      "end": 1794497100000,
+      "mean": 77.9
+     },
+     {
+      "start": 1794497100000,
+      "end": 1794497400000,
+      "mean": 77.9
+     },
+     {
+      "start": 1794497400000,
+      "end": 1794497700000,
+      "mean": 77.1
+     },
+     {
+      "start": 1794497700000,
+      "end": 1794498000000,
+      "mean": 77.1
+     },
+     {
+      "start": 1794498000000,
+      "end": 1794498300000,
+      "mean": 78.5
+     },
+     {
+      "start": 1794498300000,
+      "end": 1794498600000,
+      "mean": 78.5
+     },
+     {
+      "start": 1794498600000,
+      "end": 1794498900000,
+      "mean": 74.9
+     },
+     {
+      "start": 1794498900000,
+      "end": 1794499200000,
+      "mean": 74.9
+     },
+     {
+      "start": 1794499200000,
+      "end": 1794499500000,
+      "mean": 78.6
+     }
+    ],
+    "sensor.bedroom": [
+     {
+      "start": 1794487200000,
+      "end": 1794487500000,
+      "mean": 53.6
+     },
+     {
+      "start": 1794487500000,
+      "end": 1794487800000,
+      "mean": 53.6
+     },
+     {
+      "start": 1794487800000,
+      "end": 1794488100000,
+      "mean": 54.8
+     },
+     {
+      "start": 1794488100000,
+      "end": 1794488400000,
+      "mean": 54.8
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794488700000,
+      "mean": 53.1
+     },
+     {
+      "start": 1794488700000,
+      "end": 1794489000000,
+      "mean": 53.1
+     },
+     {
+      "start": 1794489000000,
+      "end": 1794489300000,
+      "mean": 54.7
+     },
+     {
+      "start": 1794489300000,
+      "end": 1794489600000,
+      "mean": 54.7
+     },
+     {
+      "start": 1794489600000,
+      "end": 1794489900000,
+      "mean": 54.9
+     },
+     {
+      "start": 1794489900000,
+      "end": 1794490200000,
+      "mean": 54.9
+     },
+     {
+      "start": 1794490200000,
+      "end": 1794490500000,
+      "mean": 54.9
+     },
+     {
+      "start": 1794490500000,
+      "end": 1794490800000,
+      "mean": 54.9
+     },
+     {
+      "start": 1794490800000,
+      "end": 1794491100000,
+      "mean": 52.9
+     },
+     {
+      "start": 1794491100000,
+      "end": 1794491400000,
+      "mean": 52.9
+     },
+     {
+      "start": 1794491400000,
+      "end": 1794491700000,
+      "mean": 55.4
+     },
+     {
+      "start": 1794491700000,
+      "end": 1794492000000,
+      "mean": 55.4
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794492300000,
+      "mean": 53.8
+     },
+     {
+      "start": 1794492300000,
+      "end": 1794492600000,
+      "mean": 53.8
+     },
+     {
+      "start": 1794492600000,
+      "end": 1794492900000,
+      "mean": 55.3
+     },
+     {
+      "start": 1794492900000,
+      "end": 1794493200000,
+      "mean": 55.3
+     },
+     {
+      "start": 1794493200000,
+      "end": 1794493500000,
+      "mean": 53.8
+     },
+     {
+      "start": 1794493500000,
+      "end": 1794493800000,
+      "mean": 53.8
+     },
+     {
+      "start": 1794493800000,
+      "end": 1794494100000,
+      "mean": 52.5
+     },
+     {
+      "start": 1794494100000,
+      "end": 1794494400000,
+      "mean": 52.5
+     },
+     {
+      "start": 1794494400000,
+      "end": 1794494700000,
+      "mean": 53.8
+     },
+     {
+      "start": 1794494700000,
+      "end": 1794495000000,
+      "mean": 53.8
+     },
+     {
+      "start": 1794495000000,
+      "end": 1794495300000,
+      "mean": 53.8
+     },
+     {
+      "start": 1794495300000,
+      "end": 1794495600000,
+      "mean": 53.8
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794495900000,
+      "mean": 53
+     },
+     {
+      "start": 1794495900000,
+      "end": 1794496200000,
+      "mean": 53
+     },
+     {
+      "start": 1794496200000,
+      "end": 1794496500000,
+      "mean": 53.4
+     },
+     {
+      "start": 1794496500000,
+      "end": 1794496800000,
+      "mean": 53.4
+     },
+     {
+      "start": 1794496800000,
+      "end": 1794497100000,
+      "mean": 53.7
+     },
+     {
+      "start": 1794497100000,
+      "end": 1794497400000,
+      "mean": 53.7
+     },
+     {
+      "start": 1794497400000,
+      "end": 1794497700000,
+      "mean": 52.6
+     },
+     {
+      "start": 1794497700000,
+      "end": 1794498000000,
+      "mean": 52.6
+     },
+     {
+      "start": 1794498000000,
+      "end": 1794498300000,
+      "mean": 52.3
+     },
+     {
+      "start": 1794498300000,
+      "end": 1794498600000,
+      "mean": 52.3
+     },
+     {
+      "start": 1794498600000,
+      "end": 1794498900000,
+      "mean": 51.9
+     },
+     {
+      "start": 1794498900000,
+      "end": 1794499200000,
+      "mean": 51.9
+     },
+     {
+      "start": 1794499200000,
+      "end": 1794499500000,
+      "mean": 53.8
+     }
+    ]
+   }
+  }
+ ]
+}
