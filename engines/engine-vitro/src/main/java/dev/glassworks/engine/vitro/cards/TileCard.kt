@@ -292,7 +292,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      * a tile whose icon fits keeps its clip, as every tile wider than about 50 px does.
      */
     private fun spillIcon() {
-        if (!isTile || mushroom != null) return
+        mushroom?.let { return spillTemplate(it) }
+        if (!isTile) return
         val frame = iconFrame ?: return
         val spills = reachesPastEdge(frame) || unavailableBadge?.let { reachesPastEdge(it) } == true
         if (spills == iconSpills) return
@@ -308,6 +309,14 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         tileContainer?.clipChildren = !spills
         // The view's layer budget: a card that spills has no hardware layer, one that doesn't any more may have one.
         layerHostSpillChanged()
+    }
+
+    private var templateSpill: dev.glassworks.engine.vitro.ui.CardSpill? = null
+
+    /** Mushroom's template card clips nothing either: in a row's 56 px, card_mod padding pushes its texts past the card's end. */
+    private fun spillTemplate(m: MushroomTemplateViews) {
+        val spills = listOf(m.primary, m.secondary).any { it.text.isNotBlank() && reachesPastEdge(it) } || reachesPastEdge(m.avatar)
+        if (spills) (templateSpill ?: dev.glassworks.engine.vitro.ui.CardSpill(m.row).also { templateSpill = it }).spill() else templateSpill?.unspill()
     }
 
     /** What [spillIcon] measures each layout, kept: the card's layout runs for every card on every pass. */
