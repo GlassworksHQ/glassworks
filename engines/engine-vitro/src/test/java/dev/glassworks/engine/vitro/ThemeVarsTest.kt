@@ -42,8 +42,7 @@ class ThemeVarsTest {
         val theme = mapOf("ha-slider-thumb-color" to "#ff0000", "my-green" to "#00ff00")
         assertEquals(0xFFFF0000.toInt(), ctx(theme).cssVarColor("ha-slider-thumb-color"))
         assertEquals(0xFF00FF00.toInt(), ctx(theme, mapOf("ha-slider-thumb-color" to "var(--my-green)")).cssVarColor("ha-slider-thumb-color"))
-        // One of HA's own, which no theme sets.
-        assertEquals("16px", ctx(cardMod = mapOf("x" to "var(--ha-space-4)")).cssVar("x"))
+        assertEquals("a theme may name one of HA's own", "16px", ctx(mapOf("x" to "var(--ha-space-4)")).cssVar("x"))
         assertNull(ctx(theme).cssVarColor("ha-heading-card-title-color"))
         for (word in listOf("inherit", "initial", "unset", "Inherit", " ")) assertNull(word, ctx(mapOf("x" to word)).cssVar("x"))
     }

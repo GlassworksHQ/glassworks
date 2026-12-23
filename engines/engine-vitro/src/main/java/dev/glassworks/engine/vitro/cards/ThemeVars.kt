@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.theme.CssLength
-import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.styleVars
@@ -18,8 +17,7 @@ import java.util.Locale
  */
 internal fun VitroCardContext.cssVar(name: String): String? {
     val set = cardVars[name] ?: theme.vars[name] ?: return null
-    // A card_mod's value may name one of HA's own variables, which the theme's map doesn't hold.
-    val value = if ("var(" in set) ThemeResolver.resolveValue(set, HaRootVars.of(theme.dark) + styleVars(), 0).trim() else set.trim()
+    val value = if ("var(" in set) ThemeResolver.resolveValue(set, styleVars(), 0).trim() else set.trim()
     return value.takeIf { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in KEYWORDS }
 }
 

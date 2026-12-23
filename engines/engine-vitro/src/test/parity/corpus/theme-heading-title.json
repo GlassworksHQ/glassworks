@@ -24,7 +24,7 @@
     "type": "heading",
     "heading": "Set by card_mod",
     "card_mod": {
-     "style": "ha-card { --ha-heading-card-title-font-size: calc(var(--ha-font-size-m) * 2); --ha-heading-card-title-color: #4caf50; }"
+     "style": "ha-card { --ha-heading-card-title-font-size: calc(14px * 2); --ha-heading-card-title-color: #4caf50; }"
     }
    }
   ]
