@@ -342,8 +342,8 @@ class NativeOptionsTest {
         assertFalse(keep("""{"box_shadow": "yes"}""").isEmpty())
         assertTrue(keep("""{"background": true, "box_shadow": true}""").isEmpty())
         assertTrue(keep("""{"border_radius": true}""").isEmpty())
-        // An auto-entities entry without `entity` (a divider row) is one Vitro drops.
-        val entry = NativeOptions.cardReasons("custom:auto-entities", JSONObject("""{"type": "custom:auto-entities", "entities": [{"type": "divider"}]}"""))
+        // A mini-graph-card entity object without `entity` is missing a required key.
+        val entry = NativeOptions.cardReasons("custom:mini-graph-card", JSONObject("""{"type": "custom:mini-graph-card", "entities": [{"name": "Bare"}]}"""))
         assertTrue(entry.toString(), entry.any { "entities[0].entity` (missing)" in it })
     }
 
