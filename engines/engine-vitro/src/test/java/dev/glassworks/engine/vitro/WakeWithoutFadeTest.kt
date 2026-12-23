@@ -98,23 +98,23 @@ class WakeWithoutFadeTest {
         assertEquals("hidden at first", View.GONE, tile().visibility)
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-        fun turn(on: Boolean) = store.putLocal(EntityState("input_boolean.shown", if (on) "on" else "off", emptyMap()))
+        // Two frames of the 300 ms a fade takes: enough for the layout the last change asked for, which holds back what's posted after it.
+        fun turn(on: Boolean) {
+            store.putLocal(EntityState("input_boolean.shown", if (on) "on" else "off", emptyMap()))
+            frames(2)
+        }
 
         page.activityShown = false
         turn(true)
-        ShadowLooper.idleMainLooper()
-        assertEquals("there in full with no frame drawn", View.VISIBLE to 1f, tile().visibility to tile().alpha)
+        assertEquals("there in full, with no fade", View.VISIBLE to 1f, tile().visibility to tile().alpha)
         turn(false)
-        ShadowLooper.idleMainLooper()
         assertEquals("and gone", View.GONE, tile().visibility)
         turn(true)
-        ShadowLooper.idleMainLooper()
         page.activityShown = true
         assertEquals("nothing left to fade on the wake", View.VISIBLE to 1f, tile().visibility to tile().alpha)
 
         // With the screen on it still fades.
         turn(false)
-        ShadowLooper.idleMainLooper()
         frames(6)
         assertEquals("on its way out", View.VISIBLE, tile().visibility)
         assertNotEquals(1f, tile().alpha)
