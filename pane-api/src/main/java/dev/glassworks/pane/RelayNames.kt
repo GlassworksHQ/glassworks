@@ -39,16 +39,17 @@ class RelayNames(
     /** One line of at most [MAX] characters; blank goes back to the relay's number. Tells Home Assistant. Any thread. */
     operator fun set(n: Int, name: String) {
         val line = name.map { if (it.isWhitespace() || it.isISOControl()) ' ' else it }.joinToString("")
-            .split(' ').filter { it.isNotEmpty() }.joinToString(" ").take(MAX).trim()
+            .split(' ').filter { it.isNotEmpty() }.joinToString(" ").take(MAX)
+            .let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }.trim() // never half an emoji
         file.edit().apply { if (line.isEmpty()) remove(key + n) else putString(key + n, line) }.apply()
         changed()
     }
 
-    /** Relay [n]'s name as Home Assistant sets it, next to its [switch]. Set once, so off there until someone wants it. */
+    /** Relay [n]'s name as Home Assistant sets it, next to its [switch]. Set once, so off there until someone wants it. With the key only (#847): it says which switch is which. */
     fun entity(n: Int, switch: SwitchEntity) = TextEntity(
         entityId(switch.objectId), name = "${switch.name} name", icon = "mdi:rename", disabledByDefault = true, maxLength = MAX,
         get = { get(n).orEmpty() }, set = { set(n, it) },
-    )
+    ).apply { authOnly = true }
 
     /**
      * A field for each of [relays]. Their numbers stay their titles: two relays may get the same name, and one must never

@@ -19,7 +19,10 @@ class HomeAssistantReach(private val clock: () -> Long) {
     private var checkedAt: Long? = null
     private var pageFailed = false
 
-    val unreachable: Boolean get() = (failures >= FAILURES && clock() - failedAt >= GRACE_MS) || (pageFailed && failures > 0)
+    val unreachable: Boolean get() = gone || (pageFailed && failures > 0)
+
+    /** The checks alone say so, whatever the dashboard did: for what acts in Home Assistant's place, and mustn't on one missed answer. */
+    val gone: Boolean get() = failures >= FAILURES && clock() - failedAt >= GRACE_MS
 
     /** Time for another check: often while it fails, seldom while it answers, and seldomer with the screen off. */
     fun due(screenOn: Boolean): Boolean {

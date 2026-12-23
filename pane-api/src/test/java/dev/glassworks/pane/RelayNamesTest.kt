@@ -37,9 +37,13 @@ class RelayNamesTest {
         assertEquals("another relay's is its own", null, names[2])
         names[1] = "x".repeat(80)
         assertEquals(RelayNames.MAX, names[1]!!.length)
+        names[1] = "x".repeat(31) + "\uD83D\uDCA1"
+        assertEquals("no half an emoji", "x".repeat(31), names[1])
+        names[1] = "x".repeat(30) + "\uD83D\uDCA1"
+        assertEquals("one that fits stays", "x".repeat(30) + "\uD83D\uDCA1", names[1])
         names[1] = "  "
         assertEquals(null, names[1])
-        assertEquals("Home Assistant hears each one", 3, told)
+        assertEquals("Home Assistant hears each one", 5, told)
     }
 
     @Test fun panesThatShareAFileKeepTheirOwn() {
@@ -52,6 +56,7 @@ class RelayNamesTest {
         val e = names.entity(1, switch)
         assertEquals(listOf("relay_1_name", "Relay 1 name"), listOf(e.objectId, e.name))
         assertTrue(e.disabledByDefault && e.category == EntityCategory.CONFIG)
+        assertTrue("not from anyone on a panel without a key", e.authOnly)
         e.command(ProtoMessage(ProtoWriter().fixed32(1, e.key, true).string(2, "Hall").toByteArray()))
         assertEquals("Hall", names[1])
         assertEquals("Hall", e.shownState())

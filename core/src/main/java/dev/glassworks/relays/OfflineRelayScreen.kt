@@ -267,6 +267,15 @@ class OfflineRelayScreen(
     /** Relay [number] of the pane that runs now: a restarted panel has a new one under the same card. */
     private fun relay(number: Int) = relays.firstOrNull { it.number == number }
 
+    private fun nameOf(number: Int) =
+        relay(number)?.name?.invoke() ?: if (relays.size == 1) T("panel.relays.one") else T("panel.relays.relay", "n" to number.toString())
+
+    /** Its name, with its number in front when another relay goes by the same one: they switch different things. */
+    private fun titleOf(number: Int): String {
+        val name = nameOf(number)
+        return if (relays.any { it.number != number && nameOf(it.number).equals(name, ignoreCase = true) }) "$number · $name" else name
+    }
+
     private inner class Card(val number: Int) {
         /** The last tap: what it asked for, and when. The card shows it for [SETTLE_MS], while the relay answers. */
         private var wanted: Boolean? = null
@@ -330,7 +339,7 @@ class OfflineRelayScreen(
         private var drawn: List<Any?>? = null
 
         private fun draw() {
-            val title = relay(number)?.name?.invoke() ?: if (relays.size == 1) T("panel.relays.one") else T("panel.relays.relay", "n" to number.toString())
+            val title = titleOf(number)
             val says = when (on) { true -> T("panel.relays.on"); false -> T("panel.relays.off"); null -> "–" }
             val tip = when {
                 on == null -> T("panel.relays.unknown")

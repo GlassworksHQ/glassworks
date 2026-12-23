@@ -36,6 +36,8 @@ class OfflineRelays(
     private val main = Handler(Looper.getMainLooper())
     private val reach = HomeAssistantReach(clock)
     private var asked: String? = null
+    /** The dashboard failed to load while there was no Home Assistant to ask: setup still covers the screen. */
+    private var failedEarly = false
     private var checking = false
     private var shown = false
     private var destroyed = false
@@ -67,6 +69,7 @@ class OfflineRelays(
         val relays = switchers.flatMap { it.localRelays }
         val base = if (relays.isEmpty()) null else homeAssistant()
         if (base != asked) { asked = base; reach.reset() }
+        if (base != null && failedEarly) { failedEarly = false; reach.pageFailed() }
         if (base != null && reach.due(screenOn)) {
             // A lost network counts at once: a check still waiting on it (a name lookup has no timeout) can't hold that up.
             if (!hasNetwork) reach.checked(false) else if (!checking) check(base)
@@ -76,13 +79,13 @@ class OfflineRelays(
     }
 
     private fun sync(switchers: List<LocalRelays> = panes(), relays: List<LocalRelay> = switchers.flatMap { it.localRelays }) {
-        tell(switchers, asked != null && reach.unreachable)
+        tell(switchers, asked != null && reach.gone) // later than the screen: a button that switches a relay has another job
         render(relays)
     }
 
     /** The dashboard didn't load, on a panel with a network: asks Home Assistant now rather than at the next check. */
     fun pageFailed() {
-        val base = asked ?: return
+        val base = asked ?: run { failedEarly = true; return }
         reach.pageFailed()
         if (!checking) check(base)
     }

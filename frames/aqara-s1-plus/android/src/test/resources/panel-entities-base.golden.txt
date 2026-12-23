@@ -15,7 +15,7 @@ base_firmware|-1684920788|TextSensorEntity|Base firmware|mdi:chip||DIAGNOSTIC|au
 base_power|-1903019258|SensorEntity|Base power|mdi:flash|power|NONE|authOnly=false|options=|eventTypes=
 base_protection|349729978|TextSensorEntity|Base protection|mdi:shield-alert-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 base_relay_1|1844124898|SwitchEntity|Base relay 1|mdi:light-switch|switch|NONE|authOnly=false|options=|eventTypes=
-base_relay_1_name|-211773564|TextEntity|Base relay 1 name|mdi:rename||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+base_relay_1_name|-211773564|TextEntity|Base relay 1 name|mdi:rename||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 block_aqara_cloud|1672593875|SwitchEntity|Block Aqara cloud|mdi:cloud-off-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 bluetooth_advertisements|-116549064|SensorEntity|Bluetooth advertisements|mdi:bluetooth-audio||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 bluetooth_proxy|1860802466|SwitchEntity|Bluetooth proxy|mdi:bluetooth||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -113,9 +113,9 @@ base_firmware|-1684920788|TextSensorEntity|Base firmware|mdi:chip||DIAGNOSTIC|au
 base_power|-1903019258|SensorEntity|Base power|mdi:flash|power|NONE|authOnly=false|options=|eventTypes=
 base_protection|349729978|TextSensorEntity|Base protection|mdi:shield-alert-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 base_relay_1|1844124898|SwitchEntity|Base relay 1|mdi:light-switch|switch|NONE|authOnly=false|options=|eventTypes=
-base_relay_1_name|-211773564|TextEntity|Base relay 1 name|mdi:rename||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+base_relay_1_name|-211773564|TextEntity|Base relay 1 name|mdi:rename||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 base_relay_2|1827347279|SwitchEntity|Base relay 2|mdi:light-switch|switch|NONE|authOnly=false|options=|eventTypes=
-base_relay_2_name|-2090363469|TextEntity|Base relay 2 name|mdi:rename||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+base_relay_2_name|-2090363469|TextEntity|Base relay 2 name|mdi:rename||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 block_aqara_cloud|1672593875|SwitchEntity|Block Aqara cloud|mdi:cloud-off-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 bluetooth_advertisements|-116549064|SensorEntity|Bluetooth advertisements|mdi:bluetooth-audio||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 bluetooth_proxy|1860802466|SwitchEntity|Bluetooth proxy|mdi:bluetooth||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -214,11 +214,11 @@ base_firmware|-1684920788|TextSensorEntity|Base firmware|mdi:chip||DIAGNOSTIC|au
 base_power|-1903019258|SensorEntity|Base power|mdi:flash|power|NONE|authOnly=false|options=|eventTypes=
 base_protection|349729978|TextSensorEntity|Base protection|mdi:shield-alert-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 base_relay_1|1844124898|SwitchEntity|Base relay 1|mdi:light-switch|switch|NONE|authOnly=false|options=|eventTypes=
-base_relay_1_name|-211773564|TextEntity|Base relay 1 name|mdi:rename||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+base_relay_1_name|-211773564|TextEntity|Base relay 1 name|mdi:rename||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 base_relay_2|1827347279|SwitchEntity|Base relay 2|mdi:light-switch|switch|NONE|authOnly=false|options=|eventTypes=
-base_relay_2_name|-2090363469|TextEntity|Base relay 2 name|mdi:rename||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+base_relay_2_name|-2090363469|TextEntity|Base relay 2 name|mdi:rename||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 base_relay_3|1810569660|SwitchEntity|Base relay 3|mdi:light-switch|switch|NONE|authOnly=false|options=|eventTypes=
-base_relay_3_name|1357244402|TextEntity|Base relay 3 name|mdi:rename||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+base_relay_3_name|1357244402|TextEntity|Base relay 3 name|mdi:rename||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 block_aqara_cloud|1672593875|SwitchEntity|Block Aqara cloud|mdi:cloud-off-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 bluetooth_advertisements|-116549064|SensorEntity|Bluetooth advertisements|mdi:bluetooth-audio||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 bluetooth_proxy|1860802466|SwitchEntity|Bluetooth proxy|mdi:bluetooth||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault

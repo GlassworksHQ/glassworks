@@ -42,6 +42,7 @@ class OfflineRelaysTest {
     private var throws = false
     private var retries = 0
     private var called: String? = null
+    private var secondCalled: String? = null
     private var under = "dashboard"
     private val heard = ArrayList<Boolean>()
     private val states = arrayOf<Boolean?>(true, false)
@@ -49,7 +50,7 @@ class OfflineRelaysTest {
     private inner class RelayPane(n: Int) : Pane, LocalRelays {
         override val id = "relay"
         override fun homeAssistantAway(away: Boolean) { heard += away }
-        override val localRelays = (1..n).map { i -> LocalRelay(i, { states[i - 1] }, { if (throws) error("no node"); if (!refuses) states[i - 1] = it }, name = { if (i == 1) called else null }) }
+        override val localRelays = (1..n).map { i -> LocalRelay(i, { states[i - 1] }, { if (throws) error("no node"); if (!refuses) states[i - 1] = it }, name = { if (i == 1) called else secondCalled }) }
     }
 
     private var panes: List<Pane> = listOf(RelayPane(2))
@@ -193,6 +194,48 @@ class OfflineRelaysTest {
         called = null
         run(2)
         assertTrue("Relay 1" in texts())
+    }
+
+    @Test fun twoRelaysWithOneNameKeepTheirNumbers() {
+        called = "Lamp"
+        secondCalled = "lamp"
+        up = false
+        run(24)
+        assertTrue(texts().containsAll(listOf("1 · Lamp", "2 · lamp")))
+        secondCalled = null
+        called = "Relay 2"
+        run(2)
+        assertTrue("nor the number of another", texts().containsAll(listOf("1 · Relay 2", "2 · Relay 2")))
+        called = "Lamp"
+        run(2)
+        assertTrue(texts().containsAll(listOf("Lamp", "Relay 2")))
+    }
+
+    @Test fun aDashboardThatFailedDuringSetupCountsOnceSetupIsDone() {
+        val ha = base
+        base = null
+        up = false
+        run(4)
+        relays.pageFailed()
+        run(20)
+        assertNull("not over setup", screen())
+        base = ha
+        run(2)
+        assertEquals(2, cards().size)
+    }
+
+    @Test fun aButtonTakesOverOnlyAfterTheGraceHoweverSoonTheScreenComes() {
+        run(4)
+        up = false
+        relays.pageFailed()
+        run(4)
+        assertEquals(2, cards().size)
+        assertFalse("its press still goes to Home Assistant", heard.last())
+        run(14)
+        assertTrue(heard.last())
+        up = true
+        run(4)
+        assertFalse(heard.last())
     }
 
     /** The bar at the bottom only says what a tap does: the whole card takes it. */
