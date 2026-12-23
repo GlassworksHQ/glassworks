@@ -4,10 +4,13 @@
 
 /**
  * The formats taken from Firefox, by table key.
+ *   - `time.h23`: `formatTime` on a 24-hour clock, `{hour: 'numeric', minute: '2-digit'}`. GeckoView writes 09:07 where
+ *     Chromium 141 writes 9:07, in 44 of the 69 tables (German, French, Italian, British English).
  *   - `miniGraph*`: mini-graph-card 0.13.0's own times (src/buildConfig.js, `conf.format`, through `getTime`'s
  *     `{hour: 'numeric', minute: 'numeric'}`), with the day and weekday of a graph over more than 24 hours.
  */
 export const FIREFOX_FORMATS = {
+  'time.h23': { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' },
   'miniGraphTime.h12': { hour: 'numeric', minute: 'numeric', hour12: true },
   'miniGraphTime.h23': { hour: 'numeric', minute: 'numeric', hourCycle: 'h23' },
   'miniGraphDayTime.h12': { hour: 'numeric', minute: 'numeric', hour12: true, day: 'numeric', weekday: 'short' },

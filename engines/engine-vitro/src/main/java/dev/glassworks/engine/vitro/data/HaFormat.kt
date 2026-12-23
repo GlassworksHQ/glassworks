@@ -228,7 +228,7 @@ object HaFormat {
     fun formatTimeWithSeconds(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("timeSeconds.${hc(locale)}", ms, locale)
     /** `formatTimeWeekday`: "Thursday 9:07 AM". */
     fun formatTimeWeekday(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("weekdayTime.${hc(locale)}", ms, locale)
-    /** `formatTime24h`: en-GB's "9:07", whatever the language. */
+    /** `formatTime24h`: en-GB's "09:07", whatever the language. */
     fun formatTime24h(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("time.h23", ms, locale, "en-GB")
     /** The hour alone (`{hour: "numeric"}`), as HA's charts label an axis. */
     fun formatHour(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("hour.${hc(locale)}", ms, locale)
