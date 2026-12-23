@@ -7,7 +7,9 @@ package dev.glassworks.engine.vitro.cards
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -49,7 +51,7 @@ internal object MoreInfoMembers {
      * device when the members' devices differ, and the entity when their names differ or they share one device; it
      * shows the area beside the state when their areas differ.
      */
-    fun tiles(ids: List<String>, mainControl: String, store: EntityStore): List<JSONObject> {
+    fun tiles(ids: List<String>, mainControl: String, store: EntityStore, memberColor: Boolean = true): List<JSONObject> {
         class Info(val id: String, val name: String?, val area: String?, val device: String?)
         val infos = ids.mapNotNull { id ->
             if (HaDisplay.registry[id]?.hidden == true) return@mapNotNull null
@@ -66,20 +68,21 @@ internal object MoreInfoMembers {
         if (!sameArea) stateContent.put("area_name")
         return infos.map { info ->
             val features = JSONArray()
-            feature(store[info.id], mainControl)?.let { features.put(JSONObject().put("type", it)) }
+            feature(store[info.id], mainControl, memberColor)?.let { features.put(JSONObject().put("type", it)) }
             JSONObject().put("type", "tile").put("entity", info.id).put("name", name).put("state_content", stateContent)
                 .put("features_position", "inline").put("features", features)
                 .put("grid_options", JSONObject().put("columns", 12))
         }
     }
 
-    /** The feature HA gives a member's tile for the dialog's current control. */
-    fun feature(s: EntityState?, mainControl: String): String? {
+    /** The feature HA gives a member's tile for the dialog's current control. Without [memberColor], a light has none in color mode. */
+    fun feature(s: EntityState?, mainControl: String, memberColor: Boolean = true): String? {
         s ?: return null
         val modes = colorModes(s)
         return when {
             s.domain == "cover" && s.supports(COVER_SET_POSITION) -> "cover-position"
             s.domain != "light" -> null
+            mainControl == COLOR && !memberColor -> null
             mainControl == COLOR && modes.any { it in LIGHT_COLOR_MODES } -> "light-color"
             mainControl == COLOR_TEMP && "color_temp" in modes -> "light-color-temp"
             modes.any { it in BRIGHTNESS_MODES } -> "light-brightness"
@@ -167,7 +170,7 @@ internal class MoreInfoMembersView(private val ctx: VitroCardContext, private va
     fun bind(s: EntityState?) {
         val ids = MoreInfoMembers.memberIds(entityId, s).orEmpty()
         follow(ids)
-        val tiles = MoreInfoMembers.tiles(ids, mainControl, ctx.store)
+        val tiles = MoreInfoMembers.tiles(ids, mainControl, ctx.store, HaRelease.has(HaChange.LIGHT_GROUP_MEMBER_COLOR, ctx.haConfig()))
         val key = tiles.joinToString("\n")
         if (key == shown) return
         shown = key

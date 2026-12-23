@@ -52,6 +52,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A vertical tile (and a Mushroom 5 card) straight in a sections grid reserves its info block (`fixedInfoHeight`), and vertical tiles use 8 px side padding. */
     TILE_FIXED_INFO_HEIGHT(2026, 8),
 
+    /** A light group's members get a color slider while its More Info is in color mode; before, no control. */
+    LIGHT_GROUP_MEMBER_COLOR(2026, 11),
+
     /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
     STATE_BADGE_PICTURE_CORNERS(2026, 11),
 
