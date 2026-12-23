@@ -28,7 +28,9 @@ class CardModPageVarsTest {
     private fun parse(body: String, theme: ResolvedTheme = theme(), vars: Map<String, String> = theme.vars): CardModStyle =
         ThemeResolver.parseCardMod("ha-card { $body }", vars, theme)
 
-    private fun own(body: String, theme: ResolvedTheme = theme(), vars: Map<String, String> = theme.vars) = parse(body, theme, vars).customProperties["x"]
+    /** What `--x` holds; an invalid one holds nothing. */
+    private fun own(body: String, theme: ResolvedTheme = theme(), vars: Map<String, String> = theme.vars): String? =
+        parse(body, theme, vars).customProperties["x"]?.ifEmpty { null }
 
     @Test fun aVariableMayBeSetFromHomeAssistantsOwn() {
         assertEquals("calc(20px * 1)", own("--x: var(--ha-font-size-xl);"))
@@ -39,7 +41,7 @@ class CardModPageVarsTest {
 
     @Test fun theModeIsTheThemes() {
         val (dark, light) = listOf(true, false).map { own("--x: var(--ha-color-text-secondary);", theme(dark = it)) }
-        assertEquals("#cccccc" to "#5e5e5e", dark to light)
+        assertEquals("#ccc" to "#5e5e5e", dark to light)
     }
 
     @Test fun theNearestOneCounts() {

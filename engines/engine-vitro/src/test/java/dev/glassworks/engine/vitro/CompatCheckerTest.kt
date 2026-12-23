@@ -573,7 +573,12 @@ class CompatCheckerTest {
             "ha-card { --ha-tile-info-primary-font-size: var(--ha-font-size-l); }", "ha-card { --ha-heading-card-title-font-size: var(--ha-font-size-xl); }",
             "ha-card { padding: var(--ha-space-4); border-radius: var(--ha-border-radius-pill, 9px); }", "ha-card { --grid-card-gap: var(--stack-card-gap); --stack-card-gap: var(--grid-card-gap); }",
         )) for (type in listOf("tile", "heading", "entities")) {
-            val raw = JSONObject().put("type", type).put("entity", "light.a").put("card_mod", JSONObject().put("style", style))
+            val raw = JSONObject().put("type", type).put("card_mod", JSONObject().put("style", style))
+            when (type) {
+                "tile" -> raw.put("entity", "light.a")
+                "heading" -> raw.put("heading", "A")
+                else -> raw.put("entities", org.json.JSONArray().put("light.a"))
+            }
             assertNull("$type: $style", dev.glassworks.engine.vitro.compat.WebFallback.cardReason(dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(raw)))
         }
     }
