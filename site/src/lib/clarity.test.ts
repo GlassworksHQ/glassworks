@@ -73,6 +73,12 @@ describe("tasks", () => {
     for (const t of TASKS) expect(TASK_NAME[t], t).toBeTruthy();
   });
 
+  it("words sensors' numbers and what switches apart, once the runs time them so", () => {
+    const run = { latency_p95_ms: 240, numbers_p95_ms: 240, switches_p95_ms: 60 };
+    expect(measured({ updates: { latency_p95_ms: 240, runs: [run, run, run] } }, "updates")).toBe("switches in 60 ms, sensors' numbers in 240 ms");
+    expect(measured({ updates: { latency_p95_ms: 98.8, runs: [{ latency_p95_ms: 98.8 }] } }, "updates")).toBe("99 ms");
+  });
+
   it("words the more-info dialog from its own runs, never another task's", () => {
     const page = { updates: { latency_p95_ms: 1500 }, dialog: { runs: [{ n: 3, failed: 0, settled_ms: 320 }, { n: 3, failed: 0, settled_ms: 340 }, { n: 3, failed: 0, settled_ms: 310 }] } };
     expect(measured(page, "dialog")).toBe("settled in 320 ms");

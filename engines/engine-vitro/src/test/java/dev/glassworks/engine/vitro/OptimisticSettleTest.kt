@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -84,6 +85,19 @@ class OptimisticSettleTest {
     }
 
     private fun brightness() = store["light.desk"]!!.attributes["brightness"]
+
+    /** Home Assistant's answer comes on the socket's thread, and reaches a card on the main one (#3817). */
+    @Test fun aServiceCallAnswersOnTheMainThread() {
+        val heard = ArrayList<Pair<Boolean, Any>>()
+        fun main() = Looper.myLooper() === Looper.getMainLooper()
+        ctx.callServiceThen("light", "turn_on", null, null) { heard += main() to it }
+        ctx.callServiceWithOutcome("lock", "open", null, null) { heard += main() to it }
+        ctx.callOptimistic(null, "valve", "open_valve", null) { heard += main() to it }
+        while (answers.isNotEmpty()) answers.removeAt(0).let { done -> Thread { done(false) }.apply { start(); join() } }
+        assertEquals("not before the main thread's turn", 0, heard.size)
+        idle()
+        assertEquals(listOf(true to false, true to ServiceCallOutcome.REFUSED, true to false), heard)
+    }
 
     @Test fun aSliderValueHaAcceptedButNeverReportedGoesBack() {
         val ha = light(255).also(store::putLocal)

@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -295,12 +296,11 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
         paint.color = TRACK
         canvas.drawRect(0f, bottom - h, w, bottom, paint)
         paint.color = fill
-        // Seeking, the bar shows the position under the finger, 4 px taller (`.progress-bar.seeking`).
+        // Seeking, the bar shows the position under the finger. It stays as tall: the card never puts `.seeking` on it (#3850).
         val at = seeking ?: fraction
-        val bh = if (seeking != null) h + 4f * ctx.dp else h
         val fw = w * at.coerceIn(0f, 1f)
-        if (pageRtl(this)) canvas.drawRect(w - fw, bottom - bh, w, bottom, paint)
-        else canvas.drawRect(0f, bottom - bh, fw, bottom, paint)
+        if (pageRtl(this)) canvas.drawRect(w - fw, bottom - h, w, bottom, paint)
+        else canvas.drawRect(0f, bottom - h, fw, bottom, paint)
         canvas.restore()
     }
 
@@ -312,7 +312,8 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
 /**
  * The card's background art (main.ts:240-276, style.ts:136-231): the picture `background-size: cover` (or `contain`
  * on black for `full-cover-fit`) over the whole card, under `rgba(0,0,0,.5)` with `artwork: cover`, and for the
- * full-cover kinds the player's `linear-gradient(to top, rgba(0,0,0,.5) 25%, transparent)` behind its controls.
+ * full-cover kinds the player's `linear-gradient(to top, rgba(0,0,0,.5) 25%, transparent)` behind its controls. Without art to
+ * show, the card's `background` picture ([backdrop]) fills it, with neither.
  */
 internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -322,6 +323,28 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
     private val matrix = Matrix()
     var bitmap: Bitmap? = null
         set(v) { if (field !== v) { field = v; invalidate() } }
+    var backdrop: Bitmap? = null
+        set(v) { if (field !== v) { field = v; invalidate() } }
+    /** Where [backdrop] is (main.ts:271-277): loaded once, when the card's size is known, sharp at that size. */
+    var backdropUrl: String? = null
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = loadBackdrop()
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        loadBackdrop()
+    }
+
+    private fun loadBackdrop() {
+        val url = backdropUrl ?: return
+        if (width <= 0 || height <= 0) return
+        backdropUrl = null
+        loadCover(ctx, this, url, dropped = { backdropUrl = url }) { backdrop = it }
+    }
+
+    /** `.mmp__bg`'s opacity: the pictures' and the veil's, not the gradient's, which is the player's own. */
+    var opacity = 1f
+        set(v) { if (field != v) { field = v; invalidate() } }
     var mode = "cover"
     var radiusPx = 0f
     /** `--mmp-overlay-color` (the cover's veil, the full-cover gradient's color) and `--mmp-overlay-color-stop`. */
@@ -353,7 +376,8 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
     var playerBottom = 0f
 
     override fun onDraw(canvas: Canvas) {
-        val bmp = bitmap ?: return
+        val art = bitmap
+        val bmp = art ?: backdrop ?: return
         if (bmp.isRecycled) return
         val w = width.toFloat()
         val h = height.toFloat()
@@ -363,7 +387,8 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         clip.addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW)
         canvas.save()
         canvas.clipPath(clip)
-        val contain = mode == "full-cover-fit"
+        val layer = if (opacity < 1f) canvas.saveLayerAlpha(rect, (opacity * 255).roundToInt()) else -1
+        val contain = art != null && mode == "full-cover-fit"
         if (contain) {
             fillPaint.shader = null
             fillPaint.color = Color.BLACK
@@ -376,12 +401,13 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         matrix.setScale(s, s)
         matrix.postTranslate((w - bmp.width * s) / 2f, (h - bmp.height * s) / 2f)
         canvas.drawBitmap(bmp, matrix, paint)
-        if (mode == "cover") {
+        if (art != null && mode == "cover") {
             fillPaint.shader = null
             fillPaint.color = overlay
             canvas.drawRect(rect, fillPaint)
         }
-        if (mode == "full-cover" || mode == "full-cover-fit") {
+        if (layer >= 0) canvas.restoreToCount(layer)
+        if (art != null && (mode == "full-cover" || mode == "full-cover-fit")) {
             // The player's box has the card's radius too (style.ts:98-102).
             val ph = playerBottom - playerTop
             val stop = if (overlayStopCss.isNaN() || ph <= 0f) overlayStop else (overlayStopCss * ctx.dp / ph).coerceAtMost(1f)
@@ -510,5 +536,31 @@ internal class MmpSeparatorSpan : android.text.style.ReplacementSpan() {
             }
             return b
         }
+    }
+}
+
+/** The long edge, px, at which a [w] by [h] picture covers a [boxW] by [boxH] box (`background-size: cover`). */
+internal fun coverLongEdge(w: Int, h: Int, boxW: Int, boxH: Int): Int =
+    kotlin.math.ceil(maxOf(w, h) * maxOf(boxW.toDouble() / w, boxH.toDouble() / h)).toInt()
+
+/** The most a picture is decoded at, as a view's background is. */
+private const val MAX_COVER_DIM = 2048
+
+/**
+ * Loads [url] for `background-size: cover` in [view], sharp at the view's size: [done] gets the picture, or null without
+ * one. A picture is decoded at a half, a quarter, ... of its size, so it's asked for at under twice the view's long edge.
+ * One of another shape than the view (a wide photo on a tall card) is drawn larger than that, and is loaded again for it.
+ */
+internal fun loadCover(ctx: VitroCardContext, view: View, url: String, dropped: () -> Unit, done: (Bitmap?) -> Unit) {
+    val (w, h) = view.width to view.height
+    val first = minOf(2 * maxOf(w, h), MAX_COVER_DIM)
+    ctx.loadImage(url, view, fullColor = true, dropped = dropped, maxDim = first) { bmp ->
+        done(bmp)
+        if (bmp == null) return@loadImage
+        val (fullW, fullH) = VitroImageCache.naturalSize(bmp) ?: return@loadImage
+        val drawn = coverLongEdge(fullW, fullH, w, h)
+        val sharper = minOf(2 * drawn, MAX_COVER_DIM)
+        if (sharper <= first || maxOf(bmp.width, bmp.height) >= minOf(drawn, maxOf(fullW, fullH))) return@loadImage
+        ctx.loadImage(url, view, fullColor = true, dropped = dropped, maxDim = sharper) { if (it != null) done(it) }
     }
 }

@@ -68,7 +68,6 @@ import dev.glassworks.assist.VoiceLevels
 import dev.glassworks.assist.VoicePrefs
 import dev.glassworks.assist.VoiceShowing
 import dev.glassworks.assist.VoiceUi
-import dev.glassworks.assist.chime
 import dev.glassworks.assist.wakeChime
 
 /** Standard panes for wall panels with a microphone and speaker, plus the frame's own panes. */
@@ -261,10 +260,11 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
                 override fun resume() = host.mediaPlayer.resume()
             },
             resolveUrl = host::resolveUrl,
-            wakeChime = { host.chimes().wakeChime() },
+            wakeChime = { sound -> host.chimes().wakeChime(sound) },
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },
             createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
         )
+        host.onStop { assist.closeSounds() }
         val panes = listOf(
             SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music),
             assist,
@@ -272,7 +272,7 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
                 paneContext,
                 screen,
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
-                play = { host.chimes().chime() },
+                play = { assist.timerChime(host.chimes()) },
                 silence = host::silenceChimes,
             ),
             NotificationsPane(

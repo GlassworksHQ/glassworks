@@ -69,6 +69,9 @@ internal class EntityTogglePair(private val ctx: VitroCardContext, entityId: Str
 internal class RowToggle(private val ctx: VitroCardContext, private val entityId: String, private val row: ViewGroup, val switch: HaSwitchView) {
     private var pair: EntityTogglePair? = null
 
+    /** What stands there now. */
+    val shown: View get() = pair?.takeIf { it.visibility == View.VISIBLE } ?: switch
+
     /** The state a tap was made at: until another comes, the switch stays where the tap put it (`_isOn = turnOn`). */
     private var tappedAt: EntityState? = null
     private var taps = 0
