@@ -352,6 +352,19 @@ class LovelaceModelTest {
         )
     }
 
+    /** A helper only a heading badge's `visibility` names: unasked for, it would read as gone and hide the badge for good (#3748). */
+    @Test
+    fun referencedEntitiesIncludeWhatAHeadingBadgesVisibilityNames() {
+        fun badge(entity: String, visibility: String) = """{"type": "entity", "entity": "$entity", "visibility": $visibility}"""
+        val v = view(
+            """{"type": "sections", "sections": [{"cards": [{"type": "heading", "heading": "Hall",
+                 "badges": [${badge("light.a", """[{"condition": "state", "entity": "input_boolean.quiet", "state_not": "on"}]""")},
+                            ${badge("light.b", """{"condition": "or", "conditions": [{"condition": "numeric_state", "entity": "sensor.lux", "below": 5}]}""")}, "light.c"],
+                 "entities": [${badge("light.d", """[{"condition": "state", "entity": "input_boolean.guests", "state": "on"}]""")}]}]}]}""",
+        )
+        assertEquals(setOf("light.a", "input_boolean.quiet", "light.b", "sensor.lux", "light.c", "light.d", "input_boolean.guests"), CardRouter.referencedEntities(v))
+    }
+
     @Test
     fun referencedEntitiesDeepScanCustomCardsButIgnoreUrlsIconsAndTypes() {
         val v = view(

@@ -26,6 +26,9 @@ sealed class VisibilityCondition {
         val attribute: String? = null,
         /** Written as core's automations are (`entity_id`): core alone checks it, by its own rules. */
         val coreForm: Boolean = false,
+        val attributeKey: AttributeKey = if (attribute != null) AttributeKey.NAMED else AttributeKey.NONE,
+        /** A null among what core gets as the values: its schema refuses that, while the page skips it (`state ?? state_not`). */
+        val turnedDown: Boolean = false,
     ) : VisibilityCondition() {
         constructor(entity: String, state: String?, stateNot: String?) :
             this(entity, state?.let { listOf(it) }, stateNot?.let { listOf(it) })
@@ -44,7 +47,14 @@ sealed class VisibilityCondition {
         val attribute: String? = null,
         /** As [State.coreForm]. */
         val coreForm: Boolean = false,
+        val attributeKey: AttributeKey = if (attribute != null) AttributeKey.NAMED else AttributeKey.NONE,
     ) : VisibilityCondition()
+
+    /**
+     * How `attribute` is written. The page reads an empty one or a null as none, but one that's there at all makes a `state`
+     * condition the page's; core has no attribute named "", and its schema refuses a null.
+     */
+    enum class AttributeKey { NONE, NULL, EMPTY, NAMED }
     data class Screen(val mediaQuery: String) : VisibilityCondition()
     /**
      * HA's `view_columns` condition (`validate-condition.ts`): the sections view's column count (as many as fit, at most
@@ -68,9 +78,10 @@ sealed class VisibilityCondition {
     data class Time(val after: Int?, val before: Int?, val weekdays: Set<Int>?) : VisibilityCondition()
     /**
      * A condition Vitro can't evaluate (`sun`, `template`, a malformed `state`, …). It always hides the card:
-     * a hidden camera or alarm card must never appear because a condition was not understood.
+     * a hidden camera or alarm card must never appear because a condition was not understood. [turnedDown]: core gets it and
+     * its schema refuses it (`state: null`), and with it all of its group.
      */
-    data class Unknown(val condition: String) : VisibilityCondition()
+    data class Unknown(val condition: String, val turnedDown: Boolean = false) : VisibilityCondition()
 
     /** Who checks a condition, and so what a missing entity, an odd value or a group means. */
     enum class By {
@@ -171,10 +182,11 @@ sealed class VisibilityCondition {
 
     /** `isServerCondition`: core checks it, a group only when it checks all of it. */
     private fun isCores(): Boolean = when (this) {
-        is State -> coreForm || attribute == null && !namesAnEntity()
+        is State -> coreForm || attributeKey == AttributeKey.NONE && !namesAnEntity()
         is NumericState -> coreForm || aboveEntity == null && belowEntity == null
         is And, is Or, is Not -> children.all { it.isCores() }
         is NoConditions -> true
+        is Unknown -> turnedDown
         else -> false
     }
 
@@ -199,8 +211,10 @@ sealed class VisibilityCondition {
     private fun fitsCoresSchema(): Boolean = when (this) {
         // Without an attribute a state is text alone. `state_not` is the page's own word, which `translate.ts` turns into a
         // `not` only in the page's form.
-        is State -> (attribute != null || (states.orEmpty() + statesNot.orEmpty()).all { it is String }) && !(coreForm && states == null)
-        is NumericState -> !(coreForm && above == null && below == null && aboveEntity == null && belowEntity == null)
+        is State -> attributeKey != AttributeKey.NULL && !(coreForm && states == null) &&
+            (attributeKey != AttributeKey.NONE || !turnedDown && (states.orEmpty() + statesNot.orEmpty()).all { it is String })
+        is Unknown -> false
+        is NumericState -> attributeKey != AttributeKey.NULL && !(coreForm && above == null && below == null && aboveEntity == null && belowEntity == null)
         else -> children.all { it.fitsCoresSchema() }
     }
 
@@ -235,7 +249,7 @@ sealed class VisibilityCondition {
     private fun State.byCore(lookup: (String) -> EntityState?): Boolean? {
         val wanted = states ?: statesNot ?: return true
         val obj = lookup(entity) ?: return null
-        if (attribute != null && !obj.attributes.containsKey(attribute)) return false
+        if (attributeKey == AttributeKey.EMPTY || attribute != null && !obj.attributes.containsKey(attribute)) return false
         val cur: Any? = if (attribute == null) obj.state else obj.attributes[attribute]
         for (v in wanted) {
             // Only an input helper's own state stands in for its name there.
@@ -265,7 +279,7 @@ sealed class VisibilityCondition {
         val bounds = above != null || below != null || aboveEntity != null || belowEntity != null
         // With no bound at all, `translate.ts` asks a template whether it's a number.
         val obj = lookup(entity) ?: return if (bounds) null else false
-        if (attribute != null && !obj.attributes.containsKey(attribute)) return false
+        if (attributeKey == AttributeKey.EMPTY || attribute != null && !obj.attributes.containsKey(attribute)) return false
         val raw: Any? = if (attribute == null) obj.state else obj.attributes[attribute]
         if (raw == null || raw == UNKNOWN || raw == "unavailable") return false
         val v = pyFloat(raw) ?: return if (bounds) null else false
@@ -548,6 +562,17 @@ sealed class VisibilityCondition {
             else -> listOf(v)
         }
 
+        /** Whether what's under [key] is a null, or a list with one. */
+        private fun hasNull(o: JSONObject, key: String): Boolean =
+            o.has(key) && (o.isNull(key) || (o.opt(key) as? JSONArray)?.let { a -> (0 until a.length()).any(a::isNull) } == true)
+
+        private fun attributeKey(o: JSONObject): AttributeKey = when {
+            !o.has("attribute") -> AttributeKey.NONE
+            o.isNull("attribute") -> AttributeKey.NULL
+            o.opt("attribute") == "" -> AttributeKey.EMPTY
+            else -> AttributeKey.NAMED
+        }
+
         /** Reads [key] as either one string or a JSON array of strings; null when absent or empty. */
         fun parseStringList(o: JSONObject, key: String): List<String>? {
             if (!o.has(key) || o.isNull(key)) return null
@@ -593,14 +618,19 @@ sealed class VisibilityCondition {
                     // checkStateCondition's `state ?? state_not`: with a `state`, `state_not` isn't read; an empty list
                     // stays one (`state: []` matches nothing, `state_not: []` everything).
                     val st = stateOperand(o, "state")
-                    val not = if (st != null) null else stateOperand(o, "state_not") ?: return Unknown(condName)
-                    State(entity, st, not, o.text("attribute")?.trim()?.ifEmpty { null }, coreForm = o.has("entity_id"))
+                    val attribute = attributeKey(o)
+                    val coreForm = o.has("entity_id")
+                    // Core gets `state` where the key is there at all, else a `state_not`; its own form knows no `state_not`.
+                    val turnedDown = hasNull(o, if (o.has("state") || coreForm) "state" else "state_not") || coreForm && o.has("state_not")
+                    val not = if (st != null) null else stateOperand(o, "state_not")
+                        ?: return Unknown(condName, turnedDown = coreForm || turnedDown && attribute == AttributeKey.NONE)
+                    State(entity, st, not, o.text("attribute")?.trim()?.ifEmpty { null }, coreForm, attribute, turnedDown)
                 }
                 "numeric_state" -> {
                     val entity = conditionEntity(o, host).ifEmpty { return Unknown(condName) }
                     val (above, aboveEntity) = bound(o, "above")
                     val (below, belowEntity) = bound(o, "below")
-                    NumericState(entity, above, below, aboveEntity, belowEntity, o.text("attribute")?.trim()?.ifEmpty { null }, coreForm = o.has("entity_id"))
+                    NumericState(entity, above, below, aboveEntity, belowEntity, o.text("attribute")?.trim()?.ifEmpty { null }, o.has("entity_id"), attributeKey(o))
                 }
                 "screen" -> Screen(o.text("media_query").orEmpty())
                 // JavaScript's `>=` / `<=` against a number or numeric text; a limit that's neither can't be told.

@@ -76,6 +76,18 @@ class VisibilityByCoreTest {
         both("""{"condition": "numeric_state", "entity": "sensor.n", "above": "sensor.word"}""", true)
     }
 
+    /** `"attribute" in state && state.attribute !== undefined`: one that names nothing is the page's too, which reads the state. */
+    @Test fun anEmptyAttributeLeavesTheConditionToThePage() {
+        for (attribute in listOf("\"\"", "null")) {
+            both("""{"entity": "light.a", "attribute": $attribute, "state": "on"}""", true)
+            both("""{"entity": "light.gone", "attribute": $attribute, "state_not": "on"}""", true)
+            both("""{"entity": "light.gone", "attribute": $attribute, "state": "unknown"}""", true)
+        }
+        // Core's own form, and every `numeric_state`: nothing has an attribute with no name.
+        both("""{"entity_id": "light.a", "attribute": "", "state": "on"}""", false)
+        both("""{"condition": "numeric_state", "entity": "sensor.n", "attribute": "", "above": 1}""", false)
+    }
+
     @Test fun anEntityFiltersRowsAreThePagesOwn() {
         assertEquals(true, shows("""{"condition": "state", "entity": "light.gone", "state_not": "off"}""", By.PAGE))
         assertEquals(false, shows("""{"condition": "state", "entity": "sensor.n", "state": 5}""", By.PAGE))
@@ -163,6 +175,19 @@ class VisibilityByCoreTest {
         // A group core checks only part of splits: the page's part can still show it, from 2026.12.
         assertEquals(true, shows(group("or", me, unquoted, off)))
         assertEquals(true, shows(group("not", unquoted, group("not", me))))
+        // A null is no text either (`state:` with nothing after it), alone, in a list or beside a `state_not` that holds.
+        for (empty in listOf(
+            """{"entity": "light.a", "state": null}""", """{"entity": "light.a", "state_not": null}""", """{"entity": "light.a", "state": [null, "on"]}""",
+            """{"entity": "light.a", "state": null, "state_not": "off"}""", """{"entity_id": "light.a", "state": null}""",
+            """{"entity_id": "light.a", "state": "on", "state_not": "off"}""", """{"entity_id": "light.a", "attribute": null, "state": "on"}""",
+            """{"condition": "numeric_state", "entity": "sensor.n", "attribute": null, "above": 1}""",
+        )) {
+            fails(empty)
+            assertEquals("$empty beside one that holds", false, shows(group("or", empty, on)))
+        }
+        // The page skips it: Bubble Card, and an entity-filter's rows.
+        for (by in listOf(By.BUBBLE, By.PAGE)) for (json in listOf("""{"entity": "light.a", "state": [null, "on"]}""", """{"entity": "light.a", "state": null, "state_not": "off"}"""))
+            assertEquals("$by $json", true, shows(json, by))
         // A missing entity isn't the schema's: core still lets a sibling settle its group.
         assertEquals(true, shows(group("or", gone, on)))
         assertEquals(true, shows(group("not", gone, off)))

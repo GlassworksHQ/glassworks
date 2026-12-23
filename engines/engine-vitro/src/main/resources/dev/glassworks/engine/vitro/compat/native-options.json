@@ -107,7 +107,7 @@
           "keys": {
             "condition": "any",
             "entity": "any",
-            "entity_id": "any",
+            "entity_id": "text",
             "state": "any",
             "state_not": "any",
             "attribute": "any"
@@ -117,7 +117,7 @@
           "keys": {
             "condition": "any",
             "entity": "any",
-            "entity_id": "any",
+            "entity_id": "text",
             "above": "any",
             "below": "any",
             "attribute": "any"

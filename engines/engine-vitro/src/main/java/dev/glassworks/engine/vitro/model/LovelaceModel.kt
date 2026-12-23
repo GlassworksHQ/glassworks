@@ -767,16 +767,7 @@ object CardRouter {
             for (key in EXTRA_ENTITY_KEYS) {
                 c.raw.optString(key, "").takeIf { isEntityId(it) }?.let { out += it }
             }
-            // Heading cards carry entity `badges` (objects or bare ids) on their right side, and their deprecated
-            // `entities`, which HA appends to them.
-            for (key in if (c.type == "heading") listOf("badges", "entities") else listOf("badges")) {
-                c.raw.optJSONArray(key)?.let { arr ->
-                    for (i in 0 until arr.length()) {
-                        val id = arr.optJSONObject(i)?.optString("entity", "") ?: arr.optString(i, "")
-                        if (isEntityId(id)) out += id
-                    }
-                }
-            }
+            scanBadges(c, out)
             // picture-elements: every overlay's entity, including those nested in `conditional` elements.
             scanElements(c.raw.optJSONArray("elements"), out)
             c.childCards.forEach(::walkCard)
