@@ -28,7 +28,7 @@
     }
    },
    "sensor.living_room_temperature": {
-    "state": "17.94",
+    "state": "17.81",
     "last_changed": -480,
     "attributes": {
      "state_class": "measurement",

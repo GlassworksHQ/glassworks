@@ -15,7 +15,7 @@
  "fixture": {
   "states": {
    "sensor.bath": {
-    "state": "79.4",
+    "state": "78.6",
     "last_changed": -480,
     "attributes": {
      "state_class": "measurement",
