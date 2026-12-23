@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.truthyText
-import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -29,7 +28,7 @@ internal class BubbleColors(private val ctx: VitroCardContext, private val own: 
     private val page: BubbleColors = if (own.isEmpty()) this else BubbleColors(ctx)
 
     private fun v(name: String): String? = (own[name] ?: ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
-    private fun color(name: String): Int? = v(name)?.let { CssColors.parse(it) ?: ThemeResolver.parseColor(it) }
+    private fun color(name: String): Int? = ThemeResolver.parseColor(v(name))
     private fun firstColor(vararg names: String): Int? = names.firstNotNullOfOrNull { color(it) }
     private fun px(name: String): Float? = v(name)?.removeSuffix("px")?.trim()?.toFloatOrNull()
 
@@ -102,9 +101,15 @@ internal class BubbleColors(private val ctx: VitroCardContext, private val own: 
         }
     }
 
+    /** `var(--bubble-icon-color)`, or null. */
+    private fun iconVariable(): Int? = color("bubble-icon-color")
+
+    /** A degree unit or a digit in the state: `getIconColor` gives the card's own entity only `var(--bubble-icon-color)`. */
+    private fun isPlain(s: EntityState): Boolean = s.unit?.contains('°') == true || DIGIT.containsMatchIn(s.state)
+
     /** `getIconColor` resolved, or null for its `var(--bubble-icon-color)` (unset). */
     private fun baseIconColor(s: EntityState, raw: JSONObject): Int? {
-        if (s.unit?.contains('°') == true || DIGIT.containsMatchIn(s.state)) return null
+        if (isPlain(s)) return null
         val useAccent = raw.optBoolean("use_accent_color", false)
         if (s.domain != "light" || useAccent) return accent(false)
         return lightColor(s)
@@ -138,6 +143,8 @@ internal class BubbleColors(private val ctx: VitroCardContext, private val own: 
 
     /** `updateSliderStyle`: a slider's fill and its opacity, a light's own color or the accent color. */
     fun sliderFill(s: EntityState?, card: JSONObject): Pair<Int, Float> = when {
+        // A number has no color of its own (`getIconColor`): the icon's, or what the fill's own rule falls back to.
+        s != null && own.isNotEmpty() && isStateOn(s) && isPlain(s) -> (iconVariable() ?: accent(true)) to 1f
         s == null || s.domain != "light" || card.optBoolean("use_accent_color", false) -> accent(false) to 1f
         !isStateOn(s) -> lightColor(s) to 0.7f
         // Compared with the card's own background, which a slider button keeps a transparent black.
@@ -174,12 +181,14 @@ internal class BubbleColors(private val ctx: VitroCardContext, private val own: 
     private fun surface(s: EntityState, raw: JSONObject, card: JSONObject, ownEntity: Boolean, behind: Int?): Int {
         val light = s.domain == "light" && raw.optBoolean("light_background", true) && !card.optBoolean("use_accent_color", false)
         // `getIconColor` gives the card's own temperature or number no color of its own, which paints the accent.
-        val plain = ownEntity && (s.unit?.contains('°') == true || DIGIT.containsMatchIn(s.state))
-        val base = if (light && !plain) page.lightColor(s) else page.accent(false)
+        val plain = ownEntity && isPlain(s)
+        // A theme's own icon color isn't read here on a card without `styles` (#3677).
+        val number = plain && own.isNotEmpty()
+        val base = if (light && !plain) page.lightColor(s) else page.iconVariable().takeIf { number } ?: page.accent(false)
         val painted = if (light) adjust(base, if (textLight) 0.84 else 1.16) else base
         val blends = behind != null && abs(r(painted) - r(behind)) + abs(g(painted) - g(behind)) + abs(b(painted) - b(behind)) <= 15
         // The accent color that needs no step stays a `var()`, which the card's own then answers.
-        return if (blends) adjust(painted, if (textLight) 0.92 else 1.08) else if (light) painted else accent(false)
+        return if (blends) adjust(painted, if (textLight) 0.92 else 1.08) else if (light) painted else iconVariable().takeIf { number } ?: accent(false)
     }
 
     /** `getSurfaceIconTone` and `setToneClasses`: the theme's text color, or the other tone where that reads better by contrast. */

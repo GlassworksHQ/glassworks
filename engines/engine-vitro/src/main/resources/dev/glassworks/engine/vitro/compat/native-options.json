@@ -1342,8 +1342,9 @@
     "bubblePaint": {"paint": "color", "why": "a color Vitro doesn't read in a Bubble Card's styles"},
     "bubblePx": {"pattern": "^[ \\t\\n\\r\\f]*(?:0|(?:[0-9]{1,2}(?:\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]*$", "why": "Vitro reads these lengths in px, under 100"},
     "bubbleIconPx": {"pattern": "^[ \\t\\n\\r\\f]*(?:0|(?:[12]?[0-9](?:\\.[0-9]+)?|3[0-7](?:\\.[0-9]+)?|38|\\.[0-9]+)px)[ \\t\\n\\r\\f]*$", "why": "Vitro reads an icon's size in px, up to 38: a larger one makes its circle larger"},
+    "bubbleOpacity": {"pattern": "^[ \\t\\n\\r\\f]*(?:0(?:\\.[0-9]+)?|\\.[0-9]+|1(?:\\.0+)?)[ \\t\\n\\r\\f]*$", "why": "Vitro reads an opacity from 0 to 1"},
     "bubbleTextStyle": {"keys": {
-      "color": "@bubblePaint", "opacity": {"range": [0, 1]}, "font-size": "@bubblePx", "font-weight": {"values": ["normal", "bold", "100", "200", "300", "400", "500", "600", "700", "800", "900"]},
+      "color": "@bubblePaint", "opacity": "@bubbleOpacity", "font-size": "@bubblePx", "font-weight": {"values": ["normal", "bold", "100", "200", "300", "400", "500", "600", "700", "800", "900"]},
       "letter-spacing": {"pattern": "^[ \\t\\n\\r\\f]*(?:normal|0|-?(?:[0-9]{1,2}(?:\\.[0-9]+)?|\\.[0-9]+)(?:px|em))[ \\t\\n\\r\\f]*$"}, "text-transform": {"values": ["none", "uppercase", "lowercase", "capitalize"]}
     }},
     "bubbleCardVars": {"keys": {
@@ -1356,12 +1357,12 @@
       "why": "Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles",
       "note": "#3545. BubbleStyles applies them; docs/research/vitro-bubble-styles.md says what of Bubble's own each has to beat. The first step's list: pop-ups, sizes and margins that move the layout come later.",
       "sheet": {
-        ".bubble-icon": {"keys": {"color": "@bubblePaint", "opacity": {"range": [0, 1]}, "--mdc-icon-size": "@bubbleIconPx"}},
+        ".bubble-icon": {"keys": {"color": "@bubblePaint", "opacity": "@bubbleOpacity", "--mdc-icon-size": "@bubbleIconPx"}},
         ".bubble-name": "@bubbleTextStyle", ".bubble-state": "@bubbleTextStyle",
-        ".bubble-line": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": {"range": [0, 1]}, "height": "@bubblePx", "border-radius": "@bubblePx"}},
+        ".bubble-line": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "height": "@bubblePx", "border-radius": "@bubblePx"}},
         ".bubble-button-card-container": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "border": "@bubbleBorder", "border-radius": "@bubblePx", "box-shadow": {"values": ["none"]}}},
-        ".bubble-icon-container": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": {"range": [0, 1]}}},
-        ".bubble-button-background": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": {"range": [0, 1]}}},
+        ".bubble-icon-container": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": "@bubbleOpacity"}},
+        ".bubble-button-background": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity"}},
         "ha-card": "@bubbleCardVars", ":host": "@bubbleCardVars"
       }
     },

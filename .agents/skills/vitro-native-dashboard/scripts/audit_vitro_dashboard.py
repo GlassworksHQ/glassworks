@@ -334,7 +334,7 @@ CSS_NAME = re.compile(r"[.:]?[A-Za-z0-9_-]{1,64}")
 
 def css_sheet(text: str):
     """A card's own flat CSS as [(selectors, [(property, value)])], or why it isn't read (theme/CssSheet.kt)."""
-    if len(text.encode("utf-16-le")) // 2 > 4000:
+    if len(text.encode("utf-16-le", "surrogatepass")) // 2 > 4000:
         return None, "too long"
     if any(t in text for t in ("${", "{{", "{%", "{#", "[[[")):
         return None, "a template"
@@ -344,7 +344,6 @@ def css_sheet(text: str):
             end = text.find("*/", i + 2)
             if end < 0:
                 return None, "a comment that doesn't end"
-            css.append(" ")
             i = end + 2
             continue
         c = text[i]
@@ -454,7 +453,7 @@ class _Paint:
 
 def css_paint(text: str, kind: str) -> bool:
     """Whether a `paint` spec takes the text: a color, a `background` or a `border`."""
-    bare = text.strip().lower()
+    bare = text.strip(CSS_SPACE).lower()
     if kind != "color" and bare == "none" or kind == "border" and bare == "0":
         return True
     r = _Paint(text)
@@ -1984,6 +1983,10 @@ def pop_up_reason(card: dict) -> str | None:
     return None
 
 
+# A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
+THEME_COLORS_NOTE = "colors from your theme: check on the panel"
+
+
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
     if not isinstance(card, dict):
         return
@@ -2070,6 +2073,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         triggers.append(trigger if opens_itself(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
+    if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
+        warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
     children = produced_cards(card, ctype, False)
     param = generated_param(card) if ctype == "custom:auto-entities" else None
     if param:

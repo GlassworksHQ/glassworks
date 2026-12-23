@@ -411,6 +411,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubblePaint.why` | a color Vitro doesn't read in a Bubble Card's styles |
 | `defs.bubblePx.why` | Vitro reads these lengths in px, under 100 |
 | `defs.bubbleIconPx.why` | Vitro reads an icon's size in px, up to 38: a larger one makes its circle larger |
+| `defs.bubbleOpacity.why` | Vitro reads an opacity from 0 to 1 |
 | `defs.bubbleStyles.why` | Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles |
 | `defs.bubbleBackground.why` | Vitro draws a plain color as a background in a Bubble Card's styles |
 | `defs.bubbleBorder.why` | Vitro draws a solid border in px |

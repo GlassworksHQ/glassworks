@@ -311,6 +311,17 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 walk.check(css, "@bubbleStyles", "", None)
                 self.assertEqual(walk.reasons, reasons)
 
+    def test_a_bubble_card_with_colors_from_the_theme_stays_native_with_a_note(self):
+        def audit(styles):
+            return run_audit({"views": [{"path": "home", "cards": [{"type": "custom:bubble-card", "card_type": "separator", "name": "Den", "styles": styles}]}]})
+        rc, out, _ = audit(".bubble-line { background: var(--my-panel) }")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("colors from your theme: check on the panel", out)
+        self.assertNotIn("colors from your theme", audit(".bubble-line { background: red }")[1])
+
+    def test_a_lone_surrogate_does_not_stop_the_audit(self):
+        self.assertEqual(auditor.css_sheet("/*\ud800*/"), ([], None))
+
     def test_mini_graph_card_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = json.loads(cases_path.read_text(encoding="utf-8"))["cards"]

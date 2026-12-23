@@ -95,7 +95,7 @@ internal class BubbleTextLine(
 
     fun setLine(text: String) {
         line = text
-        val value = look.show(text, pageLocale())
+        val value = look.show(text, ::pageLocale)
         if (wholeText.toString() == value) return
         val lines = lineCount
         // Each line of text on a line box of its own, and set with it at once: without, it's another height for a moment,

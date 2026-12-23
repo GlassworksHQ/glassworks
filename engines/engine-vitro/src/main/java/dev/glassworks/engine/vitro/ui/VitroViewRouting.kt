@@ -353,8 +353,8 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
         viewType = viewCfg.type,
         buildTimeMs = elapsed,
         nativeCoreCards = report.tiers[CardTier.NATIVE_CORE] ?: 0,
-        nativeHacsCards = (report.tiers[CardTier.NATIVE_HACS] ?: 0) - report.themed.size,
-        webIslandCards = (report.tiers[CardTier.WEB_ISLAND] ?: 0) + report.themed.size,
+        nativeHacsCards = report.tiers[CardTier.NATIVE_HACS] ?: 0,
+        webIslandCards = report.tiers[CardTier.WEB_ISLAND] ?: 0,
         subscribedEntities = CardRouter.referencedEntities(viewCfg).size,
         cacheHit = cached,
         islands = report.islands,
@@ -378,8 +378,8 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
  * page, with why. Both are the config's and the scripts' alone, so one is kept for each cached view
  * ([VitroView.builtReports]). [themed]: the Bubble cards the theme it was built in makes web cards ([ThemedBubbles]).
  */
-internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts, val themed: List<CardInBrowser> = emptyList()) {
-    val tiers: Map<CardTier, Int> = CardRouter.tierCounts(view, scripts)
+internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts, themed: List<ThemedBubbles.Web> = emptyList()) {
+    val tiers: Map<CardTier, Int> = CardRouter.tierCounts(view, scripts, themed.map { it.card })
     private val pages = CompatChecker.islands(view, scripts, iframes = true)
 
     /** The cards that fall back to an island (not the `iframe` cards Vitro draws), with why. */
@@ -394,7 +394,7 @@ internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts,
     }
 
     /** Every card that runs in an island page, `iframe` cards too (Settings → Labs). */
-    val islandCards: List<CardInBrowser> = pages.map { CardInBrowser(it.path, it.verdict.reasons.joinToString("; ")) } + themed
+    val islandCards: List<CardInBrowser> = pages.map { CardInBrowser(it.path, it.verdict.reasons.joinToString("; ")) } + themed.map { it.inBrowser }
 }
 
 /**

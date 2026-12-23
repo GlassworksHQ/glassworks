@@ -11,9 +11,11 @@ import android.graphics.drawable.LayerDrawable
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.BubbleCardView
+import dev.glassworks.engine.vitro.cards.BubbleColors
 import dev.glassworks.engine.vitro.cards.BubbleLook
 import dev.glassworks.engine.vitro.cards.BubbleStyles
 import dev.glassworks.engine.vitro.cards.BubbleTextLine
+import dev.glassworks.engine.vitro.cards.BubbleUses
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.data.EntityState
@@ -53,6 +55,8 @@ class BubbleStylesTest {
 
     private fun themes(vars: Map<String, String>, dark: Map<String, String> = emptyMap()) =
         ThemeCatalog("mine", themes = mapOf("mine" to ThemeCatalog.ThemeDefinition(vars, dark = dark, hasLight = true, hasDark = true)))
+
+    private fun theme(vars: Map<String, String>): ResolvedTheme = ThemeResolver.resolve(themes(vars), true, "mine")
 
     private fun theme(vararg vars: Pair<String, String>, dark: Boolean = true): ResolvedTheme = ThemeResolver.resolve(themes(vars.toMap()), dark, "mine")
 
@@ -148,7 +152,6 @@ class BubbleStylesTest {
         assertTrue(look("ha-card { --bubble-button-main-background-color: var(--my-glow) }", gradient).unreadable)
         assertFalse("not named", look(".bubble-button-card-container { background: red }", gradient).unreadable)
         val bubbles = theme("bubble-button-main-background-color" to "linear-gradient(90deg, red, blue)")
-        assertTrue("the theme's own, without styles", BubbleLook.of(null, bubbles).unreadable)
         assertFalse("the card says another", look("ha-card { --bubble-button-main-background-color: red }", bubbles).unreadable)
         assertTrue("by the entity's state", look(".bubble-name { color: var(--bubble-button-background-color) }").unreadable)
     }
@@ -175,7 +178,9 @@ class BubbleStylesTest {
         val named = build(card(".bubble-button-background { background: #00f }", """"button_type": "name", "name": "Hall","""))
         val under = (named.container() as ViewGroup).getChildAt(0)
         assertEquals("a name button's too", BLUE, fill(under))
-        assertEquals(.5f, under.alpha, 0f)
+        assertEquals("which Bubble gives no opacity (`handleButton`)", 1f, under.alpha, 0f)
+        val faint = build(card(".bubble-button-background { background: #00f; opacity: .3 }", """"button_type": "name", "name": "Hall","""))
+        assertEquals(.3f, (faint.container() as ViewGroup).getChildAt(0).alpha, 0f)
     }
 
     @Test fun theContainersCornersLoseToTheLargeLayouts() {
@@ -249,6 +254,110 @@ class BubbleStylesTest {
         assertEquals(BLUE, lit.first<MdiIconView>().tintColor)
     }
 
+    // ---- the theme's own values (#3671 review)
+
+    /** A theme written the way many are: its Bubble colors from its own, by `var()`. */
+    private val ordinary = arrayOf(
+        "primary-color" to "#3366cc", "card-background-color" to "#223344", "my-red" to "#f00",
+        "bubble-accent-color" to "rgb(var(--rgb-primary-color))", "bubble-main-background-color" to "var(--card-background-color)",
+        "bubble-icon-color" to "rgba(var(--rgb-my-red), 0.5)", "bubble-line-background-color" to "var(--not-there, var(--primary-color))",
+    )
+    private val without = listOf(
+        """{"type": "custom:bubble-card", "card_type": "button", "entity": "switch.fan"}""",
+        """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "button_type": "slider"}""",
+        """{"type": "custom:bubble-card", "card_type": "button", "button_type": "name", "name": "Hall", "sub_button": [{"entity": "switch.fan"}]}""",
+        """{"type": "custom:bubble-card", "card_type": "separator", "name": "Den", "icon": "mdi:sofa"}""",
+    )
+
+    @Test fun cardsWithoutStylesDrawAsTheyDidUnderAThemeOfVariables() {
+        val names = ordinary.toMap()
+        for (json in without) assertFalse(json, BubbleLook.of(context(theme(names)), LovelaceParser.parseCard(JSONObject(json))).unreadable)
+        val host = host(themes(names), without.joinToString())
+        assertEquals("no web card for one of them", without.size to 0, host.bubble() to host.web())
+        assertEquals(0, host.lastMetrics.webIslandCards)
+        val fan = build(without[0], theme(names))
+        assertEquals(0xFF3366CC.toInt(), fill(fan.buttonTarget!!))
+        assertEquals(0xFF223344.toInt(), fill(fan.container()))
+        assertEquals(0x80FF0000.toInt(), fan.first<MdiIconView>().tintColor)
+    }
+
+    @Test fun aThemesValueIsWorkedOutOnThePageNotOnTheCard() {
+        val page = theme("bubble-accent-color" to "#f00", "my-text" to "var(--bubble-accent-color)")
+        val card = look("ha-card { --bubble-accent-color: #00f } .bubble-name { color: var(--my-text) } .bubble-state { color: var(--bubble-accent-color) }", page)
+        assertEquals("the page's accent", RED, card.name())
+        assertEquals("the card's own", BLUE, card.paint(BubbleStyles.STATE, "color", UNSET))
+        assertEquals("one of Home Assistant's that names the theme's", BLUE, look(".bubble-name { color: var(--mdc-theme-primary) }", theme("primary-color" to "#00f")).name())
+        val round = theme("my-accent" to "var(--my-other)", "my-other" to "var(--my-accent)")
+        assertEquals("an invalid one leaves the fallback", RED, look(".bubble-name { color: var(--my-accent, #f00) }", round).name())
+        assertFalse(look(".bubble-name { color: var(--my-accent, #f00) }", round).unreadable)
+    }
+
+    @Test fun aCardWithoutStylesNeverAsksTheTheme() {
+        val glow = "linear-gradient(90deg, red, blue)"
+        val names = BubbleUses(JSONObject("""{"sub_button": [{}]}"""), "light.lamp").names { false }.flatten().toSet() + "bubble-line-background-color"
+        val host = host(themes(names.associateWith { glow }), without.joinToString())
+        assertEquals("all Vitro's, as before", without.size to 0, host.bubble() to host.web())
+        assertNull(host.fallbackDecision(LovelaceParser.parseView(0, JSONObject("""{"cards": [${List(IslandBudget.LARGE + 1) { without[3] }.joinToString()}]}"""))))
+        for (json in without) assertTrue(json, BubbleLook.of(context(theme(names.associateWith { glow })), LovelaceParser.parseCard(JSONObject(json))).vars.isEmpty())
+    }
+
+    @Test fun aWebCardMovesFromTheTierThatCountedIt() {
+        val styled = card(".bubble-button-card-container { background: var(--my-glow) }", """"entity": "switch.fan",""")
+        val auto = """{"type": "custom:auto-entities", "card": {"type": "vertical-stack", "cards": [$styled, $styled]}, "filter": {"include": []}, "show_empty": true}"""
+        for ((cards, hacs, web) in listOf(Triple("$styled, ${without[3]}", 1, 1), Triple(auto, 1, 0))) {
+            val m = host(themes("my-glow" to gradient), cards).lastMetrics
+            assertEquals(cards, hacs to web, m.nativeHacsCards to m.webIslandCards)
+        }
+    }
+
+    @Test fun anEmptyVariableIsThereAndIsNoColor() {
+        assertTrue(look(".bubble-name { color: var(--my-ink, #f00) }", theme("my-ink" to " ")).unreadable)
+        assertEquals("one that isn't there", RED, look(".bubble-name { color: var(--my-ink, #f00) }").name())
+    }
+
+    @Test fun aColorTheCardDoesNotUseIsNoReasonForAWebCard() {
+        val glow = "linear-gradient(90deg, red, blue)"
+        fun web(css: String, more: String = """"entity": "switch.fan",""", type: String = "button", vararg vars: Pair<String, String>) =
+            BubbleLook.of(context(theme(mapOf("my-glow" to glow) + vars)), LovelaceParser.parseCard(JSONObject(card(css, more, type)))).unreadable
+        val main = "ha-card { --bubble-button-main-background-color: var(--my-glow) }"
+        val line = "ha-card { --bubble-line-background-color: var(--my-glow) }"
+        assertTrue(web(main))
+        assertFalse("a separator has no container", web(main, """"name": "Den",""", "separator"))
+        assertTrue(web(line, """"name": "Den",""", "separator"))
+        assertFalse("a button has no line", web(line))
+        assertFalse("another rule gives the container its background", web("$main .bubble-button-card-container { background: red }"))
+        assertFalse("behind a name that comes first", web("ha-card { --bubble-main-background-color: var(--my-glow); --bubble-button-main-background-color: red }"))
+        assertFalse("which the theme can give too", web("ha-card { --bubble-main-background-color: var(--my-glow) }", vars = arrayOf("bubble-button-main-background-color" to "red")))
+        val accent = "ha-card { --bubble-accent-color: var(--my-glow) }"
+        assertTrue(web(accent))
+        assertFalse("nothing in it takes the accent color", web(accent, """"button_type": "name", "name": "Hall","""))
+        assertTrue("its sub-button does", web(accent, """"button_type": "name", "name": "Hall", "sub_button": [{"entity": "switch.fan"}],"""))
+        assertFalse("a rule for a part it doesn't have", web(".bubble-line { background: var(--my-glow) }"))
+        assertFalse("a rule that loses to Bubble's own", web(".bubble-icon { color: var(--my-glow) }"))
+        assertTrue(web(".bubble-icon { color: var(--my-glow) !important }"))
+    }
+
+    @Test fun threeNumbersBehindRgbaAreThreeNumbers() {
+        fun tint(numbers: String) = look(".bubble-name { color: rgba(var(--my-numbers), .5) }", theme("my-numbers" to numbers))
+        assertEquals(0x80010203.toInt(), tint("1, 2, 3").name())
+        for (other in listOf("1 2 3", "1, 2", "1, 2, 3, .5", "1 2 3 / .5", "red")) assertTrue(other, tint(other).unreadable)
+    }
+
+    @Test fun anEntityWithANumberTakesTheIconColorThenItsOwnFallback() {
+        val lamp = EntityState("input_number.level", "42", mapOf("friendly_name" to "Level", "min" to 0, "max" to 100))
+        val raw = JSONObject("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "input_number.level"}""")
+        fun colors(css: String) = theme("bubble-accent-color" to "#123456").let { BubbleColors(context(it), look(css, it).vars) }
+        fun slider(c: BubbleColors) = c.sliderFill(lamp, raw).first
+        fun sub(c: BubbleColors) = c.subButton(lamp, JSONObject(), raw, ownEntity = true, cardColor = null).background
+        val accents = colors("ha-card { --bubble-accent-color: #00f; --bubble-button-accent-color: #f00 }")
+        assertEquals("the slider's fallback is the button's accent color", RED, slider(accents))
+        assertEquals("a sub-button's isn't", BLUE, sub(accents))
+        val green = colors("ha-card { --bubble-icon-color: #0f0; --bubble-accent-color: #00f }")
+        assertEquals(GREEN, slider(green)); assertEquals(GREEN, sub(green))
+        val plain = BubbleColors(context(theme("bubble-accent-color" to "#00f", "bubble-button-accent-color" to "#f00", "bubble-icon-color" to "#0f0")))
+        assertEquals("without styles as before (#3677)", BLUE to BLUE, slider(plain) to sub(plain))
+    }
+
     // ---- where the card goes, by the theme there is now
 
     private val gradient = "linear-gradient(90deg, red, blue)"
@@ -303,13 +412,26 @@ class BubbleStylesTest {
         val host = host(themes("my-glow" to gradient), styled)
         assertNull(host.fallbackDecision(view(IslandBudget.SMALL)))
         assertNotNull(host.fallbackDecision(view(IslandBudget.LARGE + 1)))
-        // The theme's own Bubble color, on a card without styles.
-        host.setThemes(themes("bubble-line-background-color" to gradient))
-        val plain = """{"type": "custom:bubble-card", "card_type": "separator", "name": "Den"}"""
-        assertNotNull(host.fallbackDecision(LovelaceParser.parseView(0, JSONObject("""{"cards": [${List(IslandBudget.LARGE + 1) { plain }.joinToString()}]}"""))))
+    }
+
+    @Test fun theViewCountsWhatACardAroundThemSetsWithCardMod() {
+        val styled = card(".bubble-line { background: var(--my-panel) }", """"name": "Den",""", "separator")
+        fun stack(value: String, n: Int, type: String = "vertical-stack") =
+            """{"type": "$type", "card_mod": {"style": "ha-card { --my-panel: $value }"}, "cards": [${List(n) { styled }.joinToString()}]}"""
+        fun view(cards: String) = LovelaceParser.parseView(0, JSONObject("""{"cards": [$cards]}"""))
+        val bare = VitroView(activity, store, android.graphics.Color.BLACK)
+        assertEquals("no script to draw it with", "custom:bubble-card", bare.fallbackDecision(view(stack("linear-gradient(red, blue)", 1)))?.cardType)
+        assertNull(bare.fallbackDecision(view(stack("#123456", 1))))
+        val host = host(themes(emptyMap()), stack("linear-gradient(red, blue)", 2))
+        assertEquals("built and counted alike", 0 to 2, host.bubble() to host.web())
+        assertEquals(2, host.lastMetrics.webIslandCards)
+        assertNotNull(host.fallbackDecision(view(stack("linear-gradient(red, blue)", IslandBudget.LARGE + 1))))
+        // The nearer card's value is the one in force.
+        assertNull(bare.fallbackDecision(view("""{"type": "vertical-stack", "card_mod": {"style": "ha-card { --my-panel: linear-gradient(red, blue) }"}, "cards": [${stack("#123456", 1)}]}""")))
     }
 
     private companion object {
+        const val GREEN = 0xFF00FF00.toInt()
         const val RED = 0xFFFF0000.toInt()
         const val BLUE = 0xFF0000FF.toInt()
         const val UNSET = 0x01020304

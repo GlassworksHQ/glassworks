@@ -869,6 +869,8 @@ function verdict(card: Obj): Verdict {
     return { native: true, reasons: [], notes: [...notes] };
   }
   if (reasons.size > 0 && buildsOneThatOpensItself(card)) return opens;
+  // A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
+  if (reasons.size === 0 && type === BUBBLE && optString(card, "styles", "").toLowerCase().includes("var(")) notes.add("colors from your theme: check on the panel");
   return { native: reasons.size === 0, reasons: [...reasons], notes: [...notes] };
 }
 

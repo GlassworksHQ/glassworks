@@ -4112,15 +4112,14 @@
         "pattern": "^[ \\t\\n\\r\\f]*(?:0|(?:[12]?[0-9](?:\\.[0-9]+)?|3[0-7](?:\\.[0-9]+)?|38|\\.[0-9]+)px)[ \\t\\n\\r\\f]*$",
         "why": "Vitro reads an icon's size in px, up to 38: a larger one makes its circle larger"
       },
+      "bubbleOpacity": {
+        "pattern": "^[ \\t\\n\\r\\f]*(?:0(?:\\.[0-9]+)?|\\.[0-9]+|1(?:\\.0+)?)[ \\t\\n\\r\\f]*$",
+        "why": "Vitro reads an opacity from 0 to 1"
+      },
       "bubbleTextStyle": {
         "keys": {
           "color": "@bubblePaint",
-          "opacity": {
-            "range": [
-              0,
-              1
-            ]
-          },
+          "opacity": "@bubbleOpacity",
           "font-size": "@bubblePx",
           "font-weight": {
             "values": [
@@ -4176,12 +4175,7 @@
           ".bubble-icon": {
             "keys": {
               "color": "@bubblePaint",
-              "opacity": {
-                "range": [
-                  0,
-                  1
-                ]
-              },
+              "opacity": "@bubbleOpacity",
               "--mdc-icon-size": "@bubbleIconPx"
             }
           },
@@ -4191,12 +4185,7 @@
             "keys": {
               "background": "@bubbleBackground",
               "background-color": "@bubblePaint",
-              "opacity": {
-                "range": [
-                  0,
-                  1
-                ]
-              },
+              "opacity": "@bubbleOpacity",
               "height": "@bubblePx",
               "border-radius": "@bubblePx"
             }
@@ -4228,24 +4217,14 @@
                   }
                 ]
               },
-              "opacity": {
-                "range": [
-                  0,
-                  1
-                ]
-              }
+              "opacity": "@bubbleOpacity"
             }
           },
           ".bubble-button-background": {
             "keys": {
               "background": "@bubbleBackground",
               "background-color": "@bubblePaint",
-              "opacity": {
-                "range": [
-                  0,
-                  1
-                ]
-              }
+              "opacity": "@bubbleOpacity"
             }
           },
           "ha-card": "@bubbleCardVars",

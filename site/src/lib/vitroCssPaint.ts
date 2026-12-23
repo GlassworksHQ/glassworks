@@ -1,6 +1,8 @@
 // A color of a card's own CSS (Bubble Card's `styles`), as the Vitro engine takes one (theme/CssPaint.kt): a CSS color name,
 // hex, `rgb()`, `hsl()`, `hwb()`, a `var()` of one, or `rgba(var(--x), .4)`. Read once, front to back.
 
+import { trim } from "./vitroCssSheet";
+
 const SPACE = " \t\n\r\f";
 const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const DIGITS = "0123456789";
@@ -127,7 +129,7 @@ class Reader {
 
 /** Whether a `paint` spec takes `text`: a "color", a "background" or a "border". */
 export function cssPaint(text: string, kind: string, names: ReadonlySet<string>): boolean {
-  const bare = text.trim().toLowerCase();
+  const bare = trim(text).toLowerCase();
   if ((kind !== "color" && bare === "none") || (kind === "border" && bare === "0")) return true;
   const r = new Reader(text, names);
   if (kind === "border") {
