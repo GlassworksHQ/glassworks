@@ -5,14 +5,18 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
+import android.text.TextUtils
+import android.text.method.TransformationMethod
 import android.text.style.LeadingMarginSpan
 import android.text.style.MetricAffectingSpan
+import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrap
@@ -22,8 +26,9 @@ import dev.glassworks.engine.vitro.ui.pageRtl
  * A to-do item's summary or a part of its description: lines that break between words only, as `white-space: normal` breaks
  * them. A word wider than the row stays whole and is clipped at its edge, where Android would break it after any letter
  * ("Tow" / "els"). With [clampLines] the last line kept is the one it was, with "…" after it: Android fills it up from the
- * next. Its bold words, links and line boxes stay. In a right-to-left page, or a script that breaks between characters, the
- * lines are Android's.
+ * next. Its bold words, links and line boxes stay. [getText] keeps the whole text, for TalkBack; the lines are how it's shown
+ * (a transformation, as [MdLineText]'s). In a right-to-left page, or a script that breaks between characters, they're
+ * Android's.
  */
 internal class TodoText(context: Context) : TextView(context) {
     /** The most lines it shows (`-webkit-line-clamp`). */
@@ -53,16 +58,28 @@ internal class TodoText(context: Context) : TextView(context) {
         madeBox = -1
     }
 
-    private fun show(text: CharSequence) {
+    /** The lines it shows in place of [whole], or null for that itself. */
+    private var shown: CharSequence? = null
+
+    private class Lines(private val whole: String, private val lines: CharSequence) : TransformationMethod {
+        override fun getTransformation(text: CharSequence?, view: View?): CharSequence? = if (TextUtils.equals(text, whole)) lines else text
+
+        override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) = Unit
+    }
+
+    private fun show(lines: CharSequence?) {
+        if (lines == null && shown == null) return
+        shown = lines
         setting = true
-        try { setText(text, BufferType.SPANNABLE) } finally { setting = false }
+        try { transformationMethod = lines?.let { Lines(whole.toString(), it) } } finally { setting = false }
     }
 
     /** Changes the spans of the text, shown and whole, without breaking its lines again. */
     fun restyle(edit: (Spannable) -> Unit) {
-        val shown = SpannableString(text).also(edit)
         whole = SpannableString(whole).also(edit)
-        show(shown)
+        setting = true
+        try { setText(whole, BufferType.SPANNABLE) } finally { setting = false }
+        show(shown?.let { SpannableString(it).also(edit) })
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -79,8 +96,8 @@ internal class TodoText(context: Context) : TextView(context) {
         val room = GeckoTextCut.toAppUnits((box - indent).coerceAtLeast(0).toFloat(), au)
         val own = !pageRtl(this) && !GeckoWrap.breaksBetweenChars(whole)
         val lines = if (own) overflowing(room, au) else null
-        show(if (lines == null) whole else SpannableStringBuilder(whole).apply {
-            for (i in lines.lastIndex downTo 1) replace(lines[i - 1].end, lines[i].start, "\n")
+        show(lines?.let {
+            SpannableStringBuilder(whole).apply { for (i in it.lastIndex downTo 1) replace(it[i - 1].end, it[i].start, "\n") }
         })
         // Lines of its own never wrap again, and the view's edge clips what's too wide.
         setHorizontallyScrolling(lines != null)
@@ -88,18 +105,16 @@ internal class TodoText(context: Context) : TextView(context) {
         val last = minOf(clampLines, lineCount) - 1
         isCut = last >= 0 && (lineCount > clampLines || moreFollows)
         if (isCut) {
-            val shown = SpannableStringBuilder(text)
+            val cut = SpannableStringBuilder(shown ?: whole)
             val from = layout.getLineStart(last)
             var end = layout.getLineEnd(last)
-            while (end > from && shown[end - 1].isWhitespace()) end--
-            val keep = GeckoTextCut.keepForClamp(shown.subSequence(from, end), advances(shown, from, end, au), room, GeckoTextCut.markerWidth(p, au))
+            while (end > from && cut[end - 1].isWhitespace()) end--
+            val keep = GeckoTextCut.keepForClamp(cut.subSequence(from, end), advances(cut, from, end, au), room, GeckoTextCut.markerWidth(p, au))
             end = from + minOf(keep, end - from)
-            while (end > from && shown[end - 1].isWhitespace()) end--
-            show(shown.replace(end, shown.length, GeckoTextCut.ELLIPSIS))
+            while (end > from && cut[end - 1].isWhitespace()) end--
+            show(cut.replace(end, cut.length, GeckoTextCut.ELLIPSIS))
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
-        val said = if (isCut || lines != null) whole.toString() else null
-        if (contentDescription?.toString() != said) contentDescription = said
     }
 
     /** The lines of [whole] in [room] app units when one of its words is wider than that, else null: Android's are right. */
