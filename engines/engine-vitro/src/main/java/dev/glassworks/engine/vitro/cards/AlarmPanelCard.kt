@@ -72,7 +72,12 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private val actionsRow = CenteredWrapRow(ctx.context, this)
     private val codeLabel = extLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply { text = HaText.ui("ui.card.alarm_control_panel.code") }
     private val codeView = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply { maxLines = 1 }
-    private val codeField = MirrorFrameLayout(ctx.context).apply {
+    private val codeField = object : MirrorFrameLayout(ctx.context) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            if (code.isEmpty()) codeLabel.baselineAt(restingLabelBaseline(codeLabel))
+        }
+    }.apply {
         // ha-input: a filled field, 4 px top corners, a 1 px indicator line along the bottom.
         background = android.graphics.drawable.LayerDrawable(arrayOf(
             GradientDrawable().apply {
@@ -92,11 +97,13 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
      */
     private val restingLabelTop = restingLabelTop(codeLabel)
 
-    private fun restingLabelTop(label: TextView): Int {
+    private fun restingLabelTop(label: TextView): Int = restingLabelBaseline(label) + label.paint.fontMetricsInt.ascent
+
+    /** The same for a word in a taller fallback font (Hebrew), whose line reaches higher over the baseline than [label]'s own. */
+    private fun restingLabelBaseline(label: TextView): Int {
         val p = label.paint
         val fm = p.fontMetrics
-        val baseline = kotlin.math.floor(20f * ctx.dp + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, p.textSize, 1.2f * p.textSize) + 0.5f).toInt()
-        return baseline + p.fontMetricsInt.ascent
+        return kotlin.math.floor(20f * ctx.dp + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, p.textSize, 1.2f * p.textSize) + 0.5f).toInt()
     }
 
     private val keypad = LinearLayout(ctx.context).apply {
