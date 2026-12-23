@@ -85,7 +85,8 @@ internal class MoreInfoAutomationView(private val ctx: VitroCardContext, private
         val fm = tv.paint.fontMetrics
         val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
         tv.minHeight = line.toInt()
-        tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL
+        // A TextView given only an end keeps itself at the top, and TOP or CENTER_VERTICAL is TOP.
+        tv.gravity = (tv.gravity and Gravity.VERTICAL_GRAVITY_MASK.inv()) or Gravity.CENTER_VERTICAL
         if (tv !is GeckoCutText) return
         tv.pageParagraph = true
         tv.setNormalLineBox(line.toInt(), above.roundToInt())

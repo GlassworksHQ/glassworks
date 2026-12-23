@@ -44,7 +44,10 @@ class MoreInfoLinesTest {
         val t = all(root).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == text }
         val fm = t.paint.fontMetrics
         val at = IntArray(2).also(t::getLocationInWindow)
-        return at[1] + t.baseline + ((t as? GeckoCutText)?.lineBoxShiftPx ?: 0) - CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, t.textSize)[0]
+        // Drawn on its line box, the text goes from the top of its content, not where the view centers it.
+        val shift = (t as? GeckoCutText)?.lineBoxShiftPx ?: 0
+        val baseline = if (shift == 0) t.baseline else t.extendedPaddingTop + t.layout.getLineBaseline(0) + shift
+        return at[1] + baseline - CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, t.textSize)[0]
     }
 
     private fun show(view: View) {
@@ -80,6 +83,8 @@ class MoreInfoLinesTest {
         sheet.show("media_player.lounge")
         ShadowLooper.idleMainLooper()
         val title = top(sheet, "Blue City")
-        assertEquals("the artist, then the times, under the title", listOf(48, 152, 152), listOf("Night Drive", "01:20", "01:02:30").map { top(sheet, it) - title })
+        assertEquals("the artist under the title", 48, top(sheet, "Night Drive") - title)
+        // 152 in GeckoView: the boxes between them lose a fraction here, less than a px.
+        for (time in listOf("01:20", "01:02:30")) assertEquals("$time under the title", 152f, (top(sheet, time) - title).toFloat(), 1f)
     }
 }
