@@ -550,8 +550,8 @@ class AnalogClockCardTest {
         assertEquals("view with linear/radial gradient analog clock and sibling card stays native", null, WebFallback.viewReason(gradientThemeView))
         assertFalse(
             "gradient theme does not send view to HA frontend",
-            WebFallback.analogClockCards(gradientThemeView).any { (_, c) ->
-                WebFallback.hasUnsupportedAnalogFaceBackground(c, mapOf("ha-clock-card-analog-face-background" to "linear-gradient(180deg, #ff0000, #0000ff)"))
+            WebFallback.analogClockCards(gradientThemeView).any { (_, c, inherited) ->
+                WebFallback.hasUnsupportedAnalogFaceBackground(c, mapOf("ha-clock-card-analog-face-background" to "linear-gradient(180deg, #ff0000, #0000ff)"), inherited)
             },
         )
     }
@@ -603,5 +603,84 @@ class AnalogClockCardTest {
         HaLocale.deviceTimeZone = { TimeZone.getTimeZone("Asia/Tokyo") }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
         assertEquals("date must update when zone changes within same minute", "2026-11-13", dateTextView(card).text.toString())
+    }
+
+    @Test
+    fun analogFaceBackgroundStrictLayersThemeVarFallbackAndModCardWrapper() {
+        // Finding 1: mixed valid + invalid gradient layer must reject the whole background (not draw only the valid layer).
+        val mixedLayers = LovelaceParser.parseCard(JSONObject(
+            """{"type":"clock","clock_style":"analog","card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: linear-gradient(red, blue), radial-gradient(circle at right 20px bottom 30px, red, blue); }"}}""",
+        ))
+        assertTrue("mixed valid + unsupported gradient layer falls back to HA", WebFallback.cardReason(mixedLayers) != null)
+
+        // Finding 4: var(--dial, url(/local/dial.png)) defers in static check; native when theme supplies --dial color,
+        // frontend when effective theme (including default / empty catalog) leaves --dial undefined.
+        val varFallbackCard = LovelaceParser.parseCard(JSONObject(
+            """{"type":"clock","clock_style":"analog","card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: var(--dial, url(/local/dial.png)); }"}}""",
+        ))
+        assertEquals("var(--dial, url(...)) does not prematurely reject before theme resolution", null, WebFallback.cardReason(varFallbackCard))
+        assertFalse(
+            "theme defining --dial as a solid color keeps clock native",
+            WebFallback.hasUnsupportedAnalogFaceBackground(varFallbackCard, mapOf("dial" to "#112233")),
+        )
+        assertTrue(
+            "default theme without --dial resolves to url() and falls back to HA",
+            WebFallback.hasUnsupportedAnalogFaceBackground(varFallbackCard, emptyMap()),
+        )
+
+        // Finding 3: custom:mod-card setting --ha-clock-card-analog-face-background around an analog clock is detected.
+        val modWrappedView = LovelaceParser.parseView(
+            0,
+            JSONObject(
+                """{"title":"Home","cards":[{"type":"custom:mod-card","card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: url(/local/dial.png); }"},"card":{"type":"clock","clock_style":"analog"}}]}""",
+            ),
+        )
+        assertTrue("custom:mod-card face url() around analog clock falls back to HA", WebFallback.viewReason(modWrappedView) != null)
+        val clocks = WebFallback.analogClockCards(modWrappedView)
+        assertEquals(1, clocks.size)
+        assertTrue(
+            "analogFaceThemeDecision sees inherited custom:mod-card vars even on empty theme catalog",
+            WebFallback.hasUnsupportedAnalogFaceBackground(clocks[0].second, emptyMap(), clocks[0].third),
+        )
+    }
+
+    @Test
+    fun rotatedAnalogClockNumeralsAreMeasuredByParityGeometryWithoutThrowing() {
+        VitroClock.freeze(1_794_494_120_000L)
+        val card = AnalogClockCardView(
+            ctx(),
+            LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","face_style":"numbers","ticks":"hour"}""")),
+        )
+        attachAndDraw(card, w = 324, h = 240)
+        // Numeral "1" is rotated 30 degrees (non-multiple of 90).
+        val numeralOne = allViews(card).filterIsInstance<TextView>().first { it.text.toString() == "1" }
+        assertEquals(30f, numeralOne.rotation, 0.01f)
+        val rect = dev.glassworks.engine.vitro.parity.ParityViews.drawnRect(
+            card, numeralOne, 0f, 0f, numeralOne.width.toFloat(), numeralOne.height.toFloat(),
+            allowArbitraryRotation = true,
+        )
+        assertTrue("rotated numeral drawnRect has positive bounds", rect.width() > 0f && rect.height() > 0f)
+        // VitroRender.showsIn and lineGlyphsShow must succeed on rotated numerals instead of throwing "rotated clip not modelled".
+        val slot = dev.glassworks.engine.vitro.parity.CssRect(0.0, 0.0, 324.0, 240.0)
+        val bmp = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        val render = dev.glassworks.engine.vitro.parity.VitroRender(
+            bitmap = bmp,
+            density = 1f,
+            slots = listOf(slot),
+            slotViews = listOf(card),
+            root = card,
+            templatesAsked = emptyList(),
+            templatesMissing = emptyList(),
+            assetsMissing = emptyList(),
+        )
+        val vtOne = render.texts(0).first { it.normalized == "1" }
+        assertTrue(
+            "rotated numeral '1' shows inside slot via VitroRender.showsIn",
+            render.showsIn(vtOne, 0, vtOne.text.length, slot, clipTo = card),
+        )
+        assertTrue(
+            "rotated numeral '1' glyphs show via VitroRender.lineGlyphsShow",
+            render.lineGlyphsShow(vtOne, 0, clipTo = card),
+        )
     }
 }

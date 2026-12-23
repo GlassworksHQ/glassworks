@@ -83,16 +83,17 @@ private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision?
     return null
 }
 
-/** Sends the view to HA's frontend when an analog clock's active theme paints the face with an unsupported background. */
+/**
+ * Sends the view to HA's frontend when an analog clock's effective theme or ancestor `custom:mod-card` paints the
+ * face with an unsupported background (including `var(--x, url(...))` whose fallback wins on the effective theme).
+ */
 private fun VitroView.analogFaceThemeDecision(view: ViewConfig): WebFallback.Decision? {
-    if (themeCatalog.themes.isEmpty()) return null
     val clocks = WebFallback.analogClockCards(view)
     if (clocks.isEmpty()) return null
-    for ((override, card) in clocks) {
+    for ((override, card, inheritedCss) in clocks) {
         val name = ThemeResolver.pickedName(themeCatalog, darkMode, override ?: userThemeName)
-        if (name == "default" || name !in themeCatalog.themes) continue
         val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
-        if (WebFallback.hasUnsupportedAnalogFaceBackground(card, theme.vars)) {
+        if (WebFallback.hasUnsupportedAnalogFaceBackground(card, theme.vars, inheritedCss, deferUnresolvedVar = false)) {
             return WebFallback.Decision(T("vitro.fallback.analogFaceBackground"), "clock")
         }
     }

@@ -278,7 +278,7 @@ class VitroRender(
     private fun drawn(v: View, l: Float, t: Float, r: Float, b: Float): RectF {
         if (!ParityViews.transformed(root, v)) return RectF(l, t, r, b)
         val (ox, oy) = ParityViews.offsetIn(root, v)
-        return ParityViews.drawnRect(root, v, l - ox, t - oy, r - ox, b - oy)
+        return ParityViews.drawnRect(root, v, l - ox, t - oy, r - ox, b - oy, allowArbitraryRotation = true)
     }
 
     /**
@@ -299,11 +299,20 @@ class VitroRender(
         }
         fun cut(v: View, l: Float, t: Float, r: Float, b: Float) =
             ParityViews.drawnRect(root, v, l, t, r, b).let { cut(it.left, it.top, it.right, it.bottom) }
-        ParityViews.ownRows(vt.view)?.let { (t, b) -> cut(vt.view, -OPEN, t, vt.view.width + OPEN, b) }
+        val unclippedRotated = vt.view.rotation % 90f != 0f && vt.view.rotationX == 0f && vt.view.rotationY == 0f &&
+            vt.view is TextView && vt.view.scrollY == 0 && vt.view.layout != null &&
+            vt.view.layout.height <= vt.view.height - vt.view.compoundPaddingTop - vt.view.compoundPaddingBottom
+        ParityViews.ownRows(vt.view)?.let { (t, b) ->
+            // An unclipped rotated leaf TextView (an analog clock's 30° dial numeral) doesn't clip its text, so skip
+            // turning its own bounds into an axis-aligned clip box; clipped rotated views still trip drawnRect's check.
+            if (!unclippedRotated) cut(vt.view, -OPEN, t, vt.view.width + OPEN, b)
+        }
         var child: View = vt.view
         while (child !== root) {
             val p = child.parent as? android.view.ViewGroup ?: break
-            if (p.clipChildren) cut(child, 0f, 0f, child.width.toFloat(), child.height.toFloat())
+            if (p.clipChildren && !(child === vt.view && unclippedRotated)) {
+                cut(child, 0f, 0f, child.width.toFloat(), child.height.toFloat())
+            }
             // ViewGroup.dispatchDraw clips to the padded box at the view's own place, whatever it has scrolled.
             if (p.clipToPadding && (p.paddingLeft or p.paddingTop or p.paddingRight or p.paddingBottom) != 0) {
                 cut(p, p.paddingLeft.toFloat(), p.paddingTop.toFloat(), (p.width - p.paddingRight).toFloat(), (p.height - p.paddingBottom).toFloat())
@@ -401,12 +410,21 @@ object ParityViews {
      * Only a box stays a box: a view rotated by other than a quarter turn, or in 3D, would make a clip its bounding box
      * and count text it hides as shown, so it fails the case instead ("rotated clip not modelled", #3186).
      */
-    fun drawnRect(root: View, v: View, l: Float, t: Float, r: Float, b: Float): RectF {
+    fun drawnRect(
+        root: View,
+        v: View,
+        l: Float,
+        t: Float,
+        r: Float,
+        b: Float,
+        allowArbitraryRotation: Boolean = false,
+    ): RectF {
         if (!transformed(root, v)) return offsetIn(root, v).let { (x, y) -> RectF(x + l, y + t, x + r, y + b) }
         val m = android.graphics.Matrix()
         var cur: View? = v
         while (cur != null && cur !== root) {
-            check(cur.rotation % 90f == 0f && cur.rotationX == 0f && cur.rotationY == 0f) {
+            val ok2d = cur.rotationX == 0f && cur.rotationY == 0f && (allowArbitraryRotation || cur.rotation % 90f == 0f)
+            check(ok2d) {
                 "rotated clip not modelled: ${cur.javaClass.simpleName} is rotated ${cur.rotation}° (${cur.rotationX}° and " +
                     "${cur.rotationY}° in 3D), so a clip there isn't a box on the screen (#3186)"
             }

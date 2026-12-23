@@ -1713,6 +1713,154 @@ def _has_auto_entities_dynamic_options(card: dict) -> bool:
     return isinstance(include, list) and any(isinstance(r, dict) and is_dyn(r.get("options")) for r in include)
 
 
+_GRADIENT_FN = re.compile(r"^(repeating-)?(linear|radial)-gradient\((.*)\)$", re.I | re.S)
+_GRADIENT_LEN = re.compile(r"^-?[\d.]+(?:px|%)?$")
+_GRADIENT_KEYWORDS = {
+    "to", "at", "circle", "ellipse", "closest-side", "closest-corner", "farthest-side", "farthest-corner",
+    "left", "right", "top", "bottom", "center",
+}
+
+
+def _split_top_level(s: str, sep: str) -> list[str]:
+    out = []
+    cur = []
+    depth = 0
+    for ch in s:
+        if ch == "(":
+            depth += 1
+            cur.append(ch)
+        elif ch == ")":
+            depth = max(0, depth - 1)
+            cur.append(ch)
+        elif depth == 0 and ch == sep:
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    out.append("".join(cur))
+    return out
+
+
+def _is_gradient_color(tok: str) -> bool:
+    t = tok.strip().lower()
+    if not t:
+        return False
+    if t in ("transparent", "currentcolor"):
+        return True
+    if re.fullmatch(r"#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})", t):
+        return True
+    if re.match(r"^(?:rgb|rgba|hsl|hsla|hwb|oklch|oklab|lab|lch|color|var)\(", t):
+        return True
+    return bool(re.fullmatch(r"[a-z]+", t)) and t not in _GRADIENT_KEYWORDS
+
+
+def _valid_gradient_stops(args: list[str]) -> bool:
+    stops = 0
+    last_hint = False
+    for a in args:
+        toks = [x.strip() for x in _split_top_level(a.strip(), " ") if x.strip()]
+        if not toks:
+            continue
+        if _is_gradient_color(toks[0]):
+            if len(toks) > 3 or any(not _GRADIENT_LEN.fullmatch(p) for p in toks[1:]):
+                return False
+            stops += 1
+            last_hint = False
+        elif len(toks) == 1 and _GRADIENT_LEN.fullmatch(toks[0]) and stops > 0 and not last_hint:
+            last_hint = True
+        else:
+            return False
+    return stops >= 2 and not last_hint
+
+
+def _valid_radial_position(pos: str) -> bool:
+    toks = [t for t in pos.strip().split() if t]
+    if not toks or len(toks) > 2:
+        return False
+    return all(t in ("left", "center", "right", "top", "bottom") or _GRADIENT_LEN.fullmatch(t) for t in toks)
+
+
+def _valid_linear_gradient(body: str) -> bool:
+    args = [x.strip() for x in _split_top_level(body, ",")]
+    if not args:
+        return False
+    first = args[0].lower()
+    has_dir = bool(re.fullmatch(r"-?[\d.]+(?:deg|turn|rad)", first)) or (
+        first.startswith("to ") and all(w in ("top", "bottom", "left", "right") for w in first[3:].split())
+    )
+    return _valid_gradient_stops(args[1:] if has_dir else args)
+
+
+def _valid_radial_gradient(body: str) -> bool:
+    args = [x.strip() for x in _split_top_level(body, ",")]
+    if not args:
+        return False
+    head = args[0].lower()
+    first_tok = (_split_top_level(head, " ")[0] if head else "").strip()
+    is_shape = not _is_gradient_color(head) and not _is_gradient_color(first_tok)
+    if is_shape:
+        if head.startswith("at "):
+            shape_part, pos_part = "", head[3:].strip()
+        elif " at " in head:
+            shape_part, pos_part = head.split(" at ", 1)
+            shape_part, pos_part = shape_part.strip(), pos_part.strip()
+        else:
+            shape_part, pos_part = head, ""
+        for tok in shape_part.split():
+            if tok not in ("circle", "ellipse", "closest-side", "closest-corner", "farthest-side", "farthest-corner") and not _GRADIENT_LEN.fullmatch(tok):
+                return False
+        if pos_part and not _valid_radial_position(pos_part):
+            return False
+    return _valid_gradient_stops(args[1:] if is_shape else args)
+
+
+def _is_supported_strict_gradient(raw: str) -> bool:
+    s = re.sub(r"\s+", " ", raw).strip()
+    parts = _split_top_level(s, ",")
+    layers = 0
+    for i, part in enumerate(parts):
+        p = part.strip()
+        if not p:
+            return False
+        m = _GRADIENT_FN.fullmatch(p)
+        layer_color = False
+        if m is None and i == len(parts) - 1:
+            toks = [x.strip() for x in _split_top_level(p, " ") if x.strip()]
+            image = next((t for t in toks if _GRADIENT_FN.fullmatch(t)), None)
+            others = [t for t in toks if t is not image]
+            if len(others) > 1:
+                return False
+            if len(others) == 1:
+                if not _is_gradient_color(others[0]):
+                    return False
+                layer_color = True
+            if image is not None:
+                p = image
+                m = _GRADIENT_FN.fullmatch(p)
+        if m is None:
+            if not layer_color:
+                return False
+            continue
+        if m.group(1):
+            return False
+        ok = _valid_linear_gradient(m.group(3)) if m.group(2).lower() == "linear" else _valid_radial_gradient(m.group(3))
+        if not ok:
+            return False
+        layers += 1
+    return layers > 0
+
+
+def _clock_selector_matches(selectors: str, classes: set[str]) -> bool:
+    for selector, _ in css_parts(selectors.lower(), ","):
+        s = " ".join(selector.split())
+        if not s or not mod_rule_applies(s):
+            continue
+        needed = re.findall(r"\.([\w-]+)", s)
+        if all(c in classes for c in needed):
+            return True
+    return False
+
+
 def _has_unsupported_analog_face_background(card: dict) -> bool:
     """WebFallback.hasUnsupportedAnalogFaceBackground for static `card_mod` on an analog clock."""
     cm = card.get("card_mod")
@@ -1722,6 +1870,7 @@ def _has_unsupported_analog_face_background(card: dict) -> bool:
     css = style if isinstance(style, str) else (style.get(".") if isinstance(style, dict) else None)
     if not isinstance(css, str) or "{{" in css or "{%" in css:
         return False
+    classes = {"no-background"} if card.get("no_background") is True else set()
     last = None
     depth = 0
     in_host = False
@@ -1729,20 +1878,27 @@ def _has_unsupported_analog_face_background(card: dict) -> bool:
         if delimiter == "{":
             depth += 1
             if depth == 1:
-                in_host = bool(mod_rule_applies(part))
+                in_host = _clock_selector_matches(part, classes)
         elif delimiter == "}":
             if depth == 1 and in_host and ":" in part:
                 k, v = part.split(":", 1)
                 if k.strip().lower() == "--ha-clock-card-analog-face-background":
-                    last = re.sub(r"\s*!\s*important\s*$", "", v, flags=re.I).strip().lower()
+                    last = re.sub(r"\s*!\s*important\s*$", "", v, flags=re.I).strip()
             depth = max(0, depth - 1)
             if depth == 0:
                 in_host = False
         elif depth == 1 and in_host and ":" in part:
             k, v = part.split(":", 1)
             if k.strip().lower() == "--ha-clock-card-analog-face-background":
-                last = re.sub(r"\s*!\s*important\s*$", "", v, flags=re.I).strip().lower()
-    return last is not None and ("url(" in last or "image-set(" in last or "conic-gradient" in last or "repeating-" in last)
+                last = re.sub(r"\s*!\s*important\s*$", "", v, flags=re.I).strip()
+    if not last:
+        return False
+    lower = last.lower()
+    if "var(" in lower:
+        return False
+    if "url(" in lower or "image-set(" in lower or "conic-gradient" in lower or "repeating-" in lower:
+        return True
+    return "gradient(" in lower and not _is_supported_strict_gradient(last)
 
 
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
