@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -62,7 +63,7 @@ class HaCodeDialogTest {
     private val ws = ArrayList<JSONObject>()
     private var wsAnswer: (JSONObject) -> Any? = { null }
 
-    @Before fun forget() {
+    @Before @After fun forget() {
         HaCodeDialog.lastShown = null
         HaCodeDialog.lastView = null
     }

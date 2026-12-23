@@ -73,8 +73,11 @@ class VitroA11yCorpusTest {
 
 /** The walk: what makes a control usable without sight or touch. */
 internal object A11yWalk {
-    /** A case walked: the [problems] found, named by the case, and its view, which nothing should keep ([view]). */
-    class Walked(val problems: List<String>, val view: WeakReference<View>)
+    /**
+     * A case walked: the [problems] found, named by the case, its view, which nothing should keep ([view]), and the
+     * pictures its own server was asked for and didn't have ([picturesMissing]).
+     */
+    class Walked(val problems: List<String>, val view: WeakReference<View>, val picturesMissing: List<String>)
 
     /** The committed corpus, its shared HA data and the S1 frame the walk draws on, with Inter loaded as on a panel. */
     fun setUp(): Triple<File, ParityShared?, ParityFrame> {
@@ -113,12 +116,13 @@ internal object A11yWalk {
         val activity = controller.get()
         val renderer = ParityRenderer(activity, frame, root, shared)
         var view: VitroView? = null
+        val picturesMissing = ArrayList<String>()
         val result = runCatching {
             // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
             shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
             val found = ArrayList<String>()
             val ref = ParityReference.find(root, frame, case)
-            val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false)
+            val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false, keepServing = true)
             val v = render.root as VitroView
             view = v
             found += problems(v).map { "${case.id}: $it" }
@@ -134,7 +138,7 @@ internal object A11yWalk {
                 v.layout(0, 0, v.width, v.height)
                 found += problems(v).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
             }
-            Walked(found, WeakReference(v))
+            Walked(found, WeakReference(v), picturesMissing)
         }
         val drainError = try {
             // Close any open sheet and drain pending async work before tearing down the activity so no job leaks into
@@ -149,6 +153,8 @@ internal object A11yWalk {
                 }.exceptionOrNull()
             }
         } finally {
+            // Only now: the sheets above ask it for their pictures too.
+            picturesMissing += renderer.stopServing()
             // Whatever the case did, even a throw: Robolectric's AccessibilityManager keeps every event sent while
             // TalkBack is on (sentAccessibilityEvents, static), and each event its view's whole tree, every case's for
             // the whole run (#1943). Its reset lets this case's go; the next case's activity turns TalkBack on again.

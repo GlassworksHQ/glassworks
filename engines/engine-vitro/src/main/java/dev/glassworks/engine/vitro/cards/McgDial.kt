@@ -169,7 +169,7 @@ internal class McgDialView(private val ctx: VitroCardContext, private val shape:
         animator?.cancel()
         val fromStart = shownStart
         val fromEnd = shownEnd
-        if (!animate || !isAttachedToWindow) {
+        if (!animate || !isAttachedToWindow || HaMotion.settling) {
             shownStart = target.start
             shownEnd = target.end
             return

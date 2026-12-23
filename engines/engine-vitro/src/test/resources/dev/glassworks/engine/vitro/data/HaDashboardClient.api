@@ -56,6 +56,7 @@ method HaDashboardClient.getDashboards(): java.util.List<dev.glassworks.engine.v
 method HaDashboardClient.getEveryEntityTooLarge(): boolean
 method HaDashboardClient.getHaConfig(): org.json.JSONObject
 method HaDashboardClient.getHaVersion(): java.lang.String
+method HaDashboardClient.getKnownUserId(): java.lang.String
 method HaDashboardClient.heldCount(): int
 method HaDashboardClient.isPanel(java.lang.String): boolean
 method HaDashboardClient.loadDisplayFor(java.util.Collection<java.lang.String>): boolean
