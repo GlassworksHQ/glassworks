@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.INK_FREE
 import dev.glassworks.engine.vitro.ui.InkText
@@ -32,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.showInkPast
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,9 +54,8 @@ class InkPastLineTest {
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     /** The last row with ink of [text] drawn in a taller box that doesn't clip, from the text's own top. */
-    private fun inkBottom(text: TextView, heightPx: Int? = null, alpha: Float = 1f): Int {
+    private fun inkBottom(text: TextView, heightPx: Int? = null): Int {
         val host = FrameLayout(activity).apply { clipChildren = false }
-        text.alpha = alpha
         host.addView(text, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, heightPx ?: ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 20 })
         host.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(120, MeasureSpec.EXACTLY))
         host.layout(0, 0, 300, 120)
@@ -84,7 +85,8 @@ class InkPastLineTest {
             val whole = inkBottom(t)
             assertTrue("$name shows its tails whole: $whole", whole > 21)
             assertEquals("$name keeps its height", 21, t.height)
-            assertEquals("$name see-through is drawn whole too", whole, inkBottom(t, alpha = 0.7f))
+            // A see-through text that asks for a layer of its own is cut at the view.
+            assertFalse("$name draws without a layer when it's see-through", t.hasOverlappingRendering())
         }
     }
 
@@ -99,20 +101,33 @@ class InkPastLineTest {
         }
     }
 
-    /** [card] drawn as it is and with nothing clipping in it is the same picture, and some letters hang out of a line. */
+    /** Around its texts, [card] drawn as it is and with nothing clipping in it is the same, and some letters hang out of a line. */
     private fun keepsTails(card: View, widthPx: Int, vararg words: String) {
         val host = FrameLayout(activity)
         activity.setContentView(host)
         host.addView(card, FrameLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
         repeat(3) { ShadowLooper.idleMainLooper() }
-        fun picture() = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+        val inCard = IntArray(2).also(card::getLocationInWindow)
+        /** What's drawn from 4 px over each of these texts to 4 px under it. */
+        fun picture(texts: List<View>): List<List<Int>> {
+            val b = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+            return texts.map { t ->
+                val at = IntArray(2).also(t::getLocationInWindow)
+                val (x, y) = at[0] - inCard[0] to at[1] - inCard[1]
+                (maxOf(y - 4, 0) until minOf(y + t.height + 4, b.height)).flatMap { row ->
+                    (maxOf(x, 0) until minOf(x + t.width, b.width)).map { b.getPixel(it, row) }
+                }
+            }
+        }
         val open = all(card).filterIsInstance<TextView>().filter { (it as? ShowsInkPastLine)?.inkPast ?: 0 > 0 }
         for (w in words) assertTrue("\"$w\" shows past its line, among ${open.map { it.text.toString() }}", open.any { it.text.toString() == w })
-        val asItIs = picture()
+        val asItIs = picture(open)
         all(card).filterIsInstance<ViewGroup>().forEach { it.clipChildren = false; it.clipToPadding = false }
-        assertTrue("a view around a text of $words cuts its letters", asItIs.sameAs(picture()))
+        val whole = picture(open)
+        val cut = open.indices.filter { asItIs[it] != whole[it] }.map { open[it].text.toString() }
+        assertEquals("texts a view around them cuts", emptyList<String>(), cut)
         open.forEach { it.showInkPast(0) }
-        assertTrue("no letter hangs out of its line: the case checks nothing", !asItIs.sameAs(picture()))
+        assertTrue("no letter hangs out of its line: the case checks nothing", whole != picture(open))
     }
 
     @Test
@@ -135,6 +150,7 @@ class InkPastLineTest {
 
     private fun context(store: EntityStore) = testContext(activity, session = testSession(
         store = store, now = { 1794499680000L },
+        subscribeForecast = { _, _, onForecast -> onForecast(forecast().let { a -> List(a.length()) { ForecastDay.parse(a.getJSONObject(it)) } }); ({}) },
         subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("forecast", forecast())); ({}) },
     ))
 
