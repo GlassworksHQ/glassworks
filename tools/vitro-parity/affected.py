@@ -132,7 +132,7 @@ SMOKE = (
 # Every screen depends on these: a change draws the whole corpus. The rest of what changes.py's vitro_parity rule
 # matches is either Vitro's own code (decided above), the corpus, or host-only harness parts (HOST_ONLY).
 DEVICE_WIDE = (
-    ".github/workflows", ".github/actions", "tools/ci",
+    ".github/workflows/pr.yml", ".github/actions", "tools/ci",
     "settings.gradle.kts", "build.gradle.kts", "gradle.properties", "gradle", "build-logic",
     "core/src/main", "core/build.gradle.kts",
     "engines",  # what isn't Vitro's main Kotlin or the corpus, taken back out below
@@ -990,7 +990,7 @@ def corpus_change(sel, path, cases, device_known, ref_provenance_only=None):
         sel.everything(f"`{rel}`: every case reads it")
 
 
-def plan(sel, cases):
+def plan(sel, cases, *, pr_no_full=False):
     """{mode: full|selected|skip, cases: [id], affected, smoke, affected_cases: [id], summary: [lines]}."""
     lines = ["### Device parity: which cases this pull request draws", ""]
     affected = {c: w for c, w in sel.affected.items() if c in cases and drawn(cases[c])}
@@ -1004,6 +1004,14 @@ def plan(sel, cases):
                 "summary": lines + reason_lines(sel)}
     smoke = [c for c in sel.smoke if c not in affected]
     ids = sorted(affected) + smoke
+    if sel.full and pr_no_full:
+        lines += [f"**{len(ids)} case(s) (shared change on a PR):** {sel.full}. "
+                  f"Drawing {len(affected)} directly affected case(s) and {len(smoke)} from the smoke set instead of "
+                  "the whole corpus. Add the `device-full` label to run all screens; the nightly run covers the full corpus.", ""]
+        if not_drawn:
+            lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw: " + ", ".join(not_drawn[:20]), ""]
+        return {"mode": "selected", "cases": ids, "affected": len(affected), "smoke": len(smoke),
+                "affected_cases": sorted(affected), "summary": lines + reason_lines(sel)}
     if sel.full:
         return {"mode": "full", "cases": [],
                 "affected": 0, "smoke": 0, "affected_cases": [],
@@ -1151,6 +1159,7 @@ def main(argv=None):
     source.add_argument("--full", metavar="REASON", help="plan the entire device corpus without a diff")
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--full-label", action="store_true", help="the PR has the device-full label: draw everything")
+    ap.add_argument("--pr-no-full", action="store_true", help="on a PR without device-full, run affected + smoke instead of full for shared changes")
     ap.add_argument("--json", action="store_true", help="emit mode and case IDs for plan-screens.mjs --matrix")
     ap.add_argument("--github-output")
     ap.add_argument("--summary")
@@ -1184,7 +1193,7 @@ def main(argv=None):
         sel = choose(changes, cases, kotlin=kotlin, device_known=lambda: device_known_diff(a.base, a.head),
                      native_options=lambda: native_options_diff(a.base, a.head),
                      ref_provenance_only=is_prov_only, full_label=a.full_label)
-    p = plan(sel, cases)
+    p = plan(sel, cases, pr_no_full=bool(changes is not None and a.pr_no_full and not a.full_label))
     text = "\n".join(p["summary"]) + "\n"
     print(json.dumps({"mode": p["mode"], "cases": p["cases"]}) if a.json else text)
     if a.summary:
