@@ -78,7 +78,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const ctx = {
     window, document, console,
     location: { origin, pathname, search: search ?? (externalAuth ? "?external_auth=1" : "") },
-    URLSearchParams,
+    URL, URLSearchParams,
     TextEncoder,
     localStorage: {
       get length() { storageReads++; return Object.keys(items).length; },
@@ -1356,7 +1356,7 @@ test("the sidebar hold waits for ha-sidebar to render, and a frame never sends i
 
 test("moreInfo opens the entity's dialog with Home Assistant's own event", () => {
   const p = page({ hui: true });
-  p.send({ type: "moreInfo", entityId: "sensor.washer_state" });
+  p.send({ type: "moreInfo", entityId: "sensor.washer_state", base: "https://homeassistant.local" });
   const e = p.events.find((x) => x.type === "hass-more-info");
   assert.ok(e, "the event Home Assistant's more-info mixin listens for");
   assert.deepEqual({ ...e.detail }, { entityId: "sensor.washer_state" });
@@ -1366,13 +1366,26 @@ test("moreInfo opens the entity's dialog with Home Assistant's own event", () =>
 
 test("moreInfo does nothing before Home Assistant is on the page, in a frame, or without an entity", () => {
   const early = page();
-  early.send({ type: "moreInfo", entityId: "sensor.washer_state" });
+  early.send({ type: "moreInfo", entityId: "sensor.washer_state", base: "https://homeassistant.local" });
   assert.deepEqual(early.events.filter((x) => x.type === "hass-more-info"), []);
   const inFrame = page({ hui: true, frame: true });
-  inFrame.send({ type: "moreInfo", entityId: "sensor.washer_state" });
+  inFrame.send({ type: "moreInfo", entityId: "sensor.washer_state", base: "https://homeassistant.local" });
   assert.deepEqual(inFrame.events.filter((x) => x.type === "hass-more-info"), []);
   const none = page({ hui: true });
-  none.send({ type: "moreInfo" });
-  none.send({ type: "moreInfo", entityId: "" });
+  none.send({ type: "moreInfo", base: "https://homeassistant.local" });
+  none.send({ type: "moreInfo", entityId: "", base: "https://homeassistant.local" });
   assert.deepEqual(none.events.filter((x) => x.type === "hass-more-info"), []);
+});
+
+test("moreInfo is for the panel's own Home Assistant only", () => {
+  const opened = (opts, base) => {
+    const p = page({ hui: true, ...opts });
+    p.send({ type: "moreInfo", entityId: "sensor.washer_state", ...(base === undefined ? {} : { base }) });
+    return p.events.filter((x) => x.type === "hass-more-info").length;
+  };
+  assert.equal(opened({}, "https://homeassistant.local/lovelace/0"), 1);
+  assert.equal(opened({ origin: "https://example.com" }, "https://homeassistant.local"), 0);
+  assert.equal(opened({}, "https://homeassistant.local:8123"), 0);
+  assert.equal(opened({}, undefined), 0);
+  assert.equal(opened({}, "not an address"), 0);
 });

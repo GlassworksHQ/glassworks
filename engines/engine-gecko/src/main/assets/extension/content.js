@@ -678,8 +678,10 @@
   // Home Assistant's own `hass-more-info` event, which its more-info mixin listens for on <home-assistant>: the dialog
   // opens over whatever shows. An address with ?more-info-entity-id= opens it too, but needs the page's path and
   // leaves one more step in the history for Back (measured on the 2026.11 and 2026.12 frontends).
+  // Only on the panel's own Home Assistant (`base`): another site may have a <home-assistant> of its own.
   portListeners.push((m) => {
     if (!m || m.type !== "moreInfo" || window !== window.top || typeof m.entityId !== "string" || !m.entityId) return;
+    try { if (new URL(m.base).origin !== location.origin) return; } catch (e) { return; }
     const ha = document.querySelector("home-assistant");
     if (!ha) return;
     try {

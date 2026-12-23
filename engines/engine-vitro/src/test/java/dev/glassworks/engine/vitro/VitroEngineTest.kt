@@ -1046,6 +1046,21 @@ class VitroEngineTest {
         assertEquals("no second sheet over it", follows, server.commands("subscribe_entities").size)
     }
 
+    /** Asked while the native dashboard still shows, with the change to Home Assistant's page already queued. */
+    @Test
+    fun moreInfoFromTheHostGoesToThePageInFrontAsItOpens() {
+        val page = readyPage()
+        awaitMain("entity subscription") { server.commands("subscribe_entities").any { it.has("entity_ids") } }
+        idle()
+        val follows = server.commands("subscribe_entities").size
+        val msg = JSONObject().put("type", "moreInfo").put("entityId", "update.hallway_display_firmware")
+        page.post(JSONObject().put("type", "navigate").put("url", "$base/config/dashboard"))
+        page.post(msg)
+        idle()
+        assertEquals(1, fallback.pages.single().posted.count { it === msg })
+        assertEquals("no native sheet over it", follows, server.commands("subscribe_entities").size)
+    }
+
     @Test
     fun anAddressTheHostRedirectsIsLoadedInsteadAndAboutBlankIsDropped() {
         val page = openPage(vitro())

@@ -1002,6 +1002,58 @@ class NotificationOverlayTest {
         assertTrue("${bounds(after)} clear of $dock", bounds(after).left >= dock.right || bounds(after).top >= dock.bottom)
     }
 
+    /** CodeRabbit on #3969: updates that come faster than the picture loads left the card without one. */
+    @Test
+    fun aLiveCardKeepsItsPictureThroughUpdates() {
+        val png = java.io.ByteArrayOutputStream().also {
+            android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        val asked = java.util.concurrent.LinkedBlockingQueue<String>()
+        val answers = java.util.concurrent.Semaphore(0)
+        val root = overlay.parent as FrameLayout
+        val o = NotificationOverlay(root.context, hub, images = dev.glassworks.notifications.NotificationImages { url ->
+            asked += url
+            answers.acquire()
+            dev.glassworks.notifications.ImageFetch.Ok(png, "image/png")
+        }, now = { t })
+        root.removeView(overlay)
+        root.addView(o, FrameLayout.LayoutParams(-1, -1))
+        o.dispatchWindowVisibilityChanged(View.VISIBLE)
+        hub.addListener { s -> o.update(s) }
+        fun print(percent: Int, camera: String = "printer") = center.handle("", "Print", """{"live_update":true,"tag":"print","image":"/api/camera_proxy/camera.$camera","progress":$percent,"progress_max":100}""")
+        fun settle() { Mockup.layout(root.rootView); shadowOf(Looper.getMainLooper()).idle(); Mockup.layout(root.rootView) }
+        fun picture() = views(o).any { it.isShown && it.javaClass.simpleName == "Rounded" }
+        fun until(what: String, ok: () -> Boolean) {
+            val end = System.currentTimeMillis() + 5_000
+            while (!ok()) { assertTrue(what, System.currentTimeMillis() < end); Thread.sleep(5); settle() }
+        }
+        fun next(): String { until("a picture is asked for") { asked.isNotEmpty() }; return asked.remove() }
+        print(1)
+        settle()
+        views(o).first { it.isShown && it.contentDescription?.startsWith("Print") == true }.performClick()
+        settle()
+        assertTrue(next().endsWith("camera.printer"))
+        // The update comes first, then the picture asked for before it.
+        print(2); settle()
+        assertTrue("one at a time", asked.isEmpty())
+        answers.release()
+        until("the picture is there") { picture() }
+        assertTrue("then the update's", next().endsWith("camera.printer"))
+        print(3); settle()
+        assertTrue("it stays while the next one loads", picture())
+        answers.release(2)
+        assertTrue(next().endsWith("camera.printer"))
+        settle()
+        // Another address: the old picture isn't its.
+        print(4, camera = "door"); settle()
+        assertFalse("not the other camera's picture", picture())
+        assertTrue(next().endsWith("camera.door"))
+        answers.release()
+        until("the new address's picture") { picture() }
+        Thread.sleep(50); settle()
+        assertTrue("nothing changed: nothing more to load", asked.isEmpty())
+    }
+
     @Test
     fun anOverlayMadeLaterShowsWhatIsAlreadyThere() {
         live("Washer", "washer")

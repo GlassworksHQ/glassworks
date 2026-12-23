@@ -523,7 +523,7 @@ open class MainActivity : Activity() {
         override fun openMoreInfo(entityId: String) {
             userActivity()
             hideMenu()
-            page?.post(JSONObject().put("type", "moreInfo").put("entityId", entityId))
+            page?.post(JSONObject().put("type", "moreInfo").put("entityId", entityId).put("base", prefs.haBase))
         }
         override fun post(block: () -> Unit) { handler.post(block) }
     }

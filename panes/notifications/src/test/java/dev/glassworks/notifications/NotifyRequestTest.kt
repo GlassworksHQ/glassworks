@@ -19,7 +19,7 @@ class NotifyRequestTest {
         (NotifyRequest.parse(message, title, data, ha) as NotifyCommand.Post).notification
 
     private fun refused(data: String, message: String = "m", base: String? = ha): String =
-        assertThrows(IllegalArgumentException::class.java) { NotifyRequest.parse(message, "t", data, base) }.message!!
+        assertThrows(IllegalArgumentException::class.java) { NotifyRequest.parse(message, "t", data, base, wallMs = wall) }.message!!
 
     @Test
     fun aPlainNotification() {

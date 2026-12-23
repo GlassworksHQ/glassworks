@@ -99,6 +99,16 @@ class PaneOverlaysTest {
         }
     }
 
+    /** The page checks that it is that Home Assistant before it opens More Info (content.js). */
+    @Test fun moreInfoNamesThePanelsHomeAssistant() = GeckoPinHarness(prefs = { it.urlSetting = dash }).use { h ->
+        val port = h.connect(dash)
+        h.rootChildren().filterIsInstance<NotificationOverlay>().single().onMoreInfo!!("sensor.washer")
+        h.idle()
+        val asked = port.posted.single { it.optString("type") == "moreInfo" }
+        assertEquals("sensor.washer", asked.getString("entityId"))
+        assertEquals("http://homeassistant.local:8123", asked.getString("base"))
+    }
+
     @Suppress("DEPRECATION")
     @Test fun backWithNothingToGoBackToKeepsTheKioskOpen() = GeckoPinHarness(prefs = { it.urlSetting = dash }).use { h ->
         // The kiosk never leaves on Back (#1001): with no history, layer or menu to close, Back does nothing at all.

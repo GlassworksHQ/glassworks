@@ -144,6 +144,7 @@ class NotificationOverlay(
     private var behind: Bitmap? = null
     /** Where the page was last put for a half view. */
     private var placed: Rect? = null
+    /** By [Entry.activity], so a live activity keeps its picture through its updates. */
     private val pictures = HashMap<Long, Picture>()
     private val loading = HashSet<Long>()
     private val worker: ExecutorService by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "s1-notify-img").apply { isDaemon = true } } }
@@ -170,8 +171,8 @@ class NotificationOverlay(
     private val sheetLayer = FrameLayout(context)
     private val live = LiveActivities(this)
 
-    /** A picture loaded for an entry, or why not. */
-    private class Picture(val bitmap: Bitmap?, val reason: (() -> String)?)
+    /** The picture at [url], or why not, as loaded for the entry [id]. */
+    private class Picture(val id: Long, val url: String, val bitmap: Bitmap?, val reason: (() -> String)? = null)
 
     init {
         clipChildren = false
@@ -203,7 +204,7 @@ class NotificationOverlay(
     fun update(s: NotificationsHub.State) {
         val before = state
         state = s
-        pictures.keys.retainAll(s.list.map { it.id }.toSet())
+        pictures.keys.retainAll(s.list.map { it.activity }.toSet())
         val onlyLive = before != s && drawnScreenOn == screenOn() && before.page == s.page && before.cards == s.cards &&
             before.doNotDisturb == s.doNotDisturb && before.list.filter { !it.isLive } == s.list.filter { !it.isLive }
         if (onlyLive) renderLive() else render()
@@ -769,9 +770,10 @@ class NotificationOverlay(
     }
 
     internal fun picture(e: Entry): View {
-        val p = pictures[e.id]
+        val p = loaded(e)
+        // An update may bring a new picture at the same address: the last one stays until that is here.
+        if (p?.id != e.id) load(e)
         if (p?.bitmap != null) return Rounded(context, p.bitmap)
-        if (p == null) load(e)
         return g.text(14f, MU).apply {
             text = p?.reason?.invoke()?.let { notificationText("notifications.noPicture", "it" to it) } ?: ""
             gravity = Gravity.CENTER
@@ -780,19 +782,23 @@ class NotificationOverlay(
         }
     }
 
+    /** The last picture loaded from the address [e] names now, null for none yet. */
+    private fun loaded(e: Entry) = pictures[e.activity]?.takeIf { it.url == e.notification.image }
+
+    /** One at a time for an activity: updates that come faster than pictures load don't pile up, and the last is loaded. */
     private fun load(e: Entry) {
         val url = e.notification.image ?: return
         val src = images ?: return
-        if (!loading.add(e.id)) return
+        if (!loading.add(e.activity)) return
         val width = px(CARD_DP - 40f)
         worker.execute {
             val p = when (val r = src.fetch(url)) {
-                is ImageFetch.Ok -> decode(r.bytes, width)?.let { Picture(it, null) } ?: Picture(null) { notificationText("notifications.unreadable") }
-                is ImageFetch.Failed -> Picture(null) { r.reason }
+                is ImageFetch.Ok -> decode(r.bytes, width)?.let { Picture(e.id, url, it) } ?: Picture(e.id, url, null) { notificationText("notifications.unreadable") }
+                is ImageFetch.Failed -> Picture(e.id, url, null) { r.reason }
             }
             main.post {
-                loading.remove(e.id)
-                if (!detached && state.list.any { it.id == e.id }) { pictures[e.id] = p; if (e.isLive) renderLive() else render() }
+                loading.remove(e.activity)
+                if (!detached && state.list.any { it.activity == e.activity }) { pictures[e.activity] = p; if (e.isLive) renderLive() else render() }
             }
         }
     }
@@ -886,7 +892,7 @@ class NotificationOverlay(
                 if (n.url != null && !e.isLive) addView(g.text(13.5f, TX, Inter.MEDIUM).apply { text = notificationText("notifications.openPage") })
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        pictures[e.id]?.bitmap?.let { addView(Rounded(context, it), LinearLayout.LayoutParams(px(84f), px(56f)).apply { marginStart = px(12f) }) }
+        loaded(e)?.bitmap?.let { addView(Rounded(context, it), LinearLayout.LayoutParams(px(84f), px(56f)).apply { marginStart = px(12f) }) }
     }
 
     // ------------------------------------------------------------------ pieces

@@ -140,6 +140,8 @@ data:
 
 `image`, `actions`, `url`, `sound`, and `timeout` work here too, and numbers can be strings, which is what templates produce. A live activity is silent unless you name a `sound`, and it never wakes the screen, whatever its `priority`. The exception is `critical`: it always shows as a full alert, because an alarm should never shrink to a badge.
 
+Update your panels before you send them live activities. An older Glassworks version shows every update as an ordinary notification, and opens a `url` by itself instead of waiting for a tap.
+
 ### What you can do with a badge
 
 | Gesture | On a badge | On the expanded card |
