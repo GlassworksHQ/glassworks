@@ -117,9 +117,11 @@ internal class BubbleTextLine(
     }
 
     /** Its text's width on one line as GeckoView measures it, px (its `max-content` width). */
-    fun naturalWidth(): Float {
+    fun naturalWidth(): Float = geckoWidth(wholeText.toString())
+
+    private fun geckoWidth(text: String): Float {
         val au = GeckoTextCut.appUnitsPerDevPx(ctx.dp)
-        return GeckoTextCut.cachedAdvances(wholeText.toString(), paint, au).sum() / au.toFloat()
+        return GeckoTextCut.cachedAdvances(text, paint, au).sum() / au.toFloat()
     }
 
     /** The same of what it holds where it doesn't fit: twice the text and its separator as it scrolls, in the scroll port's frame ([portShift]). */
@@ -142,7 +144,7 @@ internal class BubbleTextLine(
         val p = paint
         if (t !== widthOf || p.textSize != widthSize || p.typeface !== widthFace) {
             widthPx = p.measureText(t?.toString().orEmpty())
-            sepPx = p.measureText(SEP)
+            sepPx = geckoWidth(SEP)
             contentPx = naturalWidth()
             widthOf = t; widthSize = p.textSize; widthFace = p.typeface
         }
