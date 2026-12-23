@@ -419,6 +419,28 @@ class ButtonCardViewTest {
         assertEquals(calls.toString(), 1, calls.size)
     }
 
+    /** `_finishSetup` puts its default under the card's own keys: a `tap_action` that's there is the card's, even empty (#3645). */
+    @Test
+    fun aTapActionThatIsNotAnActionDoesNothing() {
+        put("light.desk_lamp", "on", "friendly_name" to "Desk lamp")
+        fun taps(rest: String, templates: String = "{}"): List<String> {
+            val merged = dev.glassworks.engine.vitro.cards.ButtonCardTemplates.expand(
+                JSONObject("""{"type": "custom:button-card", "entity": "light.desk_lamp"$rest}"""), JSONObject(templates))!!
+            val surface = button(merged.toString()).getChildAt(0)
+            calls.clear()
+            surface.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            return calls.toList()
+        }
+        assertEquals("no tap_action: the default", 1, taps("").size)
+        for (action in listOf("null", "\"none\"", "\"\"", "\"toggle\"", "{}", "{\"action\": null}", "[]", "true")) {
+            assertEquals(action, emptyList<String>(), taps(""", "tap_action": $action"""))
+        }
+        val template = """{"dim": {"tap_action": {"action": "call-service", "service": "light.turn_off"}}}"""
+        assertEquals("a template's action", 1, taps(""", "template": "dim"""", template).size)
+        assertEquals("blanked by the card", emptyList<String>(), taps(""", "template": "dim", "tap_action": null""", template))
+    }
+
     @Test
     fun aReleaseOutsideTheCardDoesNotSwallowTheNextClick() {
         put("light.desk_lamp", "on", "friendly_name" to "Desk lamp")

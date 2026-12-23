@@ -656,7 +656,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     /** One of the card's actions as Vitro runs it, with the entity it acts on, or null when it does nothing. */
     private fun actionFor(key: String, default: JSONObject?): Pair<ActionConfig, String?>? {
-        val a = raw.optJSONObject(key) ?: default ?: return null
+        // `_finishSetup` spreads the card over its default: a key that's there, blank or not an action, runs nothing.
+        val a = (if (raw.has(key)) raw.optJSONObject(key) else default) ?: return null
         val type = a.optString("action", "")
         if (type.isEmpty() || type == "none") return null
         // A PIN- or password-protected action only runs in an island, where button-card asks for it. A card that stays
