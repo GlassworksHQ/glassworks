@@ -106,7 +106,7 @@ internal class BubblePopUpSheet(
     init {
         addView(scrim, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(shell)
-        shell.setPaneTitle(raw.text("name")?.let(dev.glassworks.engine.vitro.compat.ButtonCardCompat::decodeText) ?: raw.text("entity")?.let { ctx.store[it]?.friendlyName ?: it } ?: popUp.hash.removePrefix("#"))
+        shell.setPaneTitle(raw.text("name")?.let(dev.glassworks.engine.vitro.compat.ButtonCardCompat::decodeName) ?: raw.text("entity")?.let { ctx.store[it]?.friendlyName ?: it } ?: popUp.hash.removePrefix("#"))
     }
 
     /** `_hasHeaderContent` (create.js): without an entity, a name, an icon or a sub-button the header holds the close button alone. */

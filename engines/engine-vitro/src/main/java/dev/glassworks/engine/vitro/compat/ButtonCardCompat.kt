@@ -138,9 +138,10 @@ internal object ButtonCardCompat {
     /** Names, labels and states show as HTML in button-card (`unsafeHTML`): text only is drawn natively. */
     private fun checkTexts(o: JSONObject, prefix: String?, reasons: MutableSet<String>) {
         for (k in listOf("name", "label", "state_display")) {
-            val v = o.opt(k) as? String ?: continue
-            if (ButtonCardJs.isJs(v)) continue
-            if (isHtml(v)) reasons += "button-card `${prefix.orEmpty()}$k` holds HTML"
+            // The name picker's `text` parts, one or a list, go into the same HTML.
+            val parts = o.opt(k).let { v -> if (v is JSONArray && k == "name") List(v.length()) { v.opt(it) } else listOf(v) }
+            val texts = parts.map { if (it is JSONObject && k == "name") it.opt("text") else it }.filterIsInstance<String>()
+            if (texts.any { !ButtonCardJs.isJs(it) && isHtml(it) }) reasons += "button-card `${prefix.orEmpty()}$k` holds HTML"
         }
     }
 
@@ -160,9 +161,10 @@ internal object ButtonCardCompat {
     )
 
     /** HTML the browser would parse: a tag, or a character reference Vitro doesn't decode. */
-    fun isHtml(s: String): Boolean = TAG.containsMatchIn(s) || UNREAD_REF.containsMatchIn(s)
+    fun isHtml(s: String): Boolean = TAG.containsMatchIn(s) || UNREAD_REF.containsMatchIn(s) ||
+        ENTITY_REF.findAll(s).any { decodeEntity(it.value) == null }
 
-    /** `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&nbsp;` and numeric references, as the browser decodes them. */
+    /** `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&nbsp;` and numeric references, as the browser decodes them; null for any other. */
     fun decodeEntity(ref: String): String? {
         val body = ref.removePrefix("&").removeSuffix(";")
         return when {
@@ -172,15 +174,21 @@ internal object ButtonCardCompat {
         }
     }
 
-    /** The character a browser shows for [code]: U+FFFD where there's none, and Windows' own for the codes 128 to 159. */
-    private fun character(code: Int?): String = when (code) {
-        null, 0, in 0xD800..0xDFFF -> "\uFFFD"
-        in 0x80..0x9F -> String(byteArrayOf(code.toByte()), charset("windows-1252")).takeIf { it != "\uFFFD" } ?: code.toChar().toString()
-        in 0..Character.MAX_CODE_POINT -> String(Character.toChars(code))
-        else -> "\uFFFD"
+    /** The character a browser shows for the number [code], Windows' own for 128 to 159; null for 0, half a surrogate pair, one past U+10FFFF or too long to read. */
+    private fun character(code: Int?): String? = when (code) {
+        in 0x80..0x9F -> String(byteArrayOf(code!!.toByte()), charset("windows-1252")).takeIf { it != REPLACEMENT } ?: code.toChar().toString()
+        in 1..0xD7FF, in 0xE000..Character.MAX_CODE_POINT -> String(Character.toChars(code!!))
+        else -> null
     }
 
+    /** What a browser shows for a number no character has. */
+    private const val REPLACEMENT = "\uFFFD"
+
+    /** A reference to no character stays as it's written. */
     fun decodeText(s: String): String = ENTITY_REF.replace(s) { m -> decodeEntity(m.value) ?: m.value }
+
+    /** A Bubble card's own name, where one shows as a browser shows it. */
+    fun decodeName(s: String): String = ENTITY_REF.replace(s) { m -> decodeEntity(m.value) ?: REPLACEMENT }
 
     private fun checkCustomFields(o: JSONObject, where: String, reasons: MutableSet<String>) {
         val fields = o.optJSONObject("custom_fields") ?: return

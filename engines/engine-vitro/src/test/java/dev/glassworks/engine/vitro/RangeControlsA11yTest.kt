@@ -168,7 +168,7 @@ class RangeControlsA11yTest {
     fun kelvinSlidersReadInKelvin() {
         val kelvin = ColorTempSliderView(activity, 2000, 6500).apply { setKelvin(2700) }
         attach(kelvin, 100, 300)
-        assertEquals("2700 K", kelvin.node().stateDescription?.toString())
+        assertEquals("2,700\u00A0K", kelvin.node().stateDescription?.toString())
         val bar = HaColorTempBarView(context()) {}.apply { bind(2000, 6500, 2700, active = true, disabled = false) }
         attach(bar, 300, 42)
         assertEquals("2700 K", bar.node().stateDescription?.toString())

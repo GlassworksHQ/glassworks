@@ -2294,39 +2294,87 @@
       }
     },
     "picture-entity": {
-      "keys": {
-        "entity": {"entity": ["*"]},
-        "name": "@name",
-        "image": "@mediaImageUrl",
-        "camera_image": {"entity": ["camera"]},
-        "camera_view": {"values": ["auto", "live"]},
-        "state_filter": "any",
-        "aspect_ratio": "@aspectRatio",
-        "fit_mode": {"values": ["cover", "contain", "fill"]},
-        "show_name": "@displayFlag",
-        "show_state": "@displayFlag",
-        "show_entity_picture": {"values": [false]},
-        "tap_action": "@action",
-        "hold_action": "@action",
-        "double_tap_action": "@action"
+      "by": "camera_view",
+      "default": "auto",
+      "cases": {
+        "auto": {
+          "keys": {
+            "entity": {"entity": ["*"]},
+            "name": "@name",
+            "image": "@mediaImageUrl",
+            "camera_image": {"entity": ["camera"]},
+            "camera_view": {"values": ["auto"]},
+            "state_filter": {"anyOf": [{"keys": {}, "others": "@cssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
+            "aspect_ratio": "@aspectRatio",
+            "fit_mode": {"values": ["cover", "contain", "fill"]},
+            "show_name": "@displayFlag",
+            "show_state": "@displayFlag",
+            "show_entity_picture": {"values": [false]},
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        },
+        "live": {
+          "keys": {
+            "entity": {"entity": ["*"]},
+            "name": "@name",
+            "image": "@mediaImageUrl",
+            "camera_image": {"entity": ["camera"]},
+            "camera_view": {"values": ["live"]},
+            "state_filter": {"anyOf": [{"keys": {}, "others": "@safeCssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
+            "aspect_ratio": "@aspectRatio",
+            "fit_mode": {"values": ["cover", "contain", "fill"]},
+            "show_name": "@displayFlag",
+            "show_state": "@displayFlag",
+            "show_entity_picture": {"values": [false]},
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        }
       }
     },
     "picture-glance": {
-      "keys": {
-        "title": "text",
-        "entities": {"list": "@pictureGlanceEntity"},
-        "image": "@mediaImageUrl",
-        "camera_image": {"entity": ["camera"]},
-        "camera_view": {"values": ["auto", "live"]},
-        "entity": {"entity": ["*"]},
-        "state_filter": "any",
-        "aspect_ratio": "@aspectRatio",
-        "fit_mode": {"values": ["cover", "contain", "fill"]},
-        "show_state": {"values": [true, false]},
-        "force_dialog": "@displayFlag",
-        "tap_action": "@action",
-        "hold_action": "@action",
-        "double_tap_action": "@action"
+      "by": "camera_view",
+      "default": "auto",
+      "cases": {
+        "auto": {
+          "keys": {
+            "title": "text",
+            "entities": {"list": "@pictureGlanceEntity"},
+            "image": "@mediaImageUrl",
+            "camera_image": {"entity": ["camera"]},
+            "camera_view": {"values": ["auto"]},
+            "entity": {"entity": ["*"]},
+            "state_filter": {"anyOf": [{"keys": {}, "others": "@cssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
+            "aspect_ratio": "@aspectRatio",
+            "fit_mode": {"values": ["cover", "contain", "fill"]},
+            "show_state": {"values": [true, false]},
+            "force_dialog": "@displayFlag",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        },
+        "live": {
+          "keys": {
+            "title": "text",
+            "entities": {"list": "@pictureGlanceEntity"},
+            "image": "@mediaImageUrl",
+            "camera_image": {"entity": ["camera"]},
+            "camera_view": {"values": ["live"]},
+            "entity": {"entity": ["*"]},
+            "state_filter": {"anyOf": [{"keys": {}, "others": "@safeCssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
+            "aspect_ratio": "@aspectRatio",
+            "fit_mode": {"values": ["cover", "contain", "fill"]},
+            "show_state": {"values": [true, false]},
+            "force_dialog": "@displayFlag",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        }
       }
     },
     "picture-elements": {"keys": {"image": "@mediaImageUrl", "aspect_ratio": "@aspectRatio", "elements": {"list": "@pictureElement"}}},
@@ -2439,6 +2487,10 @@
     "energy-devices-detail-graph": {"keys": {"expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
     "energy-devices-graph": {"keys": {"modes": {"list": {"values": ["bar", "pie"]}}, "hide_compound_stats": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
     "power-sources-graph": {"keys": {"show_legend": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-sources-table": {"keys": {"types": {"list": {"values": ["grid", "solar", "battery", "home", "gas", "water"]}}, "show_only_totals": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-grid-balance": {"keys": {"title": "text", "collection_key": "@energyKey"}},
+    "energy-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "power-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
     "home-summary": {
       "keys": {
         "summary": {"values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "energy", "persons"]},

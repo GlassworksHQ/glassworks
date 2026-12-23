@@ -119,11 +119,11 @@ const FE = "src/panels/lovelace";
 const BUILTIN_CARDS = [
   "alarm-panel", "alert", "area", "button", "calendar", "clock", "conditional", "date", "discovered-devices",
   "empty-state", "energy-carbon-consumed-gauge", "energy-compare", "energy-date-selection", "energy-devices-detail-graph", "energy-devices-graph",
-  "energy-distribution", "energy-gas-graph", "energy-grid-neutrality-gauge", "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge",
-  "energy-solar-graph", "energy-usage-graph", "energy-water-graph", "entities", "entity", "entity-button", "entity-filter", "gauge", "glance", "grid",
+  "energy-distribution", "energy-gas-graph", "energy-grid-balance", "energy-grid-neutrality-gauge", "energy-sankey", "energy-self-sufficiency-gauge",
+  "energy-solar-consumed-gauge", "energy-solar-graph", "energy-sources-table", "energy-usage-graph", "energy-water-graph", "entities", "entity", "entity-button", "entity-filter", "gauge", "glance", "grid",
   "heading", "history-graph", "home-summary", "horizontal-stack", "humidifier", "iframe", "light", "logbook",
   "markdown", "media-control", "picture", "picture-elements", "picture-entity", "picture-glance",
-  "plant-status", "power-sources-graph", "repairs", "section", "sensor", "shopping-list", "shortcut", "starting", "statistic",
+  "plant-status", "power-sankey", "power-sources-graph", "repairs", "section", "sensor", "shopping-list", "shortcut", "starting", "statistic",
   "statistics-graph", "thermostat", "tile", "todo-list", "toggle-group", "updates", "vertical-stack",
   "weather-forecast",
 ];

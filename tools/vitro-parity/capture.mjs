@@ -1351,6 +1351,8 @@ async function capture() {
             const collections = `(() => { const k = document.querySelector('home-assistant')?.hass?.connection; return k ? Object.keys(k).filter((x) => x.startsWith('_energy_')).map((x) => k[x]) : []; })()`;
             await page.waitForFunction(`${collections}.length && ${collections}.every((x) => x.state)`, null, { timeout: 15000 });
             await page.evaluate(`${collections}.forEach((x) => { x.setCompare(${JSON.stringify(c.energy_compare)}); x.refresh(); })`);
+            // It stays on in the page's collection, which another case's card would find: the next case gets a page of its own.
+            loaded = false;
           }
           if (resources.length) {
             // As HA's loadLovelaceResources does for `type: css`: a <link rel=stylesheet> in <head>, per resource.

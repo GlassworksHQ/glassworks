@@ -35,7 +35,12 @@ import kotlin.math.min
 internal fun EnergyColor.of(theme: ResolvedTheme): Int = graph?.let { HaGraphColors.byIndex(theme, it) } ?: (Color.BLACK or of(theme.dark) { name ->
     // The color of one of several is only the theme's own; the base has HA's default.
     val key = name.removePrefix("--")
-    if (name == prop) theme.color(key) else theme.vars[key]?.let(ThemeResolver::parseColor)
+    when {
+        name != prop -> theme.vars[key]?.let(ThemeResolver::parseColor)
+        // HA's default is the disabled text's color.
+        key == "state-unavailable-color" && key !in theme.vars -> theme.disabledTextColor
+        else -> theme.color(key)
+    }
 })
 
 /**

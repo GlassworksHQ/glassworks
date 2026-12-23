@@ -330,6 +330,26 @@ class ParityWrapTest {
         assertTrue(earlier, "line 2" in earlier && "(2 line(s) vs 2)" in earlier)
     }
 
+    /** A view that cuts its own text holds the "…" and nothing after it (GeckoWrapText): the matched text is longer than what it holds (#3798). */
+    @Test
+    fun aClampThatHoldsItsOwnEllipsisIsComparedByWhatItShows() {
+        val whole = wholeBreaks(SENSOR, 190)
+        assertEquals("the setup: three lines", 2, whole.size)
+        val at = SENSOR.substring(0, whole[1]).trimEnd().length - 4
+        val tv = label(SENSOR.substring(0, at) + "…", 190)
+        layout()
+        assertEquals("the setup: two lines, broken where the whole text is", listOf(whole[0]), vitroBreaks(tv))
+        val h = height(tv, 3)
+        fun differs(breaks: List<Int> = whole, cut: Int = at) = wraps(measure(5, ha(SENSOR, h, breaks, lh = tv.lineHeight, shown = 2, cut = cut)))
+        assertEquals(emptyList<String>(), differs())
+        val line = differs(breaks = listOf(wordBefore(SENSOR, whole[0]), whole[1])).single()
+        assertTrue(line, "line 2" in line)
+        val ellipsis = differs(cut = at - 6).single()
+        assertTrue(ellipsis, "ellipsis follows" in ellipsis)
+        // HA's box holds the hidden third line too, whose half would be 8 px of offset.
+        assertEquals("its middle is the two lines' that show", 0.0, measure(5, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2, cut = at)).texts.single().dy!!, 1.0)
+    }
+
     @Test
     fun aClampVitroLosesFailsOnTheLineHaHides() {
         // Vitro drawing all three lines of a text HA clamps at two: the line nobody sees in HA shows in Vitro.

@@ -145,7 +145,7 @@ class BubbleCardView internal constructor(
     private val inPopUp = raw.opt("card_type") == "pop-up"
     private val buttonType: String = if (isMedia) "media-player" else raw.text("button_type") ?: if (config.entity != null) "switch" else "name"
     /** Bubble writes it as HTML: one with a tag is a web card's (`bubbleName`), the characters its references stand for show. */
-    private val ownName: String? = raw.text("name")?.let(ButtonCardCompat::decodeText)
+    private val ownName: String? = raw.text("name")?.let(ButtonCardCompat::decodeName)
     private val showName = raw.optBoolean("show_name", true)
     private val showIcon = raw.optBoolean("show_icon", true)
 
