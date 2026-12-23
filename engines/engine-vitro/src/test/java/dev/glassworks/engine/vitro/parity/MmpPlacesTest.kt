@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.text.Layout
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -65,7 +66,7 @@ class MmpPlacesTest {
                 val w = words.first { it.text.toString() == said }
                 val l = w.layout
                 val at = (0 until l.lineCount).maxByOrNull { l.getLineMax(it) }!!
-                val got = place(w, card).first + GeckoTextCentre.androidCentredLeft(l, l.width, w.paint, at) + w.textShiftPx + w.paint.measureText(hidden[said].orEmpty())
+                val got = place(w, card).first + GeckoTextCentre.androidCentredLeft(l, l.width, w.paint, at) + w.textShiftPx + Layout.getDesiredWidth(hidden[said].orEmpty(), w.paint)
                 assertEquals("'$said' in $id at $width", x, got.toDouble(), 0.15)
             }
         }
