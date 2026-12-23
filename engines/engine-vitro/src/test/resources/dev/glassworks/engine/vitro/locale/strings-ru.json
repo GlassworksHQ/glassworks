@@ -569,6 +569,7 @@
  "ui.panel.lovelace.views.unnamed_view": "Вид без названия",
  "ui.panel.lovelace.warning.attribute_not_numeric": "Атрибут {attribute} является нечисловым",
  "ui.panel.lovelace.warning.entity_non_numeric": "Объект не является числом: {entity}",
+ "ui.panel.lovelace.warning.entity_not_found": "Объект {entity} недоступен.",
  "ui.panel.lovelace.warning.entity_unavailable": "Объект \"{entity}\" сейчас недоступен",
  "ui.sidebar.edit_sidebar": "Редактирование боковой панели",
  "ui.sidebar.sidebar_toggle": "Развернуть или свернуть боковую панель"

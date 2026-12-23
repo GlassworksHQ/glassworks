@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.entityNotFoundWarning
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -39,6 +40,10 @@ internal interface SnapsInRow {
  * What it slides and sends is [SliderRowModel]'s; its slider is Home Assistant's own ([HaRowSlider]).
  */
 internal object SliderEntityRow {
+    /** The card's own words for an entity that isn't there. */
+    fun notFound(ctx: VitroCardContext, entityId: String): View =
+        entityNotFoundWarning(ctx, haUi("ui.panel.lovelace.warning.entity_not_found", "Entity not available: {entity}", "entity" to entityId))
+
     fun build(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): EntityRowControls.Control {
         val model = SliderRowModel(row.raw ?: JSONObject(), row.entity)
         val view = SliderRowView(ctx, model, row.entity, name, rowContentWidth)

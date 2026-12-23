@@ -569,6 +569,7 @@
  "ui.panel.lovelace.views.unnamed_view": "תצוגה ללא שם",
  "ui.panel.lovelace.warning.attribute_not_numeric": "המאפיין {attribute} אינו מספרי",
  "ui.panel.lovelace.warning.entity_non_numeric": "הישות אינה מספרית: {entity}",
+ "ui.panel.lovelace.warning.entity_not_found": "הישות אינה זמינה: {entity}",
  "ui.panel.lovelace.warning.entity_unavailable": "הישות אינה זמינה כרגע: {entity}",
  "ui.sidebar.edit_sidebar": "עריכת סרגל צד",
  "ui.sidebar.sidebar_toggle": "החלפת סרגל צידי"

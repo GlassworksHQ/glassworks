@@ -319,7 +319,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             rowWarnings.values.forEach { it.visibility = GONE }
             refreshFilter()
         }
-        fun rowNotFound(row: View, entityId: String): Boolean {
+        fun rowNotFound(row: View, entityId: String, custom: Boolean = false): Boolean {
             if (rowFilter != null || externalFilterMask != null) return false
             val missing = entityId.isEmpty() || (ctx.store[entityId] == null && ctx.store.isMissing(entityId))
             var warning = rowWarnings[row]
@@ -334,10 +334,10 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 val parent = row.parent as? ViewGroup
                 if (parent == null) {
                     row.visibility = GONE
-                    ctx.main.post { if (rowNotFound(row, entityId)) row.visibility = GONE }
+                    ctx.main.post { if (rowNotFound(row, entityId, custom)) row.visibility = GONE }
                     return true
                 }
-                warning = entityNotFoundWarning(ctx)
+                warning = if (custom) SliderEntityRow.notFound(ctx, entityId) else entityNotFoundWarning(ctx)
                 parent.addView(warning, parent.indexOfChild(row) + 1, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                     leftMargin = ctx.px(16f); rightMargin = ctx.px(16f)
                 })
@@ -616,7 +616,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                         syncNested?.invoke(null)
                     }
                 }
-                if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(shell, rowCfg.entity)) {
+                if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(shell, rowCfg.entity, rowCfg.isSlider)) {
                     syncNested?.invoke(s)
                     row.updateContent { renderRow(s) }
                 } else if (rowFilter == null) {
