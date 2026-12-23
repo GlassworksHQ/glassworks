@@ -165,11 +165,9 @@ cancel the newer commit's run. A new push doesn't cancel a rerun either. A cance
 
 ## Caches
 
-Every Gradle job restores Gradle's home through `gradle/actions/setup-gradle`. Runs on `main` (each push and
-the nightly run) save it, and PRs only read it, so a PR rebuilds and retests only what it changed. Matrix shards
-that share the same Gradle graph (`vitro-parity`, `vitro-parity-generated` shards 1 and 2, `conformance` on API
-29 and 34, and `vitro-camera` on API 29) run with `cache-read-only: true` so they do not fill the 10 GB repository
-cache limit with duplicate entries.
+Every Gradle job restores Gradle's home through `gradle/actions/setup-gradle`. Three jobs save it on `main` (each
+push and the nightly run), the others and PRs only read it (["Three jobs save Gradle's home"](#faster-jobs) below), so
+a PR rebuilds and retests only what it changed.
 
 setup-gradle saves Gradle's home even when the job fails. On 2026-11-18 that kept `api23` red for every PR.
 From 18:32, main's `api23` couldn't resolve `groovy-3.0.22.jar` (and `app`, once, `tensorflow-lite-2.16.1.aar`),
@@ -212,7 +210,7 @@ portal. On a clean runner Central's answer wasn't a 404, and the build lost the 
 `tools/ci/gradle-without-central.sh` runs `./gradlew help` (or the tasks you name) the way a clean runner does, with
 an empty Gradle home, and Central refuses every request. The build must pass without it.
 
-To clear a bad entry by hand, delete that job's `gradle-home-v2|Linux-X64|<job>[…]` entries on `main`
+To clear a bad entry by hand, delete the `gradle-home-v2|Linux-X64|<job>[…]` entries of the job that saved it on `main`
 (`gh cache list --ref refs/heads/main`, then `gh cache delete <id>`). The next run starts from another
 job's entry and saves a clean one.
 
@@ -255,10 +253,22 @@ already holds `chrome-headless-shell`.
 
 **PRs read shared caches instead of duplicating them.** `vitro-locale-frontend-*`, `vitro-parity-fake-*` (shard 0
 only), and `setup-gradle` across `pr.yml` restore the shared caches on pull requests and save only on non-PR runs
-(`push` to `main`, nightly `schedule`, `workflow_dispatch`). On non-PR runs, only the three superset Gradle jobs in
-`pr.yml` (`app-tests-others`, `app-tests-vitro` shard `engine-vitro-0`, and `size-generic`) write Gradle caches;
-`core-emulators.yml` is also read-only, keeping the repository under GitHub's 10 GB cache cap so redundant
-`gradle-dependencies` and `gradle-transforms` entries do not evict `main`'s parity caches.
+(`push` to `main`, nightly `schedule`, `workflow_dispatch`).
+
+**Three jobs save Gradle's home**, on non-PR runs: `app-tests-others`, `app-tests-vitro` (shard `engine-vitro-0`) and
+`size-generic`. A job's Gradle entries take 0.6 to 2 GB, and the repository has 10 GB for everything, `main`'s parity
+caches too. Every other Gradle job in `pr.yml` only reads, and names whose home it restores in
+`GRADLE_BUILD_ACTION_CACHE_KEY_JOB`: without that, setup-gradle takes whichever job saved last.
+
+| Restores the home of | Jobs | Why it fits |
+|---|---|---|
+| `size-generic` | `app-apk`, `size`, `api23`, `libs-api23`, `libs-publish`, `intercom` | Release builds of the app and its libraries, and lint's own jars |
+| `app-tests-others` | `app-tests-kiosk`, `wake-word`, `immich-contract` | Every module's unit tests but the kiosk's and Vitro's |
+| `app-tests-vitro` | `vitro-parity-generated`, `vitro-parity-apk`, `vitro-parity` | Vitro and its tests |
+
+#3497 undid this once, and by 2026-12-23 the caches were over 10 GB: GitHub refused every new one ("your
+cache is now read only"). `tools/ci/test/test_changes.py` now fails when another job in `pr.yml` saves, or names no
+home to restore. `core-emulators.yml` only reads too.
 
 ## When a build fails
 

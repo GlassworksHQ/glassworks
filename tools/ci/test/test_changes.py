@@ -644,6 +644,32 @@ class PrYmlSpeedUps(unittest.TestCase):
         for f in ('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py'):
             self.assertIn(f"'{f}'", loc_key, f)
 
+    def test_three_jobs_save_gradles_home_and_the_others_name_whose_they_read(self):
+        """A home takes 0.6 to 2 GB of the repository's 10. A merge once gave every job its own again, and GitHub then
+        refused every new cache (docs/ci.md, Caches)."""
+        on_main = "${{ github.event_name == 'pull_request' }}"
+        savers = {'app-tests-others': on_main, 'size-generic': on_main,
+                  'app-tests-vitro': "${{ matrix.shard != 'engine-vitro-0' || github.event_name == 'pull_request' }}"}
+        checked = set()
+        for name, job in self.jobs.items():
+            for step in re.split(r'^      - ', job, flags=re.M)[1:]:
+                if 'uses: gradle/actions/setup-gradle@' not in step:
+                    continue
+                checked.add(name)
+                read_only = re.findall(r'^          cache-read-only: (.*)$', step, re.M)
+                self.assertEqual(read_only, [savers.get(name, 'true')], name)
+                self.assertNotIn('cache-write-only', step, name)
+                reads = re.findall(r'^          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: (.*)$', step, re.M)
+                if name in savers:
+                    self.assertEqual(reads, [], name)
+                else:
+                    self.assertEqual(len(reads), 1, name)
+                    self.assertIn(reads[0], savers, name)
+            self.assertNotIn('cache: gradle', job, name)
+        # Every use of the action was read above.
+        self.assertEqual(checked, {name for name, job in self.jobs.items() if 'setup-gradle@' in job})
+        self.assertTrue(set(savers) < checked)
+
     def test_ffmpeg_comes_from_the_cached_apt_packages(self):
         self.assertNotIn('apt-get -qq install -y --no-install-recommends ffmpeg', self.yml)
         for job in ('scripts', 'perf-webrtc'):
