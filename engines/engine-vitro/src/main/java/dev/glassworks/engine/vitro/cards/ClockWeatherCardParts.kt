@@ -68,7 +68,8 @@ internal class MeteoconView(
         key = k
         svg = MeteoconSvg.icon(type, name)
         this.animated = animated && svg?.moves == true
-        moved = 0L
+        // One made with nobody there, as the temperature changes, rests from its first frame.
+        moved = if (Attention.away()) STILL_MS else 0L
         since = 0L
         start()
     }
@@ -170,7 +171,7 @@ internal class MeteoconView(
 
     companion object {
         /** The frame that stands when Android's animations are off, or nobody is there: every drop and flake of every icon shows in it. */
-        const val STILL_MS = 300L
+        const val STILL_MS = 1_100L
 
         /** Every icon is back where it began after 6 s: its parts take 1, 2, 3 or 6. */
         const val TURN_MS = 6_000L

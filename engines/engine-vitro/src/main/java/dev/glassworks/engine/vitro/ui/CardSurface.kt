@@ -976,6 +976,13 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     internal val paused: Boolean get() = hiddenByView || culled
 
     /**
+     * Whether the card waits, or last waited, only for being scrolled or laid out away from the screen. That it's back then
+     * says nothing about somebody being there ([Attention]), as its dashboard or the screen coming back does.
+     */
+    protected var waitedOutOfSight = false
+        private set
+
+    /**
      * The card started waiting ([paused]) or stopped: a card with a timer of its own (a clock, a relative time, a
      * progress bar, a pulse) stops it, and on resume brings what it shows up to date at once, before the card draws,
      * then runs it again. Called after the card's stale renders caught up.
@@ -991,6 +998,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
         for (s in due) if (s.handle != null) s.catchUp?.invoke()
         if (!hidden) TimestampText.resume(this)
+        if (hidden) waitedOutOfSight = !hiddenByView
         onPausedChanged(hidden)
     }
 
