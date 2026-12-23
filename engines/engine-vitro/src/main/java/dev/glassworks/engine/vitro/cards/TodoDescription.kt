@@ -9,7 +9,6 @@ import android.graphics.Paint
 import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.text.style.LeadingMarginSpan
 import android.text.style.StrikethroughSpan
@@ -151,8 +150,8 @@ private class TodoMarkerSpan(private val margin: Int, private val marker: String
         val em = p.textSize
         val edge = if (dir > 0) x + margin else x - margin
         if (marker == BULLET) {
-            // The browser's disc, measured on HA's own render: 0.36em wide, an em and a bit before the text, a third up.
-            c.drawCircle(edge - dir * 1.06f * em, baseline - 0.33f * em, 0.18f * em, p)
+            // GeckoView's disc, from its own bullet font ([MdListSymbol]).
+            c.drawCircle(edge - dir * 0.681f * em, baseline - 0.297f * em, 0.167f * em, p)
         } else {
             // A number ends a space before its text.
             c.drawText(marker, edge - dir * 0.4f * em - if (dir > 0) p.measureText(marker) else 0f, baseline.toFloat(), p)
@@ -165,65 +164,56 @@ private class TodoMarkerSpan(private val margin: Int, private val marker: String
  * A description on screen: a view per block, three lines among them (`-webkit-line-clamp: 3`), the third ending in "…" when
  * more follows. [lineCss] is a line's height.
  */
-internal class TodoDescription(private val blocks: List<TodoTextBlock>, private val lastGapCss: Float, private val lineCss: Float, make: () -> TextView) {
+internal class TodoDescription(private val blocks: List<TodoTextBlock>, private val lastGapCss: Float, private val lineCss: Float, make: () -> TodoText) {
     /** The views, at most three: every block has a line. */
-    val views: List<TextView> = blocks.take(MAX_LINES).map { b ->
+    val views: List<TodoText> = blocks.take(MAX_LINES).map { b ->
         make().apply {
-            ellipsize = TextUtils.TruncateAt.END
-            maxLines = MAX_LINES
+            clampLines = MAX_LINES
             text = b.text
             val spans = (b.text as? Spanned)?.getSpans(0, b.text.length, MdLinkSpan::class.java)
             // A tap on a link's own words opens it; any other is the row's.
             if (!spans.isNullOrEmpty()) setOnTouchListener(MdLinkSpan.Touch())
         }
     }
-    private val endsCut = BooleanArray(views.size)
 
     fun gapCss(i: Int): Float = blocks[i].gapCss
 
     val visible: List<Int> get() = views.indices.filter { views[it].visibility == View.VISIBLE }
 
-    private fun linesOf(i: Int): Int = (views[i].layout?.lineCount ?: 1).coerceIn(1, views[i].maxLines)
+    private fun linesOf(i: Int): Int = (views[i].layout?.lineCount ?: 1).coerceAtLeast(1)
 
     /** Everything under the summary but the due line, CSS px. */
     fun heightCss(scale: Float): Float = visible.sumOf { (linesOf(it) * lineCss * scale + gapCss(it)).toDouble() }.toFloat() + bottomCss
 
     /** The last block's own margin, inside the box when nothing is cut. */
-    val bottomCss: Float get() = if (visible.size == blocks.size && views.lastOrNull()?.layout?.let { it.getEllipsisCount(it.lineCount - 1) } ?: 0 == 0) lastGapCss else 0f
+    val bottomCss: Float get() = if (visible.size == blocks.size && views.lastOrNull()?.isCut != true) lastGapCss else 0f
 
     /** Every block whole again, before a measure at another width. */
-    fun reset() = views.forEachIndexed { i, v ->
-        v.visibility = View.VISIBLE
-        v.maxLines = MAX_LINES
-        if (endsCut[i]) { endsCut[i] = false; write(i, blocks[i].text) }
+    fun reset() = views.forEach {
+        it.visibility = View.VISIBLE
+        it.clampLines = MAX_LINES
+        it.moreFollows = false
     }
 
     /**
-     * Shares the three lines out by the lines the blocks took; [write] puts a text in a view with its line box. True when
-     * a view changed: its layout is from before, so the row is measured again.
+     * Shares the three lines out by the lines the blocks took. True when a view changed: its layout is from before, so the
+     * row is measured again.
      */
     fun clamp(): Boolean {
         var left = MAX_LINES
         var changed = false
-        for (i in views.indices) {
-            val v = views[i]
+        for ((i, v) in views.withIndex()) {
             if (left == 0) {
                 if (v.visibility != View.GONE) { v.visibility = View.GONE; changed = true }
                 continue
             }
-            if (v.maxLines != left) { v.maxLines = left; changed = true }
-            left -= linesOf(i)
-            if (left == 0 && i < blocks.lastIndex && !endsCut[i] && v.layout?.let { it.getEllipsisCount(it.lineCount - 1) } ?: 0 == 0) {
-                endsCut[i] = true
-                changed = true
-                write(i, SpannableStringBuilder(blocks[i].text).append("…"))
-            }
+            if (v.clampLines != left) { v.clampLines = left; changed = true }
+            left = (left - linesOf(i)).coerceAtLeast(0)
+            val more = left == 0 && i < blocks.lastIndex
+            if (v.moreFollows != more) { v.moreFollows = more; changed = true }
         }
         return changed
     }
-
-    /** Sets view [Int]'s text, with its line box. */
-    lateinit var write: (Int, CharSequence) -> Unit
 
     private companion object {
         const val MAX_LINES = 3

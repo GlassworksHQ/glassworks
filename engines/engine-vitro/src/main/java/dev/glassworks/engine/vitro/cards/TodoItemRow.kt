@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.text.Spannable
 import android.text.SpannableString
 import android.text.Spanned
 import android.view.View
@@ -174,10 +175,11 @@ internal open class TodoRow(context: Context) : MirrorLinearLayout(context) {
         val run = CssLineBoxSpan.Run(0, 0, split, text.textSize * 1.6f - split)
         val first = top - top.roundToInt() + split
         val span = CssLineBoxSpan(emptyList(), run, cumulative = true, baselineAbove = first)
-        text.text = SpannableString(text.text).apply {
-            getSpans(0, length, CssLineBoxSpan::class.java).forEach { removeSpan(it) }
-            setSpan(span, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        fun put(s: Spannable) {
+            s.getSpans(0, s.length, CssLineBoxSpan::class.java).forEach(s::removeSpan)
+            s.setSpan(span, 0, s.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         }
+        if (text is TodoText) text.restyle(::put) else text.text = SpannableString(text.text).also(::put)
     }
 
     protected fun above(text: TextView): Float {

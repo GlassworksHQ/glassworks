@@ -23,6 +23,8 @@ import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
@@ -123,6 +125,15 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
         }
 
+    /** A text that wraps between words, as [todoLabel] is drawn. */
+    private fun wrapLabel(size: Float, color: Int): TodoText = TodoText(ctx.context).apply {
+        if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale) else textSize = size
+        setTextColor(color)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+        includeFontPadding = false
+        cssWrap()
+    }
+
     /** ha-check-list-item: 20 px in, a 20 px square checkbox, 8 px, then the summary (struck through when done). */
     fun row(item: TodoItem): View {
         val canUpdate = host.features and TodoFeature.UPDATE != 0
@@ -173,10 +184,11 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         // (mwc-list 0.27.0, mwc-list-item.css) around `.column` (hui-todo-list-card.ts:748-749, frontend 20261028.5).
         // A multiline row's summary: see below.
         val clipped = !isMultiline(item)
-        val text = todoLabel(14f, ctx.theme.primaryTextColor, cut = clipped).apply {
+        // From HA 2026.12 a multiline row's summary wraps ([TodoText]).
+        val wraps = modern && !clipped
+        val text = (if (wraps) wrapLabel(14f, ctx.theme.primaryTextColor) else todoLabel(14f, ctx.theme.primaryTextColor, cut = clipped)).apply {
             this.text = item.summary
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            if (!wraps) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             gravity = Gravity.CENTER_VERTICAL
             if (!modern && item.completed) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
             if (clipped) (this as GeckoCutText).clip = true
@@ -191,12 +203,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         // 2026.12, `.multiline .column { white-space: normal }` (hui-todo-list-card.ts, its styles): the summary and the
         // due line wrap on the row's 1.6 line height, and the description shows up to 3 lines (`-webkit-line-clamp: 3`),
         // so in a narrow card the row is as tall as its lines ([wrapRows]).
-        val wraps = modern
         if (wraps) {
-            text.maxLines = Int.MAX_VALUE
-            text.ellipsize = null
-            // Fill the first line before wrapping, as white-space: normal does (#3128).
-            text.cssWrap()
             lineBox(ctx, text, 14f, 1.6f, cumulative = true)
         } else {
             // Before 2026.12, mwc's text box is `white-space: nowrap` for every line of the row: the summary is one line,
@@ -256,13 +263,9 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val (blocks, last) = blocks(markdown)
         if (blocks.isEmpty()) return null
         val line = if (modern) 12f * 1.6f else 21f
-        val d = TodoDescription(blocks, last, line) { todoLabel(12f, ctx.theme.secondaryTextColor).apply { cssWrap() } }
-        d.write = { i, t ->
-            d.views[i].text = t
-            lineBox(ctx, d.views[i], 12f, line / 12f, cumulative = true)
+        return TodoDescription(blocks, last, line) { wrapLabel(12f, ctx.theme.secondaryTextColor) }.apply {
+            for (v in views) lineBox(ctx, v, 12f, line / 12f, cumulative = true)
         }
-        blocks.take(d.views.size).forEachIndexed { i, b -> d.write(i, b.text) }
-        return d
     }
 
     /** A multiline row's texts, whose lines are its height. */

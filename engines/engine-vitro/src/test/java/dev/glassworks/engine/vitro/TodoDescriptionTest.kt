@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.MdTypefaceSpan
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.TodoMarkdown
+import dev.glassworks.engine.vitro.cards.TodoText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
@@ -93,7 +94,37 @@ class TodoDescriptionTest {
         val both = card("First\n\n$long\n\nLast")
         val views = all(both).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.takeLast(2)
         assertEquals("one line, then two of the long one", listOf(1, 2), views.map { it.lineCount })
-        assertTrue(views.last().layout.getEllipsisCount(1) > 0)
+        assertTrue(views.last().text.endsWith("word…"))
+        assertEquals("a list too", listOf("One", "Two", "Three…"), shown(card("- One\n- Two\n- *Three*\n- Four")))
+    }
+
+    /** [md]'s lines as they're drawn, in a card [css] px wide. */
+    private fun lines(md: String?, css: Int, features: Int = 4): List<String> {
+        val card = card(md, features = features)
+        card.layoutParams = card.layoutParams.apply { width = (css * activity.resources.displayMetrics.density).toInt() }
+        idleMainLooper(100, TimeUnit.MILLISECONDS)
+        return all(card).filterIsInstance<TodoText>().filter { it.isShown }.flatMap { v ->
+            (0 until v.lineCount).map { v.text.subSequence(v.layout.getLineStart(it), v.layout.getLineEnd(it)).toString().trimEnd() }
+        }
+    }
+
+    @Test
+    fun aNarrowRowBreaksBetweenWordsOnlyAndTheCutEndsTheLineItWasOn() {
+        assertEquals(listOf("Filters", "Ask for the", "F7 ones,", "see the…"), lines("Ask for the **F7** ones, see the [spec sheet](/lovelace/filters)", 150))
+        assertEquals("words wider than the row stay whole", listOf("Filters", "Towels", "Sunscreen"), lines("- Towels\n- Sunscreen", 150))
+        // A delete button leaves the text next to nothing.
+        assertEquals(listOf("Filters", "Order", "some"), lines("Order some", 150, features = 2))
+        val cut = lines("one two three four five six seven eight nine ten", 150)
+        assertEquals("a cut line gives up letters only for the dots", 4, cut.size)
+        assertTrue(cut.toString(), cut.last().endsWith("…") && !cut.last().endsWith(" …"))
+    }
+
+    @Test
+    fun whatIsCutIsStillReadOut() {
+        val card = card("One two\n\nTwo\n\nThree\n\nFour")
+        val last = all(card).filterIsInstance<TodoText>().last { it.isShown }
+        assertEquals("Three…" to "Three", last.text.toString() to last.contentDescription?.toString())
+        assertNull(all(card).filterIsInstance<TodoText>().first { it.text.toString() == "Two" }.contentDescription)
     }
 
     private fun tap(card: View, v: TextView, word: String, dy: Float = 0f) {
