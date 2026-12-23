@@ -107,12 +107,19 @@ const STUBS = {
 register(`data:text/javascript,${encodeURIComponent(`
 const STUBS = ${JSON.stringify(STUBS)};
 const NM = ${JSON.stringify(NODE_MODULES)};
+const SRC = ${JSON.stringify(pathToFileURL(SRC + "/").href)};
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 const ts = createRequire(NM)("typescript");
 const UI = /^echarts|^lit\\/|^@lit|^@mdi|data\\/context|decorators|components\\/ha-|collection-controller|tooltip-formatter|chart\\/ha-(?!sankey)|mixins|util\\/|resources\\/(?!echarts\\/)|types$/;
 export async function resolve(spec, ctx, next) {
+  // An ha-src: import is a file of the pinned source, never one outside it.
+  if (spec.startsWith("ha-src:")) {
+    const file = new URL(spec.slice(7), SRC).href;
+    if (!file.startsWith(SRC)) throw new Error(spec + " is outside Home Assistant's source");
+    return { url: file, shortCircuit: true };
+  }
   for (const [k, v] of Object.entries(STUBS)) {
     if (spec === k || spec.endsWith("/" + k)) return { url: "data:text/javascript," + encodeURIComponent(v), shortCircuit: true };
   }
@@ -454,9 +461,9 @@ async function sankey() {
 
 /** HA's energy badges on each of the fixture's homes. */
 async function badges() {
-  await import(pathToFileURL(path.join(SRC, "src/panels/lovelace/badges/energy/hui-power-total-badge.ts")).href);
-  await import(pathToFileURL(path.join(SRC, "src/panels/lovelace/badges/energy/hui-gas-total-badge.ts")).href);
-  await import(pathToFileURL(path.join(SRC, "src/panels/lovelace/badges/energy/hui-water-total-badge.ts")).href);
+  await import("ha-src:src/panels/lovelace/badges/energy/hui-power-total-badge.ts");
+  await import("ha-src:src/panels/lovelace/badges/energy/hui-gas-total-badge.ts");
+  await import("ha-src:src/panels/lovelace/badges/energy/hui-water-total-badge.ts");
   const localize = (key) => key.replace("ui.panel.lovelace.cards.energy.", "");
   const out = [];
   for (const home of fx.homes) {
