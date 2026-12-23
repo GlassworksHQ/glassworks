@@ -509,7 +509,9 @@ open class MainActivity : Activity() {
     /** What the panes' layers get from the activity. */
     private val overlayHost = object : OverlayHost {
         override val activity get() = this@MainActivity
-        override fun openInPage(url: String?) = if (url != null) this@MainActivity.openInPage(url) else backToDashboard()
+        override fun openInPage(url: String?) {
+            if (url != null) this@MainActivity.openInPage(url) else backToDashboard()
+        }
         override fun placePage(area: android.graphics.Rect?) {
             page?.view?.let { dev.glassworks.engine.PageCapture.place(it, area) }
             // The held picture is the page's own size and sits where the page does (a notification's half-screen view).
@@ -517,6 +519,12 @@ open class MainActivity : Activity() {
         }
         override fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = dev.glassworks.engine.PageCapture.capture(page, done)
         override fun hideMenu() { if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) settingsOverlay.hide() }
+        override fun userActivity() = glassworks.screen.userActivity()
+        override fun openMoreInfo(entityId: String) {
+            userActivity()
+            hideMenu()
+            page?.post(JSONObject().put("type", "moreInfo").put("entityId", entityId))
+        }
         override fun post(block: () -> Unit) { handler.post(block) }
     }
 
@@ -544,7 +552,7 @@ open class MainActivity : Activity() {
     /** A notification's view, on the panel's own HA: in place when the frontend is already up, else loaded. */
     private fun openInPage(url: String) {
         awaitingDashboardView = false
-        if (beforeNotificationPage == null) beforeNotificationPage = currentUrl
+        if (beforeNotificationPage == null) beforeNotificationPage = currentUrl ?: prefs.url // nothing loaded yet: a new activity
         Log.i(TAG, "Notification: opening a view")
         if (FrontendUrls.sameOrigin(currentUrl, url)) page?.post(navigate(url))
         else page?.load(externalize(url))
@@ -1375,14 +1383,22 @@ open class MainActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private val idleTouch = IdleTouch(
+        screensaverShowing = { extensionLayer?.screensaverShowing == true },
+        takesOverIdle = { x, y -> overlays.any { (it.view as? IdleInterruption)?.takesTouchOverIdle(x, y) == true } },
+        consume = { extensionLayer?.consume(it) == true },
+    )
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (extensionLayer?.consume(ev.actionMasked) == true) {
+        val route = idleTouch.route(ev)
+        if (route == IdleTouch.Route.WAKE) {
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) glassworks.screen.userActivity()
             return true
         }
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             if (pageShown) awaitingDashboardView = false
-            glassworks.screen.userActivity()
+            // Over the screensaver the screen stays on, but the idle count goes on: resetting it would dismiss the screensaver.
+            if (route == IdleTouch.Route.OVER_IDLE) glassworks.screen.keepAwakeQuietly() else glassworks.screen.userActivity()
             val corner = SettingsMenu.CORNER_DP * resources.displayMetrics.density
             if (ev.x < corner && ev.y < corner) {
                 val now = SystemClock.uptimeMillis()

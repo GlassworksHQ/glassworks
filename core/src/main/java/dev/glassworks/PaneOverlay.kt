@@ -47,6 +47,15 @@ interface OverlayHost {
     /** Closes the settings menu if it is open. Main thread. */
     fun hideMenu()
 
+    /** Opens More Info of [entityId] in the page, over whatever shows (a live activity's badge). Main thread. */
+    fun openMoreInfo(entityId: String) {}
+
+    /**
+     * A tap on a layer opened something, which counts as activity where the touch didn't: on what it draws over the
+     * screensaver ([IdleInterruption.takesTouchOverIdle]). Main thread.
+     */
+    fun userActivity() {}
+
     /** Runs [block] on the main thread. */
     fun post(block: () -> Unit)
 }
