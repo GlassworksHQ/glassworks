@@ -1,0 +1,20 @@
+{
+ "title": "modern-circular-gauge: a scene, whose time is past (#3366)",
+ "card": {
+  "type": "custom:modern-circular-gauge",
+  "entity": "scene.dinner",
+  "time_format": "compact"
+ },
+ "fixture": {
+  "states": {
+   "scene.dinner": {
+    "state": "2026-11-12T10:00:00+00:00",
+    "last_changed": "-6h",
+    "attributes": {
+     "friendly_name": "Dinner",
+     "icon": "mdi:silverware"
+    }
+   }
+  }
+ }
+}

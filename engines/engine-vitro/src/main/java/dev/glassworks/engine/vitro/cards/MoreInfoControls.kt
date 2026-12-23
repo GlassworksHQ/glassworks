@@ -596,7 +596,7 @@ internal class VerticalTogglePillView(context: Context, private val onColor: Int
     private var on = false
     private var frac = 0f
     private var animator: ValueAnimator? = null
-    private var downY = 0f
+    private val cancelSwitchGesture: () -> Unit
 
     var onToggle: ((Boolean) -> Unit)? = null
 
@@ -605,6 +605,19 @@ internal class VerticalTogglePillView(context: Context, private val onColor: Int
         isClickable = true
         isFocusable = true
         if (contentDescription == null) contentDescription = HaText.ui("ui.card.common.toggle")
+        cancelSwitchGesture = installControlSwitchGestures(this, dp, vertical = true, reversed = true) { next ->
+            setOn(next)
+            onToggle?.invoke(next)
+        }
+        installControlSwitchKeys(this, vertical = true, reversed = true, arrows = false, isChecked = { on }) { next ->
+            setOn(next)
+            onToggle?.invoke(next)
+        }
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        if (!enabled) cancelSwitchGesture()
+        super.setEnabled(enabled)
     }
 
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
@@ -681,33 +694,6 @@ internal class VerticalTogglePillView(context: Context, private val onColor: Int
         } else {
             canvas.drawCircle(cx, cy, 8f * dp - glyphStroke.strokeWidth / 2f, glyphStroke)
         }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
-                downY = event.y
-            }
-            MotionEvent.ACTION_UP -> {
-                parent?.requestDisallowInterceptTouchEvent(false)
-                val dy = event.y - downY
-                if (abs(dy) > DRAG_DP * dp) {
-                    // A drag sets the direction it went: up on, down off (no second flip through performClick).
-                    val next = dy < 0f
-                    if (next != on) {
-                        setOn(next)
-                        onToggle?.invoke(next)
-                    }
-                    super.performClick()
-                } else {
-                    performClick()
-                }
-            }
-            MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
-        }
-        return true
     }
 
     override fun performClick(): Boolean {

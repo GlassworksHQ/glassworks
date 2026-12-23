@@ -90,8 +90,149 @@ internal class HaEntitySync(
     @Volatile private var lastScope: Set<String> = emptySet()
     @Volatile private var lastPriority: Set<String> = emptySet()
 
+    /**
+     * Entities followed for a while beside the page's ([followWhile]): a More Info dialog's. Each has its own
+     * `subscribe_entities`, for those nothing else follows. Changed under [entitySubLock].
+     */
+    private class Guest(val ids: Set<String>) {
+        @Volatile var open = true
+        var gen = -1
+        val subs = ArrayList<Int>()
+        val cover = HashSet<String>()
+
+        /** The ones Home Assistant has answered for. */
+        val answered = java.util.concurrent.CopyOnWriteArraySet<String>()
+    }
+
+    private val guests = java.util.concurrent.CopyOnWriteArrayList<Guest>()
+
+    /** What guests followed that were released before the page said what it follows: theirs or the page's, not known yet. */
+    private val unclaimed = HashSet<String>()
+
+    /** The page follows every entity (or will, once connected). */
+    private fun followsAll() = scopeSelected && activeEntityFilter.isEmpty() && !followsNothing()
+
+    /**
+     * The page wants [id], or its live subscriptions still bring it: an id it no longer wants can stay on the wire
+     * ([followPage], additive), and would be left without a state its changes apply to if a guest's end took that.
+     */
+    private fun pageFollows(id: String): Boolean {
+        if (id in activeEntityFilter) return true
+        val live = entitySubs?.takeIf { it.gen == transport.generation } ?: return false
+        return live.cover.isEmpty() || id in live.cover
+    }
+
+    /** See [HaDashboardClient.followWhile]. */
+    fun followWhile(entityIds: Set<String>): () -> Unit {
+        val guest = Guest(entityIds.filterTo(LinkedHashSet(), ::isValidEntityId))
+        entitySubLock.locked {
+            guests += guest
+            followGuests()
+        }
+        return { release(guest) }
+    }
+
+    /** Asks for what each guest still lacks: the page or another guest may have stopped following it. Under [entitySubLock]. */
+    private fun followGuests() {
+        if (!transport.hasSocket || followsAll()) return
+        val gen = transport.generation
+        for (guest in guests) if (guest.gen != gen) {
+            guest.gen = gen
+            guest.subs.clear()
+            guest.cover.clear()
+        }
+        for (guest in guests) {
+            val need = guest.ids.filterTo(LinkedHashSet()) { id -> !pageFollows(id) && guests.none { id in it.cover } }
+            if (need.isNotEmpty()) subscribeGuest(guest, need, gen)
+        }
+    }
+
+    private fun subscribeGuest(guest: Guest, filter: Set<String>, gen: Int): Boolean {
+        val msg = JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray(filter.toList()))
+        val first = AtomicBoolean(true)
+        val id = transport.subscribeWithId(msg, onError = { _ ->
+            entitySubLock.locked { if (guest.gen == gen) guest.cover -= filter }
+        }) { subId, ev ->
+            if (HaOversize.isStandIn(ev)) return@subscribeWithId oversizedGuest(guest, filter, gen, subId, first.get())
+            storeWriteLock.locked {
+                if (closed.get() || !guest.open) return@subscribeWithId
+                val isFirst = first.getAndSet(false)
+                store.applyCompressedEvent(ev, snapshotScope = if (isFirst) filter else null)
+                if (isFirst) {
+                    answered(guest, filter)
+                    onSnapshot(filter)
+                }
+                // Released while this was being applied: what it wrote goes with the rest.
+                if (!guest.open) store.forget(notFollowed(filter))
+            }
+        }
+        // Not sent: the connection is going, and the next one asks for everything again.
+        if (id <= 0) return false
+        guest.subs += id
+        guest.cover += filter
+        return true
+    }
+
+    private fun answered(guest: Guest, filter: Set<String>) {
+        guest.answered += filter
+        // Before the page's own first answer, that one says it ([subscribeEntityPart]): views wait for it.
+        if (store.anyAnswered) store.markSnapshot(filter, entityOwner)
+    }
+
+    /** [oversized], for a guest's: asked for in two halves, and one entity no message carries is missing. */
+    private fun oversizedGuest(guest: Guest, filter: Set<String>, gen: Int, subId: Int, snapshot: Boolean) {
+        entitySubLock.locked {
+            if (closed.get() || !guest.open || guest.gen != gen || !guest.subs.remove(subId)) return
+            transport.unsubscribe(subId)
+            guest.cover -= filter
+            val n = filter.size
+            val parts = if (!snapshot) listOf(filter.toList()) else if (n == 1) emptyList() else listOf(filter.take(n / 2), filter.drop(n / 2))
+            for (part in parts) if (!subscribeGuest(guest, part.toCollection(LinkedHashSet()), gen)) return
+            if (parts.isNotEmpty()) return
+            // Kept as covered, so it isn't asked for again.
+            guest.cover += filter
+        }
+        storeWriteLock.locked {
+            if (closed.get() || !guest.open) return
+            store.applyCompressedEvent(JSONObject().put("r", JSONArray(filter.toList())))
+            answered(guest, filter)
+            if (!guest.open) store.forget(notFollowed(filter))
+        }
+    }
+
+    /** Of [ids], the ones neither the page nor a guest follows. None until the page has said what it follows ([unclaimed]). */
+    private fun notFollowed(ids: Collection<String>): Set<String> =
+        if (!scopeSelected || followsAll()) emptySet() else ids.filterTo(LinkedHashSet()) { id -> !pageFollows(id) && guests.none { id in it.ids } }
+
+    /**
+     * [guest] is done: its subscriptions end, and the states of what only it followed leave the store, where nothing would
+     * keep them current: one an earlier connection or client brought, too. Called on the main thread, so it never waits for [storeWriteLock] ([replaceEntitySubs]).
+     */
+    private fun release(guest: Guest) {
+        entitySubLock.locked {
+            if (!guest.open) return
+            guest.open = false
+            guests -= guest
+            if (guest.gen == transport.generation) guest.subs.forEach { transport.unsubscribe(it) }
+            // Another guest may have counted on this one's.
+            followGuests()
+            if (!scopeSelected) unclaimed += guest.ids
+        }
+        if (!closed.get()) store.forget(notFollowed(guest.ids))
+    }
+
     /** See [HaDashboardClient.followEntities]. */
     fun followEntities(entityIds: Set<String>, first: Set<String>, additive: Boolean) {
+        followPage(entityIds, first, additive)
+        val left = entitySubLock.locked {
+            followGuests()
+            if (unclaimed.isEmpty() || !scopeSelected) return
+            unclaimed.toSet().also { unclaimed.clear() }
+        }
+        if (!closed.get()) store.forget(notFollowed(left))
+    }
+
+    private fun followPage(entityIds: Set<String>, first: Set<String>, additive: Boolean) {
         // HA validates every id of a subscribe_entities (`cv.entity_ids`): one malformed id anywhere on the dashboard
         // would fail the whole command, the view on screen's entities with it. Only valid ones go on the wire; a list
         // of nothing but invalid ids follows nothing, never every entity.
@@ -143,11 +284,12 @@ internal class HaEntitySync(
     }
 
     /** The entities whose display data the client loads: the ones followed, or every one in the store. */
-    fun displayIds(): Collection<String> = activeEntityFilter.ifEmpty { store.all().keys }
+    fun displayIds(): Collection<String> = activeEntityFilter.ifEmpty { return store.all().keys } + guests.flatMap { it.ids }
 
     /** A new connection: the entity subscription, once a view has picked its entities (on a reconnect, the last view's). */
     fun connectionAuthenticated() {
         if (scopeSelected) resubscribeEntities()
+        entitySubLock.locked { followGuests() }
     }
 
     /**
@@ -232,7 +374,11 @@ internal class HaEntitySync(
                 val isFirst = first.getAndSet(false)
                 store.applyCompressedEvent(ev, snapshotScope = if (isFirst) filter else null)
                 if (isFirst) {
-                    store.markSnapshot(filter, owner)
+                    // A new subscription forgot what was answered: the guests' still is.
+                    val theirs = guests.flatMapTo(LinkedHashSet()) { it.answered }
+                    store.markSnapshot(if (filter.isEmpty()) filter else filter + theirs, owner)
+                    // One released since it was read: nobody follows it, so nothing is known of it.
+                    store.forget(notFollowed(theirs))
                     onSnapshot(filter.ifEmpty { store.all().keys })
                 }
             }
@@ -275,6 +421,7 @@ internal class HaEntitySync(
                     activeEntityFilter = lastScope
                     priorityEntities = lastPriority
                     replaceEntitySubs()
+                    followGuests()
                     emptyList()
                 }
                 filter.size == 1 -> {

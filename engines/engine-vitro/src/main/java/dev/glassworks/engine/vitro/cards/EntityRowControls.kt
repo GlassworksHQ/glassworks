@@ -242,10 +242,10 @@ internal object EntityRowControls {
         row: EntityRowConfig,
         name: () -> String,
         rowContentWidth: () -> Int,
-        label: (EntityState?) -> String,
+        label: (EntityState?) -> String, guardTap: Boolean = false,
         press: (EntityState) -> Unit,
     ): Control {
-        val button = plainButton(ctx)
+        val button = plainButton(ctx).also { if (guardTap) dev.glassworks.engine.vitro.ui.ActionGestures.guardTap(it) }
         val strip = ButtonStrip(ctx, rowContentWidth)
         strip.addView(button, buttonParams(ctx, last = true))
         var current: EntityState? = null
@@ -449,7 +449,7 @@ internal object EntityRowControls {
      * dialog, titled and confirmed with the action), and the code goes with the call.
      */
     private fun lockControl(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control =
-        singleButton(ctx, row, name, rowContentWidth, { s -> lockLabel(if (s?.state == "locked") "unlock" else "lock") }) { s ->
+        singleButton(ctx, row, name, rowContentWidth, { s -> lockLabel(if (s?.state == "locked") "unlock" else "lock") }, guardTap = true) { s ->
             val service = if (s.state == "locked") "unlock" else "lock"
             val send = { code: String? ->
                 val data = JSONObject().put("entity_id", row.entity)
@@ -755,7 +755,7 @@ internal object EntityRowControls {
         val slider = HaRowSlider(ctx) { v -> setValue(ctx, entityId, v) }
 
         init {
-            addView(slider)
+            addView(slider.also { if (stateCardFlex != null) SliderAccess.lockSheet(it) })
             addView(state)
         }
 

@@ -370,6 +370,13 @@ class HaDashboardClient(
         entities.followEntities(entityIds, first, additive)
 
     /**
+     * Follows [entityIds] beside the page's until the returned handle is called (a More Info dialog's group members):
+     * those nothing else follows, in one `subscribe_entities` of their own, on this connection and the next ones. Then it
+     * ends, and the states only it brought leave the store. Any thread.
+     */
+    fun followWhile(entityIds: Set<String>): () -> Unit = entities.followWhile(entityIds)
+
+    /**
      * Asks now for [entityIds]' missing display data (state words, icons), as their snapshot would, for More Info of an
      * entity outside the dashboard's (#1744). True while their words are on their way (connected, still missing). Any thread.
      */

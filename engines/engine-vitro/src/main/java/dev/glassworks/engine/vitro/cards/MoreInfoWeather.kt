@@ -83,7 +83,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
     private val section = text(16.8f, theme.primaryTextColor).apply { text = "${HaText.ui("ui.card.weather.forecast")}:" }
     private val tabs = WeatherTabs()
     private val forecastRow = ForecastRow()
-    private val forecastBox = ForecastFadeBox(ctx.context)
+    private val forecastBox = ForecastFadeBox(ctx.context).apply(SliderAccess::lockSheet)
     private val attribution = text(14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
 
     private var state: EntityState? = null

@@ -234,6 +234,11 @@ class VitroSession(
     /** [callServiceWithOutcome] with HA's error object when it refuses the call, for a dialog that shows it in place. */
     val callServiceWithError: (String, String, JSONObject?, JSONObject?, (ServiceCallOutcome, JSONObject?) -> Unit) -> Unit =
         { domain, service, data, target, done -> callServiceWithOutcome(domain, service, data, target) { done(it, null) } },
+    /**
+     * Follows entities the dashboard may not, until the returned handle is called ([HaDashboardClient.followWhile]): what a
+     * dialog shows while it's open. The default (tests, no engine) is [watchEntity] for each, which never ends.
+     */
+    val followWhile: (entityIds: Set<String>) -> () -> Unit = { ids -> ids.forEach(watchEntity); { } },
     val openAssist: (startListening: Boolean, pipelineId: String) -> Unit = { _, _ -> },
 ) {
     internal var cameraTalk: dev.glassworks.engine.vitro.camera.CameraTalkPage? = null
@@ -288,8 +293,10 @@ class VitroSession(
      * they join the entity subscription ([watchEntity]). A state that hasn't come in [STATES_WAIT_MS] is done without, and
      * [late] runs once they're all there after all. The returned handle ends the wait: neither runs after it. Main thread.
      */
-    private fun withStates(ids: Set<String>, then: () -> Unit, late: () -> Unit): () -> Unit {
+    internal fun withStates(ids: Set<String>, then: () -> Unit, late: () -> Unit): () -> Unit {
         fun waiting() = ids.any { store[it] == null && !store.isMissing(it) }
+        // Even those with a state: a dialog may have brought it, and takes it along when it closes.
+        ids.forEach(watchEntity)
         if (!waiting()) {
             then()
             return { }
@@ -313,7 +320,6 @@ class VitroSession(
         }
         handles += store.subscribeSnapshot { main.post { check(false) } }
         for (id in ids) handles += store.subscribe(id) { main.post { check(false) } }
-        ids.forEach(watchEntity)
         main.postDelayed({ check(true) }, STATES_WAIT_MS)
         main.post { check(false) }
         return ::end

@@ -15,10 +15,13 @@ import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoVacuumView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -103,6 +106,21 @@ class MoreInfoVacuumTest {
         menu.onPick!!("quiet") // the speed it already has: nothing sent
         assertEquals(listOf("vacuum.set_fan_speed"), calls.map { it.first })
         assertEquals("max", calls.single().second?.getString("fan_speed"))
+    }
+
+    /** `_renderBattery`: `Number(state).toFixed()`, the language's space, then the percent sign (#3696). */
+    @Test
+    fun theBatteryHasTheLanguagesSpaceBeforeThePercentSign() {
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"$ID","pl":"demo","di":"robot"},{"ei":"sensor.robot_battery","pl":"demo","di":"robot"}]}"""))
+        store.putLocal(EntityState("sensor.robot_battery", "80.4", mapOf("device_class" to "battery")))
+        assertTrue("80%" in sheet("docked", START or STATE).texts())
+        HaLocale.set(HaLocale.current.copy(language = "de"), notify = false)
+        assertTrue("80\u00A0%" in sheet("docked", START or STATE).texts())
+    }
+
+    @After fun tearDown() {
+        HaDisplay.reset()
+        HaLocale.reset()
     }
 
     @Test
