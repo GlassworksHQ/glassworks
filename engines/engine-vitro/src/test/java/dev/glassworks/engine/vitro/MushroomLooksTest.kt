@@ -37,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 
 /** Mushroom 5.3.0's colors from a theme (`utils/theme.ts`), its text while a slider moves, and its template card's text. */
@@ -155,6 +156,7 @@ class MushroomLooksTest {
     }
 
     /** GeckoView at 1.5x (case mushroom-template-multiline): lines 21.6 px apart, their baselines on whole px, and words that stay whole. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "hdpi")
     @Test fun manyLinesSitWhereGeckoViewHasThem() {
         val options = """, "primary": "Bins", "secondary": "Paper on Monday\nGlass on Tuesday\nGarden on Friday", "multiline_secondary": true"""

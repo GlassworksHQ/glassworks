@@ -683,8 +683,8 @@ class ThemeResolverTest {
     }
 
     @Test
-    fun cardModReadsPlainDeclarationsAndTheYamlVariable() {
-        val m = ThemeResolver.parseCardMod(mapOf("card-mod-card-yaml" to "background-color: #123456\nborder-radius: 0.5rem\nopacity: 1.5\nborder-width: 4px\nborder-color: #00ff00"))
+    fun cardModReadsPlainDeclarations() {
+        val m = ThemeResolver.parseCardMod(mapOf("card-mod-card" to "background-color: #123456\nborder-radius: 0.5rem\nopacity: 1.5\nborder-width: 4px\nborder-color: #00ff00"))
         assertEquals(argb(0xFF123456), m.backgroundColor)
         assertEquals(8f, m.borderRadiusDp!!, 0.001f)
         assertEquals(1f, m.opacity!!, 0.001f) // clamped
@@ -1138,7 +1138,7 @@ class ThemeResolverTest {
         assertEquals("a theme that isn't there", own, radius("""{"card-mod-theme": "gone", $css}"""), 0f)
         assertEquals("another theme's", 5f, radius("""{"card-mod-theme": "other", $css}""", other), 0f)
         assertEquals("another theme without a style", own, radius("""{"card-mod-theme": "other", $css}""", """, "other": {}"""), 0f)
-        val yaml = """"card-mod-card-yaml": ".: |\\n  ha-card { border-width: 7px; }\\nha-tile-icon$: |\\n  .x { color: red; }""""
+        val yaml = """"card-mod-card-yaml": ".: |\n  ha-card { border-width: 7px; }\nha-tile-icon$: |\n  .x { color: red; }""""
         val both = ThemeResolver.resolve(catalog("""{"themes": {"t": {"card-mod-theme": "t", $css, $yaml}}}"""), true, "t")
         assertEquals("the YAML form alone", own, both.cardBorderRadiusDp, 0f)
         assertEquals(7f, both.cardBorderWidthDp, 0f)
