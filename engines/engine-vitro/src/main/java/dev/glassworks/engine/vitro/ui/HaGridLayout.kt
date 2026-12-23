@@ -37,6 +37,7 @@ internal class HaGridLayout(
     private val colGap: Int,
     private val rowGap: Int,
     private val stretch: Boolean,
+    private val dense: Boolean = false,
 ) : ViewGroup(context), CullableContainer, ExactHeight, HandsOnOriginY {
     /**
      * The grid's exact height, device px, when a card in it is a fraction of a px tall ([ExactHeight]). Its rows' edges
@@ -349,7 +350,7 @@ internal class HaGridLayout(
         val n = childCount
         val shown = (0 until n).filter { getChildAt(it).visibility != GONE }
         val spans = shown.map { span(getChildAt(it)) to rowSpan(getChildAt(it)) }
-        val cells = HaCssGrid.place(columns, spans)
+        val cells = HaCssGrid.place(columns, spans, dense)
         rowOf = IntArray(n) { -1 }
         colOf = IntArray(n)
         spanOf = IntArray(n) { 1 }

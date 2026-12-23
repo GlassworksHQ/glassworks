@@ -129,6 +129,8 @@ data class ViewConfig(
     val footer: ViewFooter = ViewFooter.NONE,
     /** Object-form `background` (`{ image, size, alignment, repeat, opacity, attachment }`, #3360), or null. */
     val backgroundObject: JSONObject? = null,
+    /** Sections view `dense_section_placement` (`grid-auto-flow: dense`, #3716). */
+    val denseSectionPlacement: Boolean = false,
 ) {
     /**
      * Drawn as HA's sections view ([CardRouter.viewRoots], VitroView's `buildViewTree`): sections, a sidebar, a header
@@ -1278,6 +1280,7 @@ object LovelaceParser {
             header = ViewHeader.parse(raw.optJSONObject("header"), ::parseCard),
             footer = ViewFooter.parse(raw.optJSONObject("footer"), ::parseCard),
             backgroundObject = backgroundObj,
+            denseSectionPlacement = raw.optBoolean("dense_section_placement", false),
         )
     }
 

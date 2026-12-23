@@ -135,7 +135,7 @@ internal fun VitroView.sectionSlices(
 
     // The sections grid as planned: each section's top in the view.
     val shown = sections.indices.filter { sectionShown[it] }
-    val outerCells = HaCssGrid.place(cols, shown.map { sections[it].columnSpan.coerceIn(1, cols) to 1 })
+    val outerCells = HaCssGrid.place(cols, shown.map { sections[it].columnSpan.coerceIn(1, cols) to 1 }, dense = view.denseSectionPlacement)
     val outerCount = outerCells.maxOfOrNull { it.first + 1 } ?: 0
     val outerRows = HaCssGrid.rows(outerCount, shown.indices.map { HaCssGrid.Item(outerCells[it].first, 1, planned[shown[it]]!!.height) }, px(viewRowGapDp))
     val outerTops = IntArray(outerCount)

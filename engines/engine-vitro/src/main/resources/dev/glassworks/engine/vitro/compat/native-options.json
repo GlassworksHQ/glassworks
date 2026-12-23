@@ -3190,7 +3190,7 @@
       "visible": {"anyOf": ["any"], "why": "only the tab bar reads it; the view is drawn the same"},
       "show_icon_and_title": {"anyOf": ["any"], "why": "only the tab bar reads it; the view is drawn the same"},
       "layout": "any",
-      "dense_section_placement": {"values": [false]},
+      "dense_section_placement": "@bool",
       "top_margin": {"values": [false]},
       "header": {
         "keys": {
