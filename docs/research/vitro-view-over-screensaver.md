@@ -54,6 +54,30 @@ That build is from before sensors' numbers shared a frame ([vitro-numbers-togeth
 
 The cards catch up before the photos go, so a touch waits for them. After three minutes of missed changes, a heavy page took 50 ms on the XL.
 
+**4. The view as it ships** (2026-12-23, verified). Two rounds each, the dashboard resting:
+
+| Share of one core | S1 Plus | Shelly XL |
+|---|---:|---:|
+| Still home, photos | 0.10 / 0.02% | 0.12 / 0.02% |
+| Still home, weather, agenda and music over them | 0.15 / 0.02% | 0.05 / 0.05% |
+| Still home, a camera's still picture over them | 0.42 / 0.22% | 0.72 / 0.70% |
+| Ten changes a second, photos | 1.37 / 1.14% | 1.94 / 1.91% |
+| Ten changes a second, weather, agenda and music over them | 1.22 / 1.12% | 1.99 / 1.84% |
+
+A photo change costs one frame with the view or without it, 42 ms at most.
+
+**5. Opening and closing it 50 times** (2026-12-23, verified, Shelly XL). The app grew from 107 to 159 MB, and the number of views from 726 to 2,294, where it stopped. That was a bug. The view was closed after its layer had left the screen, and by then Android's `View.removeCallbacks` no longer reaches timers posted while the layer was attached. The timer that moves the view kept each closed copy for up to a minute. The one that asks Home Assistant again could have opened a view nobody would close. Both now run on a `Handler` of their own. Unit tests had missed it, because they closed the view while its layer was still on the screen.
+
+With that fixed, the same 50 rounds, read after a garbage collection:
+
+| From the 1st to the 50th | S1 Plus | Shelly XL |
+|---|---:|---:|
+| Views held, weather, agenda and music | 725 to 725 | 726 to 726 |
+| Memory, weather, agenda and music | +19.8 MB | +3.9 MB |
+| Memory, photos alone | +20.0 MB | +1.1 MB |
+
+The S1's 20 MB is graphics memory for the photos: it's the same without the view, and with it the growth stops after ten rounds.
+
 ## Result
 
 - Build the view, for native cards only, and let the dashboard rest whenever a screensaver covers it.
@@ -65,6 +89,5 @@ The measurements used a trial build that isn't in the repo. In Glassworks itself
 
 ## Open questions
 
-- Whether the memory is given back after the view goes. The two rounds on the S1 don't agree.
-- Whether a panel stutters as the view appears or a photo changes. Screenshots can't show it.
-- Web cards and live cameras under the photos keep running, since a page may be playing sound. What they cost there hasn't been measured.
+- How memory behaves over a whole night of opening and closing.
+- Web cards and live cameras on the dashboard under the photos keep running, since a page may be playing sound. What they cost there hasn't been measured.
