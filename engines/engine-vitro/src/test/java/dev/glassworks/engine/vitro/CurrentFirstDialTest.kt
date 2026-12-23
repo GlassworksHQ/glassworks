@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -32,6 +33,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -166,6 +170,7 @@ class CurrentFirstDialTest {
         d.select(ClimateHandle.HIGH)
         d.nudge(1)
         assertEquals("Heat cool, 21.3 °C, 20.0 · 24.5", said(d))
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
         assertEquals(1, calls.size)
         JSONObject(calls.single().substringAfter(' ')).let { assertEquals(20.0, it.getDouble("target_temp_low"), 0.0); assertEquals(24.5, it.getDouble("target_temp_high"), 0.0) }
     }
@@ -182,5 +187,103 @@ class CurrentFirstDialTest {
         assertTrue(provider.performAction(ThermostatDialView.HIGH_NODE, AccessibilityNodeInfo.ACTION_CLICK, null))
         assertFalse(node(ThermostatDialView.LOW_NODE).isSelected)
         assertTrue(node(ThermostatDialView.HIGH_NODE).isSelected)
+    }
+
+    /** A dial alone, [size] CSS px, drawn once, and the ends it sends. */
+    private fun bare(size: Int, first: Boolean = true, low: Double = 20.0, high: Double = 24.0): Pair<ThermostatDialView, ArrayList<ClimateHandle>> {
+        val moved = ArrayList<ClimateHandle>()
+        val d = ThermostatDialView(ctx, "°C", true)
+        d.currentAsPrimary = first
+        d.onRangeCommit = { end, _, _ -> moved += end }
+        d.bind(10.0, 30.0, 0.5, current = 22.0, target = null, mode = "heat_cool", action = "idle", stateLabel = "Heat/Cool", low = low, high = high)
+        size(d, size)
+        return d to moved
+    }
+
+    private fun size(d: ThermostatDialView, size: Int) {
+        val px = (size * activity.resources.displayMetrics.density).toInt()
+        val spec = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        d.measure(spec, spec)
+        d.layout(0, 0, px, px)
+        draw(d)
+    }
+
+    private fun press(d: View, at: Pair<Float, Float>) {
+        touch(d, MotionEvent.ACTION_DOWN, at.first, at.second)
+        touch(d, MotionEvent.ACTION_UP, at.first, at.second)
+    }
+
+    /** HA hides both lines of its `xs` dial, so nothing there takes a press and the whole ring moves an end. */
+    @Test
+    fun theSmallestDialHasNoSmallLineToPress() {
+        for (from in listOf(null, 134, 320)) {
+            val (d, moved) = bare(from ?: 120)
+            if (from != null) size(d, 120)
+            for (v in listOf(10.0, 11.0, 13.0)) { moved.clear(); press(d, onRing(d, v)); assertEquals("$v from $from", listOf(ClimateHandle.LOW), moved) }
+            for (v in listOf(27.0, 29.0, 30.0)) { moved.clear(); press(d, onRing(d, v)); assertEquals("$v from $from", listOf(ClimateHandle.HIGH), moved) }
+            d.select(ClimateHandle.LOW)
+            moved.clear()
+            val dp = activity.resources.displayMetrics.density
+            press(d, d.width / 2f + 8 * dp to d.height / 2f + 20 * dp)
+            assertEquals("the middle, from $from", ClimateHandle.LOW, d.selected)
+            assertTrue("nothing moved", moved.isEmpty())
+        }
+    }
+
+    /** What the smallest dial draws is the same whatever the lines would say. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theSmallestDialDrawsOnlyItsBigValue() {
+        fun pixels(size: Int, state: String, cur: Double, first: Boolean): IntArray {
+            val d = ThermostatDialView(ctx, "°C", true)
+            d.currentAsPrimary = first
+            d.bind(10.0, 30.0, 0.5, current = if (first) 22.0 else cur, target = if (first) cur else 22.0, mode = "auto", action = null, stateLabel = state)
+            size(d, size)
+            val b = Bitmap.createBitmap(d.width, d.height, Bitmap.Config.ARGB_8888)
+            d.draw(Canvas(b))
+            // The middle, inside the ring: its marks move with the values.
+            val r = d.width / 4
+            return IntArray(4 * r * r).also { b.getPixels(it, 0, 2 * r, d.width / 2 - r, d.height / 2 - r, 2 * r, 2 * r) }
+        }
+        for (first in listOf(false, true)) {
+            assertTrue("xs, reading first: $first", pixels(120, "Auto", 18.0, first).contentEquals(pixels(120, "Heating", 26.0, first)))
+            assertFalse("sm, reading first: $first", pixels(134, "Auto", 18.0, first).contentEquals(pixels(134, "Heating", 26.0, first)))
+        }
+    }
+
+    /** On a dial three rows high the ends' touch areas reach the ring: the drawn ring wins, up to its ends. */
+    @Test
+    fun aPressOnTheRingMovesAThumbThoughATouchAreaReachesIt() {
+        for (size in listOf(134, 150, 190)) {
+            val (d, moved) = bare(size, low = 10.5, high = 29.5)
+            d.select(ClimateHandle.HIGH)
+            press(d, onRing(d, 11.0))
+            assertEquals("$size: the low end moved", listOf(ClimateHandle.LOW), moved)
+            press(d, onRing(d, 29.0))
+            assertEquals("$size: the high end moved", listOf(ClimateHandle.LOW, ClimateHandle.HIGH), moved)
+            // The numbers themselves still pick.
+            val dp = activity.resources.displayMetrics.density
+            val y = (d.height / 2 until d.height).first { y ->
+                d.select(ClimateHandle.LOW); press(d, d.width / 2f + 14 * dp to y.toFloat()); d.selected == ClimateHandle.HIGH
+            } + 24 * dp
+            for ((x, end) in listOf(-14 to ClimateHandle.LOW, 14 to ClimateHandle.HIGH)) {
+                press(d, d.width / 2f + x * dp to y)
+                assertEquals("$size: $x from the middle", end, d.selected)
+            }
+            assertEquals("$size: picking moves nothing", 2, moved.size)
+        }
+    }
+
+    /** HA's thermostat and humidifier cards have no hold: More Info opens from the ⋮ button alone. */
+    @Test
+    fun aHoldOnTheCardDoesNothing() {
+        for (s in listOf(climate("heat", "temperature" to 20.0), humidifier("on"))) {
+            var v: View? = dial(s)
+            while (v != null) {
+                assertFalse("${s.entityId}: ${v.javaClass.simpleName}", v.isLongClickable)
+                assertEquals(null, ActionGestures.find(v))
+                v = v.parent as? View
+            }
+        }
     }
 }

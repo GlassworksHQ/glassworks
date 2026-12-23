@@ -969,6 +969,16 @@ internal class ThermostatDialView(
         return d >= radius - 32f * dp && d <= radius + 24f * dp
     }
 
+    /** On the arc as drawn, its round ends included, or within [RING_SLOP_DP] of it. */
+    private fun onDrawnRing(x: Float, y: Float): Boolean {
+        val reach = strokeW / 2f + RING_SLOP_DP * dp
+        // 0 to 270 along the arc, 270 to 360 in the opening under it.
+        val along = (Math.toDegrees(atan2((y - cy).toDouble(), (x - cx).toDouble())) + 225.0) % 360.0
+        if (along <= 270.0) return kotlin.math.abs(hypot(x - cx, y - cy) - radius) <= reach
+        pointAt(if (along > 315.0) 135f else 45f)
+        return hypot(x - pt[0], y - pt[1]) <= reach
+    }
+
     override fun performClick(): Boolean {
         super.performClick()
         return true
@@ -1062,6 +1072,7 @@ internal class ThermostatDialView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 pressedNumber = when {
+                    onDrawnRing(event.x, event.y) -> null
                     info.lowRect.contains(event.x, event.y) -> ClimateHandle.LOW
                     info.highRect.contains(event.x, event.y) -> ClimateHandle.HIGH
                     else -> null
@@ -1434,6 +1445,7 @@ internal class ThermostatDialView(
 
         private const val SEEK_BAR = "android.widget.SeekBar"
         private const val NO_NODE = Int.MIN_VALUE
+        private const val RING_SLOP_DP = 4f
 
         /** The range's virtual nodes. */
         internal const val LOW_NODE = 1

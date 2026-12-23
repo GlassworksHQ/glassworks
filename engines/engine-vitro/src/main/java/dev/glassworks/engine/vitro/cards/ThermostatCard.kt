@@ -26,7 +26,6 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import java.util.Locale
@@ -250,7 +249,6 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         addView(dots, LayoutParams(ctx.px(48f), ctx.px(48f), (if (pageRtl(this)) Gravity.LEFT else Gravity.RIGHT) or Gravity.TOP))
 
         if (eid != null) {
-            bindHoldAction(holdFor(config.raw, eid), eid)
             // A water heater sets its tank through its own domain's service, and has no heat/cool range.
             val waterHeater = eid.startsWith("water_heater.")
             dial.waterHeater = waterHeater

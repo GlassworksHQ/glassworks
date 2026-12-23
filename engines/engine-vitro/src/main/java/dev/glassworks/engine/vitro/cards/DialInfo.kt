@@ -65,7 +65,7 @@ internal class DialInfo(
     /** [ThermostatDialView.numberTopOffset]. */
     var numberTopOffset = 0f
 
-    /** Where the two range targets were drawn, for a press on them. */
+    /** Where the two range targets were drawn, for a press on them: empty while the dial shows none. */
     val lowRect = RectF()
     val highRect = RectF()
 
@@ -232,7 +232,8 @@ internal class DialInfo(
      * HA's `.info`: the label, the target (or the two ends of a range) and the current temperature, each a block, the
      * size class's gap between them, centered on the dial (`.container.md .info { margin-top: 12px }` and the slider's
      * `margin-bottom: -16px` below the large size). The label and the current-temperature line keep their
-     * `min-height: 1.5em` when empty, where a line of text is `--ha-line-height-normal` (1.6) tall.
+     * `min-height: 1.5em` when empty, where a line of text is `--ha-line-height-normal` (1.6) tall. The smallest dial has
+     * neither line, only the big value (`.container.xs .label { display: none }`).
      *
      * A column taller than the info is shrunk first, as a flex column is: the `.label` lines (`overflow: hidden`, so
      * nothing but their `min-height: 1.5em` holds them) give up to 0.1 em each, in proportion to their heights, and
@@ -242,6 +243,8 @@ internal class DialInfo(
      */
     fun draw(canvas: Canvas, label: String, labelColor: Int, primary: Primary?, cur: Double?, curColor: Int, small: Small = Small.CURRENT) {
         sizeTexts()
+        lowRect.setEmpty()
+        highRect.setEmpty()
         val sc = sizeClass
         val size = boxSize
         val infoLine = 1.6f * labelPaint.textSize
@@ -251,9 +254,9 @@ internal class DialInfo(
         val gap = dp * when (sc) { DialSize.LG -> 8f; DialSize.MD -> 6f; DialSize.SM -> 2f; DialSize.XS -> 8f }
         val regionTop = boxTop + if (sc == DialSize.LG) 0f else 12f * dp
         val regionBottom = boxTop + if (sc == DialSize.LG) size else size - 16f * dp
-        val showLabel = sc != DialSize.XS
+        val showLines = sc != DialSize.XS
         // A humidity of 0 % is a reading HA shows; a temperature of exactly 0 isn't (`currentTemperature &&`).
-        val curShown = showSecondary && when (small) {
+        val curShown = showLines && showSecondary && when (small) {
             Small.CURRENT -> cur != null && (cur != 0.0 || dial.humidifier)
             Small.TARGET -> dial.target != null
             Small.RANGE -> dial.low != null && dial.high != null
@@ -262,13 +265,13 @@ internal class DialInfo(
         val primaryH = when (primary) { Primary.STATE -> stateLine; null -> 0f; else -> numberH }
         val curBase = if (curShown) infoLine else emptyLine
         val labelBase = if (label.isEmpty()) emptyLine else infoLine
-        val gaps = (if (primary != null) gap else 0f) + (if (showLabel) gap else 0f)
+        val gaps = if (!showLines) 0f else if (primary != null) 2f * gap else gap
         val (labelH, curH) = GeckoInfoColumn.shrink(
-            if (showLabel) labelBase else 0f, curBase, emptyLine, regionBottom - regionTop - primaryH - gaps,
+            if (showLines) labelBase else 0f, if (showLines) curBase else 0f, emptyLine, regionBottom - regionTop - primaryH - gaps,
         )
-        val total = curH + (if (primary != null) gap + primaryH else 0f) + (if (showLabel) labelH + gap else 0f)
+        val total = labelH + primaryH + curH + gaps
         var y = (regionTop + regionBottom) / 2f - total / 2f
-        if (showLabel) {
+        if (showLines) {
             labelPaint.color = labelColor
             if (label.isNotEmpty()) {
                 val lw = labelPaint.measureText(label)
@@ -290,7 +293,7 @@ internal class DialInfo(
                         splitDec = parts.second
                     }
                     val w = numberWidth(splitWhole, splitDec)
-                    drawNumber(canvas, splitWhole, splitDec, infoCx - w / 2f, y, 1f, lowRect)
+                    drawNumber(canvas, splitWhole, splitDec, infoCx - w / 2f, y, 1f, unpressed)
                 }
                 y += numberH + gap
             }
