@@ -185,7 +185,7 @@ class TransitionUpdatesTest {
         store.putLocal(EntityState("switch.heater", "on", mapOf("friendly_name" to "Heater")))
         val tile = TileCardView(ctx, card("""{"type": "tile", "entity": "switch.heater", "features": [{"type": "toggle"}]}"""))
         idle()
-        val bar = all(tile).single { it.tag == "tile-feature:toggle" }
+        val bar = (all(tile).single { it.tag == "tile-feature:toggle" } as ViewGroup).getChildAt(0)
         bar.performClick()
         assertEquals(listOf("switch.turn_off"), calls)
 

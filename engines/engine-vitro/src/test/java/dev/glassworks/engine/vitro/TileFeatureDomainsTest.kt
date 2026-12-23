@@ -90,9 +90,9 @@ class TileFeatureDomainsTest {
     fun aToggleFeatureGoesWithItsEntity() {
         store.putLocal(EntityState("switch.kettle", "on", emptyMap()))
         store.markSnapshot(setOf("switch.kettle"))
-        val bar = feature("switch.kettle", """{"type": "toggle"}""")!!
-        assertEquals(View.VISIBLE, bar.visibility)
-        bar.performClick()
+        val holder = feature("switch.kettle", """{"type": "toggle"}""") as ViewGroup
+        assertEquals(View.VISIBLE, holder.visibility)
+        holder.getChildAt(0).performClick()
         assertEquals(listOf("switch.turn_off"), calls)
     }
 }

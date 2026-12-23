@@ -89,6 +89,7 @@ internal class HaStateControlToggle(
     private val turnOff = command(false)
     private val track = ctx.px(130f)
     private val gap = ctx.px(6f)
+    private val cancelSwitchGesture: () -> Unit
 
     init {
         addView(toggle)
@@ -97,7 +98,7 @@ internal class HaStateControlToggle(
         VitroAccess.role(toggle, A11yRole.SWITCH) { ctx.store[entityId]?.state == "on" }
         toggle.onToggle = { on ->
             val state = ctx.store[entityId]
-            if (isShown && !host.isDismissed && state != null && state.state != "unavailable" && !explicit(state)) {
+            if (isShown && !host.isDismissed && state != null && state.state != "unavailable" && !isExplicitToggle(state)) {
                 host.optimisticToggle(entityId, serviceDomain, on)
             }
         }
@@ -105,9 +106,10 @@ internal class HaStateControlToggle(
             toggle,
             vertical = true,
             reversed = true,
+            arrows = true,
             isChecked = { ctx.store[entityId]?.state == "on" },
         ) { on -> toggle.onToggle?.invoke(on) }
-        installControlSwitchGestures(toggle, ctx.dp, vertical = true, reversed = true) { on ->
+        cancelSwitchGesture = installControlSwitchGestures(toggle, ctx.dp, vertical = true, reversed = true) { on ->
             toggle.onToggle?.invoke(on)
         }
     }
@@ -150,15 +152,16 @@ internal class HaStateControlToggle(
         return HaControlButton(ctx, if (on) iconOn else iconOff, label, 36f, 24f).apply {
             setOnGuardedClick {
                 val state = ctx.store[entityId] ?: return@setOnGuardedClick
-                if (!isShown || host.isDismissed || state.state == "unavailable" || !explicit(state)) return@setOnGuardedClick
+                if (!isShown || host.isDismissed || state.state == "unavailable" || !isExplicitToggle(state)) return@setOnGuardedClick
                 ctx.callService(serviceDomain, if (on) "turn_on" else "turn_off", JSONObject().put("entity_id", entityId), null)
             }
         }
     }
 
     fun bind(state: EntityState?) {
-        val pair = state != null && explicit(state)
+        val pair = state != null && isExplicitToggle(state)
         val enabled = state != null && state.state != "unavailable"
+        if (!enabled || pair) cancelSwitchGesture()
         toggle.visibility = if (pair) GONE else VISIBLE
         turnOn.visibility = if (pair) VISIBLE else GONE
         turnOff.visibility = turnOn.visibility
@@ -170,6 +173,4 @@ internal class HaStateControlToggle(
         turnOn.setActiveColor(on.takeIf { state?.state == "on" })
         turnOff.setActiveColor(off.takeIf { state?.state == "off" })
     }
-
-    private fun explicit(state: EntityState) = state.state == "unknown" || jsTruthy(state.attributes["assumed_state"])
 }

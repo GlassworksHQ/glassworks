@@ -329,12 +329,12 @@ class CardsRtlMirrorTest {
         hebrew()
         val json = """{"type": "tile", "entity": "input_boolean.vacation", "features": [{"type": "toggle"}]}"""
         val onCard = tile(json, EntityState("input_boolean.vacation", "on", mapOf("friendly_name" to "חופשה"), lastChanged = 0.0))
-        val onBar = all(onCard).single { it.tag == "tile-feature:toggle" } as ViewGroup
+        val onBar = (all(onCard).single { it.tag == "tile-feature:toggle" } as ViewGroup).getChildAt(0) as ViewGroup
         val onKnob = onBar.getChildAt(0)
         assertEquals("Hebrew: checked knob sits on the left half", x(onBar), x(onKnob))
 
         val offCard = tile(json, EntityState("input_boolean.vacation", "off", mapOf("friendly_name" to "חופשה"), lastChanged = 0.0))
-        val offBar = all(offCard).single { it.tag == "tile-feature:toggle" } as ViewGroup
+        val offBar = (all(offCard).single { it.tag == "tile-feature:toggle" } as ViewGroup).getChildAt(0) as ViewGroup
         val offKnob = offBar.getChildAt(0)
         assertTrue("Hebrew: unchecked knob sits right of checked knob (${x(offKnob)} > ${x(onKnob)})", x(offKnob) > x(onKnob))
     }

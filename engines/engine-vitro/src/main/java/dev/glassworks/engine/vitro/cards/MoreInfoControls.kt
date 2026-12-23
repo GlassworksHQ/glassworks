@@ -596,6 +596,7 @@ internal class VerticalTogglePillView(context: Context, private val onColor: Int
     private var on = false
     private var frac = 0f
     private var animator: ValueAnimator? = null
+    private val cancelSwitchGesture: () -> Unit
 
     var onToggle: ((Boolean) -> Unit)? = null
 
@@ -604,14 +605,19 @@ internal class VerticalTogglePillView(context: Context, private val onColor: Int
         isClickable = true
         isFocusable = true
         if (contentDescription == null) contentDescription = HaText.ui("ui.card.common.toggle")
-        installControlSwitchGestures(this, dp, vertical = true, reversed = true) { next ->
+        cancelSwitchGesture = installControlSwitchGestures(this, dp, vertical = true, reversed = true) { next ->
             setOn(next)
             onToggle?.invoke(next)
         }
-        installControlSwitchKeys(this, vertical = true, reversed = true, isChecked = { on }) { next ->
+        installControlSwitchKeys(this, vertical = true, reversed = true, arrows = false, isChecked = { on }) { next ->
             setOn(next)
             onToggle?.invoke(next)
         }
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        if (!enabled) cancelSwitchGesture()
+        super.setEnabled(enabled)
     }
 
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {

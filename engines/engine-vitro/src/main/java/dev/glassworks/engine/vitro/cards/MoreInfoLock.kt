@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -112,6 +113,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
     private var boundState: EntityState? = null
     private var released = false
     private var pulse: ObjectAnimator? = null
+    private var cancelSwitchGesture: () -> Unit = {}
 
     init {
         orientation = VERTICAL
@@ -169,8 +171,13 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         toggle.isFocusable = true
         VitroAccess.role(toggle, A11yRole.SWITCH) { isOn }
         toggle.onToggle = ::requestToggle
-        installControlSwitchGestures(toggle, ctx.dp, vertical = true, reversed = true, onSwipe = ::requestToggle)
-        installControlSwitchKeys(toggle, vertical = true, reversed = true, isChecked = { isOn }, onDirectional = ::requestToggle)
+        cancelSwitchGesture = installControlSwitchGestures(toggle, ctx.dp, vertical = true, reversed = true, onSwipe = ::requestToggle)
+        installControlSwitchKeys(toggle, vertical = true, reversed = true, arrows = false, isChecked = { isOn }, onDirectional = ::requestToggle)
+        ActionGestures.guardTap(lockButton)
+        ActionGestures.guardTap(unlockButton)
+        ActionGestures.guardTap(jammedLock)
+        ActionGestures.guardTap(jammedUnlock)
+        ActionGestures.guardTap(openButton)
         lockButton.setOnGuardedClick { if (it.isEnabled) requestToggle(true) }
         unlockButton.setOnGuardedClick { if (it.isEnabled) requestToggle(false) }
         jammedUnlock.setOnGuardedClick { if (it.isEnabled) call("unlock") }
@@ -302,7 +309,9 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         // `stateValue`: locking or locked on top, unlocking or unlocked at the bottom.
         toggle.setIcons(stateIcon(s, if (s.state == "locking") "locking" else "locked"),
             stateIcon(s, if (s.state == "unlocking") "unlocking" else "unlocked"))
-        toggle.bind(isOn, color, color, s.state != "unavailable")
+        val enabled = s.state != "unavailable"
+        if (!enabled) cancelSwitchGesture()
+        toggle.bind(isOn, color, color, enabled)
         setPulse(when {
             s.state == "jammed" -> circle
             isOn && s.state == "locking" || !isOn && s.state == "unlocking" -> toggle.icon
