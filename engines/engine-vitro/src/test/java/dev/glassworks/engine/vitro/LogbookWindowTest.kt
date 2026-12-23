@@ -17,8 +17,8 @@ import org.junit.Test
 class LogbookWindowTest {
     private val window = LogbookWindow(1.0, limit = 4)
 
-    private fun events(vararg at: Int) = JSONArray(at.map { JSONObject().put("when", it).put("message", "$it") })
-    private fun take(vararg at: Int, now: Int) = window.take(window.read(events(*at)), now.toDouble())
+    private fun events(at: List<Int>) = JSONArray(at.map { JSONObject().put("when", it).put("message", "$it") })
+    private fun take(vararg at: Int, now: Int) = window.take(window.read(events(at.toList())), now.toDouble())
     private val shown get() = window.rows?.map { it.whenSec.toInt() }
 
     @Test fun theNewestStayAndTheRestAreCut() {
@@ -32,7 +32,7 @@ class LogbookWindowTest {
     }
 
     @Test fun aMessageWithMoreThanFitIsReadFromItsNewestRow() {
-        val chunk = window.read(events(1, 2, 3, 4, 5, 6))
+        val chunk = window.read(events(listOf(1, 2, 3, 4, 5, 6)))
         assertEquals(listOf(3, 4, 5, 6), chunk.rows.map { it.whenSec.toInt() })
         window.take(chunk, 10.0)
         assertTrue(window.cut)
