@@ -394,41 +394,42 @@ object HaLineChart {
                 val bx = DoubleArray(b.xs.size) { xOf(b.xs[it]) }
                 val by = DoubleArray(b.ys.size) { if (b.ys[it].isNaN()) Double.NaN else yOf(b.ys[it]) }
                 // One closed area per run of points both edges have: a gap in the statistics stays unfilled.
-                val area = Path()
+                val area = ChartPen(Path(), ctx.dp)
                 var i = 0
                 while (i < px.size) {
                     while (i < px.size && (py[i].isNaN() || by[i].isNaN())) i++
                     val from = i
                     while (i < px.size && !py[i].isNaN() && !by[i].isNaN()) i++
                     if (i - from < 1) continue
-                    ECharts.polyline(px.copyOfRange(from, i), py.copyOfRange(from, i), l.smooth, area, 1f)
-                    ECharts.polyline(bx.copyOfRange(from, i), by.copyOfRange(from, i), b.smooth, area, 1f, reverse = true, continuePath = true)
+                    ECharts.polyline(px.copyOfRange(from, i), py.copyOfRange(from, i), l.smooth, area)
+                    ECharts.polyline(bx.copyOfRange(from, i), by.copyOfRange(from, i), b.smooth, area, reverse = true, continuePath = true)
                     area.close()
                 }
-                s.fill(ChartScene.Fill(area, l.areaColor, clip))
+                s.fill(ChartScene.Fill(area.path, l.areaColor, clip))
             }
             if (l.areaToOrigin) {
                 // getValueStart: the axis' start when it's all positive, its end when all negative, else zero.
                 val origin = yOf(if (scale.min > 0) scale.min else if (scale.max < 0) scale.max else 0.0).toFloat()
                 // One closed area per run of points: a null ends it.
-                val area = Path()
+                val area = ChartPen(Path(), ctx.dp)
                 var i = 0
                 while (i < px.size) {
                     while (i < px.size && (py[i].isNaN() || px[i].isNaN())) i++
                     val from = i
                     while (i < px.size && !py[i].isNaN() && !px[i].isNaN()) i++
                     if (i - from < 1) continue
-                    ECharts.polyline(px.copyOfRange(from, i), py.copyOfRange(from, i), l.smooth, area, 1f)
+                    ECharts.polyline(px.copyOfRange(from, i), py.copyOfRange(from, i), l.smooth, area)
                     area.lineTo(px[i - 1].toFloat(), origin)
                     area.lineTo(px[from].toFloat(), origin)
                     area.close()
                 }
-                s.fill(ChartScene.Fill(area, l.areaColor, clip))
+                s.fill(ChartScene.Fill(area.path, l.areaColor, clip))
             }
             if (l.width > 0f) {
-                val path = Path()
-                ECharts.polyline(px, py, l.smooth, path, 1f)
-                strokes += ChartScene.Stroke(path, l.color, l.width, clip)
+                val line = ChartPen(Path(), ctx.dp)
+                ECharts.polyline(px, py, l.smooth, line)
+                line.finish()
+                strokes += ChartScene.Stroke(line.path, l.color, l.width, clip)
             }
         }
         for (st in strokes) s.stroke(st)
