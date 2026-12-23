@@ -200,7 +200,7 @@ class AssistPane(
     val timerSound: CustomSound by lazy { customSound(prefs::timerSoundUrl, "timer.wav") }
 
     private fun customSound(address: KMutableProperty0<String>, name: String) =
-        CustomSound(address, File(ctx.context.filesDir, "sounds/$name"), changed = ctx::publishStates)
+        CustomSound(address, File(ctx.context.filesDir, "sounds/$name"), changed = { ctx.publishStates() })
 
     /** Plays the finished-timer sound on [output], unless it is turned off. */
     fun timerChime(output: AudioOutput) {
