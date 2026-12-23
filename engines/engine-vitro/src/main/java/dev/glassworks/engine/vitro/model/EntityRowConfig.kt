@@ -183,8 +183,8 @@ data class EntityRowConfig(
                     if ((name == null || item.emptyName()) && entity == null) return null
                     EntityRowConfig(
                         entity = entity.orEmpty(), name = name, nameSpec = nameSpec, icon = icon, rowType = "button", raw = item,
-                        tapAction = ActionConfig.parse(item.optJSONObject("tap_action"), ActionConfig.defaultTap(entity)),
-                        holdAction = ActionConfig.parse(item.optJSONObject("hold_action"), "more-info"),
+                        tapAction = ActionConfig.parse(item.actionOf("tap_action"), ActionConfig.defaultTap(entity)),
+                        holdAction = ActionConfig.parse(item.actionOf("hold_action"), "more-info"),
                         doubleTapAction = ActionConfig.doubleTap(item),
                     )
                 }
@@ -271,8 +271,8 @@ data class EntityRowConfig(
                 secondaryInfo = secSpec as? String, secondaryInfoSpec = secSpec,
                 timeFormat = item.rowTimeFormat(), stateColor = explicitStateColor(item), actionName = item.str("action_name"),
                 // One with no `action` in it still replaces HA's default, and runs nothing.
-                tapAction = item.optJSONObject("tap_action")?.let { ActionConfig.parse(it, "") },
-                holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it, "") },
+                tapAction = item.actionOf("tap_action")?.let { ActionConfig.parse(it) },
+                holdAction = item.actionOf("hold_action")?.let { ActionConfig.parse(it) },
                 doubleTapAction = ActionConfig.doubleTap(item),
                 rowType = rowType, raw = if (keepRaw) item else null,
                 hidesState = item.opt("show_state") == false,

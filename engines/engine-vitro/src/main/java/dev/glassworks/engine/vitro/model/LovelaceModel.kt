@@ -354,14 +354,15 @@ data class ActionConfig(
          * too, which runs nothing but still makes a tap wait for a second one. Null with none.
          */
         fun doubleTap(raw: JSONObject?, key: String = "double_tap_action"): ActionConfig? {
-            val o = raw?.optJSONObject(key) ?: return null
+            val o = raw?.actionOf(key) ?: return null
             if (o.opt("action") == "none") return null
             return parse(o, "none")
         }
 
-        fun parse(raw: JSONObject?, defaultAction: String = "more-info"): ActionConfig {
+        /** [raw] ([actionOf]), or [defaultAction] without one. A map with no `action` is [empty]: HA runs nothing for it. */
+        fun parse(raw: JSONObject?, defaultAction: String = "more-info", empty: String = ""): ActionConfig {
             if (raw == null) return ActionConfig(defaultAction)
-            val action = raw.optString("action", defaultAction).ifEmpty { defaultAction }
+            val action = raw.text("action") ?: empty
             // `perform_action || service`, `if (navigation_path)`, `if (url_path)`: a key left empty (JSON null) is none,
             // never the text "null" (#1659).
             val service = raw.text("perform_action") ?: raw.text("service")

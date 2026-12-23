@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GridCardLayout
@@ -564,19 +565,19 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
         // HA's `hui-tile-card`: the body opens more-info; the icon toggles what can be toggled.
         val base = if (isTile) null else MushroomActions.ofCard(config.type, config.raw)
-        val tapAction = base?.tap ?: ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info")
+        val tapAction = base?.tap ?: ActionConfig.parse(config.raw.actionOf("tap_action"), "more-info")
         // HA's tile icon acts (and draws its tinted shape) only when it has an action: its icon_tap_action, or a
         // toggle / press for the domains that have one. Otherwise a tap on it is a tap on the card.
         val iconDefault = if (entityId?.substringBefore('.') in ICON_TOGGLE_DOMAINS || entityId?.substringBefore('.') in PRESS_DOMAINS) "toggle" else "none"
-        val iconTapAction = if (isTile) ActionConfig.parse(config.raw.optJSONObject("icon_tap_action"), iconDefault) else ActionConfig("none")
+        val iconTapAction = if (isTile) ActionConfig.parse(config.raw.actionOf("icon_tap_action"), iconDefault) else ActionConfig("none")
         // The tile icon's own hold and double tap (getTileIconActionConfig); a Mushroom card's icon drawn here has no action.
-        val iconHoldAction = if (isTile) ActionConfig.parse(config.raw.optJSONObject("icon_hold_action"), "none") else ActionConfig("none")
+        val iconHoldAction = if (isTile) ActionConfig.parse(config.raw.actionOf("icon_hold_action"), "none") else ActionConfig("none")
         val iconDoubleTap = if (isTile) ActionConfig.doubleTap(config.raw, "icon_double_tap_action") else null
         // hasTileIconAction: any of the icon's three.
         iconInteractive = iconTapAction.action != "none" || iconHoldAction.action != "none" || iconDoubleTap != null
         iconToggles = iconTapAction.action == "toggle"
         // getTileActionDefaults gives the tile no hold action: HA's action handler takes a long press as a tap.
-        val holdAction = base?.hold ?: ActionConfig.parse(config.raw.optJSONObject("hold_action"), "none")
+        val holdAction = base?.hold ?: ActionConfig.parse(config.raw.actionOf("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(config.raw)
         // hasTileCardAction: with no tap, hold or double tap, ha-tile-container has no button role and its ripple is off.
         val cardInteractive = !isTile || tapAction.action != "none" || holdAction.action != "none" || doubleTap != null
@@ -622,7 +623,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             titleView.text = config.name(null)?.ifEmpty { null } ?: config.title ?: "Tile"
             // No entity: the icon's action still needs a name, the tile's own or what it does.
             if (iconInteractive) iconWrap.contentDescription = config.name(null)?.ifEmpty { null } ?: config.title
-                ?: ActionConfig.parse(config.raw.optJSONObject("icon_tap_action"), "none").action.replace('-', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
+                ?: ActionConfig.parse(config.raw.actionOf("icon_tap_action"), "none").action.replace('-', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
             stateView.visibility = GONE
             updateBadge(null, active = false)
         }

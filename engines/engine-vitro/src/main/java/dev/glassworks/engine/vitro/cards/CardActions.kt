@@ -5,12 +5,13 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import org.json.JSONObject
 
 /** HA's `hold_action` for a card: the configured one, else `more-info` when there's an entity to show. */
 internal fun holdFor(raw: JSONObject, entityId: String?): ActionConfig =
-    ActionConfig.parse(raw.optJSONObject("hold_action"), if (entityId != null) "more-info" else "none")
+    ActionConfig.parse(raw.actionOf("hold_action"), if (entityId != null) "more-info" else "none")
 
 /** HA's `hold_action` for a card: the configured one, else `more-info` when there's an entity to show. */
 internal fun holdActionFor(raw: JSONObject, entityId: String?): ActionConfig =
-    ActionConfig.parse(raw.optJSONObject("hold_action"), if (entityId != null) "more-info" else "none")
+    ActionConfig.parse(raw.actionOf("hold_action"), if (entityId != null) "more-info" else "none")

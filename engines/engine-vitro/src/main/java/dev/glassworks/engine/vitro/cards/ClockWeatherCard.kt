@@ -204,7 +204,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         if (!model.listHide) content.addView(listSection, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        val tap = config.raw.optJSONObject("tap_action")?.let { ActionConfig.parse(it, "none") } ?: ActionConfig("more-info")
+        val tap = config.raw.optJSONObject("tap_action")?.let { ActionConfig.parse(it, empty = "none") } ?: ActionConfig("more-info")
         if (tap.action != "none") {
             isClickable = true
             setGuardedClickListener { ctx.performAction(tap, model.entity) }

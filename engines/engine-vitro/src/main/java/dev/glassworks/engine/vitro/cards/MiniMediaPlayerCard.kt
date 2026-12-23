@@ -142,7 +142,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         addView(sourceButton)
         isClickable = true
         // main.ts:278-281: a tap on the card runs `tap_action` (more-info by default); the controls stop theirs.
-        setGuardedClickListener { ctx.performAction(ActionConfig.parse(tapAction()), eid) }
+        setGuardedClickListener { ctx.performAction(ActionConfig.parse(tapAction(), empty = "more-info"), eid) }
         if (eid != null) observe(eid) { render(it) } else render(null)
     }
 

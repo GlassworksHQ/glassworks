@@ -93,7 +93,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
             gravity = gravityX
             setCssLetterSpacing(if (line.sizeDp > 0f) line.letterDp / line.sizeDp else 0f)
         }
-        val action = config.raw.optJSONObject(line.actionKey)?.let { ActionConfig.parse(it, "none") }
+        val action = config.raw.optJSONObject(line.actionKey)?.let { ActionConfig.parse(it, empty = "none") }
         val actionable = action != null && action.action != "none"
         fun show(value: String) {
             if (value.isEmpty()) {

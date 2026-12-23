@@ -22,5 +22,13 @@ internal fun JSONObject.truthyText(key: String): String? = when (val v = opt(key
     else -> text(key)
 }
 
+/**
+ * [key]'s action as HA's `hasAction` and `handleAction` take it: its map, or for one written as text (`tap_action: toggle`)
+ * an empty map, since it replaces the card's default and holds no `action` to run (#3680). Null without one: a missing
+ * key, a blank one or "".
+ */
+internal fun JSONObject.actionOf(key: String): JSONObject? =
+    optJSONObject(key) ?: (opt(key) as? String)?.takeIf { it.isNotEmpty() }?.let { JSONObject() }
+
 /** A display flag that HA defaults to true before spreading the config. Empty, zero and null override that default. */
 internal fun JSONObject.defaultOn(key: String): Boolean = !has(key) || optBoolean(key, false)

@@ -33,7 +33,7 @@ internal class MushroomActions private constructor(raw: JSONObject, defaultTap: 
 
         private fun read(raw: JSONObject, key: String, default: String, empty: String): ActionConfig = when {
             !raw.has(key) -> ActionConfig(default)
-            else -> raw.optJSONObject(key)?.let { ActionConfig.parse(it, empty) } ?: ActionConfig(MORE_INFO)
+            else -> raw.optJSONObject(key)?.let { ActionConfig.parse(it, empty = empty) } ?: ActionConfig(MORE_INFO)
         }
 
         /** A card built on MushroomBaseCard, of [type]: every one holds to More Info. */

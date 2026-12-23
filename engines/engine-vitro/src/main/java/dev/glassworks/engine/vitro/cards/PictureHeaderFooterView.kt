@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.view.View
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -32,7 +33,7 @@ class PictureHeaderFooterView(private val ctx: VitroCardContext, config: JSONObj
         // HA's `hasAnyAction` (no `tap_action`, or any `tap_action`, `hold_action` or `double_tap_action` but `none`,
         // `{}` included) gives the img its `tabindex`; without one it takes no press and no focus. An image either way.
         fun has(k: String) = config.optJSONObject(k)?.let { it.optString("action") != "none" } ?: false
-        val clickable = config.optJSONObject("tap_action") == null || has("tap_action") || has("hold_action") || has("double_tap_action")
+        val clickable = config.actionOf("tap_action") == null || has("tap_action") || has("hold_action") || has("double_tap_action")
         VitroAccess.role(this, A11yRole.IMAGE)
         // The img's `alt`: `alt_text`, and an empty one is decorative and names nothing. With no `alt_text` the img has
         // no name of its own and a screen reader reads its file's name: one that takes a press is named that way.
