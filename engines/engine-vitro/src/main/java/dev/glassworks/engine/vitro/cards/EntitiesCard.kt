@@ -221,7 +221,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     if (ids.isEmpty()) return@setGuardedClickListener
                     val turnOn = !masterSwitch.isOn
                     masterSwitch.setOn(turnOn)
-                    ctx.callService("homeassistant", if (turnOn) "turn_on" else "turn_off", JSONObject().put("entity_id", JSONArray(ids)), null)
+                    for ((domain, service, targets) in ToggleCommands.callsFor(ids.mapNotNull { ctx.store[it] }, turnOn)) {
+                        ctx.callService(domain, service, JSONObject().put("entity_id", JSONArray(targets)), null)
+                    }
                 }
                 // `.card-header` is a space-between flex row of the `.name` and `hui-entities-toggle` (a flex box of the
                 // 38 px `ha-switch`), with no gap or margin between them (hui-entities-card.ts and
@@ -239,6 +241,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         // While the rows are built, each one's first render would refresh the header switch and the filter again for
         // every row before it: they run once, when the card is complete.
         var building = true
+        // `.checked=` is written only when what it computes changes: until then the switch stays where a tap put it. A valve
+        // is never `on`, so a card of them would go back to off, and the next tap would open them again.
+        var masterOn = false
         fun refreshMaster() {
             if (building) return
             if (!nameLine) headerView?.let { header ->
@@ -250,7 +255,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val ids = headerToggleIds()
             val shown = headerToggleOn() && ids.isNotEmpty()
             sw.visibility = if (shown) VISIBLE else GONE
-            sw.setOn(ids.any { ctx.store[it]?.state == "on" })
+            val on = ids.any { ctx.store[it]?.state == "on" }
+            if (on != masterOn) sw.setOn(on)
+            masterOn = on
         }
 
         // `entity-filter` support (for direct callers passing [filter]): evaluate `state_filter` with HA's
@@ -405,10 +412,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             row.setGuardedClickListener { ctx.performAction(tap, rowCfg.entity) }
             row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("none"), rowCfg.entity)
             row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
-            switchView?.apply {
-                isClickable = true
-                setGuardedClickListener { EntityRowSupport.toggleRowEntity(ctx, rowCfg.entity, ctx.store[rowCfg.entity]) }
-            }
+            val toggle = switchView?.let { RowToggle(ctx, rowCfg.entity, row, it) }
             val getState = { row.stateText }
             var rendering = false
             val setState = { t: CharSequence -> if (row.setState(t) && !rendering) row.commit() }
@@ -439,11 +443,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                         row.spokenName = s?.displayName ?: rowCfg.entity
                         row.setName(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                         val showSwitch = EntityRowSupport.showsSwitch(ctx.store, mode, s)
-                        if (dynamicSwitch) row.setSwitchVisible(showSwitch)
-                        if (showSwitch && switchView != null) {
-                            switchView.contentDescription = EntityRowSupport.toggleLabel(row.accessibleName)
-                            switchView.setOn(EntityRowSupport.isToggleChecked(s))
-                            switchView.isEnabled = s?.state != "unavailable"
+                        if (toggle?.bind(s, showSwitch, row.accessibleName) == true) row.endChanged()
+                        if (showSwitch && toggle != null) {
                             if (dynamicSwitch) stopTickers()
                         } else {
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
@@ -555,10 +556,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("none"), rowCfg.entity)
                 row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
             }
-            switchView?.apply {
-                isClickable = true
-                setGuardedClickListener { EntityRowSupport.toggleRowEntity(ctx, rowCfg.entity, ctx.store[rowCfg.entity]) }
-            }
+            val toggle = switchView?.let { RowToggle(ctx, rowCfg.entity, row, it) }
 
             val stopTickers = {
                 secondaryView?.let { ctx.showRelativeOr(it, null, "", secondaryTicker) }
@@ -577,7 +575,6 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 control?.empty?.let { row.empty = it(s) }
                 row.bindName(nameView, rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
-                switchView?.contentDescription = EntityRowSupport.toggleLabel(spokenName)
                 // A row that doesn't show its name still says it: it's a control of its own.
                 if (control != null) row.contentDescription = spokenName.takeIf { control.hidesName(s) && !control.alone }
                 if (control != null && !control.hideName) row.hideName(control.hidesName(s), nameBox, control.view)
@@ -591,11 +588,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     cover != null -> cover.update(s)
                     else -> {
                         val showSwitch = EntityRowSupport.showsSwitch(ctx.store, mode, s)
-                        switchView?.visibility = if (showSwitch) VISIBLE else GONE
+                        toggle?.bind(s, showSwitch, spokenName)
                         valueView?.visibility = if (showSwitch) GONE else VISIBLE
-                        if (showSwitch && switchView != null) {
-                            switchView.setOn(EntityRowSupport.isToggleChecked(s))
-                            switchView.isEnabled = s?.state != "unavailable"
+                        if (showSwitch && toggle != null) {
                             valueView?.let { ctx.showRelativeOr(it, null, "", stateTicker) }
                         } else if (valueView != null) {
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())

@@ -141,7 +141,7 @@ class BubbleSliderTest {
         did.clear()
         s.send(MotionEvent.ACTION_DOWN, 300f); pass(60); s.send(MotionEvent.ACTION_UP, 300f); pass(500)
         assertEquals(1, did.size)
-        assertTrue(did.toString(), "toggle" in did.single() || "turn_off" in did.single())
+        assertTrue(did.toString(), did.single().startsWith("light.turn_off"))
     }
 
     @Test fun aHeldPressSlidesAndShowsTheNumber() {

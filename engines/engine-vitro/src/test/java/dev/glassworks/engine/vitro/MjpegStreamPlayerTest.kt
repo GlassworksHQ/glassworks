@@ -231,10 +231,12 @@ class MjpegStreamPlayerTest {
         val (sensor, light) = card.find(MdiIconView::class.java).also { assertEquals(2, it.size) }
         assertEquals(0xFFA9A9A9.toInt(), light.tintColor) // off: HA's #a9a9a9
         (light.parent as View).performClick()
-        assertEquals("light.toggle light.porch", calls.single())
+        assertEquals("light.turn_on light.porch", calls.single())
         ShadowLooper.idleMainLooper()
         // The optimistic flip turns it white, HA's on color for a picture-glance icon.
         assertEquals(android.graphics.Color.WHITE, light.tintColor)
+        (light.parent as View).performClick()
+        assertEquals("on, so it goes off", "light.turn_off light.porch", calls.last())
 
         (sensor.parent as View).performClick()
         assertEquals("more-info sensor.porch_temp", calls.last())

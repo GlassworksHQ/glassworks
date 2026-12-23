@@ -1,8 +1,8 @@
 // What the device run says of the parity extension's config hold (lib/confighold.mjs, #1874): the web dump's
-// `configHold`, as content.js's holdStrategyConfig leaves it in `window.__gwConfigHold`.
+// `configHold`, as content.js's holdDashboardConfig leaves it in `window.__gwConfigHold`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { brokenHoldFailure, configHoldNote } from '../lib/confighold.mjs';
+import { brokenHoldFailure, configHoldNote, textsMissing } from '../lib/confighold.mjs';
 
 test('config hold: no hold, or one that ended when the strings came, says nothing', () => {
   assert.equal(configHoldNote('view-a', null), null);
@@ -39,4 +39,12 @@ test('config hold: a broken hold fails the run, naming its screens and their cas
   assert.match(why, /view\/original-states-view, tile-x/);
   assert.match(why, /home-assistant has no hass\.localize/);
   assert.doesNotMatch(why, /view-a/);
+});
+
+test("textsMissing: only a hold that ran out of time with a check that worked", () => {
+  assert.equal(textsMissing({ configHold: { ms: 5003, timedOut: true } }), true);
+  assert.equal(textsMissing({ configHold: { ms: 840, timedOut: false } }), false);
+  // A broken hook fails the run by itself: drawing its screens again changes nothing.
+  assert.equal(textsMissing({ configHold: { ms: 5001, timedOut: true, broken: 'x' } }), false);
+  for (const dump of [null, undefined, {}, { configHold: null }]) assert.equal(textsMissing(dump), false);
 });

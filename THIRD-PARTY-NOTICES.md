@@ -276,12 +276,14 @@ carry it.
   Assistant's frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `EnergyDevicesChart.kt` and `ZrText.kt` of
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/`, whose ported parts stay under BSD-3-Clause.
   zrender itself isn't in the app.
-- **Home Assistant's flow diagrams** (what an energy or power flow is made of, where its nodes and links go, and how large
-  its names are, for Vitro's native `energy-sankey` and `power-sankey` cards). Apache-2.0 (`LICENSES/Apache-2.0.txt`), Home Assistant contributors.
+- **Home Assistant's flow diagrams** (what an energy, power, water or gas flow is made of, where its nodes and links go, and how large
+  its names are, for Vitro's native `energy-sankey`, `power-sankey`, `water-sankey`, `water-flow-sankey`, `gas-sankey` and
+  `gas-flow-sankey` cards). Apache-2.0 (`LICENSES/Apache-2.0.txt`), Home Assistant contributors.
   Ported from https://github.com/home-assistant/frontend tag `20261125.5`
   (`src/resources/echarts/components/sankey/sankey-layout.ts`, `src/components/chart/ha-sankey-chart.ts`) to Kotlin in
-  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/energy/SankeyLayout.kt`; both cards
-  (`src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts`, `hui-power-sankey-card.ts`, `common/sankey.ts`) in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/energy/SankeyLayout.kt`; the cards
+  (`src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts`, `hui-power-sankey-card.ts`, `common/sankey.ts`, and
+  `cards/water-gas/hui-water-gas-sankey-card.ts`, `hui-water-gas-flow-sankey-card.ts`) in
   `EnergySankey.kt` beside it; and `src/components/chart/fit-label-font-size.ts` in `ZrText.fit` (`cards/ZrText.kt`). They
   stay under Apache-2.0, and each file says what changed. `tools/vitro-parity/energy-oracle.mjs` runs the original to check the port.
 - **rrule.js** (its `RRule.toText`, a recurrence rule in words, for the event details of Vitro's calendar card).
@@ -411,7 +413,8 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   weekday and day-period names and week data it formats numbers, dates, times and durations with. They are **Unicode CLDR** data, captured by
   `tools/vitro-parity/locale-data.mjs` from the `Intl` of Chromium 141.0.7390.37, as `languages.json` records (ICU 74
   data with CLDR 44.1, read from that build's `icudtl.dat`), with `dateShortRange.*` (and any month names those ranges
-  need) captured from Firefox 159.0 (`--ranges-firefox`, matching our GeckoView 159 pin and recorded as `rangesFirefox`),
+  need) and `currency` (how money is written) captured from Firefox 159.0 (`--ranges-firefox` and `--currency-firefox`,
+  matching our GeckoView 159 pin and recorded as `rangesFirefox` and `currencyFirefox`),
   and, for the 16 languages whose tables say
   `"source":"node"`, from Node.js's ICU, whose version `languages.json` records (ICU 78.3 with CLDR 48.0 since the
   2026-12-18 capture; a `locale-data.mjs --duration-only` run records the Node.js ICU of their narrow unit amounts

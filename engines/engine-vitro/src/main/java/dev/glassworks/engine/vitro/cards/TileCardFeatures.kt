@@ -512,30 +512,32 @@ private fun TileCardView.buildFeatureView(
             }
             // ha-control-switch's `.switch` is a flex row: off on the right in a right-to-left page, and the checked
             // knob's `translateX(-100%)` (`:dir(rtl)`) puts on on the left (#3104).
+            val track = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
+            var switchChecked = false
             val bar = object : MirrorFrameLayout(ctx.context) {
                 override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                     knob.layoutParams.width = MeasureSpec.getSize(widthMeasureSpec) / 2
                     super.onMeasure(widthMeasureSpec, heightMeasureSpec)
                 }
+            }.apply {
+                background = track
+                isClickable = true
+                isFocusable = true
+                applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+                contentDescription = HaText.ui("ui.card.common.toggle")
+                VitroAccess.role(this, A11yRole.SWITCH) { switchChecked }
             }
-            val track = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
-            bar.background = track
             val knobIcon = MdiIconView(ctx.context)
             knob.addView(knobIcon, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
             bar.addView(knob, LayoutParams(0, MATCH_PARENT))
-            val hits = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
-            bar.addView(hits, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            val halves = listOf(false to "Off", true to "On").map { (on, label) ->
-                val half = LinearLayout(ctx.context).apply {
-                    isClickable = true
-                    applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
-                    contentDescription = label
-                }
-                VitroAccess.role(half, A11yRole.RADIO) { half.isSelected }
-                hits.addView(half, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                on to half
+            val explicitGroup = ButtonGroup(ctx, absorbDisabled = true, solidActive = true)
+            val holder = FrameLayout(ctx.context).apply {
+                addView(bar, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                addView(explicitGroup, LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }
+            var cancelSwitchGesture: () -> Unit = {}
             fun paint(on: Boolean) {
+                switchChecked = on
                 val st = ctx.store[entityId]
                 val color = when {
                     tintsFeatures -> featureColor(st)
@@ -548,25 +550,54 @@ private fun TileCardView.buildFeatureView(
                 knob.requestLayout()
                 knobIcon.setIcon(toggleFeatureIcon(domain, on), Color.WHITE)
                 val disabled = st?.state == "unavailable"
+                if (disabled) cancelSwitchGesture()
                 bar.alpha = if (disabled) 0.5f else 1f
-                halves.forEach { (isOn, half) ->
-                    half.isSelected = isOn == on
-                    half.isEnabled = !disabled
-                    half.isClickable = !disabled
-                }
+                bar.isEnabled = !disabled
+                // Stay clickable while disabled so touches don't fall through to the tile behind it (#3851).
+                bar.isClickable = true
             }
-            halves.forEach { (on, half) ->
-                half.setGuardedClickListener {
-                    if (ctx.store[entityId]?.state == "unavailable") return@setGuardedClickListener
-                    paint(on)
-                    ctx.callService(domain, if (on) "turn_on" else "turn_off", data(), null)
-                }
+            fun send(on: Boolean) {
+                val cur = ctx.store[entityId]
+                if (cur == null || cur.state == "unavailable") return
+                if (!isExplicitToggle(cur)) paint(on)
+                ctx.callService(domain, if (on) "turn_on" else "turn_off", data(), null)
             }
+            bar.setGuardedClickListener { send(!switchChecked) }
+            cancelSwitchGesture = installControlSwitchGestures(bar, ctx.dp, vertical = false, reversed = false, onSwipe = ::send)
+            installControlSwitchKeys(bar, vertical = false, reversed = false, arrows = false, isChecked = { switchChecked }, onDirectional = ::send)
             featureBinders += { s ->
-                bar.visibility = if (s != null) VISIBLE else GONE
-                paint(s?.isActive == true)
+                holder.visibility = if (s != null) VISIBLE else GONE
+                val explicit = s != null && isExplicitToggle(s)
+                if (explicit) cancelSwitchGesture()
+                bar.visibility = if (explicit) GONE else VISIBLE
+                explicitGroup.visibility = if (explicit) VISIBLE else GONE
+                if (s != null && explicit) {
+                    val onColor = if (tintsFeatures) featureColor(s) else s.lightTintColor() ?: ctx.theme.activeColor(domain)
+                    val offColor = HaStateColor.of(ctx, s, "off") ?: ctx.theme.stateInactiveColor
+                    val disabled = s.state == "unavailable"
+                    explicitGroup.bind(
+                        listOf(
+                            GroupButton(
+                                key = "off",
+                                icon = toggleFeatureIcon(domain, false),
+                                label = HaText.ui("ui.card.common.turn_off"),
+                                disabled = disabled,
+                                activeColor = offColor.takeIf { s.state == "off" },
+                            ) { send(false) },
+                            GroupButton(
+                                key = "on",
+                                icon = toggleFeatureIcon(domain, true),
+                                label = HaText.ui("ui.card.common.turn_on"),
+                                disabled = disabled,
+                                activeColor = onColor.takeIf { s.state == "on" },
+                            ) { send(true) },
+                        ),
+                    )
+                } else {
+                    paint(s?.isActive == true)
+                }
             }
-            bar
+            holder
         }
         "media-player-playback" -> {
             val controls = cfg.optJSONArray("controls")

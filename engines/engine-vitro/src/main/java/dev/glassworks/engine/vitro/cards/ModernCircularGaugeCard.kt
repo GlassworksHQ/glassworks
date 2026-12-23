@@ -16,12 +16,14 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.enablePressFeedback
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
@@ -30,8 +32,9 @@ import org.json.JSONObject
 
 /**
  * Native `custom:modern-circular-gauge`, after modern-circular-gauge 0.15.0 (selvalt7/modern-circular-gauge at
- * v0.15.0; files below are under its `src/`). The options native-options.json lets through: the standard 270° ring,
- * `min`, `max`, `segments`, `start_from_zero`, the name, the state and its unit, `decimals`, the icon and the actions.
+ * v0.15.0; files below are under its `src/`). The options native-options.json lets through: the standard, half and full
+ * rings, `min`, `max`, `segments`, `start_from_zero`, the name, the state and its unit, `decimals`, the icon, the actions,
+ * and the countdowns ([McgCountdown]). `name`, `min` and `max` may be templates.
  *
  * Like the card, it fills its slot (`ha-card { width: 100%; height: 100%; padding: 10px }`, card/modern-circular-gauge.ts
  * l. 1489-1497): the ring is a 100 x 100 SVG fitted into the content box (`preserveAspectRatio="xMidYMid"`), as tall as
@@ -39,7 +42,8 @@ import org.json.JSONObject
  * is the card's in SVG units, so it all scales with the slot ([McgDialView]).
  */
 class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
-    internal val dial = McgDialView(ctx)
+    private val shape = McgDialView.Shape.of(config.raw.text("gauge_type"), config.raw.optBoolean("rotate_gauge", false))
+    internal val dial = McgDialView(ctx, shape)
 
     /**
      * The `.header .name` (l. 1597-1608): 14 px on a 20 px line, 0.1 px apart, one line cut with an ellipsis, centered
@@ -60,9 +64,22 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
     private val startFromZero = config.raw.optBoolean("start_from_zero", false)
     private val decimals: Int? = config.raw.opt("decimals")?.toString()?.toDoubleOrNull()?.toInt()
 
-    /** `min` and `max` (`parseNumericValue(...) ?? DEFAULT_MIN/MAX`, l. 316-317). */
-    internal val minVal: Double = configNumber(config.raw, "min", 0.0)
-    internal val maxVal: Double = configNumber(config.raw, "max", 100.0)
+    private val showSeconds = config.raw.optBoolean("show_seconds", true)
+    private val timeFormat = config.raw.text("time_format") ?: "digital"
+
+    /** What the templates in `name`, `min` and `max` gave ([renderTemplates]), by key. */
+    private val rendered = HashMap<String, String>()
+
+    /** `parseNumericValue(...) ?? DEFAULT_MIN/MAX` (l. 316-317): a template that gives no number has the default. */
+    internal val minVal: Double get() = limit("min", 0.0)
+    internal val maxVal: Double get() = limit("max", 100.0)
+    private fun limit(key: String, default: Double, absent: Double = default): Double =
+        if (config.raw.text(key)?.let(::isTemplate) == true) rendered[key]?.let(HaFormat::jsNumber)?.takeIf { !it.isNaN() } ?: default
+        else configNumber(config.raw, key, absent)
+
+    /** The gauge's end: without a `max`, a timer goes to its duration (`calculatedMax`). */
+    private fun end(s: EntityState): Double = limit("max", 100.0, McgCountdown.duration(s)?.takeIf { !it.isNaN() } ?: 100.0)
+
     internal val segments: List<Pair<Double, Int>> = parseSegments(config.raw.optJSONArray("segments"))
 
     // Declared before the init block: its observe() binds the first state at once (CardSurface.observe), and a field
@@ -81,7 +98,7 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
             val eid = config.entity ?: return
             if (!isAttachedToWindow || paused) return
             bind(eid, s)
-            ctx.main.postDelayed(this, 1_000L)
+            if (McgCountdown.ticks(s)) ctx.main.postDelayed(this, 1_000L)
         }
     }
 
@@ -89,17 +106,56 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         val body = FrameLayout(ctx.context).apply {
             val pad = Math.round(PADDING * ctx.dp)
             setPadding(pad, pad, pad, pad)
+            // The SVGs are `overflow="visible"`: a half ring's round ends reach below its box.
+            clipChildren = false
         }
         body.addView(dial, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         body.addView(nameView, FrameLayout.LayoutParams(MATCH_PARENT, Math.round(NAME_LINE * ctx.dp), Gravity.BOTTOM))
         addView(body, LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         val eid = config.entity
+        frame(warning = false)
         if (eid != null) {
             observe(eid) { s -> bind(eid, s) }
+            renderTemplates(eid)
         }
     }
 
+    /** `_tryConnect` (l. 1172-1200): what a template gives is drawn as it comes, and until then the default is (no name). */
+    private fun renderTemplates(eid: String) {
+        for (key in TEMPLATES) {
+            val template = config.raw.opt(key) as? String ?: continue
+            if (!isTemplate(template)) continue
+            val sent = withTemplateCardVariables(template, null, null, ctx.haUser().optString("name", ""), config.raw)
+            renewing {
+                ctx.subscribeTemplate(sent) { text ->
+                    ctx.main.post(guardedRunnable("template") {
+                        rendered[key] = text.trim()
+                        bind(eid, ctx.store[eid])
+                    })
+                }
+            }
+        }
+    }
+
+    /**
+     * `.container.half-gauge` and `.full-gauge` (styles l. 1561-1567): 16 px over and 24 px under the half gauge, 20 px over
+     * and under the full one, which has none without its header (l. 380), but for a warning.
+     */
+    private fun frame(warning: Boolean) {
+        val (over, under) = when (shape) {
+            McgDialView.Shape.STANDARD -> 0f to 0f
+            McgDialView.Shape.HALF -> 16f to 24f
+            else -> if (showHeader || warning) 20f to 20f else 0f to 0f
+        }
+        val lp = dial.layoutParams as FrameLayout.LayoutParams
+        val top = Math.round(over * ctx.dp)
+        val bottom = Math.round(under * ctx.dp)
+        if (lp.topMargin == top && lp.bottomMargin == bottom) return
+        lp.topMargin = top
+        lp.bottomMargin = bottom
+        dial.requestLayout()
+    }
 
     /**
      * The card's tap, hold and double tap while the entity exists, and none while it doesn't: `_renderWarning` binds
@@ -121,13 +177,14 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
             enablePressFeedback()
         }
         setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
-        bindHoldAction(holdFor(config.raw, eid), eid)
+        // `hasHold: hasAction(hold_action)` (l. 361): none without one.
+        bindHoldAction(ActionConfig.parse(config.raw.optJSONObject("hold_action"), "none"), eid)
         bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
     }
 
     private fun syncTick() {
         ctx.main.removeCallbacks(tick)
-        if (countdown != null && isAttachedToWindow && !paused) ctx.main.postDelayed(tick, 1_000L)
+        if (countdown?.let(McgCountdown::ticks) == true && isAttachedToWindow && !paused) ctx.main.postDelayed(tick, 1_000L)
     }
 
     override fun onAttachedToWindow() {
@@ -149,50 +206,43 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
 
     /** `render()` (l. 279-450), and `_renderWarning` (l. 452-503) for a missing, unavailable or non-numeric entity. */
     private fun bind(eid: String, s: EntityState?) {
-        val timestamp = s != null && McgCountdown.isTimestamp(s)
-        if ((countdown != null) != timestamp) {
-            countdown = if (timestamp) s else null
-            syncTick()
-        } else if (timestamp) {
-            countdown = s
-        }
+        val counts = s != null && McgCountdown.counts(s)
+        val ticked = countdown?.let(McgCountdown::ticks) == true
+        countdown = if (counts) s else null
+        if (ticked != (countdown?.let(McgCountdown::ticks) == true)) syncTick()
         if (s == null) {
             setActions(eid, false)
             // `_renderWarning(this._config.entity, undefined, undefined, "mdi:help")`: the entity id over an empty ring.
-            setName(eid, true)
-            dial.showWarning(text = "", icon = "mdi:help", iconColor = unavailableColor())
+            warn(eid, "", "mdi:help")
             return
         }
         setActions(eid, true)
         val name = nameOf(eid, s)
         if (s.state == "unavailable") {
-            setName(name, true)
-            dial.showWarning(HaText.ui("state.default.unavailable"), MdiIcons.resolveIconName(config.icon, s), unavailableColor())
+            warn(name, HaText.ui("state.default.unavailable"), iconOf(s))
             return
         }
-        // A timestamp sensor counts down: the seconds until its time (`secondsUntil`, l. 297-301), NaN for a state that
-        // isn't a date.
-        val value = if (timestamp) McgCountdown.remainingSeconds(s.state, ctx.now()) else HaFormat.jsNumber(s.state)
+        // A countdown's seconds (`secondsUntil`, l. 297-311), NaN for a state that isn't a date.
+        val value = if (counts) McgCountdown.remaining(s, ctx.now()) else HaFormat.jsNumber(s.state)
         if (value == null || value.isNaN()) {
-            setName(name, true)
-            dial.showWarning("NaN", MdiIcons.resolveIconName(config.icon, s), unavailableColor())
+            warn(name, "NaN", iconOf(s))
             return
         }
+        frame(warning = false)
         setName(name, showHeader)
         // `processEntityState` (utils/entity-state-processor.ts l. 241-258): HA's number format with the registry's
         // display precision, `decimals` pinning the digits.
         val options = HaFormat.numberOptions(s.state, s.attributes["step"], HaDisplay.displayPrecision(eid)).let { o ->
             if (decimals != null) HaFormat.NumberOptions(decimals, decimals) else o
         }
-        // A countdown shows as `h:mm:ss` (`formatTimerOrTimestampState`, utils/entity-state-processor.ts l. 93-109).
-        val text = if (timestamp) McgCountdown.digital(value) else HaFormat.formatNumber(s.state, HaLocale.current, options)
+        val text = if (counts) McgCountdown.text(s, value, showSeconds, timeFormat) else HaFormat.formatNumber(s.state, HaLocale.current, options)
         // `this.unit ?? processedState.unit ?? unit_of_measurement ?? ""` (components/modern-circular-gauge-state.ts l. 114).
         val unit = if (config.raw.has("unit") && !config.raw.isNull("unit")) config.raw.opt("unit").toString() else s.unit.orEmpty()
         val color = segmentColor(segments, value) ?: HaStateColor.property(ctx, "light-blue-color") ?: ctx.theme.color("light-blue-color")
         // The icon in the middle without the state (`iconCenter`, l. 320), else under it (position 2, no secondary).
-        val icon = if (showIcon) MdiIcons.resolveIconName(config.icon, s) else null
+        val icon = if (showIcon) iconOf(s) else null
         dial.show(
-            fraction = McgDialView.Arc.of(value, minVal, maxVal, startFromZero),
+            fraction = McgDialView.Arc.of(value, minVal, end(s), startFromZero, shape),
             color = color,
             text = if (showState) text else null,
             unit = if (showState && showUnit) unit else "",
@@ -202,10 +252,26 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         )
     }
 
+    /**
+     * The entity's icon as the card shows it. It takes the drawing out of ha-state-icon's `ha-icon`
+     * (components/modern-circular-gauge-icon.ts l. 67-84), and HA draws the icons it falls back to for a domain that has none
+     * in core as an `ha-svg-icon`: a timer, a counter and the inputs show none unless one is set.
+     */
+    private fun iconOf(s: EntityState): String? =
+        if (config.icon.isNullOrBlank() && s.icon == null && s.domain in WITHOUT_ICON && HaDisplay.icon(s) == null) null
+        else MdiIcons.resolveIconName(config.icon, s)
+
+    /** `_renderWarning`: [name] and [text] with the unavailable color's [icon], and the header whatever `show_header` says. */
+    private fun warn(name: String, text: String, icon: String?) {
+        frame(warning = true)
+        setName(name, true)
+        dial.showWarning(text, icon, unavailableColor())
+    }
+
     /** A string `name` as it is, else HA's `formatEntityName(stateObj, name)` (entity-name.ts l. 32-45). */
     private fun nameOf(eid: String, s: EntityState): String {
         val raw = config.raw.opt("name")
-        if (raw is String) return raw
+        if (raw is String) return if (isTemplate(raw)) rendered["name"].orEmpty() else raw
         HaEntityName.format(raw, eid, s.friendlyName)?.let { return it }
         return HaEntityName.formatDefault(eid, s.friendlyName).ifEmpty { s.friendlyName }
     }
@@ -253,6 +319,10 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         const val PADDING = 10f
         const val NAME_PX = 14f
         const val NAME_LINE = 20f
+        private val TEMPLATES = arrayOf("name", "min", "max")
+
+        /** The card's domains with an icon in the frontend's `FALLBACK_DOMAIN_ICONS` alone. */
+        private val WITHOUT_ICON = setOf("timer", "counter", "input_number", "input_button")
     }
 }
 
@@ -261,9 +331,9 @@ internal object ModernCircularGaugeCardSpec : CardSpec(
     build = { ModernCircularGaugeCardView(ctx, card) },
     // getCardSize (card/modern-circular-gauge.ts l. 1472-1474).
     masonry = MasonrySize.Static { 4 },
-    // getGridOptions (l. 1454-1461): 6 x 4, at least 4 columns and 3 rows (2 for a half gauge, which falls back).
+    // getGridOptions (l. 1454-1461): 6 x 4, at least 4 columns and 3 rows, 2 for a half gauge.
     gridDefaults = { HaGridSize(6, 4) },
-    gridMinimums = { HaGridSize(4, 3) },
+    gridMinimums = { HaGridSize(4, if (raw.text("gauge_type") == "half") 2 else 3) },
     // `ha-card { height: 100% }` (l. 1491).
     fullHeight = true,
     // setConfig (l. 82-85).

@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -67,12 +68,14 @@ class EnergyFlowsTest {
         .put(source("grid", "stat_energy_from" to "sensor.in", "stat_energy_to" to "sensor.out", "stat_cost" to "sensor.cost", "stat_rate" to "sensor.grid_power"))
         .put(source("solar", "stat_energy_from" to "sensor.sun", "stat_rate" to "sensor.sun_power"))
     private val devices = JSONArray().put(JSONObject().put("stat_consumption", "sensor.car").put("stat_rate", "sensor.car_power"))
+    private var waterDevices = JSONArray()
+    private var gasDevices = JSONArray()
     private var growth = mapOf("sensor.in" to 3.0, "sensor.out" to 0.5, "sensor.sun" to 3.05, "sensor.car" to 2.0, "sensor.cost" to 1.25)
 
     private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) = when (msg.getString("type")) {
-        "energy/get_prefs" -> done(true, JSONObject().put("energy_sources", sources).put("device_consumption", devices).put("device_consumption_water", JSONArray()).put("device_consumption_gas", JSONArray()), null)
+        "energy/get_prefs" -> done(true, JSONObject().put("energy_sources", sources).put("device_consumption", devices).put("device_consumption_water", waterDevices).put("device_consumption_gas", gasDevices), null)
         "energy/info" -> done(true, JSONObject().put("cost_sensors", JSONObject()).put("solar_forecast_domains", JSONArray()), null)
-        "recorder/get_statistics_metadata" -> done(true, JSONArray(growth.keys.map { JSONObject().put("statistic_id", it).put("statistics_unit_of_measurement", "kWh") }), null)
+        "recorder/get_statistics_metadata" -> done(true, JSONArray(growth.keys.map { JSONObject().put("statistic_id", it).put("statistics_unit_of_measurement", if (it in WET) "L" else "kWh") }), null)
         "recorder/statistics_during_period" -> done(true, statistics(msg), null)
         else -> done(false, null, JSONObject().put("code", "unknown_command"))
     }
@@ -89,12 +92,13 @@ class EnergyFlowsTest {
         VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            haConfig = { JSONObject().put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", "USD") },
+            haConfig = { JSONObject().put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", "USD").put("unit_system", JSONObject().put("length", if (metric) "km" else "mi").put("volume", "L")) },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = { opened += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer, now = { now },
         )
     }
 
+    private var metric = false
     private val zone = java.util.TimeZone.getDefault()
 
     @Before
@@ -126,7 +130,7 @@ class EnergyFlowsTest {
         return when (type) {
             "energy-sources-table" -> EnergySourcesTableCardView(ctx, config)
             "energy-grid-balance" -> EnergyGridBalanceCardView(ctx, config)
-            else -> EnergySankeyCardView(ctx, config, power = type == "power-sankey")
+            else -> EnergySankeyCardView(ctx, config, EnergySankeyCardView.Kind.valueOf(type.removeSuffix("-sankey").replace('-', '_').uppercase()))
         }
     }
 
@@ -396,6 +400,62 @@ class EnergyFlowsTest {
         assertTrue(before != chart(c).contentDescription)
     }
 
+    // ------------------------------------------------------------------ water and gas
+
+    private fun meters() {
+        sources = JSONArray().put(source("water", "stat_energy_from" to "sensor.main", "stat_rate" to "sensor.main_rate")).put(source("gas", "stat_energy_from" to "sensor.gas", "stat_rate" to "sensor.gas_rate"))
+        waterDevices = JSONArray().put(JSONObject().put("stat_consumption", "sensor.tub").put("stat_rate", "sensor.tub_rate"))
+        gasDevices = JSONArray().put(JSONObject().put("stat_consumption", "sensor.boiler").put("stat_rate", "sensor.boiler_rate"))
+        growth = mapOf("sensor.main" to 210.0, "sensor.tub" to 150.0)
+        put("sensor.main", "Water meter", unit = "L"); put("sensor.tub", "Bathtub", unit = "L"); put("sensor.gas", "Gas meter", unit = "m\u00B3"); put("sensor.boiler", "Boiler gas", unit = "m\u00B3")
+        put("sensor.main_rate", "Main", "12.34", "L/min"); put("sensor.tub_rate", "Bathtub now", "0.6", "m\u00B3/h")
+        put("sensor.gas_rate", "Gas now", "2.5", "m\u00B3/h"); put("sensor.boiler_rate", "Boiler", "1.25", "m\u00B3/h")
+    }
+
+    @Test
+    fun theWaterOfThePeriodGoesFromItsMeterThroughTheHome() {
+        meters()
+        val said = tips(show(card("water-sankey")))
+        assertTrue(said.toString(), "Home\n210 L" in said && "Water meter → Home\n210 L" in said && "Untracked consumption\n60 L" in said)
+        assertEquals("a device opens its entity", setOf("sensor.tub"), opened.toSet())
+    }
+
+    /** In liters or gallons a minute, whatever each sensor's own unit is; a tap opens the meter too. */
+    @Test
+    fun theWaterOfNowStartsAtItsOnlyMeter() {
+        meters()
+        metric = true
+        val c = show(card("water-flow-sankey"))
+        val said = tips(c)
+        assertTrue(said.toString(), "Main → Bathtub now\n10 L/min" in said && "Untracked consumption\n2.3 L/min" in said)
+        assertTrue("no home", said.none { it.startsWith("Home") })
+        assertEquals(setOf("sensor.main_rate", "sensor.tub_rate"), opened.toSet())
+        put("sensor.tub_rate", "Bathtub now", "0.3", "m\u00B3/h")
+        later()
+        assertTrue("it follows its sensors", "Main → Bathtub now\n5 L/min" in tips(c))
+        metric = false
+        assertTrue("where a mile is a mile", "Main → Bathtub now\n1.3 gal/min" in tips(show(card("water-flow-sankey"))))
+    }
+
+    /** Gas is written in its first sensor's unit, and drawn again when only that changes. */
+    @Test
+    fun theGasOfNowIsInItsMetersUnit() {
+        meters()
+        val c = show(card("gas-flow-sankey"))
+        assertTrue("Gas now → Boiler\n1.25 m\u00B3/h" in tips(c))
+        put("sensor.gas_rate", "Gas now", "0.05", "m\u00B3/min")
+        later()
+        val said = tips(c)
+        assertTrue(said.toString(), "Gas now → Boiler\n0.021 m\u00B3/min" in said)
+    }
+
+    @Test
+    fun aMeterWithNothingToSaySaysSo() {
+        for ((type, words) in listOf("water-sankey" to "There is no data for this period.", "gas-sankey" to "There is no data for this period.", "water-flow-sankey" to "There is no data to show.", "gas-flow-sankey" to "There is no data to show.")) {
+            assertTrue(type, texts(show(card(type))).single().startsWith(words))
+        }
+    }
+
     /** The names' sizes follow the readings: a letter is measured once, and gives the width at any of them. */
     @Test
     fun aLetterIsAsWideAsMeasuredAtEverySize() {
@@ -488,9 +548,42 @@ class EnergyFlowsTest {
         for (layout in listOf("grid", "panel")) assertEquals(layout, 700f, height(layout, ",layout:'horizontal'"), 0.5f)
     }
 
+    /** `layout: auto` follows HA's `mobileSizeQuery`, 450 px wide or 500 high, as the window changes (#3831). */
+    @Test
+    fun aFlowTurnsWithTheWindow() {
+        fun window(w: Int, h: Int) = Configuration(activity.resources.configuration).apply { screenWidthDp = w; screenHeightDp = h }
+        for (type in listOf("energy-sankey", "power-sankey")) {
+            val c = show(card(type))
+            fun tall() = Math.round(c.height / ctx.dp)
+            /** Whether the flow is drawn again in a window that size. */
+            fun turns(w: Int, h: Int, card: View = c): Boolean {
+                val before = chart(card).builtScene
+                card.dispatchConfigurationChanged(window(w, h))
+                idle()
+                return chart(card).builtScene !== before
+            }
+            assertEquals("$type, a wide window", 400, tall())
+            for ((w, h) in listOf(800 to 900, 451 to 900, 451 to 501)) assertFalse("$type at $w x $h", turns(w, h))
+            assertTrue("$type, 450 wide", turns(450, 900))
+            assertEquals(500, tall())
+            for ((w, h) in listOf(449 to 900, 300 to 480, 1000 to 500)) assertFalse("$type still a phone's at $w x $h", turns(w, h))
+            assertTrue("$type and back", turns(1000, 501))
+            assertEquals(400, tall())
+            assertTrue("$type: 500 high", turns(1000, 500))
+            assertEquals(500, tall())
+            val own = show(card(type, ",layout:'horizontal'"))
+            assertFalse("$type with a layout of its own", turns(400, 900, own))
+        }
+    }
+
     @Test
     fun aFlowIsReadWithItsValues() {
         val said = plain(chart(show(card("energy-sankey"))).contentDescription)
         assertTrue(said, "Home 5.55 kWh" in said && "Car 2 kWh" in said)
+    }
+
+    private companion object {
+        /** Measured in liters. */
+        val WET = setOf("sensor.main", "sensor.tub")
     }
 }

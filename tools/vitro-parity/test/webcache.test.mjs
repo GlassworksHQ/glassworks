@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -131,6 +132,24 @@ test('isCacheableWebResult rejects blank, unready, camera batches, and overflowi
   assert.equal(isCacheableWebResult(sampleBatch({ cases: ['a', 'b'] }), { ...good, dump: { dpr: 1.5, viewY: 0, slots: [{ x: 0, y: 5300, w: 100, h: 200 }] } }), false);
   // Single-card taller than screen is still cacheable (device.mjs never splits a 1-card batch)
   assert.equal(isCacheableWebResult(sampleBatch({ cases: ['a'] }), { ...good, dump: { dpr: 1.5, viewY: 0, slots: [{ x: 0, y: 5300, w: 100, h: 200 }] } }), true);
+});
+
+test("a render HA's page drew without its texts is neither stored nor read (#3777)", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'webcache-texts-'));
+  try {
+    const png = join(dir, 'web.png');
+    writeFileSync(png, 'png');
+    const dump = { dpr: 1.5, viewY: 0, slots: [{ x: 0, y: 0, w: 100, h: 100 }] };
+    for (const [hold, ok] of [[{ ms: 5003, timedOut: true }, false], [{ ms: 900, timedOut: false }, true], [null, true]]) {
+      const r = { ready: true, loaded: true, screen: { w: 1620, h: 8100 }, dump: { ...dump, configHold: hold } };
+      const key = createHash('sha256').update(JSON.stringify(hold)).digest('hex').slice(0, 40);
+      assert.equal(isCacheableWebResult(sampleBatch(), r), ok, JSON.stringify(hold));
+      writeWebCache(join(dir, 'cache'), key, png, r);
+      assert.equal(readWebCache(join(dir, 'cache'), key, sampleBatch()) !== null, ok, JSON.stringify(hold));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('webCalendarScrollsFromDump mirrors CalendarScrollPick.webScrolls', () => {

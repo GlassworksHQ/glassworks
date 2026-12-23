@@ -82,10 +82,12 @@ internal class SheetSwipeRecognizer(private val density: Float) {
  * | HA | Vitro |
  * |---|---|
  * | `ha-control-slider`, `ha-slider`, `volume-slider-container` | [VerticalSliderPillView], [ColorTempSliderView], [SeekBar] |
- * | `ha-control-switch` | [VerticalTogglePillView] |
+ * | `ha-slider` in a number's row or under a light's wheel | tagged |
+ * | `ha-control-switch` | [VerticalTogglePillView]; [HaControlSwitchView] is tagged |
  * | `ha-control-circular-slider` | [ThermostatDialView] |
- * | `ha-state-control-cover` | [VerticalCoverSliderView] |
+ * | `ha-state-control-cover` | [VerticalCoverSliderView]; [CoverControlView] is tagged |
  * | `ha-hs-color-picker` | [RgbColorWheelView] |
+ * | `.forecast`, `.camera-player-zoomed` | tagged; [CameraPlayerOverlay] only while it's zoomed in |
  * | `ha-control-slider` on a card | tagged ([SliderAccess.lockSheet]) |
  * | `ha-chart-base` | [ChartView] |
  * | `ha-more-info-control-select-container`, and anything else tagged `vitro_sheet_swipe_locked` | [selectContainer] |

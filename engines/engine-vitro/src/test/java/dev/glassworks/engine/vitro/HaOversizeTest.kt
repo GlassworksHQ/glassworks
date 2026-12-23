@@ -158,6 +158,21 @@ class HaOversizeTest {
     }
 
     @Test
+    fun aDialogOpenWhenEveryEntityIsTooLargeHasItsEntityAskedFor() {
+        server.initialEntities = bigHome(12_000)
+        val c = client()
+        c.followEntities(setOf("light.lounge_lamp"))
+        c.start(null)
+        awaitCondition("the dashboard's state") { store["light.lounge_lamp"] != null }
+        c.followEntities(emptySet())
+        // Every entity is on its way, so nothing is asked for yet.
+        c.followWhile(setOf("sensor.kitchen_temp"))
+        awaitCondition("every entity is too large", timeoutMs = 20_000) { tooLarge.get() == 1 }
+        awaitCondition("the dialog's state") { store["sensor.kitchen_temp"] != null }
+        staysConnected()
+    }
+
+    @Test
     fun aViewsSnapshotOverTheLimitIsAskedForInSmallerParts() {
         // Forty sensors with long forecasts, 150 KB each: six MB in one snapshot, under the limit in parts.
         val heavy = JSONObject()

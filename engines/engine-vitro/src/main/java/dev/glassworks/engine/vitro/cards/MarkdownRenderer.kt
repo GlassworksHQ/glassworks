@@ -40,7 +40,6 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoUnderline
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineSpan
-import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.platform.Platform
@@ -1234,7 +1233,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
      */
     private fun textView(s: MdStyle, selfClips: Boolean, cuts: Boolean = true): TextView = when {
         cuts && (s.noWrap || s.clampLines > 0) -> MdLineText(ctx.context, s.noWrap, s.ellipsizesLines, s.clampLines, selfClips && s.overflowHidden)
-        else -> GeckoUnderlineText(ctx.context)
+        else -> MdWrapText(ctx.context)
     }.apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, s.fontSize * dp)
         cssTypeface = typefaceFor(s)

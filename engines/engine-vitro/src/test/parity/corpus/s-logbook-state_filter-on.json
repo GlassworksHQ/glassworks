@@ -10,7 +10,6 @@
    "arm": "on"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "logbook",
   "entities": [

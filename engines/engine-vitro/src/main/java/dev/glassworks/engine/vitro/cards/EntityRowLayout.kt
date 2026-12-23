@@ -231,7 +231,7 @@ internal class EntityRowLayout(
                 val badge = e + (box - GeckoSnap.au(40f * dp, dp)) / 2
                 pictureTop = GeckoSnap.snap(badge, dp)
                 c.offsetTopAndBottom(GeckoSnap.snap(badge + badgeInsetAu, dp) - c.top)
-            } else if (c is HaSwitchView && c.visibility != GONE && c.height > 0) {
+            } else if ((c is HaSwitchView || c is EntityTogglePair) && c.visibility != GONE && c.height > 0) {
                 c.offsetTopAndBottom(GeckoSnap.centeredTop(e, box, c.height, dp) - c.top)
             }
             if (c is SnapsInRow && c.visibility != GONE) c.snapIn(this, e, box)

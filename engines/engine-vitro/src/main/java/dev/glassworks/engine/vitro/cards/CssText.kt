@@ -96,8 +96,8 @@ internal fun cssBlockText(ctx: VitroCardContext, sizeCss: Float, color: Int, wei
  * width, its end padding and all, runs past the card too, and nothing between it and the card clips it ([CardSpill]), as
  * `ha-card`, which sets no `overflow`, clips nothing: GeckoView draws the ")" of "(הטמפרטורות)" past a 150 px card's edge.
  * [getText] then answers those lines; TalkBack reads the whole text from the content description, unless the caller set
- * one of its own, which it never replaces or clears (#2680). In a right-to-left page, or in a script Gecko breaks
- * between characters, it stays Android's.
+ * one of its own, which it never replaces or clears (#2680). In a right-to-left page the line keeps its start, the box's
+ * right, and runs past the left ([layout], #3479). In a script Gecko breaks between characters, it stays Android's.
  *
  * Its paragraph takes the page's direction ([pageRtl]), as the header does (CSS's inherited `direction`, which HA sets
  * from the language; `.card-header` has no `dir="auto"`), never its text's first strong letter, Android's default: in a
@@ -186,7 +186,11 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
         }
     }
 
+    /** How much wider than its parent offered the view measured itself, px, in a right-to-left page ([layout]). */
+    private var pastStart = 0
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        pastStart = 0
         if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
             showWhole(mark())
             spill.unspill()
@@ -198,11 +202,25 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
         fit(box)
         if (widest > box) {
             super.onMeasure(MeasureSpec.makeMeasureSpec(widest + compoundPaddingLeft + compoundPaddingRight, MeasureSpec.EXACTLY), heightMeasureSpec)
+            if (madeRtl) pastStart = measuredWidth - offered
         } else {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
         // Past its end padding too, the line runs past what its parent gave it, and past the card (#2679 device parity).
-        if (compoundPaddingLeft + widest > offered && inCard()) spill.spill() else spill.unspill()
+        val startPadding = if (madeRtl) compoundPaddingRight else compoundPaddingLeft
+        if (startPadding + widest > offered && inCard()) spill.spill() else spill.unspill()
+    }
+
+    /**
+     * A parent lays its children out from the left on a panel, a right-to-left page too: a view wider than its box then
+     * runs past the right, where the page has it run past the left. One that places it by its right edge, or centers it,
+     * has it start left of the box already.
+     */
+    override fun layout(l: Int, t: Int, r: Int, b: Int) {
+        super.layout(l, t, r, b)
+        if (pastStart <= 0) return
+        val margin = (layoutParams as? ViewGroup.MarginLayoutParams)?.leftMargin ?: 0
+        if (l >= ((parent as? ViewGroup)?.paddingLeft ?: 0) + margin) offsetLeftAndRight(-pastStart)
     }
 
     /** Lets a line past the card run on unclipped ([CardSpill]); [onDetachedFromWindow] lets the card go. */
@@ -243,7 +261,7 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
         madeTypeface = p.typeface
         madeSpacing = p.letterSpacing
         val mark = mark()
-        if (whole.isEmpty() || rtl || GeckoWrap.breaksBetweenChars(whole)) {
+        if (whole.isEmpty() || GeckoWrap.breaksBetweenChars(whole)) {
             showWhole(mark)
             return
         }

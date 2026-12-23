@@ -82,6 +82,23 @@ class EdgeCharsTest {
         assertTrue(problems(vitro, web).isEmpty())
     }
 
+    /** `w150/rtl-he-entities-assumed-state` (#3822): two names end in "t", and Vitro describes each row by its whole name. */
+    @Test
+    fun aRowsDescriptionDoesNotStandForACutNameVitroDraws() {
+        fun run(visible: String, text: String, y: Int, inner: String? = null, outer: String? = null) =
+            ParityGates.Run(visible, text, 1, intArrayOf(0, y, 8, 26), 14.0, 400, inner = inner, outer = outer)
+        val gate = run("t", "Gate light", 300)
+        val web = listOf(run("t", "RF socket", 0, "t", "et"), gate)
+        val described = listOf("RF socket", "Gate light")
+        fun problems(vitro: ParityGates.Run?) = ParityGates.matchTexts(web, listOfNotNull(vitro, gate), described).flatMap { it.problems }
+        assertEquals(emptyList<String>(), problems(run("et", "RF socket", 0, "t", "et")))
+        // A character that shows for sure on one side only is still told: the "e" of "et", and the "k" before it.
+        assertEquals(listOf("extra in Vitro: “et”"), problems(run("et", "RF socket", 0)))
+        assertEquals(listOf("extra in Vitro: “ket”"), problems(run("ket", "RF socket", 0, "ket", "ket")))
+        // Text Vitro doesn't draw is still found in the description, as before.
+        assertEquals(emptyList<String>(), problems(null))
+    }
+
     @Test
     fun aCharOnePxInsideStillFails() {
         val web = read(middles(111.024f))

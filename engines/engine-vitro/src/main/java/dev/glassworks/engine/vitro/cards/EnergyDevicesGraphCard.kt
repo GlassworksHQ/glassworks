@@ -177,6 +177,11 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         draw()
     }
 
+    /** The names beside the chart have less room in a window the size of a phone's. */
+    override fun onMobileSize() {
+        if (data != null) draw()
+    }
+
     private fun draw() {
         val pie = mode == PIE
         glyph.setIcon(if (pie) "mdi:chart-bar" else "mdi:chart-donut", ctx.theme.secondaryTextColor)
@@ -208,7 +213,7 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         if (pie) legend.setItems(listed.zip(slices) { v, s -> LegendItem(v.id, s.name, EnergyChart.see(s.color, 0x7F), EnergySums.kWh(v.value, HaLocale.current), s.opens != null) })
         // Hidden devices are gone from the bars too.
         shown = listed.zip(slices).filter { it.first.id !in hidden }.map { it.second }
-        val mobile = resources.configuration.let { it.screenWidthDp <= 450 || it.screenHeightDp <= 500 }
+        val mobile = mobileSize
         val compared = d.compared != null
         val said = listOf(HaText.ui(PREFIX + "total_energy_usage"), EnergySums.kWh(total, HaLocale.current))
         ChartTips.close(chart)

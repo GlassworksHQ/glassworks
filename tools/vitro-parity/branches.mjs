@@ -120,11 +120,11 @@ const BUILTIN_CARDS = [
   "alarm-panel", "alert", "area", "button", "calendar", "clock", "conditional", "date", "discovered-devices",
   "empty-state", "energy-carbon-consumed-gauge", "energy-compare", "energy-date-selection", "energy-devices-detail-graph", "energy-devices-graph",
   "energy-distribution", "energy-gas-graph", "energy-grid-balance", "energy-grid-neutrality-gauge", "energy-sankey", "energy-self-sufficiency-gauge",
-  "energy-solar-consumed-gauge", "energy-solar-graph", "energy-sources-table", "energy-usage-graph", "energy-water-graph", "entities", "entity", "entity-button", "entity-filter", "gauge", "glance", "grid",
+  "energy-solar-consumed-gauge", "energy-solar-graph", "energy-sources-table", "energy-usage-graph", "energy-water-graph", "entities", "entity", "entity-button", "entity-filter", "gas-flow-sankey", "gas-sankey", "gauge", "glance", "grid",
   "heading", "history-graph", "home-summary", "horizontal-stack", "humidifier", "iframe", "light", "logbook",
   "markdown", "media-control", "picture", "picture-elements", "picture-entity", "picture-glance",
   "plant-status", "power-sankey", "power-sources-graph", "repairs", "section", "sensor", "shopping-list", "shortcut", "starting", "statistic",
-  "statistics-graph", "thermostat", "tile", "todo-list", "toggle-group", "updates", "vertical-stack",
+  "statistics-graph", "thermostat", "tile", "todo-list", "toggle-group", "updates", "vertical-stack", "water-flow-sankey", "water-sankey",
   "weather-forecast",
 ];
 /** Mushroom cards extracted from piitaya/lovelace-mushroom (without the `custom:mushroom-` prefix or `-card` suffix). */
@@ -135,16 +135,16 @@ const MUSHROOM_CARDS = [
 /** Tile features extracted from home-assistant/frontend. */
 const TILE_FEATURES = [
   "alarm-modes", "climate-fan-modes", "climate-hvac-modes", "climate-preset-modes", "climate-swing-horizontal-modes",
-  "climate-swing-modes", "cover-open-close", "cover-position", "fan-speed",
+  "climate-swing-modes", "cover-open-close", "cover-position", "fan-speed", "humidifier-modes", "humidifier-toggle",
   "light-brightness", "light-color", "light-color-temp", "lock-commands", "media-player-playback",
-  "media-player-volume-slider", "numeric-input", "select-options", "target-temperature",
+  "media-player-volume-slider", "numeric-input", "select-options", "target-humidity", "target-temperature",
   "toggle", "vacuum-commands",
 ];
 /**
  * Tile features drawn by HuiModeSelectCardFeatureBase (hui-mode-select-card-feature-base.ts), whose render path
  * reads their `style`: its file is theirs too, so configReads derives the field.
  */
-const MODE_SELECT_FEATURES = new Set(["climate-fan-modes", "climate-preset-modes", "climate-swing-modes", "climate-swing-horizontal-modes"]);
+const MODE_SELECT_FEATURES = new Set(["climate-fan-modes", "climate-preset-modes", "climate-swing-modes", "climate-swing-horizontal-modes", "humidifier-modes"]);
 /** Mushroom chips extracted from piitaya/lovelace-mushroom. */
 const MUSHROOM_CHIPS = ["action", "alarm-control-panel", "back", "entity", "light", "menu", "spacer", "template", "weather"];
 /**
@@ -160,6 +160,7 @@ export const UNSWEPT = {
   "card:custom:vertical-stack-in-card": "hand-written vertical-stack-in-card* cases cover its options (source not extracted yet)",
   "card:custom:weather-card": "cards.json pins no source for it, so the harness can't load it in HA either",
   "feature:trend-graph": "hand-written tile-trend-graph-* cases cover its options with a sensor's history, which a sweep case has no fixture for (#1933; sweeping it is #1935)",
+  "feature:water-heater-operation-modes": "hand-written tile-water-heater* cases cover its options (the sweep's home has no water heater)",
 };
 /**
  * Config fields for untyped targets that can't be derived from configReads(root, files) alone:
@@ -179,9 +180,9 @@ export const UNTYPED_FIELDS = {
   "feature:climate-hvac-modes": ["style"],
   "feature:select-options": ["style"],
 };
-/** A pure-JS card's files whose config reads are its fields: Bubble Card's pop-up, drawn natively (#3362). */
+/** A pure-JS card's files whose config reads are its fields: Bubble Card's pop-up and media player, drawn natively (#3362). */
 const JS_CARD_FILES = {
-  "custom:bubble-card": /^src\/(cards\/pop-up|components\/slider)\//,
+  "custom:bubble-card": /^src\/(cards\/(pop-up|media-player)|components\/slider)\//,
 };
 /** Cards whose file doesn't follow hui-<type>-card.ts. */
 const CARD_FILES = {
@@ -194,6 +195,10 @@ const CARD_FILES = {
   "entity-button": [`${FE}/cards/hui-entity-button-card.ts`, `${FE}/cards/hui-button-card.ts`],
   "shopping-list": [`${FE}/cards/hui-todo-list-card.ts`],
   entities: [`${FE}/cards/hui-entities-card.ts`],
+  "water-sankey": [`${FE}/cards/water-gas/hui-water-gas-sankey-card.ts`],
+  "gas-sankey": [`${FE}/cards/water-gas/hui-water-gas-sankey-card.ts`],
+  "water-flow-sankey": [`${FE}/cards/water-gas/hui-water-gas-flow-sankey-card.ts`],
+  "gas-flow-sankey": [`${FE}/cards/water-gas/hui-water-gas-flow-sankey-card.ts`],
 };
 /** Mushroom's shared helpers that read the card config (its appearance and its state info). */
 const MUSHROOM_SHARED = ["src/utils/appearance.ts", "src/utils/base-card.ts", "src/utils/info.ts", "src/shared/state-info.ts"];
@@ -1631,7 +1636,7 @@ function viewReads(roots, indexes) {
 
 /** Keys counted as read on every card though HA's code doesn't read them, and why. */
 const ALSO_READ = {
-  style: "card-mod before 3.0 styled a card from its `style:` key, so a config may still count on it: it falls back until that's decided",
+  style: "card-mod before 4 styled a card from its `style:` key: native-options.json's `ignored.anyCard` says which cards may ignore it, and why",
 };
 
 const VIEW_TYPES = ["LovelaceViewConfig", "LovelaceStrategyViewConfig"];

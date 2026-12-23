@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.energy.EnergyPart
 import dev.glassworks.engine.vitro.energy.EnergyPowerGraph
 import dev.glassworks.engine.vitro.energy.EnergySankey
 import dev.glassworks.engine.vitro.energy.EnergyStatIds
+import dev.glassworks.engine.vitro.energy.FlowRates
 import dev.glassworks.engine.vitro.energy.SankeyInput
 import dev.glassworks.engine.vitro.energy.SankeyPlace
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -31,12 +32,21 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import org.json.JSONObject
 
 /**
- * HA's energy and power flows (hui-energy-sankey-card.ts, hui-power-sankey-card.ts, frontend 20261125.5): [EnergySankey]'s
- * nodes and links over the collection's period, or what the sensors read now, in a [SankeyChart]. A tap opens a node's
- * entity, or says what a node or link carries.
+ * HA's energy, power, water and gas flows (hui-energy-sankey-card.ts, hui-power-sankey-card.ts, hui-water-gas-sankey-card.ts,
+ * hui-water-gas-flow-sankey-card.ts, frontend 20261125.5): [EnergySankey]'s nodes and links over the collection's period, or
+ * what the sensors read now, in a [SankeyChart]. A tap opens a node's entity, or says what a node or link carries.
  */
-class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig, private val power: Boolean) :
-    EnergyCardView(ctx, config, setOf(EnergyPart.NAMES)) {
+class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig, private val kind: Kind) :
+    EnergyCardView(ctx, config, kind.parts) {
+    /** What flows: [now], what the sensors read, else over a period; [meter], a source's type, for water and gas. */
+    internal enum class Kind(val now: Boolean, val meter: String?, statistics: EnergyPart? = null) {
+        ENERGY(false, null), POWER(true, null), WATER(false, "water", EnergyPart.WATER), GAS(false, "gas", EnergyPart.GAS),
+        WATER_FLOW(true, "water"), GAS_FLOW(true, "gas");
+
+        val parts: Set<EnergyPart> = setOfNotNull(EnergyPart.NAMES, statistics)
+    }
+
+    private val now = kind.now
     private val chart = ChartView(ctx.context, ctx.dp)
     private val words = energyMessage(ctx, HaText.ui(PREFIX + "loading"))
     private val pad = ctx.px(16f)
@@ -44,7 +54,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
     private var data: EnergyData? = null
     private var drawn: SankeyChart? = null
 
-    /** The sensors the power flow reads, while the card follows its collection (read on any thread). */
+    /** The sensors a flow of now reads, while the card follows its collection (read on any thread). */
     @Volatile private var live: Set<String> = emptySet()
 
     private val title: TextView? = config.raw.truthyText("title")?.let { words ->
@@ -56,11 +66,15 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         }
     }
 
-    /** From the top down on a phone, unless [config] says which way. */
-    private val vertical = when (config.raw.opt("layout")) {
-        "vertical" -> true
-        "horizontal" -> false
-        else -> resources.configuration.let { it.screenWidthDp <= 450 || it.screenHeightDp <= 500 }
+    /** From the top down in a window the size of a phone's, unless [config] says which way. */
+    private val fixed: Boolean? = when (config.raw.opt("layout")) { "vertical" -> true; "horizontal" -> false; else -> null }
+    private val vertical: Boolean get() = fixed ?: mobileSize
+
+    override fun onMobileSize() {
+        if (fixed != null) return
+        ChartTips.close(chart)
+        requestLayout()
+        draw()
     }
 
     init {
@@ -74,7 +88,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         chart.visibility = View.GONE
         chart.onTapAt(this, ::tapped)
-        if (power) observeAny(concerns = { it in live }) { follow() }
+        if (now) observeAny(concerns = { it in live }) { follow() }
         // A room or floor renamed, or a device moved to another.
         observe(EntityStore.DISPLAY_KEY) { draw() }
     }
@@ -103,13 +117,18 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
 
     override fun show(d: EnergyData) {
         data = d
-        if (power) live = sensors(d).also { it.forEach(ctx.watchEntity) }
+        if (now) live = sensors(d).also { it.forEach(ctx.watchEntity) }
         draw()
     }
 
     /** `_states`' entities: each source's and device's power, and the statistic a battery without a name is called by. */
     private fun sensors(d: EnergyData): Set<String> {
         val out = LinkedHashSet<String>()
+        if (kind.meter != null) {
+            d.prefs.sources.filter { it.type == kind.meter }.mapNotNullTo(out) { it.stat("stat_rate") }
+            metered(d).mapNotNullTo(out) { it.statRate }
+            return out.filterTo(LinkedHashSet()) { it.isNotEmpty() }
+        }
         for (s in d.prefs.sources) {
             if (s.type == "gas" || s.type == "water") continue
             val by = if (s.type == "battery") EnergyStatIds.batteryFlowPowerIds(s) else null
@@ -131,11 +150,22 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         return SankeyPlace(area, a.name, floor?.first, floor?.second?.name, floor?.second?.level)
     }
 
-    private fun watts(id: String): Double? = ctx.store[id]?.let { EnergyPowerGraph.watts(it.state, it.attributes["unit_of_measurement"] as? String) }
+    /** The devices of the card's meter. */
+    private fun metered(d: EnergyData) = if (kind.meter == "gas") d.prefs.deviceConsumptionGas else d.prefs.deviceConsumptionWater
 
-    /** What the sensors say now, each with its name: what the power flow is drawn from. */
-    private fun readings(): Map<String, Pair<Double?, String?>> = live.associateWith { watts(it) to ctx.store[it]?.friendlyName }
-    private var drawnFrom: Map<String, Pair<Double?, String?>>? = null
+    private fun unit(id: String) = ctx.store[id]?.attributes?.get("unit_of_measurement") as? String
+
+    /** `getFlowRateUnit`: gas is written in its first sensor's unit; water always in liters or gallons a minute (null). */
+    private var rateUnit: String? = null
+
+    /** What the sensor [id] reads: watts, or how fast it flows in the card's unit. */
+    private fun reading(id: String): Double? = ctx.store[id]?.let {
+        if (kind.meter == null) EnergyPowerGraph.watts(it.state, unit(id)) else FlowRates.rate(it.state, unit(id), rateUnit)
+    }
+
+    /** What the sensors say now, each with its name and unit: what a flow of now is drawn from. */
+    private fun readings(): Map<String, Triple<Double?, String?, String?>> = live.associateWith { Triple(reading(it), ctx.store[it]?.friendlyName, unit(it)) }
+    private var drawnFrom: Map<String, Triple<Double?, String?, String?>>? = null
 
     private var drawnAt = 0L
     private var waiting = false
@@ -146,7 +176,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
     }
 
     /**
-     * Draws the power flow for what the sensors say now, unless they say the same: at once after a quiet while, else
+     * Draws a flow of now for what the sensors say, unless they say the same: at once after a quiet while, else
      * [EVERY_MS] after the last time, with all that changed since. Any sensor moves every node and link, and drawing them took
      * the S1 90 ms: five sensors a second cost it 15 points of the whole panel's CPU (2026-12-22).
      */
@@ -173,23 +203,30 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
     /** [live]: only a sensor changed, with the flow on screen. */
     private fun draw(live: Boolean = false) {
         val d = data ?: return
-        if (power) drawnFrom = readings()
+        if (kind == Kind.GAS_FLOW) rateUnit = this.live.firstNotNullOfOrNull { unit(it)?.ifEmpty { null } }
+        if (now) drawnFrom = readings()
         drawnAt = SystemClock.uptimeMillis()
         val raw = config.raw
         fun on(key: String, default: Boolean) = raw.opt(key).let { if (it == null) default else truthy(it) }
         val input = SankeyInput(
             d.prefs, { key, args -> HaText.ui(PREFIX + key, args) }, EnergyStatNames(ctx, d), ::place, { ctx.store[it] != null }, { ctx.store[it]?.friendlyName }, ctx.haConfig().optString("location_name"),
-            combine = raw.opt("combine_sources").let { if (it == null || it == JSONObject.NULL) d.combineSources ?: true else truthy(it) },
+            combine = raw.opt("combine_sources").let { if (it == null || it == JSONObject.NULL) d.combineSources ?: (kind.meter == null) else truthy(it) },
             byFloor = on("group_by_floor", true), byArea = on("group_by_area", true), maxDevices = (raw.opt("max_devices") as? Number)?.toDouble() ?: EnergySankey.MOST_DEVICES.toDouble(),
         )
-        val sankey = EnergySankey(input).let { if (power) it.power(::watts) else it.energy(d) }
+        val sankey = EnergySankey(input).let {
+            when {
+                kind.meter == null -> if (now) it.power(::reading) else it.energy(d)
+                now -> it.flowing(kind.meter, ::reading)
+                else -> it.metered(kind.meter, d)
+            }
+        }
         words.visibility = if (sankey.flows) View.GONE else View.VISIBLE
         chart.visibility = if (sankey.flows) View.VISIBLE else View.GONE
         // A box over the flow stays as it is while the flow changes under it, as ECharts leaves one that a tap opened.
         if (!sankey.flows) {
             ChartTips.close(chart)
             drawn = null
-            words.text = HaText.ui(PREFIX + if (power) "no_data" else "no_data_period")
+            words.text = HaText.ui(PREFIX + if (now) "no_data" else "no_data_period")
             lineBox(ctx, words, 14f, 1.6f, gecko = true)
             return
         }
@@ -197,9 +234,16 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         chart.setSizedScene { w, h -> SankeyChart(sankey, vertical, ::written, shown, w, h).also { drawn = it }.scene(ctx).apply { straight = live } }
     }
 
-    private fun written(v: Double): String =
-        if (power) EnergyPowerGraph.short(v, HaLocale.current)
-        else HaFormat.formatNumberWithUnit(v, "kWh", HaLocale.current, if (v < 0.1) HaFormat.NumberOptions(maximumFractionDigits = 3) else null)
+    private fun written(v: Double): String {
+        val unit = when (kind) {
+            Kind.POWER -> return EnergyPowerGraph.short(v, HaLocale.current)
+            Kind.ENERGY -> "kWh"
+            Kind.WATER -> data?.waterUnit
+            Kind.GAS -> data?.gasUnit
+            Kind.WATER_FLOW, Kind.GAS_FLOW -> rateUnit ?: return FlowRates.short(v, ctx.haConfig().optJSONObject("unit_system")?.optString("length") == "km", HaLocale.current)
+        }
+        return HaFormat.formatNumberWithUnit(v, unit, HaLocale.current, if (v < 0.1) HaFormat.NumberOptions(maximumFractionDigits = 3) else null)
+    }
 
     /** TalkBack's tap is nowhere ([onTapAt]): it's told what goes through the home. */
     private fun tapped(tapX: Float, tapY: Float) {
@@ -218,14 +262,14 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
     private companion object {
         const val PREFIX = "ui.panel.lovelace.cards.energy."
 
-        /** The most often sensors draw the power flow. */
+        /** The most often sensors draw a flow. */
         const val EVERY_MS = 2_000L
     }
 }
 
 internal object EnergySankeyCardSpec : CardSpec(
     type = "energy-sankey",
-    build = { EnergySankeyCardView(ctx, card, power = false) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.ENERGY) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },
@@ -233,7 +277,39 @@ internal object EnergySankeyCardSpec : CardSpec(
 
 internal object PowerSankeyCardSpec : CardSpec(
     type = "power-sankey",
-    build = { EnergySankeyCardView(ctx, card, power = true) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.POWER) },
+    masonry = MasonrySize.Static { 5 },
+    gridDefaults = { HaGridSize(12, 6) },
+    gridMinimums = { HaGridSize(6, 2) },
+)
+
+internal object WaterSankeyCardSpec : CardSpec(
+    type = "water-sankey",
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.WATER) },
+    masonry = MasonrySize.Static { 5 },
+    gridDefaults = { HaGridSize(12, 6) },
+    gridMinimums = { HaGridSize(6, 2) },
+)
+
+internal object GasSankeyCardSpec : CardSpec(
+    type = "gas-sankey",
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.GAS) },
+    masonry = MasonrySize.Static { 5 },
+    gridDefaults = { HaGridSize(12, 6) },
+    gridMinimums = { HaGridSize(6, 2) },
+)
+
+internal object WaterFlowSankeyCardSpec : CardSpec(
+    type = "water-flow-sankey",
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.WATER_FLOW) },
+    masonry = MasonrySize.Static { 5 },
+    gridDefaults = { HaGridSize(12, 6) },
+    gridMinimums = { HaGridSize(6, 2) },
+)
+
+internal object GasFlowSankeyCardSpec : CardSpec(
+    type = "gas-flow-sankey",
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.GAS_FLOW) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },

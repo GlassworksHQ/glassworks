@@ -240,8 +240,10 @@ class BubbleCardTest {
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "weather.home", "show_attribute": true, "attribute": "forecast"}""" to "attribute",
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"entity": "select.mode"}]}""" to "sub_button",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "conversation.home"}""" to "entity",
-            """{"type": "custom:bubble-card", "card_type": "media-player"}""" to "card_type",
-            """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.tv"}""" to "card_type",
+            """{"type": "custom:bubble-card", "card_type": "cover", "entity": "cover.blind"}""" to "card_type",
+            """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "light.desk"}""" to "entity",
+            """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.tv", "main_buttons_position": "bottom"}""" to "main_buttons_position",
+            """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.tv", "state_content": "media_title"}""" to "state_content",
         )) {
             val v = route(json)
             assertEquals(json, CardRoute.ISLAND, v.route)
@@ -362,7 +364,7 @@ class BubbleCardTest {
         val b = bubble(st, """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk"}""")
         assertTrue(b.buttonTarget!!.performClick())
         assertEquals("light.desk", calls.single().entityId)
-        assertTrue(calls.single().service, calls.single().service.endsWith(".toggle") || calls.single().service.endsWith(".turn_off"))
+        assertEquals("light.turn_off", calls.single().service)
         assertTrue(b.iconTarget!!.performClick())
         assertEquals(listOf("more-info:light.desk"), actions)
         // The background's hold opens More Info (Bubble's default for a switch).

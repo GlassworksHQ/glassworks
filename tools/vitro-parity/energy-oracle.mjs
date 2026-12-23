@@ -11,8 +11,9 @@
 //     `getSuggestedPeriod` and `shiftToServerTimeZone`, in a fixture's time zones;
 //   - `graph-*.json`: what each of HA's energy charts draws of a home's statistics: its series, their colors and bars with
 //     the ends they round off, the legend and the totals;
-//   - `sankey-*.json`: what HA's energy and power flow cards make of a home, its nodes and links, and where HA's layout of
-//     them puts each in a box.
+//   - `sankey-*.json`: what HA's flow cards make of a home, its nodes and links, and where HA's layout of
+//     them puts each in a box;
+//   - `badges-*.json`: what HA's energy badges say of several homes: their label and their number.
 //
 // HA's TypeScript is transpiled as it loads (it has `const enum`s, which node's type stripping refuses), with
 // `tools/vitro-parity`'s own `typescript`. `date-fns` and `@date-fns/tz` are the versions HA's package.json pins, from
@@ -50,7 +51,7 @@ if (!fs.existsSync(path.join(SRC, ".glassworks-complete"))) {
   console.error(`HA's frontend ${PIN} isn't fetched: node tools/vitro-parity/branches.mjs fetch`);
   process.exit(2);
 }
-for (const dir of ["src/data/", "src/common/", "src/components/chart/", "src/panels/lovelace/cards/energy/"]) {
+for (const dir of ["src/data/", "src/common/", "src/components/chart/", "src/panels/lovelace/cards/energy/", "src/panels/lovelace/badges/energy/"]) {
   if (!fs.existsSync(path.join(SRC, dir))) execFileSync("git", ["-C", SRC, "sparse-checkout", "add", dir], { stdio: "inherit" });
 }
 
@@ -106,12 +107,19 @@ const STUBS = {
 register(`data:text/javascript,${encodeURIComponent(`
 const STUBS = ${JSON.stringify(STUBS)};
 const NM = ${JSON.stringify(NODE_MODULES)};
+const SRC = ${JSON.stringify(pathToFileURL(SRC + "/").href)};
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 const ts = createRequire(NM)("typescript");
 const UI = /^echarts|^lit\\/|^@lit|^@mdi|data\\/context|decorators|components\\/ha-|collection-controller|tooltip-formatter|chart\\/ha-(?!sankey)|mixins|util\\/|resources\\/(?!echarts\\/)|types$/;
 export async function resolve(spec, ctx, next) {
+  // An ha-src: import is a file of the pinned source, never one outside it.
+  if (spec.startsWith("ha-src:")) {
+    const file = new URL(spec.slice(7), SRC).href;
+    if (!file.startsWith(SRC)) throw new Error(spec + " is outside Home Assistant's source");
+    return { url: file, shortCircuit: true };
+  }
   for (const [k, v] of Object.entries(STUBS)) {
     if (spec === k || spec.endsWith("/" + k)) return { url: "data:text/javascript," + encodeURIComponent(v), shortCircuit: true };
   }
@@ -136,7 +144,7 @@ export async function load(url, ctx, next) {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, useDefineForClassFields: false },
     });
     // A card's own file is run for what it works out, never drawn: what it draws with stands in as one empty function.
-    const card = /\\/cards\\/energy\\/|\\/ha-sankey-chart/.test(url);
+    const card = /\\/cards\\/(energy|water-gas)\\/|\\/badges\\/energy\\/|\\/ha-sankey-chart/.test(url);
     const source = !card ? out.outputText : out.outputText
       .replace(/^import (?:type )?\\{([^}]*)\\} from "([^"]*)";/gm, (whole, names, from) => UI.test(from)
         ? "const {" + names.replace(/ as /g, ": ") + "} = globalThis.__vitroUi;" : whole)
@@ -399,6 +407,8 @@ async function sankey() {
   const at = (p) => import(pathToFileURL(path.join(SRC, "src", p)).href);
   await at("panels/lovelace/cards/energy/hui-energy-sankey-card.ts");
   await at("panels/lovelace/cards/energy/hui-power-sankey-card.ts");
+  await at("panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts");
+  await at("panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts");
   const { HaSankeyChart } = await at("components/chart/ha-sankey-chart.ts");
   const { default: layout } = await at("resources/echarts/components/sankey/sankey-layout.ts");
   const words = "ui.panel.lovelace.cards.energy.";
@@ -444,13 +454,37 @@ async function sankey() {
       wide: place(data, false, fx.boxes[0]), tall: place(data, true, fx.boxes[1]),
     };
   };
-  return fx.configs.map((config) => ({ energy: draw(globalThis.__vitroCards["hui-energy-sankey-card"], config), power: draw(globalThis.__vitroCards["hui-power-sankey-card"], config) }));
+  // A home's fixture has its energy and power, or its water and gas (`meters`).
+  const kinds = fx.meters ? ["water", "gas", "water-flow", "gas-flow"] : ["energy", "power"];
+  return fx.configs.map((config) => Object.fromEntries(kinds.map((kind) => [kind, draw(globalThis.__vitroCards[`hui-${kind}-sankey-card`], config)])));
+}
+
+/** HA's energy badges on each of the fixture's homes. */
+async function badges() {
+  await import("ha-src:src/panels/lovelace/badges/energy/hui-power-total-badge.ts");
+  await import("ha-src:src/panels/lovelace/badges/energy/hui-gas-total-badge.ts");
+  await import("ha-src:src/panels/lovelace/badges/energy/hui-water-total-badge.ts");
+  const localize = (key) => key.replace("ui.panel.lovelace.cards.energy.", "");
+  const out = [];
+  for (const home of fx.homes) {
+    const says = {};
+    for (const what of ["power", "gas", "water"]) {
+      let values = null;
+      globalThis.__vitroHtml = (v) => { values = v; };
+      Object.assign(new globalThis.__vitroCards[`hui-${what}-total-badge`](), {
+        _config: home.config ?? {}, _i18n: { localize, locale: { ...fx.locale, ...home.locale } }, _states: home.states, _data: { prefs: home.prefs },
+      }).render();
+      says[what] = [values[0], values[values.length - 1]];
+    }
+    out.push(says);
+  }
+  return out;
 }
 
 const kind = one.split("-")[0];
-const expected = kind === "sums" ? sums() : kind === "format" ? format() : kind === "period" ? period() : kind === "ranges" ? await ranges() : kind === "graph" ? await graph() : kind === "sankey" ? await sankey() : null;
+const expected = kind === "sums" ? sums() : kind === "format" ? format() : kind === "period" ? period() : kind === "ranges" ? await ranges() : kind === "graph" ? await graph() : kind === "sankey" ? await sankey() : kind === "badges" ? await badges() : null;
 if (expected === null) {
-  console.error(`${one}: a fixture's name starts with sums-, format-, period-, ranges-, graph- or sankey-`);
+  console.error(`${one}: a fixture's name starts with sums-, format-, period-, ranges-, graph-, sankey- or badges-`);
   process.exit(3);
 }
 const json = JSON.parse(JSON.stringify(expected));

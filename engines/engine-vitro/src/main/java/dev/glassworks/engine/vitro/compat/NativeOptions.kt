@@ -61,6 +61,9 @@ private val T = Catalog("vitro")
  * card's `name`). tools/vitro-parity/branches.mjs writes that file from HA's frontend at the harness's pin; a card it
  * doesn't list (a custom card, or one whose config HA hands somewhere the extractor can't follow) has no such keys, and
  * a key HA reads but Vitro doesn't claim still falls back.
+ *
+ * `ignored` in the declaration lists the other keys nothing reads: nested ones, a custom card's, and those of a card
+ * `ha-reads.json` can't list, each with its proof ([IgnoredKeys]).
  */
 object NativeOptions {
     private const val RESOURCE = "/dev/glassworks/engine/vitro/compat/native-options.json"
@@ -99,7 +102,8 @@ object NativeOptions {
      */
     fun cardReasons(type: String, raw: JSONObject): List<String> {
         val spec = schema.getJSONObject("cards").opt(type) ?: return emptyList()
-        return Walk("`$type`", cardReads(type)).apply { check(raw, spec, "", common) }.reasons.toList()
+        val ignored = IgnoredKeys(schema.getJSONObject("ignored"), type, raw)
+        return Walk("`$type`", cardReads(type), ignored).apply { check(raw, spec, "", common) }.reasons.toList()
     }
 
     /** Why [value] doesn't pass `defs.`[def], for tests of a declaration's own parts. */
@@ -109,13 +113,16 @@ object NativeOptions {
     fun gapReason(type: String, key: String, def: String): String = Walk("`$type`").apply { check("", "@$def", key, null) }.reasons.first()
 
     /**
-     * [raw], a `type` card's config, without the top-level keys HA never reads for that card type (`ha-reads.json`):
+     * [raw], a `type` card's config, without the top-level keys HA never reads for that card type (`ha-reads.json`, `ignored`):
      * HA ignores them, so the native card mustn't draw them either (a heading's `title`, a tile's `layout`). A copy, or
-     * [raw] itself when it has none or HA's reads aren't known for the type.
+     * [raw] itself when it has none or HA's reads aren't known for the type. A card_mod template may read them: it's
+     * given the dashboard's own map ([dev.glassworks.engine.vitro.model.CardConfig.source]).
      */
     fun withoutUnread(type: String, raw: JSONObject): JSONObject {
-        val read = cardReads(type) ?: return raw
-        val unread = raw.keys().asSequence().filter { it !in read }.toList()
+        val read = cardReads(type)
+        val ignored = schema.getJSONObject("ignored").getJSONObject("cards").optJSONObject(type)
+        if (read == null && ignored == null) return raw
+        val unread = raw.keys().asSequence().filter { read != null && it !in read || ignored?.has(it) == true }.toList()
         if (unread.isEmpty()) return raw
         return JSONObject(raw.toString()).apply { unread.forEach { remove(it) } }
     }
@@ -131,7 +138,7 @@ object NativeOptions {
      * One check: the reasons it found, worded for [subject] (the card's type, or the view). [read]: the keys HA reads
      * from the config's top level, or null when that isn't known (every key the spec doesn't list then falls back).
      */
-    private class Walk(val subject: String, val read: Set<String>? = null) {
+    private class Walk(val subject: String, val read: Set<String>? = null, val ignored: IgnoredKeys? = null) {
         val reasons = LinkedHashSet<String>()
 
         private fun fail(path: String, detail: String? = null, why: String? = null) {
@@ -216,6 +223,7 @@ object NativeOptions {
                         val at = if (path.isEmpty()) k else "$path.$k"
                         // A top-level key HA never reads: HA ignores it, and so does Vitro.
                         if (sub == null && path.isEmpty() && read != null && k !in read) continue
+                        if (sub == null && ignored?.has(path, k) == true) continue
                         if (sub == null) fail(if (SAFE.matches(k)) at else join(path, "an option"), why = why)
                         else check(obj.get(k), sub, at, null)
                     }
@@ -232,7 +240,7 @@ object NativeOptions {
                 }
                 spec.has("anyOf") -> {
                     val options = spec.getJSONArray("anyOf")
-                    val tries = (0 until options.length()).map { i -> Walk(subject, read).also { it.check(value, options.get(i), path, extra) } }
+                    val tries = (0 until options.length()).map { i -> Walk(subject, read, ignored).also { it.check(value, options.get(i), path, extra) } }
                     if (tries.any { it.reasons.isEmpty() }) return
                     // The option meant for this shape of value says best what's wrong with it.
                     val best = (0 until options.length()).firstOrNull { fits(value, options.get(it)) } ?: 0

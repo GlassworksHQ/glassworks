@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.ui.Inter
@@ -52,78 +53,93 @@ internal object ViewBadge {
 }
 
 /**
- * One badge of a view, HA's `hui-entity-badge` in an `ha-badge`: a 36 px pill with 12 px sides inside its border, its 18 px icon 4 px into
- * them and 8 px before the text, which is the name (10 px on a 10 px line) over the state (12 px on 14.4), either alone,
- * or neither. An entity HA doesn't have is a red alert icon, its id and "Entity not found".
+ * HA's `ha-badge`: a 36 px pill with 12 px sides inside its border, its 18 px icon 4 px into them and 8 px before the text,
+ * which is the [name] (10 px on a 10 px line) over the [state] (12 px on 14.4), either alone, or neither.
  */
-internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): View? {
-    val eid = badge.entity ?: return null
-    val theme = ctx.theme
-    val showIcon = badge.raw.defaultOn("show_icon")
-    val color = badge.raw.text("color")?.ifEmpty { null }
+internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context) {
+    private val theme = ctx.theme
+    private val dp = ctx.dp
     val icon = MdiIconView(context)
+
     // The badge sets no `direction`: its text takes the page's.
-    fun line(size: Float, color: Int) = cssText(ctx, size, color, Inter.MEDIUM).apply {
+    private fun line(size: Float, color: Int) = cssText(ctx, size, color, Inter.MEDIUM).apply {
         maxLines = 1
         setCssLetterSpacing(0.1f / size)
         transformationMethod = PageParagraph
     }
     val name = line(10f, theme.secondaryTextColor)
     val state = line(12f, theme.primaryTextColor).apply { gravity = Gravity.CENTER_VERTICAL }
-    val texts = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
+    private val texts = LinearLayout(context).apply {
+        orientation = VERTICAL
         gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
         // The name's letters are taller than its line: the tails of a "g" run into the state's line, as in a browser.
-        name.setPadding(0, 0, 0, px(2f))
-        addView(name, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = -px(2f) })
-        addView(state, LinearLayout.LayoutParams(WRAP_CONTENT, (14.4f * dp * theme.fontScale).roundToInt()))
+        name.setPadding(0, 0, 0, ctx.px(2f))
+        addView(name, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = -ctx.px(2f) })
+        addView(state, LayoutParams(WRAP_CONTENT, (14.4f * dp * theme.fontScale).roundToInt()))
     }
-    val pill = MirrorLinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
+
+    init {
+        orientation = HORIZONTAL
         gravity = Gravity.CENTER
-        minimumHeight = px(36f)
-        minimumWidth = px(36f)
         clipToPadding = false // the icon starts 4 px into it
         // ha-badge's `.badge`: ha-card's background and border, painted as ha-card's are (HaCardDrawable).
         background = HaCardDrawable().apply {
             cornerRadius = 18f * dp
             setColor(theme.cardBackgroundColor)
-            setStroke(px(1f).coerceAtLeast(1), theme.cardBorderColor)
+            setStroke(ctx.px(1f).coerceAtLeast(1), theme.cardBorderColor)
         }
-        isClickable = true
-        addView(icon, LinearLayout.LayoutParams(px(18f), px(18f)))
-        addView(texts, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        minimumHeight = ctx.px(36f)
+        minimumWidth = ctx.px(36f)
+        addView(icon, LayoutParams(ctx.px(18f), ctx.px(18f)))
+        addView(texts, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
-    val ticking: (EntityState, Long) -> String? = { s, now -> ViewBadge.state(badge, s, now, ctx.haConfig())?.takeIf { it.tickMs != null }?.text }
+
     fun place(iconShown: Boolean, textShown: Boolean) {
         icon.visibility = if (iconShown) VISIBLE else GONE
         texts.visibility = if (textShown) VISIBLE else GONE
         // Its padding inside its border, which its 36 px of height hold too but its width adds to.
-        val side = if (textShown) px(12f) + CardSurface.borderPx(1f, dp) else 0
-        if (pill.paddingLeft != side) pill.setPadding(side, 0, side, 0)
-        icon.layoutParams = (icon.layoutParams as LinearLayout.LayoutParams).apply {
-            marginStart = if (textShown) -px(4f) else 0
-            marginEnd = if (textShown) px(8f) else 0
+        val side = if (textShown) ctx.px(12f) + CardSurface.borderPx(1f, dp) else 0
+        if (paddingLeft != side) setPadding(side, 0, side, 0)
+        icon.layoutParams = (icon.layoutParams as LayoutParams).apply {
+            marginStart = if (textShown) -ctx.px(4f) else 0
+            marginEnd = if (textShown) ctx.px(8f) else 0
         }
     }
+
     fun nameLine(text: String?) {
         name.visibility = if (text == null) GONE else VISIBLE
         name.text = text.orEmpty()
         if (text != null) lineBox(ctx, name, 10f, 1f, gecko = true)
     }
+}
+
+/**
+ * One badge of a view: one of the energy ones ([EnergyBadge]), or HA's `hui-entity-badge` in its [BadgePill]. An entity HA doesn't
+ * have is a red alert icon, its id and "Entity not found".
+ */
+internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): View? {
+    EnergyBadge.of(badge, ctx)?.let { return it }
+    val eid = badge.entity ?: return null
+    val theme = ctx.theme
+    val showIcon = badge.raw.defaultOn("show_icon")
+    val color = badge.raw.text("color")?.ifEmpty { null }
+    val pill = BadgePill(ctx).apply { isClickable = true }
+    val icon = pill.icon
+    val state = pill.state
+    val ticking: (EntityState, Long) -> String? = { s, now -> ViewBadge.state(badge, s, now, ctx.haConfig())?.takeIf { it.tickMs != null }?.text }
     fun render(s: EntityState?) {
         if (s == null && ctx.store.isMissing(eid)) {
-            place(iconShown = true, textShown = true)
+            pill.place(iconShown = true, textShown = true)
             icon.setIcon("mdi:alert-circle", HaStateColor.property(ctx, "red-color") ?: theme.color("red-color"))
-            nameLine(eid)
+            pill.nameLine(eid)
             ctx.showRelativeOr(state, null, HaText.ui("ui.badge.entity.not_found"), ticking)
             pill.contentDescription = null
             return
         }
         val (label, value) = ViewBadge.lines(badge, s, ctx.now(), ctx.haConfig())
-        place(showIcon, label != null || value != null)
+        pill.place(showIcon, label != null || value != null)
         // The name is over the state, or in its place without one.
-        nameLine(label.takeIf { value != null })
+        pill.nameLine(label.takeIf { value != null })
         ctx.showRelativeOr(state, s.takeIf { value != null }, value ?: label.orEmpty(), ticking)
         // An icon-only badge is still a button: named after its entity for TalkBack.
         pill.contentDescription = if (label == null && value == null) s?.displayName ?: eid else null
@@ -134,9 +150,9 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
     var renderedDisplay = store.displayGeneration
     var renderedMissing = store.isMissing(eid)
     render(rendered)
-    val tap = ActionConfig.parse(badge.raw.optJSONObject("tap_action"), "more-info")
+    val tap = ActionConfig.parse(badge.raw.actionOf("tap_action"), "more-info")
     pill.setGuardedClickListener { ctx.performAction(tap, eid) }
-    pill.bindHoldAction(ctx, ActionConfig.parse(badge.raw.optJSONObject("hold_action"), "none"), eid)
+    pill.bindHoldAction(ctx, ActionConfig.parse(badge.raw.actionOf("hold_action"), "none"), eid)
     pill.bindDoubleTapAction(ctx, ActionConfig.doubleTap(badge.raw), eid)
     fun redraw() {
         rendered = store[eid]
