@@ -224,6 +224,13 @@ describe("auditDashboard and custom:button-card", () => {
     expect(swipe({ effect: "cube" }, [{ type: "custom:button-card" }]).tier3).toBe(1);
     expect(swipe({ pagination: { type: "progressbar" } }, [{ type: "custom:button-card" }]).tier3).toBe(1);
     expect(swipe({ slidesPerView: 0 }, [{ type: "custom:button-card" }]).tier3).toBe(1);
+    const web = (parameters: unknown) => swipe(parameters, [{ type: "custom:button-card" }]).tier3;
+    for (const spaceBetween of [10, "10%", " 2.5% "]) expect(web({ spaceBetween }), String(spaceBetween)).toBe(0);
+    for (const spaceBetween of ["10", "10px", "%"]) expect(web({ spaceBetween }), spaceBetween).toBe(1);
+    expect(web({ autoplay: { delay: "2000", enabled: false, disableOnInteraction: false, reverseDirection: true, stopOnLastSlide: true, waitForTransition: false } })).toBe(0);
+    expect(web({ autoplay: { pauseOnMouseEnter: true } })).toBe(1);
+    expect(web({ pagination: { hideOnClick: true } })).toBe(1);
+    expect(web({ pagination: { hideOnClick: false } })).toBe(0);
     // A built-in card anywhere inside keeps it native: the island can't draw built-in cards.
     expect(swipe({ effect: "cube" }, [{ type: "tile" }])).toEqual({ tier1: 1, tier2: 0, tier3: 0 });
     expect(swipe({ effect: "cube" }, [{ type: "custom:swipe-card", cards: [{ type: "tile" }] }]).tier3).toBe(0);

@@ -81,7 +81,7 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
             setSecondary(mushroomStateLine(config.type, it))
         }
         tiltSlider?.let { addCell(row, it, fill = true) }
-        nextButton?.let { row.addView(it, LinearLayout.LayoutParams(ctx.px(42f), ctx.px(42f)).apply { marginStart = ctx.px(12f) }) }
+        nextButton?.let { row.addView(it, LinearLayout.LayoutParams(ctx.px(controlHeight), ctx.px(controlHeight)).apply { marginStart = ctx.px(controlGap) }) }
         showActive()
         start()
     }

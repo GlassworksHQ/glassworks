@@ -835,7 +835,9 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
             log, result = await run("schedule", '{"sizes":[2,1],"seconds":[40,20]}')
             self.assertNotIn("::warning", log)
             self.assertIn("shards=[0,1]", result)
-            self.assertIn("count=2", result)
+            self.assertIn("count=2\nbig=false", result)
+            _, result = await run("schedule", json.dumps({"sizes": [2] * 10, "seconds": [40] * 10}))
+            self.assertIn("count=10\nbig=true", result)
 
 
 class CorpusTest(unittest.TestCase):

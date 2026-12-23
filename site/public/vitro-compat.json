@@ -10739,6 +10739,7 @@
         }
       },
       "custom:auto-entities": {
+        "note": "With `card_param: cards` and no `type` in `options`, each match is drawn as a tile on purpose. Home Assistant shows \"Configuration error\" for it (#3839)",
         "keys": {
           "card": "any",
           "card_param": "text",
