@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.roundToInt
 import org.json.JSONObject
 
 /** An automation's More Info: HA's state row (its toggle) and `more-info-automation` ([MoreInfoAutomationView]). */
@@ -79,12 +80,15 @@ internal class MoreInfoAutomationView(private val ctx: VitroCardContext, private
         })
     }
 
-    /** Both ends inherit the page direction and center their text in GeckoView’s normal line box. */
+    /** Both ends inherit the page direction and sit on GeckoView’s normal line box, its baseline too (#4007). */
     private fun styleLine(tv: android.widget.TextView) {
-        if (tv is GeckoCutText) tv.pageParagraph = true
         val fm = tv.paint.fontMetrics
-        tv.minHeight = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)[0].toInt()
+        val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
+        tv.minHeight = line.toInt()
         tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL
+        if (tv !is GeckoCutText) return
+        tv.pageParagraph = true
+        tv.setNormalLineBox(line.toInt(), above.roundToInt())
     }
 
     fun update(s: EntityState?) {
