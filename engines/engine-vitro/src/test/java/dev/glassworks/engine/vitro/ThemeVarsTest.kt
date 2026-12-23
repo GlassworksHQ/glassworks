@@ -6,12 +6,17 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.TileInfoStyle
 import dev.glassworks.engine.vitro.cards.cssVar
 import dev.glassworks.engine.vitro.cards.cssVarColor
 import dev.glassworks.engine.vitro.cards.cssVarFontSize
 import dev.glassworks.engine.vitro.cards.headerText
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -20,15 +25,21 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** The variables a theme or a card_mod sets for parts of HA's cards (#3878). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class ThemeVarsTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
@@ -79,5 +90,27 @@ class ThemeVarsTest {
         assertEquals(0xFF00FF00.toInt(), own.secondary.color)
         // Mushroom's cards draw the same lines and don't read these.
         assertEquals(14f, TileInfoStyle(ctx(vars), own = false).primary.size, 0f)
+    }
+
+    @Test fun aTilesStateSitsUnderItsNameByTheThemesLines() {
+        // GeckoView draws them as far apart in a row as in a column; the row's state was 5 px too low at 1.5x.
+        val vars = mapOf(
+            "ha-tile-info-primary-font-size" to "18px", "ha-tile-info-primary-line-height" to "1.3",
+            "ha-tile-info-secondary-font-size" to "10px", "ha-tile-info-secondary-line-height" to "18px",
+        )
+        fun apart(vertical: Boolean, theme: Map<String, String>): Int {
+            val ctx = ctx(theme)
+            ctx.store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Lamp")))
+            val tile = TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.a", "vertical": $vertical}""")))
+            activity.setContentView(FrameLayout(activity).apply { addView(tile, FrameLayout.LayoutParams(486, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+            ShadowLooper.idleMainLooper()
+            fun baseline(v: TextView) = v.top + v.baseline + v.translationY.roundToInt()
+            return baseline(tile.stateView) - baseline(tile.titleView)
+        }
+        for (theme in listOf(emptyMap(), vars)) {
+            val (row, column) = listOf(false, true).map { apart(it, theme) }
+            assertTrue("$theme: $row in a row, $column in a column", abs(row - column) <= 1)
+        }
+        assertTrue("the theme's are closer", apart(false, vars) < apart(false, vars - "ha-tile-info-primary-line-height"))
     }
 }

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.widget.TextView
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -43,7 +44,11 @@ internal fun VitroCardContext.cssVarFontSize(name: String, parent: Float = 14f):
  * dashboard's font scale. [own] is false for a card that draws HA's lines without reading the variables (Mushroom's).
  */
 internal class TileInfoStyle(private val ctx: VitroCardContext, private val own: Boolean = true) {
-    class Line(val size: Float, val weight: Int, val line: Float, val spacingEm: Float, val color: Int)
+    /** [ha]: the line's height is HA's own for its size, which is what a card's places are worked out with. */
+    class Line(val size: Float, val weight: Int, val line: Float, val spacingEm: Float, val color: Int, private val ha: Boolean = true) {
+        /** [text]'s line box in GeckoView's app units, [ratio] times its size unless a theme sets it. */
+        fun boxAu(text: TextView, ratio: Float, dp: Float): Int = GeckoSnap.au((if (ha) ratio else line / size) * text.textSize, dp)
+    }
 
     val primary = line("ha-tile-info-primary", 14f, Inter.MEDIUM, 22.4f, 0.1f)
     val secondary = line("ha-tile-info-secondary", 12f, Inter.REGULAR, 14.4f, 0.4f)
@@ -52,12 +57,14 @@ internal class TileInfoStyle(private val ctx: VitroCardContext, private val own:
         val color = ctx.theme.primaryTextColor
         if (!own) return Line(size, weight, height, spacing / size, color)
         val px = ctx.cssVarFontSize("$name-font-size") ?: size
+        val own = ctx.cssVarLine("$name-line-height", px)
         return Line(
             px,
             ctx.cssVar("$name-font-weight")?.let(ThemeResolver::parseFontWeight) ?: weight,
-            ctx.cssVarLine("$name-line-height", px) ?: if (px == size) height else px * (height / size),
+            own ?: if (px == size) height else px * (height / size),
             (ctx.cssVarLength("$name-letter-spacing", px) ?: spacing) / px,
             ctx.cssVarColor("$name-color") ?: color,
+            ha = own == null,
         )
     }
 }

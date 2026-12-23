@@ -273,8 +273,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val below = container.height - row.height
         val box = GeckoSnap.au((height - paddingTop - paddingBottom - below).toFloat(), dp)
         val start = (paddingTop - GeckoSnap.topIn(labels, this)) * GeckoSnap.perPx(dp)
-        val primary = GeckoSnap.lineAu(titleView.paint, dp)
-        val secondary = GeckoSnap.au(1.2f * stateView.textSize, dp)
+        val primary = infoStyle.primary.boxAu(titleView, 1.6f, dp)
+        val secondary = infoStyle.secondary.boxAu(stateView, 1.2f, dp)
         val top = start + (box - primary - secondary) / 2 + primary
         stateView.baselineAt(GeckoSnap.snap(top + GeckoSnap.baselineInLine(stateView.paint, secondary, dp), dp))
     }
