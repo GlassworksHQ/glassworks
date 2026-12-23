@@ -1,0 +1,172 @@
+{
+ "title": "A view's energy badges in Hebrew, for a user who isn't an admin (#3829)",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "badges": [
+   {
+    "type": "entity",
+    "entity": "sensor.outdoor",
+    "show_name": true
+   },
+   {
+    "type": "power-total"
+   },
+   {
+    "type": "gas-total"
+   },
+   {
+    "type": "water-total"
+   }
+  ],
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "switch.fan"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "sensor.outdoor": {
+    "state": "7.4",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "state_class": "measurement",
+     "device_class": "temperature",
+     "friendly_name": "Outdoor"
+    }
+   },
+   "sensor.gas_rate": {
+    "state": "1.2",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "m³/h",
+     "state_class": "measurement",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Gas"
+    }
+   },
+   "sensor.water_rate": {
+    "state": "26.5",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "L/min",
+     "state_class": "measurement",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Water"
+    }
+   },
+   "sensor.garden_rate": {
+    "state": "0.234",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "m³/h",
+     "state_class": "measurement",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Garden water"
+    }
+   },
+   "sensor.sun_power": {
+    "state": "1.25",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "kW",
+     "state_class": "measurement",
+     "device_class": "power",
+     "friendly_name": "Roof"
+    }
+   },
+   "sensor.grid_power": {
+    "state": "430.4",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "W",
+     "state_class": "measurement",
+     "device_class": "power",
+     "friendly_name": "Grid"
+    }
+   },
+   "sensor.battery_power": {
+    "state": "-600",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "W",
+     "state_class": "measurement",
+     "device_class": "power",
+     "friendly_name": "Battery"
+    }
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "solar",
+     "stat_energy_from": "sensor.sun",
+     "config_entry_solar_forecast": null,
+     "stat_rate": "sensor.sun_power"
+    },
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_in",
+     "stat_energy_to": null,
+     "stat_cost": null,
+     "stat_compensation": null,
+     "cost_adjustment_day": 0,
+     "stat_rate": "sensor.grid_power"
+    },
+    {
+     "type": "battery",
+     "stat_energy_from": "sensor.battery_out",
+     "stat_energy_to": "sensor.battery_in",
+     "stat_rate": "sensor.battery_power"
+    },
+    {
+     "type": "gas",
+     "stat_energy_from": "sensor.gas",
+     "stat_cost": null,
+     "stat_rate": "sensor.gas_rate"
+    },
+    {
+     "type": "water",
+     "stat_energy_from": "sensor.water",
+     "stat_cost": null,
+     "stat_rate": "sensor.water_rate"
+    },
+    {
+     "type": "water",
+     "stat_energy_from": "sensor.garden",
+     "stat_cost": null,
+     "stat_rate": "sensor.garden_rate"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

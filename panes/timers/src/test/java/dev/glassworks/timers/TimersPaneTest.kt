@@ -29,7 +29,7 @@ class TimersPaneTest {
     private val pane = TimersPane(
         chimes = TimerChimes(
             schedule = { _, _ -> CompletableFuture<Unit>().also { jobs += it } as Future<*> },
-            play = { played++ },
+            play = { played++; 0 },
             silence = { silenced++ },
         ),
         ui = { it() },

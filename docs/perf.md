@@ -1554,7 +1554,7 @@ gets an error, which the frontend handles as it would from HA, and the fake logs
 |---|---|---|
 | Tap | INP: the worst of 10 taps on the toggle, taken while the live updates run. Event Timing gives the delay, the handler time and the time to the next paint. Taps under 16 ms aren't reported by Event Timing; they count as 16 ms | Each page |
 | Scroll | Real swipes (`input swipe`), while the live updates run. A swipe's window runs from its first scroll event until 400 ms with no scroll event, the fling included, capped at 100 refreshes. A swipe that reached the end of the page anyway (`hit_edge`) is left out and counted: it stops early, so its window is mostly the flick's slow start. All of a run's other swipes are pooled: rAF over every swipe, SurfaceFlinger over the swipes whose history it kept (decided swipe by swipe). The frames are the worse of the two, judged on the run's scroll level (average fps over the swipes and p95; see [The grade](#the-grade)), and the page takes the median level. A run in which SurfaceFlinger kept no swipe rests on rAF only, which can't see frames the compositor dropped: the report says so and the grade is provisional. `scrolled_px` proves the page moved: a page that didn't move is "not measured". Each swipe logs how many state changes (sensor values and on/off changes, not the clock) ran during it (`changes_during`); a page where none did is provisional. A frame without touch isn't graded on it: `n/a`, no swipes sent ([No touchscreen](#other-glassworks-apps-and-android-6), rubric 2) | Each page; SurfaceFlinger |
-| Live updates | **Change to screen**: per change, from when the fake sent it (from the stream's schedule; see [Change to screen](#change-to-screen)) to the first frame on screen that can show it. The harness notes when each change reached the page (before HA's own listener), when HA changed the card, and the next animation frame (the frame the change is drawn in); that frame can reach the screen one refresh later at the earliest, so the first SurfaceFlinger present after that is taken (frames presented sooner were already on their way). A change with no frame by the window's end counts as the time from it to the window's end, which is conservative: it may show later still (one less than 250 ms from the end isn't counted, and one that is counts as at least 250.1 ms, so it never passes fluid's 250 ms). A change that never reached the page in the window counts the same way. One SurfaceFlinger's history doesn't reach isn't counted, and if fewer than half are counted the run isn't. The two clocks are tied by the page's log line to within a few ms, so a value can be a refresh off; the bars are 150 and 250 ms. Each run's level is from the p95 over the window's changes; the page takes the median level. **Frame pacing** over the frames that had a change to draw (a rAF interval counts when it overlaps a change, from when it was due to when it ran plus its transition) decides only the premium level (A+) and is reported. A **live check** at the window's start logs whether the toggle and everything that changes are on screen, and the change log proves the updates ran. If something was off screen or there were no targets, the updates aren't graded (and, if off screen, the taps neither). The change log is the fake's schedule (since pre-release protocol 4), so updates that didn't arrive are never a reason to skip the window: they count | Each view; SurfaceFlinger |
+| Live updates | **Change to screen**: per change, from when the fake sent it (from the stream's schedule; see [Change to screen](#change-to-screen)) to the first frame on screen that can show it. The harness notes when each change reached the page (before HA's own listener), when HA changed the card, and the next animation frame (the frame the change is drawn in); that frame can reach the screen one refresh later at the earliest, so the first SurfaceFlinger present after that is taken (frames presented sooner were already on their way). A change with no frame by the window's end counts as the time from it to the window's end, which is conservative: it may show later still (one less than 250 ms from the end isn't counted, and one that is counts as at least 250.1 ms, so it never passes fluid's 250 ms; for a sensor's number, 400 and 400.1 ms). A change that never reached the page in the window counts the same way. One SurfaceFlinger's history doesn't reach isn't counted, and if fewer than half are counted the run isn't. The two clocks are tied by the page's log line to within a few ms, so a value can be a refresh off; the bars are 150 and 250 ms, and 300 and 400 ms for a sensor's number. Each run's level is from the p95 over the window's changes; the page takes the median level. **Frame pacing** over the frames that had a change to draw (a rAF interval counts when it overlaps a change, from when it was due to when it ran plus its transition) decides only the premium level (A+) and is reported. A **live check** at the window's start logs whether the toggle and everything that changes are on screen, and the change log proves the updates ran. If something was off screen or there were no targets, the updates aren't graded (and, if off screen, the taps neither). The change log is the fake's schedule (since pre-release protocol 4), so updates that didn't arrive are never a reason to skip the window: they count | Each view; SurfaceFlinger |
 | Open the view | From the navigation to the view (HA's `navigate()`, as a view tab calls it, in the frontend that is already loaded) to the view's head and every card on its first screen **drawn**, on screen (the first v1's rubric 1 ran to usable: drawn and the main thread free; see [Open the view](#open-the-view-a-navigation-in-the-loaded-frontend) and [Usable](#usable)). The times come from the page's own clock, tied to logcat's by its log line. If the view never says it was usable, or no frame reached the screen after it, it is "not measured", never 0. (Pre-release protocols 1 to 3, and protocol 4 as first written, loaded the whole page for each dashboard) | Each view; SurfaceFlinger |
 | Blocking after the open | From the first screen drawn to usable (the main thread free for 500 ms), each animation frame's time past 50 ms, added up: Total Blocking Time measured on frames ([Usable](#usable)). A view that never became usable within the runner's deadline blocks for all of it | Each view's page |
 | More-info dialog | From the event a tile's tap fires to the dialog settled (its show animation finished and, for the sensor, its history graph drawn), the slowest of a light's, a thermostat's and a sensor's; per run, then the median level. A dialog that never opened or settled within 20 s fails the run, and so does a view that didn't get to them. The open animation's frames decide only premium ([The more-info dialog](#the-more-info-dialog-211)) | Each view's page |
@@ -1658,7 +1658,7 @@ the two middles for an even count):
 | Task | Premium | Good | Fluid |
 |---|---|---|---|
 | Scroll | the 60 fps rule: frames band good (p95 ≤ 17.17 ms, ≤ 5% late, nothing frozen) | average ≥ 50 fps over the swipes, and p95 ≤ 50 ms | average ≥ 30 fps, and p95 ≤ 67 ms |
-| Live updates | good, and the frames that had a change to draw hold the 60 fps bar | 95% of changes on screen within 150 ms | within 250 ms |
+| Live updates | good, and the frames that had a change to draw hold the 60 fps bar | 95% of changes on screen within 150 ms, a sensor's number within 300 ms | within 250 ms, a sensor's number within 400 ms |
 | Tap | INP good (≤ 200 ms) | INP good | INP good |
 | Open the view (the first screen drawn) | ≤ 2.5 s, or up to 4 s | the same | the same |
 | Blocking after it | ≤ 200 ms, or up to 600 ms | the same | the same |
@@ -1675,6 +1675,22 @@ takes longer than 100 ms to change, so a 100 ms bar at p95 judges a gap nobody c
 - **Good:** 95% of live changes on screen within 150 ms of Home Assistant sending them.
 - **Fluid:** within 250 ms.
 - **Premium:** unchanged: good, and the frames that had a change to draw hold 60 fps.
+
+**A sensor's number may take longer** (rubric 3, the maintainer, 2026-12-23). A temperature or a power reading that shows a
+quarter of a second later looks the same to anyone, and each frame costs a panel about as much whatever changed in it. So
+Vitro lets sensors' new numbers wait for each other, at most 250 ms, and draws them in one frame. At ten a second that takes
+36 to 39% off the app's CPU ([what waits and what doesn't, with the measurements](research/vitro-numbers-together.md)). They
+have a bar of their own:
+
+| | Whatever switches (a light, a lock, a door) | A sensor's number |
+|---|---|---|
+| Good | 150 ms | 300 ms |
+| Fluid | 250 ms | 400 ms |
+
+300 ms is the longest wait measured (244 ms), plus the slowest frames of a Shelly Wall Display XL (about 45 ms) and a little
+room. The bars are the same for both engines. Each run's level is held to both, so a panel that shows a light late isn't good
+however quick its numbers are. A run measured before rubric 3 doesn't time the two apart, and is held to 150 and 250 ms as
+it was. Vitro's harness counts a number's wait: its time ends with the frame that draws it.
 
 Every other bar is unchanged: tap, scroll, opening the view, the blocking after it (heavy's 0.6 s
 too), cameras and more-info dialogs.
@@ -2334,13 +2350,16 @@ still missing, and its report says so, but heavy's blocking is already poor, so 
 ### Versions
 
 **Clarity v1, the version Glassworks 1.0.0 ships with (the maintainer, 2026-11-19): protocol 1, rubric 1; rubric 2
-since 2026-11-23** (a frame without touch isn't graded on scrolling, [above](#protocol-and-rubric-versions)).
+since 2026-11-23** (a frame without touch isn't graded on scrolling, [above](#protocol-and-rubric-versions)); **rubric 3 since
+2026-12-23** (a sensor's number has its own live-update bar, [above](#the-grade); the published results were graded again and
+every letter stayed).
 It measures what the earlier v3 measured (below), and moves one bar: live updates are good within
 150 ms and fluid within 250 ms ([Why live updates aren't held to 100 ms](#the-grade)). The numbers
 start again at 1, as they did on 2026-11-14, so everything below this entry is history:
 
-- Each page line, report and summary says `clarity: 1` and protocol 1; reports are graded by rubric 2 (rubric 1
-  until 2026-11-23, with the same rules for a frame with touch).
+- Each page line, report and summary says `clarity: 1` and protocol 1; reports are graded by rubric 3 (rubric 2
+  until 2026-12-23 and rubric 1 until 2026-11-23, with the same rules for a run that doesn't time numbers apart, on a frame
+  with touch).
 - **The earlier v3's runs are v1's.** Their pages (`clarity: 3`, protocol 3) measured exactly what
   protocol 1 measures, so report.py reads them as v1 (`SAME_AS_V1`). A stored v3 report or summary
   says "re-measure" until it is graded again, with `tools/perf/regrade.py <run-dir>`: from the raw files

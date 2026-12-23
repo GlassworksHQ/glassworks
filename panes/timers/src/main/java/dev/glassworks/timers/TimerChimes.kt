@@ -6,14 +6,13 @@ import java.util.concurrent.Future
  * The finished-timer chime: [COUNT] chimes [GAP_MS] apart so it's heard across the room, and [stop]
  * for when the done screen is dismissed (the chimes still to come are dropped and the one playing is
  * cut). [schedule] runs an action after a delay (the device's executor), [play] starts one chime,
- * [silence] stops the sound. A sound of the person's own can be longer than the gap: [soundMs] says how long, and the next
- * one waits for its end. Thread-safe.
+ * [silence] stops the sound. A sound of the person's own can be longer than the gap: [play] returns the length in ms of
+ * the one it started (0 for the built-in chime), and the next one waits for its end. Thread-safe.
  */
 class TimerChimes(
     private val schedule: (delayMs: Long, action: () -> Unit) -> Future<*>,
-    private val play: () -> Unit,
+    private val play: () -> Long,
     private val silence: () -> Unit,
-    private val soundMs: () -> Long = { 0 },
 ) {
     /** The chimes still to come, or null when none are. */
     private var series: Series? = null
@@ -31,8 +30,7 @@ class TimerChimes(
     @Synchronized
     private fun chime(s: Series) {
         if (series !== s) return // stopped or restarted as this one came due
-        val gap = maxOf(GAP_MS, soundMs() + PAUSE_MS)
-        play()
+        val gap = maxOf(GAP_MS, play() + PAUSE_MS)
         if (--s.left > 0) s.next = schedule(gap) { chime(s) } else series = null
     }
 

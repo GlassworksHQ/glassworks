@@ -274,7 +274,6 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
                 play = { assist.timerChime(host.chimes()) },
                 silence = host::silenceChimes,
-                soundMs = { assist.timerSound.sound?.millis ?: 0 },
             ),
             NotificationsPane(
                 paneContext, NotificationsPrefs(paneFile(ctx, "notifications")), notifications,

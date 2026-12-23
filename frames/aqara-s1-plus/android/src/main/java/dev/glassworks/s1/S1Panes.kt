@@ -299,7 +299,6 @@ class S1Panes : AppParts {
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
                 play = { assistPane.timerChime(host.chimes()) },
                 silence = host::silenceChimes,
-                soundMs = { assistPane.timerSound.sound?.millis ?: 0 },
             ),
             NotificationsPane(
                 paneContext, panePrefs.notifications, notifications,

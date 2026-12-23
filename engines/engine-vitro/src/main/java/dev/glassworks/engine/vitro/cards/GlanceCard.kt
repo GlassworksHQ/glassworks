@@ -51,6 +51,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.showRelativeOr
+import dev.glassworks.engine.vitro.ui.StateDraws
 
 private const val GRID_BOTTOM_CSS = 4f
 private const val TITLE_SIZE_CSS = 24f
@@ -211,7 +212,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 val since: (EntityState, Long) -> String? = { s, now ->
                     s.timestampDisplay(now, e.timeFormat) ?: if (e.lastChanged) s.relativeLastChanged(now / 1000.0) else null
                 }
-                observe(e.entity) { s ->
+                observe(e.entity, { StateDraws.mayWait(config) }) { s ->
                     warn(s == null && ctx.store.isMissing(e.entity))
                     if (warned) {
                         cell.setPicture(null, 0f)

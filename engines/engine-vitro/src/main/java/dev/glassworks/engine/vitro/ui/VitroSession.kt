@@ -41,7 +41,8 @@ class VitroSession(
     val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit,
     /**
      * [callService] that reports whether Home Assistant accepted the call (false too when it never reached HA).
-     * Without one (tests) it calls [callService] and reports nothing.
+     * Without one (tests) it calls [callService] and reports nothing. The answer comes on the socket's thread: a card
+     * asks through [VitroCardContext.callServiceThen], which passes it on to the main one.
      */
     val callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit =
         { domain, service, data, target, _ -> callService(domain, service, data, target) },
@@ -248,6 +249,9 @@ class VitroSession(
     /** The main thread, for the cards' own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler = GuardedHandler(Looper.getMainLooper())
 
+    /** When the cards draw the states that come in ([StateDraws]). */
+    internal val stateDraws = StateDraws(main)
+
     /** The image loader's GETs: redirects followed hop by hop, the panel's token on HA's own origin only ([HaFetch]). */
     internal val http: HaFetch by lazy { HaFetch({ haBase }, accessToken) }
 
@@ -291,7 +295,7 @@ class VitroSession(
      * they join the entity subscription ([watchEntity]). A state that hasn't come in [STATES_WAIT_MS] is done without, and
      * [late] runs once they're all there after all. The returned handle ends the wait: neither runs after it. Main thread.
      */
-    private fun withStates(ids: Set<String>, then: () -> Unit, late: () -> Unit): () -> Unit {
+    internal fun withStates(ids: Set<String>, then: () -> Unit, late: () -> Unit): () -> Unit {
         fun waiting() = ids.any { store[it] == null && !store.isMissing(it) }
         // Even those with a state: a dialog may have brought it, and takes it along when it closes.
         ids.forEach(watchEntity)

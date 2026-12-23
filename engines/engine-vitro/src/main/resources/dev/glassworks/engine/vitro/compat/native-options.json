@@ -1165,10 +1165,13 @@
         "visibility": "@visibility"
       }
     },
+    "energyBadge": {
+      "keys": {"type": "any", "title": "text", "collection_key": "@energyKey", "visibility": "@visibility"}
+    },
     "badge": {
       "anyOf": [
         {"anyOf": ["@stateEntity"], "note": "a bare entity id: HA's ensureBadgeConfig makes it an entity badge with show_name: true, as Vitro's badge parser does"},
-        {"by": "type", "default": "entity", "cases": {"entity": "@entityBadge"}}
+        {"by": "type", "default": "entity", "cases": {"entity": "@entityBadge", "power-total": "@energyBadge", "gas-total": "@energyBadge", "water-total": "@energyBadge"}}
       ]
     },
     "section": {
@@ -1183,6 +1186,11 @@
     "bubbleText": {
       "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[))[\\s\\S]*$",
       "why": "Bubble renders templates (Jinja or its JavaScript) itself"
+    },
+    "bubbleName": {
+      "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[|<[a-zA-Z/!]|&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)))[\\s\\S]*$",
+      "why": "Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself",
+      "note": "What counts as HTML is ButtonCardCompat.isHtml's; the card draws the characters these references stand for. A name or a state from Home Assistant stays plain text"
     },
     "bubbleIcon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
     "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws a pop-up's header in Bubble's normal and large layouts"},
@@ -1234,7 +1242,7 @@
           ],
           "why": "Bubble makes a select entity's sub-button a menu"
         },
-        "name": "@bubbleText",
+        "name": "@bubbleName",
         "icon": "@bubbleIcon",
         "force_icon": "@bool",
         "show_name": "@bool",
@@ -1333,7 +1341,7 @@
         "card_type": "any",
         "button_type": "any",
         "entity": "@bubbleEntity",
-        "name": "@bubbleText",
+        "name": "@bubbleName",
         "icon": "@bubbleIcon",
         "force_icon": "@bool",
         "show_name": "@bool",
@@ -1414,7 +1422,7 @@
         "card_type": "any",
         "button_type": "any",
         "entity": "@bubbleEntity",
-        "name": "@bubbleText",
+        "name": "@bubbleName",
         "icon": "@bubbleIcon",
         "force_icon": "@bool",
         "show_name": "@bool",
@@ -1828,7 +1836,7 @@
     },
     "mcgName": {
       "anyOf": [
-        {"pattern": "^(?![\\s\\S]*(\\{%|\\{\\{|\\[\\[\\[))", "why": "modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here"},
+        {"pattern": "^(?![\\s\\S]*\\[\\[\\[)", "why": "modern-circular-gauge runs a [[[ ]]] name as JavaScript"},
         "@namePart",
         {"list": "@namePart"}
       ]
@@ -3001,7 +3009,7 @@
           "keys": {
             "card_type": "any",
             "entity": {"entity": ["media_player"]},
-            "name": "@bubbleText",
+            "name": "@bubbleName",
             "icon": "@bubbleIcon",
             "force_icon": "@bool",
             "show_name": "@bool",
@@ -3043,7 +3051,7 @@
               ]
             },
             "entity": "@bubbleEntity",
-            "name": "@bubbleText",
+            "name": "@bubbleName",
             "icon": "@bubbleIcon",
             "force_icon": "@bool",
             "show_name": "@bool",
@@ -3197,14 +3205,14 @@
       }
     },
     "custom:modern-circular-gauge": {
-      "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt and cards/McgDial.kt): the standard 270° ring filling its slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, and its countdown to a timestamp sensor's time (McgCountdown). Parity cases modern-circular-gauge*. A timer, button or scene (their countdowns), templates, the half and full gauges, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
+      "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt, cards/McgDial.kt and cards/McgCountdown.kt): the standard 270° ring, the half and the full one (rotate_gauge) filling their slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, its countdowns (a timestamp sensor, a timer, a button, a scene; show_seconds, time_format), and templates in name, min and max. Parity cases modern-circular-gauge*. JavaScript templates, a templated entity or icon, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
       "keys": {
-        "entity": {"entity": ["sensor", "number", "input_number", "counter"], "why": "modern-circular-gauge counts down a timer, a button or a scene, and Vitro draws only a number"},
+        "entity": {"entity": ["sensor", "number", "input_number", "counter", "timer", "button", "input_button", "scene"]},
         "name": "@mcgName",
         "icon": "@icon",
         "unit": "text",
-        "min": {"range": [null, null], "why": "a number, not a template"},
-        "max": {"range": [null, null], "why": "a number, not a template"},
+        "min": {"anyOf": [{"range": [null, null]}, {"pattern": "^(?![\\s\\S]*\\[\\[\\[)[\\s\\S]*(\\{\\{|\\{%)[\\s\\S]*$"}], "why": "a number or a template, not JavaScript"},
+        "max": {"anyOf": [{"range": [null, null]}, {"pattern": "^(?![\\s\\S]*\\[\\[\\[)[\\s\\S]*(\\{\\{|\\{%)[\\s\\S]*$"}], "why": "a number or a template, not JavaScript"},
         "decimals": {"range": [0, 20]},
         "segments": {"list": "@mcgSegment"},
         "smooth_segments": {"values": [false]},
@@ -3213,7 +3221,7 @@
         "show_state": {"values": [true, false]},
         "show_icon": {"values": [true, false]},
         "show_unit": {"values": [true, false]},
-        "gauge_type": {"values": ["standard"], "why": "Vitro draws the standard 270° gauge only"},
+        "gauge_type": {"values": ["standard", "half", "full"]}, "rotate_gauge": "@bool", "show_seconds": "@bool", "time_format": {"values": ["digital", "compact", "minutes"]},
         "header_position": {"values": ["bottom"]},
         "needle": {"values": [false]},
         "tap_action": "@action",
@@ -3255,11 +3263,21 @@
       }
     },
     "custom:mini-media-player": {
-      "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Not drawn: artwork material (colors from the art), adaptive_color, info scroll, background, speaker_group, shortcuts, tts, sound_mode, icon_image, idle_view after, hide.sound_mode false",
+      "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color, info scroll, a speaker_group that lists speakers, shortcuts, tts, sound_mode, icon_image, idle_view after, hide.sound_mode false",
       "keys": {
         "entity": {"entity": ["media_player"]},
         "name": "text",
         "icon": {"anyOf": ["@icon", {"values": [""]}]},
+        "background": {"pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$", "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"},
+        "speaker_group": {
+          "why": "a list of speakers to group isn't drawn yet",
+          "keys": {
+            "platform": "text", "show_group_count": {"values": [true, false]}, "supports_master": {"values": [true, false]}, "icon": "any",
+            "expanded": {"values": [false]}, "sync_volume": {"values": [false]},
+            "entities": {"list": {"values": []}, "array": true}
+          },
+          "notNull": ["entities", "platform", "show_group_count"]
+        },
         "artwork": {"values": ["default", "none", "cover", "full-cover", "full-cover-fit"]},
         "info": {"values": ["default", "short"]},
         "group": {"values": [true, false]},

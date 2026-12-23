@@ -67,14 +67,14 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
                 SettingsItem.Choice(assistText("assist.wakeWord"), { prefs.wakeWord }, { wakeWords(prefs.wakeWord, prefs.customWord) }) { v, d -> p.useWakeWord(v); done(d) }.keyed("Wake word"),
                 SettingsItem.Slider(assistText("assist.threshold"), { prefs.threshold }, 0.1f, 0.99f, 0.01f, { v ->
                     String.format(Locale.ROOT, "%.2f", v) + if (kotlin.math.abs(v - prefs.defaultThreshold) < 0.005f) assistText("assist.default") else ""
-                }) { v, d -> prefs.threshold = v; done(d) }.keyed("Threshold"),
+                }, detail = assistText("assist.thresholdDetail")) { v, d -> prefs.threshold = v; done(d) }.keyed("Threshold"),
             )).keyed("Listening"),
             customWordGroup(p),
             SettingsItem.Group(assistText("assist.microphone"), listOf(
                 SettingsItem.Switch(assistText("assist.mute"), assistText("assist.muteDetail"), { prefs.micMuted }) { v, d -> prefs.micMuted = v; done(d) }.keyed("Mute microphone"),
-                SettingsItem.Slider(assistText("assist.gain"), { prefs.micGain }, 0.5f, 4f, 0.1f, { String.format(Locale.ROOT, "%.1f×", it) }) { v, d -> prefs.micGain = v; done(d) }.keyed("Mic gain"),
+                SettingsItem.Slider(assistText("assist.gain"), { prefs.micGain }, 0.5f, 4f, 0.1f, { String.format(Locale.ROOT, "%.1f×", it) }, detail = assistText("assist.gainDetail")) { v, d -> prefs.micGain = v; done(d) }.keyed("Mic gain"),
             )).keyed("Microphone"),
-            SettingsItem.Group(assistText("assist.onScreen"), listOf(
+            SettingsItem.Group(assistText("assist.heard"), listOf(
                 SettingsItem.Switch(assistText("assist.overlay"), assistText("assist.overlayDetail"), { prefs.overlay }) { v, d -> prefs.overlay = v; done(d) }.keyed("Voice overlay"),
             )).keyed("On screen"),
             SettingsItem.Group(assistText("assist.sounds.title"),

@@ -317,7 +317,7 @@ class AssistPaneTest {
             override fun cancel() {}
         }
         val p = pane()
-        p.timerChime(output)
+        assertEquals("no sound of its own to wait for", 0L, p.timerChime(output))
         assertEquals("the built-in chime, with no sound added", listOf(Chimes.RATE), begun)
         prefs.timerSound = false
         p.timerChime(output)
@@ -340,13 +340,14 @@ class AssistPaneTest {
         p.dispatch(VoiceEvent.WakeDetected)
         assertEquals(listOf<Int?>(16_000), wakeSounds.map { it?.rate })
         val rates = ArrayList<Int>()
-        p.timerChime(object : AudioOutput {
+        val length = p.timerChime(object : AudioOutput {
             override fun begin(rate: Int, width: Int, channels: Int) { rates += rate }
             override fun write(pcm: ByteArray) {}
             override fun end(onDone: () -> Unit) {}
             override fun cancel() {}
         })
         assertEquals(listOf(22_050), rates)
+        assertEquals("the repeats wait for it", 100L, length)
 
         // Clearing one from Home Assistant leaves the other.
         val e = p.entities().associateBy { it.objectId }

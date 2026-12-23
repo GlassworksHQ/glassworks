@@ -5,8 +5,9 @@
 package dev.glassworks.engine.vitro.ui
 
 import dev.glassworks.engine.CardInBrowser
+import dev.glassworks.engine.vitro.cards.BubbleFrame
 import dev.glassworks.engine.vitro.cards.BubbleLook
-import dev.glassworks.engine.vitro.cards.BubbleStyles
+import dev.glassworks.engine.vitro.cards.bubbleType
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -25,9 +26,9 @@ private val T = Catalog("vitro")
 private const val BUBBLE = "custom:bubble-card"
 
 /**
- * The Bubble buttons and separators of a view that Vitro draws by their config, and whose `styles` name a variable (#3545).
- * The theme or a card around them can put a gradient there, where Vitro reads a color: such a card is built as a web card
- * (`BubbleCardSpec`). That follows from the theme there is now, so the config's own verdict can't say it, and this counts
+ * The Bubble cards of a view that Vitro draws by their config. Their `styles` can name a variable (#3545), where the theme
+ * or a card around them can put a gradient, and the theme can give them a border or a shadow Vitro doesn't draw
+ * ([BubbleFrame]): such a card is built as a web card (`BubbleCardSpec`). That follows from the theme there is now, so the config's own verdict can't say it, and this counts
  * them as the view opens and as its theme changes: they need Bubble's script, and a page each.
  */
 internal class ThemedBubbles private constructor(private val cards: List<Themed>) {
@@ -66,7 +67,8 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
         // One auto-entities makes gets an entity when it's built; which one makes no difference here ([BubbleLook]).
         val card = c.around.last()
         val made = c.around.getOrNull(c.around.size - 3)?.let(CardRouter::generatesCards) == true
-        return BubbleLook.of(card, theme, outer, card.entity ?: if (made) "auto.entities" else null).unreadable
+        return BubbleFrame.of(bubbleType(card), theme, outer).unreadable ||
+            BubbleLook.of(card, theme, outer, card.entity ?: if (made) "auto.entities" else null).unreadable
     }
 
     companion object {
@@ -82,7 +84,7 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
             val card = around.last()
             return when {
                 card.drawsNothing || CardRouter.tier(card, scripts) == CardTier.WEB_ISLAND -> emptyList()
-                card.type == BUBBLE -> if (BubbleStyles.of(card)?.variables == true) listOf(Themed(around, theme, where)) else emptyList()
+                card.type == BUBBLE -> listOf(Themed(around, theme, where))
                 else -> CardRouter.producedCards(card, perEntity = false).flatMap { natives(around + it.value, theme, where, scripts) }
             }
         }
@@ -92,6 +94,10 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
 /** [view]'s Bubble cards that are web cards in the theme there is now. */
 internal fun VitroView.bubbleWebCards(view: ViewConfig, bubbles: ThemedBubbles = islands.scriptVerdict(view, resourcesList).bubbles): List<ThemedBubbles.Web> =
     bubbles.web(themeCatalog, darkMode, userThemeName)
+
+/** Why a pop-up opens in Home Assistant's frontend with [theme]: a border of its own, or of its parts, that Vitro doesn't draw. */
+internal fun bubblePopUpReason(theme: ResolvedTheme): String? =
+    if (BubbleFrame.of("pop-up", theme).unreadable || BubbleFrame.of("button", theme).unreadable || BubbleFrame.ofCloseButton(theme, emptyMap()).unreadable) T("vitro.styles.theme") else null
 
 /** Why [islands] web cards by config and [themed] more by theme send a view to HA's frontend, or null. */
 internal fun VitroView.webCardReason(islands: Int, themed: Int, scripts: IslandScripts): WebFallback.Decision? =

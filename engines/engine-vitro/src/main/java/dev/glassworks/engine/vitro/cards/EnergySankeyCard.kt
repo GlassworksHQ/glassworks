@@ -66,11 +66,15 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         }
     }
 
-    /** From the top down on a phone, unless [config] says which way. */
-    private val vertical = when (config.raw.opt("layout")) {
-        "vertical" -> true
-        "horizontal" -> false
-        else -> resources.configuration.let { it.screenWidthDp <= 450 || it.screenHeightDp <= 500 }
+    /** From the top down in a window the size of a phone's, unless [config] says which way. */
+    private val fixed: Boolean? = when (config.raw.opt("layout")) { "vertical" -> true; "horizontal" -> false; else -> null }
+    private val vertical: Boolean get() = fixed ?: mobileSize
+
+    override fun onMobileSize() {
+        if (fixed != null) return
+        ChartTips.close(chart)
+        requestLayout()
+        draw()
     }
 
     init {

@@ -8,6 +8,12 @@ import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import kotlin.math.floor
 
 /**
+ * What a card's row keeps for its icon and margins, CSS px, when its sub-buttons and buttons need the rest; nothing with
+ * sub-buttons along the bottom ([pinned]: `.fixed-top .bubble-content-container { overflow: hidden }`).
+ */
+internal fun bubbleRowLeast(pinned: Boolean, showIcon: Boolean, large: Boolean): Float = if (pinned) 0f else if (!showIcon) 32f else if (large) 76f else 70f
+
+/**
  * Where Bubble's stylesheet (components/sub-button/styles.css) puts a card's sub-buttons, in CSS px from the card's start
  * edge and top. [natural]: a button's own width (its text and icon with their padding), null while it is hidden. [grid]:
  * the card's layout puts the ones at its end in a grid, [rowSize] rows of the card tall (`--row-size`), each [rowHeight]

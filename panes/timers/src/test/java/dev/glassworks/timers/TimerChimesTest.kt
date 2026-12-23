@@ -14,9 +14,8 @@ class TimerChimesTest {
         var silenced = 0
         val chimes = TimerChimes(
             schedule = { ms, action -> CompletableFuture<Unit>().also { jobs += Triple(ms, action, it) } as Future<*> },
-            play = { played++ },
+            play = { played++; soundMs },
             silence = { silenced++ },
-            soundMs = { soundMs },
         )
         /** Runs the chimes in turn, each scheduled by the one before. */
         fun runAll() { while (true) { val j = jobs.firstOrNull { !it.third.isDone } ?: return; j.third.complete(Unit); j.second() } }
