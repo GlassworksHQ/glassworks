@@ -288,6 +288,7 @@
  "ui.components.date-range-picker.select": "בחירה",
  "ui.components.date-range-picker.select_date_range": "בחירת פרק זמן",
  "ui.components.device-picker.unnamed_device": "מכשיר ללא שם",
+ "ui.components.entity.entity-toggle.toggle": "החלף מצב של {name}",
  "ui.components.entity.entity-toggle.turn_off": "כיבוי {name}",
  "ui.components.entity.entity-toggle.turn_on": "הפעלת {name}",
  "ui.components.filter-entity-types.caption": "סוג",

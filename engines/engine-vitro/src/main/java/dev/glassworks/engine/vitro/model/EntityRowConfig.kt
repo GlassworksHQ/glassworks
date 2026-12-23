@@ -158,6 +158,8 @@ data class EntityRowConfig(
         private fun errorRow(message: String, item: JSONObject) =
             EntityRowConfig(entity = "", name = message, rowType = ERROR_ROW, raw = item)
 
+        private fun noEntity(item: JSONObject) = errorRow("Entity not specified", item)
+
         private fun parseRow(item: JSONObject, name: String?, nameSpec: Any? = null): EntityRowConfig? {
             val icon = item.str("icon")
             return when (val type = item.optString("type", "")) {
@@ -234,11 +236,11 @@ data class EntityRowConfig(
                 }
                 "attribute" -> {
                     // hui-attribute-row's setConfig throws without entity or attribute -> HA's error card.
-                    val id = item.str("entity") ?: return errorRow("Entity not specified", item)
+                    val id = item.str("entity") ?: return noEntity(item)
                     if (item.str("attribute") == null) return errorRow("Attribute not specified", item)
                     entityRowConfig(id, item, name, nameSpec, icon, "attribute")
                 }
-                SLIDER_ROW -> item.str("entity")?.let { entityRowConfig(it, item, name, nameSpec, icon, type) } ?: errorRow("No entity specified.", item)
+                SLIDER_ROW -> item.str("entity")?.let { entityRowConfig(it, item, name, nameSpec, icon, type) } ?: noEntity(item)
                 "simple-entity", "toggle-entity" -> {
                     // hui-simple-entity-row / hui-toggle-entity-row don't throw on missing `entity`;
                     // `hass.states[config.entity]` is undefined -> `<hui-warning>Entity not found</hui-warning>`.

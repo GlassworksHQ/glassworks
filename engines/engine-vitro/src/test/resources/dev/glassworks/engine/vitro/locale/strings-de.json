@@ -288,6 +288,7 @@
  "ui.components.date-range-picker.select": "Auswählen",
  "ui.components.date-range-picker.select_date_range": "Zeitspanne wählen",
  "ui.components.device-picker.unnamed_device": "Unbenanntes Gerät",
+ "ui.components.entity.entity-toggle.toggle": "{name} umschalten",
  "ui.components.entity.entity-toggle.turn_off": "{name} ausschalten",
  "ui.components.entity.entity-toggle.turn_on": "{name} einschalten",
  "ui.components.filter-entity-types.caption": "Typ",
