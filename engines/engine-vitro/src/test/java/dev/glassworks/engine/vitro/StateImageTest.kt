@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.cards.ownCardImage
 import dev.glassworks.engine.vitro.cards.stateImage
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -125,6 +126,16 @@ class StateImageTest {
         val plain = picture("""{"type": "picture-glance", "entity": "light.porch", "camera_image": "camera.back", "entities": []}""")
         idleMainLooper()
         assertNotNull(view(plain).colorFilter)
+    }
+
+    /** hui-picture-glance-card's setConfig throws for these: HA's error card shows, and no picture is chosen. */
+    @Test fun aGlanceWithStateImageAndNoEntityIsHasErrorCard() {
+        for (entity in listOf("", """"entity": "", """, """"entity": null, """)) for (listed in listOf("on", "unavailable")) {
+            val card = parse("""{"type": "picture-glance", $entity"image": "$blue", "state_image": {"$listed": "$red"}, "entities": []}""")
+            assertEquals("$entity $listed", "Invalid configuration", HaConfigErrors.of(card))
+        }
+        assertNull(HaConfigErrors.of(parse("""{"type": "picture-glance", "entity": "light.a", "state_image": {"on": "$red"}, "entities": []}""")))
+        assertEquals("Entity must be specified", HaConfigErrors.of(parse("""{"type": "picture-entity", "state_image": {"on": "$red"}}""")))
     }
 
     @Test fun theChoiceIsHuiImages() {

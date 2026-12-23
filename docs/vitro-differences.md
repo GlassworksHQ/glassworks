@@ -14,3 +14,9 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A question still open when the panel signs in again or moves to another Home Assistant | Not compared | The confirmation or code dialog closes, and nothing runs | Its OK would act on the new Home Assistant, on a lock too | #3886, `VitroSignInTest` |
 | A lock's or an alarm's code lookup that answers after such a change | Not compared | The answer is dropped: nothing is sent or asked | The same | #3886, #3934, `RowConfirmationTest`, `MushroomAlarmCardTest` |
 | A confirmation with `exemptions` before the signed-in user is known | The page always knows its user | Vitro asks | A question too many is better than one skipped | #3885, `HaConfirmDialogTest` |
+
+## Pictures
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| A picture in an entities row that can't be loaded | An empty space (seen on its page) | The entity's icon | A row stays easy to recognize | #3930, `EntityRowViewTest` |
