@@ -152,14 +152,14 @@ class AutoEntitiesParityEdgeCasesTest {
 
     @Test
     fun matchValueFollowsAutoEntitiesMatchTsSemantics() {
-        val nowMs = 1_795_608_000_000L // 2026-11-26T12:00:00Z
+        val nowMs = 1_795_694_400_000L // 2026-11-26T12:00:00Z
         val clock = { nowMs }
 
         // $$ JSON.stringify prefix (arrays, objects, globs over stringified values, booleans).
-        assertTrue(AutoEntitiesFilter.matchValue("$$[1,2]", listOf(1, 2), clock))
-        assertTrue(AutoEntitiesFilter.matchValue("$$*office*", mapOf("room" to "home office"), clock))
-        assertTrue(AutoEntitiesFilter.matchValue("$$true", true, clock))
-        assertFalse(AutoEntitiesFilter.matchValue("$$[1,2]", listOf(1, 3), clock))
+        assertTrue(AutoEntitiesFilter.matchValue("\$\$[1,2]", listOf(1, 2), clock))
+        assertTrue(AutoEntitiesFilter.matchValue("\$\$*office*", mapOf("room" to "home office"), clock))
+        assertTrue(AutoEntitiesFilter.matchValue("\$\$true", true, clock))
+        assertFalse(AutoEntitiesFilter.matchValue("\$\$[1,2]", listOf(1, 3), clock))
 
         // N m/h/d ago timestamp diffs against `now`.
         val fiveMinAgo = "2026-11-26T11:55:00Z"
