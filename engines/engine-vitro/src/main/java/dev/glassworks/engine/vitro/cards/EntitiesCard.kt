@@ -563,7 +563,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val stopTickers = {
                 secondaryView?.let { ctx.showRelativeOr(it, null, "", secondaryTicker) }
                 valueView?.let { ctx.showRelativeOr(it, null, "", stateTicker) }
-                if (mode.twoLines || hasAttrAffix) control?.update?.invoke(null)
+                if (mode.twoLines || hasAttrAffix || rowCfg.isSlider) control?.update?.invoke(null)
             }
 
             fun renderRow(s: EntityState?) {
@@ -579,7 +579,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
                 switchView?.contentDescription = EntityRowSupport.toggleLabel(spokenName)
                 // A row that doesn't show its name still says it: it's a control of its own.
-                if (control != null) row.contentDescription = spokenName.takeIf { control.hidesName(s) }
+                if (control != null) row.contentDescription = spokenName.takeIf { control.hidesName(s) && !control.alone }
                 if (control != null && !control.hideName) row.hideName(control.hidesName(s), nameBox, control.view)
                 if (secondaryView != null && control?.secondary != null) secondaryView.text = control.secondary.invoke(s)
                 else if (secondaryView != null) {

@@ -63,6 +63,7 @@ internal class HaRowSlider(
         contentDescription = label
         isEnabled = !disabled
         alpha = if (disabled) 0.5f else 1f
+        if (disabled) stop()
         if (!dragging && !access.editing) {
             value = bound
             invalidate()
@@ -100,23 +101,27 @@ internal class HaRowSlider(
     private var shader: android.graphics.Shader? = null
     private var shaderWidth = -1f
 
-    // With [stepsFromZero]: the minimum, each multiple of the step between the two, the maximum.
+    // With [stepsFromZero]: the minimum, each multiple of the step between the two, the maximum. Keys and TalkBack count
+    // in Int, so in a range of more steps than that each of theirs is [stride] of the slider's. A finger doesn't count.
     private val firstMultiple: Long get() = kotlin.math.floor(lo / step + 1e-6).toLong() + 1
-    private val multiples: Int get() = max(0L, kotlin.math.ceil(hi / step - 1e-6).toLong() - firstMultiple).toInt()
+    private val multiples: Long get() = max(0L, kotlin.math.ceil(hi / step - 1e-6).toLong() - firstMultiple)
+    private val stride: Long get() = multiples / (Int.MAX_VALUE - 1) + 1
 
-    private val steps: Int get() = if (hi <= lo) 0 else if (stepsFromZero) multiples + 1 else max(0, ((hi - lo) / step).roundToInt())
+    private val steps: Int get() = if (hi <= lo) 0 else if (stepsFromZero) ((multiples + stride - 1) / stride + 1).toInt() else max(0, ((hi - lo) / step).roundToInt())
     private fun index(v: Double): Int = when {
         !stepsFromZero -> ((v - lo) / step).roundToInt().coerceIn(0, steps)
         v <= lo -> 0
         v >= hi -> steps
         // Nearest among the multiples; the two ends where rounding passes them.
-        else -> (kotlin.math.floor(v / step + 0.5).toLong() - firstMultiple + 1).toInt().coerceIn(0, steps)
+        else -> kotlin.math.floor((kotlin.math.floor(v / step + 0.5).toLong() - firstMultiple).toDouble() / stride + 1).toLong().coerceIn(0, steps.toLong()).toInt()
     }
+    /** Where a finger puts it: `Math.round(value / step) * step`, between the two ends. */
+    private fun nearest(v: Double): Double = if (stepsFromZero) snap(kotlin.math.floor(v / step + 0.5) * step) else at(index(v))
     private fun at(i: Int): Double = when {
         !stepsFromZero -> snap(lo + i * step)
         i <= 0 -> lo
         i >= steps -> hi
-        else -> snap((firstMultiple + i - 1) * step)
+        else -> snap((firstMultiple + (i - 1) * stride) * step)
     }
 
     /** The value at step [i], rounded as the slider's decimal steps would be (`0.1 + 0.2` is `0.3`). */
@@ -159,7 +164,7 @@ internal class HaRowSlider(
         val inset = 8f * ctx.dp
         val along = if (pageRtl(this)) width - x else x
         val f = ((along - inset) / max(1f, width - 2 * inset)).coerceIn(0f, 1f)
-        value = at(index(lo + f * (hi - lo)))
+        value = nearest(lo + f * (hi - lo))
         invalidate()
     }
 

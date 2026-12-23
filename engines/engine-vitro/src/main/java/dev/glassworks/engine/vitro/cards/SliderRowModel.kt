@@ -23,7 +23,7 @@ internal class SliderRowModel(private val raw: JSONObject, entityId: String) {
     val wide = fullRow || flag("grow")
     val hidesWhenOff = flag("hide_when_off")
     /** Null leaves it to the row's width. */
-    private val hidesState: Boolean? = if (raw.has("hide_state")) flag("hide_state") else null
+    private val hidesState: Boolean? = raw.opt("hide_state") as? Boolean
     /** Its toggle, its cover's buttons or its player's mute button stand at its end in place of its state. */
     val toggles = flag("toggle") && domain !in setOf("input_number", "input_select", "number")
 
@@ -41,7 +41,7 @@ internal class SliderRowModel(private val raw: JSONObject, entityId: String) {
         val gone = s.state == "unavailable"
         return Reading(
             value, number("min") ?: ownMin(s), number("max") ?: ownMax(s), step,
-            text = if (gone) null else words(s, value, degrees), off = gone || isOff(s, value), slides = !gone && slides(s),
+            text = if (gone) null else words(s, value, degrees), off = isOff(s, value), slides = !gone && slides(s),
         )
     }
 
@@ -54,7 +54,7 @@ internal class SliderRowModel(private val raw: JSONObject, entityId: String) {
 
     private fun given(s: EntityState, now: Long): Double? = when (domain) {
         "light" -> if (s.state == "on") light(s) else 0.0
-        "cover" -> if (attribute == "tilt") s.number("current_tilt_position") else if (s.state == "closed") 0.0 else s.number("current_position")
+        "cover" -> if (attribute == "tilt") s.number("current_tilt_position") else if (attribute != "position" || s.state == "closed") 0.0 else s.number("current_position")
         "fan" -> if (s.state == "off") 0.0 else s.number("percentage")
         "media_player" -> if (muted(s)) 0.0 else s.number("volume_level")?.let { round(it * 100) }
         "climate", "water_heater" -> s.number("temperature")
@@ -109,7 +109,7 @@ internal class SliderRowModel(private val raw: JSONObject, entityId: String) {
         return when (domain) {
             "light" -> lightSlides(s)
             // A cover without a position still slides by its tilt's (the card's `case` falls through).
-            "cover" -> attribute == "position" && (has("current_position") || s.supports(4)) || has("current_tilt_position") || s.supports(128)
+            "cover" -> attribute == "position" && (has("current_position") || s.supports(4)) || attribute in setOf("position", "tilt") && (has("current_tilt_position") || s.supports(128))
             "fan" -> has("percentage")
             "input_number" -> s.attributes["mode"] == "slider"
             "input_select" -> s.list("options").isNotEmpty()
@@ -154,7 +154,7 @@ internal class SliderRowModel(private val raw: JSONObject, entityId: String) {
         "light" -> s.state != "on"
         "input_number", "input_select", "number" -> false
         "timer" -> s.state != "active"
-        "cover", "fan" -> s.state == "off" || value == 0.0
+        "cover", "fan" -> s.state == "off" || s.state == "unavailable" || value == 0.0
         else -> s.state == "off"
     }
 
@@ -163,7 +163,7 @@ internal class SliderRowModel(private val raw: JSONObject, entityId: String) {
     private fun words(s: EntityState, value: Double, degrees: String): String? {
         val n = EntityRowControls.jsNumberText(value)
         return when (domain) {
-            "light" -> if (s.state == "off") word("light", "off") else said(s, value, degrees)
+            "light" -> if (s.state == "off") word("light", "off") else if (attribute == "effect") s.attributes["effect"]?.toString().orEmpty() else said(s, value, degrees)
             "cover" -> when {
                 !slides(s) -> ""
                 attribute == "position" && s.state == "closed" -> word("cover", "closed")
@@ -187,7 +187,7 @@ internal class SliderRowModel(private val raw: JSONObject, entityId: String) {
                 "color_temp" -> "$n K"
                 "brightness_pct", "saturation" -> "$n %"
                 "hue" -> "$n °"
-                "effect" -> (s.list("effect_list").getOrNull(value.toInt()) ?: s.attributes["effect"])?.toString().orEmpty()
+                "effect" -> s.list("effect_list").getOrNull(value.toInt())?.toString().orEmpty()
                 else -> n
             }
             "climate", "water_heater" -> "$n $degrees"
@@ -237,7 +237,11 @@ internal class SliderRowModel(private val raw: JSONObject, entityId: String) {
             Call(domain, service, JSONObject().put("entity_id", s.entityId).apply { data.forEach { (k, x) -> put(k, x) } })
         return when (domain) {
             "light" -> listOfNotNull(lightData(s, v)?.let { call("turn_on", it) } ?: if (attribute.startsWith("brightness")) call("turn_off") else null)
-            "cover" -> listOf(if (attribute == "tilt") call("set_cover_tilt_position", "tilt_position" to json(v)) else call("set_cover_position", "position" to json(v)))
+            "cover" -> when (attribute) {
+                "position" -> listOf(call("set_cover_position", "position" to json(v)))
+                "tilt" -> listOf(call("set_cover_tilt_position", "tilt_position" to json(v)))
+                else -> emptyList()
+            }
             "fan" -> listOf(if (v > 0) call("set_percentage", "percentage" to json(v)) else call("turn_off"))
             "media_player" -> listOfNotNull(
                 call("volume_set", "volume_level" to v / 100),

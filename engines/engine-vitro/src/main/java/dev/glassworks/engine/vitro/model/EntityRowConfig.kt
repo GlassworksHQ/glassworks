@@ -240,7 +240,10 @@ data class EntityRowConfig(
                     if (item.str("attribute") == null) return errorRow("Attribute not specified", item)
                     entityRowConfig(id, item, name, nameSpec, icon, "attribute")
                 }
-                SLIDER_ROW -> item.str("entity")?.let { entityRowConfig(it, item, name, nameSpec, icon, type) } ?: noEntity(item)
+                SLIDER_ROW -> item.str("entity")?.let { entityRowConfig(it, item, name, nameSpec, icon, type) }
+                    // On a row of its own the card draws the badge itself, with `state_color` alone.
+                    ?.let { if (item.optBoolean("full_row", false)) it.copy(stateColor = explicitStateColor(JSONObject(item.toString()).apply { remove("color") })) else it }
+                    ?: noEntity(item)
                 "simple-entity", "toggle-entity" -> {
                     // hui-simple-entity-row / hui-toggle-entity-row don't throw on missing `entity`;
                     // `hass.states[config.entity]` is undefined -> `<hui-warning>Entity not found</hui-warning>`.

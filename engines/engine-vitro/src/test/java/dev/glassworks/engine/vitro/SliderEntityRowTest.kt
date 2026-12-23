@@ -292,6 +292,114 @@ class SliderEntityRowTest {
         assertEquals(listOf("finish"), sends("timer.a", 0.0))
     }
 
+    /** More steps than an `Int` counts: a number entity may have any range (the review of #861). */
+    @Test fun aRangeOfBillionsOfStepsSlidesAndSteps() {
+        for (most in listOf(4_294_967_295L, 10_000_000_000L)) {
+            put("number.big", "100", "min" to 0, "max" to most, "step" to 1, "mode" to "slider")
+            val r = Shown(""""entity": "number.big"""")
+            sent.clear()
+            r.touch(Triple(down, r.at(1.0), 16f), Triple(move, r.at(50.0), 16f))
+            assertEquals("$most, its middle", most / 2.0, r.slider.value, most / 50.0)
+            assertEquals("a whole number", 0.0, r.slider.value % 1.0, 0.0)
+            r.touch(Triple(move, r.at(100.0) + 20f, 16f), Triple(up, r.at(100.0) + 20f, 16f))
+            assertEquals(listOf("number.set_value value=$most"), sent)
+            // A key and TalkBack move it from where it is, a little.
+            r.slider.show(0.0, most.toDouble(), 1.0, 3_000_000_000.0, "Big") { "$it" }
+            r.slider.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+            assertTrue("$most: ${r.slider.value}", r.slider.value > 3_000_000_000.0 && r.slider.value <= 3_000_000_010.0)
+            r.slider.stopKeys()
+            val range = r.slider.createAccessibilityNodeInfo().rangeInfo
+            assertEquals("$most: ${range.min} ${range.current} ${range.max}", 3_000_000_000.0 / most, (range.current / range.max).toDouble(), 0.001)
+            assertTrue(r.slider.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null))
+            assertEquals("$most, a tenth back", 3_000_000_000.0 - most / 10.0, r.slider.value, most / 1000.0)
+        }
+    }
+
+    /** Only a cover and a fan are off while unavailable (`isOff`), so `hide_when_off` leaves the others their state. */
+    @Test fun anUnavailableEntityIsOffByItsOwnRule() {
+        fun says(id: String): Boolean {
+            val m = model(id, """, "hide_when_off": true""")
+            return m.saysState(m.read(EntityState(id, "unavailable", emptyMap()), now, "°C").off, 400)
+        }
+        for (d in listOf("climate", "water_heater", "humidifier", "media_player", "number", "input_number", "input_select")) assertTrue(d, says("$d.a"))
+        for (d in listOf("light", "cover", "fan", "timer")) assertFalse(d, says("$d.a"))
+    }
+
+    @Test fun aCoverSlidesItsPositionOrItsTiltOnly() {
+        val brightness = """, "attribute": "brightness""""
+        assertEquals("0.0 of 0.0-100.0 by 10.0: , off, no slider", reads("cover.a", "open", brightness, "current_position" to 60, "supported_features" to 255))
+        assertEquals(emptyList<String>(), sends("cover.a", 40.0, brightness))
+    }
+
+    @Test fun aBlankHideStateLeavesItToTheWidth() {
+        val m = SliderRowModel(JSONObject().put("hide_state", JSONObject.NULL), "light.a")
+        assertEquals(listOf(true, false), listOf(400, 300).map { m.saysState(false, it) })
+    }
+
+    @Test fun anEffectIsNamedByTheLightNotByTheSlidersStep() {
+        assertEquals("2.0 of 0.0-3.0 by 2.0: Rainbow", reads("light.a", "on", """, "attribute": "effect", "step": 2""", "effect" to "Rainbow", "effect_list" to listOf("None", "Rainbow", "Fire", "Sunset")))
+    }
+
+    /** The badge of a full row gets `state_color` alone (`main.ts`). */
+    @Test fun aFullRowsIconIgnoresColor() {
+        put("cover.blind", "open", "current_position" to 60)
+        fun icon(more: String): List<Int> {
+            val icon = (Shown(""""entity": "cover.blind", "show_icon": true$more""").view.parent as android.view.ViewGroup).getChildAt(0)
+            val b = android.graphics.Bitmap.createBitmap(icon.width, icon.height, android.graphics.Bitmap.Config.ARGB_8888)
+            icon.draw(android.graphics.Canvas(b))
+            return IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }.toList()
+        }
+        val full = """, "full_row": true"""
+        assertEquals(icon(full), icon("""$full, "color": "red""""))
+        assertTrue("its own option does color it", icon(full) != icon("""$full, "state_color": true"""))
+        assertEquals("over `color` too", icon("""$full, "state_color": true"""), icon("""$full, "state_color": true, "color": "red""""))
+        assertTrue("and elsewhere `color` does", icon("") != icon(""", "color": "red""""))
+    }
+
+    /** The entity goes away under the finger, or while a timer counts: nothing is sent, nothing ticks. */
+    @Test fun anEntityRemovedMeanwhileEndsTheEditAndTheClock() {
+        fun remove(id: String) {
+            store.applyCompressedEvent(JSONObject().put("r", org.json.JSONArray(listOf(id))))
+            store.markSnapshot(setOf(id))
+            ShadowLooper.idleMainLooper()
+        }
+        light(102)
+        val r = desk()
+        val (slider, x) = r.slider to r.at(90.0)
+        r.touch(Triple(down, r.at(40.0), 16f), Triple(move, r.at(70.0), 16f))
+        remove("light.desk")
+        assertEquals("a warning stands there", View.GONE, (r.view.parent as View).visibility)
+        MotionEvent.obtain(0, 0, up, x, 16f, 0).let { slider.dispatchTouchEvent(it); it.recycle() }
+        ShadowLooper.idleMainLooper()
+        assertEquals(emptyList<String>(), sent)
+        put("timer.tea", "active", "remaining" to "0:04:30")
+        val t = Shown(""""entity": "timer.tea"""")
+        assertTrue(dev.glassworks.engine.vitro.ui.TimestampText.isTicking(t.view))
+        val view = t.view
+        remove("timer.tea")
+        assertFalse(dev.glassworks.engine.vitro.ui.TimestampText.isTicking(view))
+    }
+
+    /** A number row's own slider, gone and back while a finger holds it, follows its entity again. */
+    @Test fun aSliderDisabledUnderTheFingerTakesTheNextValue() {
+        val slider = HaRowSlider(ctx()) { sent += "$it" }
+        fun bind(state: String) = slider.bind(EntityState("number.a", state, mapOf("min" to 0, "max" to 100, "step" to 1)), "A")
+        activity.setContentView(slider)
+        slider.layout(0, 0, 216, 32)
+        bind("20")
+        for ((a, x) in listOf(down to 50f, move to 150f)) MotionEvent.obtain(0, 0, a, x, 16f, 0).let { slider.dispatchTouchEvent(it); it.recycle() }
+        bind("unavailable")
+        bind("80")
+        assertEquals(80.0, slider.value, 0.0)
+    }
+
+    @Test fun aFullRowSaysItsNameOnce() {
+        light(102)
+        val r = desk(""", "full_row": true""")
+        assertEquals("Desk", r.slider.contentDescription)
+        assertNull((r.view.parent as View).contentDescription)
+    }
+
     /** `clampAndRoundToStep` counts from 0, whatever the slider's least (Web Awesome 3.14). */
     @Test fun itsStepsCountFromZero() {
         put("climate.hall", "heat", "temperature" to 21, "min_temp" to 7, "max_temp" to 30)
