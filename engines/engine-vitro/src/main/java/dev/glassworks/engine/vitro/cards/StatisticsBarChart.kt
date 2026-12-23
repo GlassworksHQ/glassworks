@@ -16,8 +16,12 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import dev.glassworks.engine.vitro.energy.EnergyGraphDates
+import dev.glassworks.engine.vitro.energy.EnergyRange
+import dev.glassworks.engine.vitro.energy.Wall
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -186,7 +190,8 @@ class StatisticsBarChart(
             val right = min(at + width - inset, grid.right)
             val top = max(min(end, zero) + inset, grid.top)
             val bottom = min(max(end, zero) - inset, grid.bottom)
-            if (right < left || bottom < top) continue
+            // Outside the grid. A bar no wider than its border comes out a hair under nothing: it's drawn.
+            if (right < left - FLAT || bottom < top - FLAT) continue
             val border = borders[i % touching]
             if (right - left < FLAT || bottom - top < FLAT) {
                 // A rectangle of no width or height: a line there and back, without the corners a square would add.
@@ -222,6 +227,11 @@ class StatisticsBarChart(
         private const val LABEL_GAP = 8f
         private const val NAME_GAP = 2f
         private const val MARK = 5f
+
+        /** `getSuggestedMax`: bars over a picked [range] end where the last one stands, not at the period's end. */
+        fun toLastPlace(range: EnergyRange, period: Any, local: ZoneId?): EnergyRange =
+            if (local == null || period !is String || period == "5minute") range
+            else EnergyRange(range.start, EnergyGraphDates(Wall(local)).lastPlace(range.end, period))
 
         /** [built]'s bars as ECharts samples them for a grid [gridPx] device px wide, over its time axis. */
         fun of(input: StatisticsChartData.Input, built: StatisticsChartData.Built, gridPx: Float): StatisticsBarChart {

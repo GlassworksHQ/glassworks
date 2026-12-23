@@ -289,6 +289,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** What the chart needs from the card and the entities now, read on the main thread for [prepare]. */
     private fun render(result: JSONObject, metadata: Map<String, JSONObject>, cardUnit: String?) {
+        val bars = config.raw.truthyText("chart_type") == "bar"
         val unit = cardUnit ?: ids.mapNotNull { displayUnit(it, metadata[it]) }.distinct().singleOrNull()
         lastInput = StatisticsChartData.Input(
             ids = ids,
@@ -306,9 +307,9 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             fitYData = config.raw.optBoolean("fit_y_data", false),
             since202612 = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()),
             period = period as? String,
-            picked = picked,
             typeNames = statTypes.associateWith { t -> TYPE_NAMES[t]?.let { HaText.ui(it) }.orEmpty().ifEmpty { t } },
-            bars = config.raw.truthyText("chart_type") == "bar",
+            picked = if (bars) picked?.let { StatisticsBarChart.toLastPlace(it, period, feed?.collection?.calendar()?.first?.local) } else picked,
+            bars = bars,
         )
         preparedWidth = Float.NaN
         prepare()

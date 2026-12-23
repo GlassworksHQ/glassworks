@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Application
 import android.graphics.Color
+import android.graphics.PathMeasure
 import android.graphics.RectF
 import dev.glassworks.engine.vitro.cards.ChartScene
 import dev.glassworks.engine.vitro.cards.HaLineChart
@@ -13,6 +14,7 @@ import dev.glassworks.engine.vitro.cards.StatisticsBarChart
 import dev.glassworks.engine.vitro.cards.StatisticsChartData
 import dev.glassworks.engine.vitro.cards.barColumns
 import dev.glassworks.engine.vitro.compat.NativeOptions
+import dev.glassworks.engine.vitro.energy.EnergyRange
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -25,6 +27,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /** `statistics-graph` with `chart_type: bar` (#3954), against `statistics-chart-data.ts` and ECharts 6.1.0's `barGrid.ts`. */
 @RunWith(RobolectricTestRunner::class)
@@ -103,6 +107,17 @@ class StatisticsBarChartTest {
     }
 
     @Test
+    fun barsNoWiderThanTheirBorderAreAllDrawn() {
+        val rows = (0 until 30).map { row(it, "change" to 1.0 + it % 7, "mean" to 2.0 + it % 5) }
+        val input = input(rows, listOf("change", "mean"), start + 99 * hour)
+        for (width in 90..130) {
+            val s = chart(input).scene(width.toFloat(), 233f, chartTestContext(input.nowMs))
+            val drawn = s.strokes.filter { it.miter }.sumOf { b -> PathMeasure(b.path, false).let { m -> var n = 1; while (m.nextContour()) n++; n } }
+            assertEquals("$width px", 60, drawn)
+        }
+    }
+
+    @Test
     fun aBarIsCutToAnAxisThatDoesNotStartAtZero() {
         val s = scene(input(listOf(row(0, "mean" to 60.0), row(1, "mean" to 90.0), row(2, "mean" to 10.0)), listOf("mean"), start + 9 * hour, min = 40.0, max = 70.0))
         val b = box(s.fills.single())
@@ -116,6 +131,19 @@ class StatisticsBarChartTest {
         val b = box(s.fills.single())
         // 0.8 of the grid is its place, and 31% of that stays empty; the energy charts' 50 px at most isn't here.
         assertTrue("${b.width()}", b.width() > 200f)
+    }
+
+    @Test
+    fun overAPickedPeriodTheAxisEndsWhereTheLastBarStands() {
+        val zone = ZoneId.of("America/Chicago")
+        fun at(s: String) = LocalDateTime.parse(s).atZone(zone).toInstant().toEpochMilli()
+        val range = EnergyRange(at("2026-11-01T00:00"), at("2026-11-30T23:59:59.999"))
+        fun end(period: Any) = StatisticsBarChart.toLastPlace(range, period, zone).end
+        assertEquals(at("2026-11-30T23:30"), end("hour"))
+        assertEquals(at("2026-11-30T00:00"), end("day"))
+        assertEquals(at("2026-11-30T00:00"), end("week"))
+        assertEquals(at("2026-11-01T00:00"), end("month"))
+        assertEquals(range.end, end("5minute"))
     }
 
     @Test
