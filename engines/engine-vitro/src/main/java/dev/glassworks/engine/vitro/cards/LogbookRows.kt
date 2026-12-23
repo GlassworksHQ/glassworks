@@ -88,8 +88,7 @@ internal class LogbookRows(
             // keep the dots they were drawn with when the entity appears or goes later (t-logbook-removed-to-added):
             // HA's renderer draws its rows again only for new rows, its users or its locale, never for a state.
             missing -> Color.TRANSPARENT
-            e.entityId != null && e.state != null -> HaTimelineChart.stateColor(ctx, e.entityId, e.state).takeIf { it != Color.TRANSPARENT }
-                ?: ctx.theme.secondaryTextColor
+            e.entityId != null && e.state != null -> stateDot(e.entityId, e.state) ?: ctx.theme.secondaryTextColor
             category(e) == "automation" -> ctx.theme.color("light-blue-color")
             else -> ctx.theme.color("teal-color")
         }
@@ -106,8 +105,8 @@ internal class LogbookRows(
             LinearLayout.LayoutParams(ctx.px(28f), MATCH_PARENT).apply { marginEnd = ctx.px(8f) })
 
         val body = FrameLayout(ctx.context)
-        // `.primary-text:first-letter { text-transform: capitalize }`: the value's first letter, whatever wrote it.
-        val value = valueText(e, missing).replaceFirstChar { it.uppercaseChar() }
+        // `.entry.layout-inline .primary-text:first-letter { text-transform: capitalize }`, whatever wrote it.
+        val value = valueOf(e)?.text.orEmpty().let { v -> if (layout == Layout.INLINE) v.replaceFirstChar { it.uppercaseChar() } else v }
         if (layout == Layout.INLINE) {
             val line = inlineLine(e, value, lastOfDay)
             row.line = line as? FractionalHeight
@@ -250,18 +249,21 @@ internal class LogbookRows(
     private fun entityName(e: LogbookEntry): String? =
         e.name ?: e.entityId?.let { ctx.store[it]?.displayName ?: it }
 
-    /** HA's `_renderValue`: the state as HA shows it for a state change, else the row's message. */
-    private fun valueText(e: LogbookEntry, missing: Boolean): String {
-        val state = e.state
-        val eid = e.entityId
-        // `computeLogbookValue`: the state in the entity's words (`localizeStateMessage`) only with its state object;
-        // without one, the state as HA core wrote it ("off", drawn "Off" by the first letter's capitalize).
-        if (state != null && eid != null && missing) return state
-        if (state != null && eid != null) {
-            val live = ctx.store[eid] ?: EntityState(eid, state, emptyMap())
-            return live.copy(state = state).plainState()
-        }
-        return e.message.orEmpty()
+    /** `_renderValue`: the state in the entity's words, else the row's message with the entity it names. */
+    private fun valueOf(e: LogbookEntry): HaLogbook.Value? {
+        val store = { id: String -> ctx.store[id] }
+        return HaLogbook.value(e, store)?.let { if (it.isState) it else it.copy(text = HaLogbook.messageText(it.text, store)) }
+    }
+
+    /**
+     * `_renderNode`: a state's timeline color where one entity's rows stand alone, unless its states are a list's of its own;
+     * else the state's own (`stateColorCss`), null for an entity whose states have none.
+     */
+    private fun stateDot(entityId: String, state: String): Int? {
+        val now = ctx.store[entityId] ?: return null
+        val listed = now.domain == "select" || now.domain == "input_select" || (now.domain == "sensor" && now.deviceClass == "enum")
+        return if (layout == Layout.INLINE && !listed) HaTimelineChart.stateColor(ctx, entityId, state).takeIf { it != Color.TRANSPARENT }
+        else HaStateColor.of(ctx, HaLogbook.historicState(now, state))
     }
 
     /** HA's `classifyLogbookEntry`. */
@@ -305,7 +307,7 @@ internal class LogbookRows(
     /**
      * The wide panel's row (`layout-timeline`): 16 px in, the time (72 px, 12 px, end-aligned, cut short), 12 px, the
      * 36 px node (its glyph on the rail, the rail trimmed at the day's ends), 12 px, then the body over a 1 px line
-     * (none for a day's last row): the subject, an arrow and the value for a state (a space before a message), wrapping;
+     * (none for a day's last row): the subject, an arrow and the value for a state or a run (a space before a message), wrapping;
      * the context; the cause's line. At least 72 px tall; no chevron (HA's hover carries the affordance).
      */
     private fun timelineRow(e: LogbookEntry, firstOfDay: Boolean, lastOfDay: Boolean, detail: HaLogbook.NameDetail): View {
@@ -332,7 +334,8 @@ internal class LogbookRows(
             marginStart = ctx.px(12f)
             marginEnd = ctx.px(12f)
         })
-        val value = valueText(e, missing)
+        val said = valueOf(e)
+        val value = said?.text.orEmpty()
         val display = if (id != null && s != null) HaLogbook.entityDisplay(id, s, detail) else null
         val subject = display?.first ?: entityName(e).orEmpty()
         val primary = LogbookValueText(ctx.context).apply {
@@ -346,7 +349,7 @@ internal class LogbookRows(
                 append(subject)
                 setSpan(MdTypefaceSpan(VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f)), 0, length, 0)
                 if (value.isNotEmpty()) {
-                    if (e.entityId != null && e.state != null) {
+                    if (said?.isState == true) {
                         // `.arrow`: the disabled color, 2 px either side; it points the language's way.
                         val at = length
                         append(if (HaFrontend.isRtl(HaLocale.current.language)) "\u2190" else "\u2192")

@@ -70,9 +70,9 @@ data class LogbookEntry(
  */
 /**
  * hui-logbook-card's `_showMoreUrl`: the logbook panel from the start of yesterday (local time), back to the dashboard,
- * for [entityIds]: `/logbook?start_date=…&back=1&entity_id=a,b`, its parameters encoded as `URLSearchParams` does.
+ * or from [startMs], for [entityIds]: `/logbook?start_date=…&back=1&entity_id=a,b`, its parameters encoded as `URLSearchParams` does.
  */
-internal fun logbookPath(entityIds: List<String>, nowMs: Long): String {
+internal fun logbookPath(entityIds: List<String>, nowMs: Long, startMs: Long? = null): String {
     fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
     val cal = java.util.Calendar.getInstance().apply {
         timeInMillis = nowMs
@@ -81,7 +81,7 @@ internal fun logbookPath(entityIds: List<String>, nowMs: Long): String {
         set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
     }
     val entity = if (entityIds.isEmpty()) "" else "&entity_id=" + enc(entityIds.joinToString(","))
-    return "/logbook?start_date=" + enc(HaGraph.isoString(cal.timeInMillis)) + "&back=1" + entity
+    return "/logbook?start_date=" + enc(HaGraph.isoString(startMs ?: cal.timeInMillis)) + "&back=1" + entity
 }
 
 /**
@@ -100,43 +100,51 @@ internal fun logbookEntityIds(config: CardConfig): List<String> {
 }
 
 class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
-    private val list = LogbookList(ctx.context)
     private val ids: List<String> = logbookEntityIds(config).ifEmpty { listOfNotNull(config.entity) }.distinct()
     private val hours = config.raw.optInt("hours_to_show", 24).coerceIn(1, 24 * 30)
     /** HA's `_getAutoNameDetail`: one entity needs no name. */
     private val inline = ids.size <= 1
 
-    /** Re-renders the day headers ("Today", "Yesterday"); the rows themselves come live from the subscription. */
+    private val window = LogbookWindow(hours)
+
+    /** Draws the day headers ("Today", "Yesterday") again once it's another day; the rows themselves come live. */
     private val refresh = Runnable { tick() }
+    private var day = 0L
     private var generation = 0
     private var unsub: (() -> Unit)? = null
-    private var rows: List<LogbookEntry> = emptyList()
-    private var startSec = 0.0
+
+    /** The list's exact top past its whole px. */
+    private var listOffset: () -> Float = { ExactOrigin.ofY(this) }
 
     /**
-     * `.floating-date`: the day of the first row in view, pinned over the list's top on the card's color. Like `.date`
-     * it wraps (ha-logbook-renderer.ts 247-262 sets no `white-space`): a narrow card's header takes two lines.
+     * `.content`: the list, or what stands in for it (a spinner, a message). As tall as a grid or a panel view makes the
+     * card, else `ha-logbook { height: 385px }`, its rows scrolling in that.
      */
-    private val floating = extLabel(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-        setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), ctx.px(8f))
-        setBackgroundColor(ctx.theme.cardBackgroundColor)
-        visibility = GONE
+    private val content = object : FrameLayout(ctx.context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = super.onMeasure(widthMeasureSpec,
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) heightMeasureSpec
+            else MeasureSpec.makeMeasureSpec(this@LogbookCardView.ctx.px(385f), MeasureSpec.EXACTLY))
     }
-    // The dashboard scrolls too: a drag here is the list's until the list ends.
-    private val scroll = android.widget.ScrollView(ctx.context).apply { isNestedScrollingEnabled = true }
 
-    /** The rendered rows, each with the entry it shows: what the floating header reads its day from. */
-    private val rowViews = ArrayList<Pair<View, LogbookEntry>>()
+    private val loading = FrameLayout(ctx.context).apply {
+        addView(HaSpinner(ctx, 48f), FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.CENTER))
+    }
 
     /** The users a row's cause names (`ha-logbook`'s `_updateUsers`): a change by a person shows their badge. */
-    private val usersFeed = LogbookUsersFeed(ctx) { if (isAttachedToWindow) render(rows) }
+    private val usersFeed = LogbookUsersFeed(ctx) { if (isAttachedToWindow) timeline.refresh() }
 
     /** The rows' views: HA's list layout, or its inline one for a single entity (`name-detail="none"`). */
     private val rowViewsOf = LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST)
 
+    private val timeline: LogbookTimeline by lazy {
+        LogbookTimeline(ctx, rowViewsOf, { HaLogbook.autoNameDetail(ids) }, origin = { listOffset() }, onTop = { top ->
+            // Posted: the list is in the middle of its layout or its scrolling.
+            ctx.main.post { if (window.live(top, ctx.now() / 1000.0)) render() }
+        })
+    }
+
     init {
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        list.originOffset = { ExactOrigin.ofY(this) }
         config.title?.let { t ->
             // hui-logbook-card's `h1.card-header`: ha-card's header with no bottom padding, and a chevron that opens
             // the logbook panel for the card's entities from yesterday (`_showMoreUrl`): parity case
@@ -146,28 +154,16 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             }
             col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             // The title's lines are 28.8 CSS px (`--ha-line-height-condensed` on 24 px) in Gecko, whole px here: the list
-            // under them starts where the unrounded lines end ([LogbookList.originOffset]), from the card's exact top.
-            list.originOffset = { ExactOrigin.ofY(this) + header.titleLinesRemainder(1.2f * 24f * ctx.dp * ctx.theme.fontScale) }
+            // under them starts where the unrounded lines end, from the card's exact top.
+            listOffset = { ExactOrigin.ofY(this) + header.titleLinesRemainder(1.2f * 24f * ctx.dp * ctx.theme.fontScale) }
         }
         // `.content { padding: 16px 0 }` (no top padding under a title), the list scrolling in what's left.
-        scroll.apply {
-            isVerticalScrollBarEnabled = false
-            addView(list, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            setOnScrollChangeListener { _, _, _, _, _ -> updateFloating() }
-        }
-        // The floating header comes first, as in HA's page (TalkBack reads it first), and draws over the list.
-        floating.translationZ = 1f
-        floating.outlineProvider = null
-        val frame = FrameLayout(ctx.context).apply {
-            addView(floating, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
-            addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        }
-        col.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
+        col.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
             topMargin = if (config.title == null) ctx.px(16f) else 0
             bottomMargin = ctx.px(16f)
         })
         addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        render(emptyList())
+        render()
     }
 
     override fun onAttachedToWindow() {
@@ -186,37 +182,6 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         unsub?.let { runCatching { it() } }
         unsub = null
         usersFeed.stop()
-        awaitAnswer?.let { runCatching { it() } }
-        awaitAnswer = null
-    }
-
-    /**
-     * Follows HA's answer while a row's entity has none yet ([EntityStore.isAnswered]: no state, and HA hasn't said it
-     * has no such entity, as before the first `subscribe_entities` event or while the panel subscribes again). HA's
-     * frontend never draws a row then: its `hass.states` is whole before any card renders. A row drawn before the
-     * answer can't know whether HA has the entity (a dot and its state's words, or neither), so it's drawn again once
-     * the answer lands, as HA would have drawn it. Null while every row's entity is answered.
-     */
-    private var awaitAnswer: (() -> Unit)? = null
-
-    private fun unanswered(e: LogbookEntry): Boolean =
-        e.entityId != null && ctx.store[e.entityId] == null && !ctx.store.isAnswered(e.entityId)
-
-    private fun followAnswer(entries: List<LogbookEntry>) {
-        val waiting = entries.any(::unanswered)
-        if (!waiting) {
-            awaitAnswer?.let { runCatching { it() } }
-            awaitAnswer = null
-            return
-        }
-        if (awaitAnswer != null) return
-        val gen = generation
-        awaitAnswer = ctx.store.subscribeSnapshot {
-            ctx.main.post {
-                if (gen != generation || !isAttachedToWindow || failure != null) return@post
-                if (rows.none(::unanswered)) render(rows)
-            }
-        }
     }
 
     override fun onCardFailed() = stop()
@@ -231,89 +196,75 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     /**
-     * ha-logbook's stream, as HA's card opens it: `logbook/event_stream` from `hours_to_show` ago to a year ahead,
-     * for the card's entities. The first messages are the history (in parts), later ones the new rows.
+     * ha-logbook's stream, as HA's card opens it: `logbook/event_stream` from `hours_to_show` ago to a year ahead, for the
+     * card's entities, asked for again on a new connection. The first messages are the history (in parts), later ones the new
+     * rows. A card that shows again keeps the rows it had until they come.
      */
     private fun fetch() {
         stop()
-        if (ids.isEmpty() || failure != null) return
+        if (failure != null) return
+        window.reset()
+        if (ids.isEmpty()) return message(HaText.ui("ui.components.logbook.entries_not_found"))
+        if (timeline.parent == null) render()
         val gen = generation
-        val now = ctx.now()
-        startSec = (now - hours * 3_600_000L) / 1000.0
-        rows = emptyList()
         // The first logbook entries can precede the registry names and context used by list rows.
-        usersFeed.start { if (!inline && rows.isNotEmpty()) render(rows) }
-        val msg = streamRequest(ids, hours, now)
-        unsub = ctx.subscribeWs(msg, { ev ->
-            val incoming = parseEntries(ev.optJSONArray("events"))
+        usersFeed.start { if (!inline) timeline.refresh() }
+        unsub = ctx.subscribeWsFresh({ streamRequest(ids, hours, ctx.now()) }, { ev, first ->
+            val chunk = window.read(ev.optJSONArray("events"))
             ctx.main.post {
                 if (gen != generation) return@post
-                rows = (incoming + rows).distinct().filter { it.whenSec > startSec }.sortedByDescending { it.whenSec }.take(MAX_ROWS)
-                render(rows)
-                ctx.main.removeCallbacks(refresh)
-                if (isAttachedToWindow && isShown) ctx.main.postDelayed(refresh, REFRESH_MS)
+                if (first) {
+                    window.reset()
+                    timeline.clear()
+                }
+                if (window.take(chunk, ctx.now() / 1000.0)) render()
             }
-        }, { _ -> })
-    }
-
-    private fun tick() {
-        if (!isAttachedToWindow || !isShown || failure != null) return
-        render(rows)
+        }, { msg ->
+            // None: there's no connection yet, and the card goes on waiting for one.
+            if (msg != null) ctx.main.post {
+                if (gen == generation) message(HaText.ui("ui.components.logbook.retrieval_error") + ": " + msg.optString("message"))
+            }
+        })
         ctx.main.postDelayed(refresh, REFRESH_MS)
     }
 
-    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.layoutCard(changed, left, top, right, bottom)
-        // `.floating-date` is at the list's exact top: one line's baseline snaps from there, as [LogbookDate]'s.
-        if (floating.lineCount != 1) return
-        val dp = ctx.dp
-        val line = GeckoSnap.baselineInLine(floating.paint, GeckoSnap.au(1.6f * 14f * dp * ctx.theme.fontScale, dp), dp)
-        floating.offsetTopAndBottom(GeckoSnap.snap(GeckoSnap.au(list.originOffset() + 8f * dp, dp) + line, dp) - floating.top - floating.baseline)
+    private fun today(): Long = ctx.now().let { (it + HaLocale.timeZone().getOffset(it)).floorDiv(86_400_000L) }
+
+    private fun tick() {
+        if (!isAttachedToWindow || !isShown || failure != null) return
+        if (today() != day) {
+            day = today()
+            timeline.refresh()
+        }
+        ctx.main.postDelayed(refresh, REFRESH_MS)
     }
 
-    private fun updateFloating() {
-        val y = scroll.scrollY
-        val first = rowViews.firstOrNull { (v, _) -> v.bottom > y }?.second ?: rows.firstOrNull()
-        floating.visibility = if (first != null) VISIBLE else GONE
-        if (first != null) rowViewsOf.setDate(floating, dateHeader((first.whenSec * 1000).toLong(), ctx.now(), HaLocale.timeZone()))
+    private fun show(v: View, height: Int = MATCH_PARENT) {
+        if (v.parent === content) return
+        content.removeAllViews()
+        content.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, height))
     }
 
-    private fun render(entries: List<LogbookEntry>) {
-        list.removeAllViews()
-        rowViews.clear()
-        updateFloating()
-        followAnswer(entries)
-        if (entries.isEmpty()) {
-            list.addView(cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
-                text = HaText.ui("ui.components.logbook.entries_not_found")
-                gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            return
-        }
-        // One zone for the days, their words and their dates: the one HA's dates are written in.
-        val tz = HaLocale.timeZone()
-        val now = ctx.now()
-        val detail = HaLogbook.autoNameDetail(ids)
-        entries.forEachIndexed { i, e ->
-            val firstOfDay = i == 0 || !sameDay(e, entries[i - 1], tz)
-            val lastOfDay = i == entries.size - 1 || !sameDay(e, entries[i + 1], tz)
-            if (firstOfDay) {
-                // `.date`: 14 px / 500 on 22.4 px lines, 8 px margin and 8 px padding above: 38.4 px a line. It wraps
-                // (no `white-space` in ha-logbook-renderer.ts 247-252). The floating copy covers the first one.
-                list.addView(rowViewsOf.dateView(dateHeader((e.whenSec * 1000).toLong(), now, tz)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            }
-            val v = rowViewsOf.row(e, firstOfDay, lastOfDay, detail)
-            // A row's trailing block may run past its end padding: only the card's scroller clips it.
-            list.clipChildren = false
-            rowViews += v to e
-            // A row grows with its lines (an inline row's value, a list row's two).
-            list.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        }
-        updateFloating()
+    private fun render() {
+        val rows = window.rows
+        if (rows == null) return show(loading)
+        if (rows.isEmpty()) return message(HaText.ui("ui.components.logbook.entries_not_found"))
+        day = today()
+        // The rows left out are in Activity, from where the card's hours begin.
+        timeline.show(rows, if (!window.cut) null else ({ ctx.navigate(logbookPath(ids, ctx.now(), ctx.now() - hours * 3_600_000L)) }))
+        show(timeline)
     }
+
+    /** `.no-entries`: 16 px around a centered line in the secondary color. */
+    private fun message(words: String) = show(cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+        text = words
+        gravity = Gravity.CENTER
+        val pad = ctx.px(16f)
+        setPadding(pad, pad, pad, pad)
+        lineBox(ctx, this, 14f, 1.6f)
+    }, WRAP_CONTENT)
 
     companion object {
-        private const val MAX_ROWS = 200
         private const val REFRESH_MS = 60_000L
 
         /** HA's `subscribeLogbook` request: its times as JavaScript's `toISOString()` writes them. */
@@ -327,11 +278,11 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         fun isoMillis(ms: Long): String = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT)
             .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(ms))
 
-        /** The stream's rows in the order HA sent them (oldest first). */
-        fun parseInOrder(arr: JSONArray?): List<LogbookEntry> {
+        /** The stream's rows in the order HA sent them (oldest first), the first [from] left out. */
+        fun parseInOrder(arr: JSONArray?, from: Int = 0): List<LogbookEntry> {
             if (arr == null) return emptyList()
-            val out = ArrayList<LogbookEntry>(arr.length())
-            for (i in 0 until arr.length()) {
+            val out = ArrayList<LogbookEntry>(arr.length() - from)
+            for (i in from until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 fun str(k: String) = if (o.has(k) && !o.isNull(k)) o.optString(k).ifEmpty { null } else null
                 out += LogbookEntry(

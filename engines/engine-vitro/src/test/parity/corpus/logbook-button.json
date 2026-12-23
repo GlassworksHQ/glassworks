@@ -1,0 +1,63 @@
+{
+ "title": "Logbook: one button's presses, today and yesterday (#3709)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "logbook",
+  "target": {
+   "entity_id": [
+    "button.doorbell_test"
+   ]
+  },
+  "hours_to_show": 24
+ },
+ "fixture": {
+  "states": {
+   "button.doorbell_test": {
+    "state": "2026-11-12T14:40:00+00:00",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Test chime"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "button.doorbell_test",
+    "en": "Test chime",
+    "ai": "hall"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": null
+   },
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "floor_id": null
+   }
+  ],
+  "logbook": [
+   {
+    "when": "-20h",
+    "entity_id": "button.doorbell_test",
+    "state": "2026-11-11T20:08:00+00:00"
+   },
+   {
+    "when": "-3h30m",
+    "entity_id": "button.doorbell_test",
+    "state": "2026-11-12T12:38:00+00:00"
+   }
+  ]
+ }
+}

@@ -250,7 +250,8 @@ internal object HaLogbook {
         val parts = message.split(" ")
         for (i in parts.indices) {
             val s = store(parts[i]) ?: continue
-            val name = entityPrimary(parts[i], s)
+            // `hass.formatEntityName` without a name: the entity's with its device's.
+            val name = s.displayName
             // lit's template puts the name between the two parts with whitespace, which renders as one space each.
             return listOf(parts.subList(0, i).joinToString(" "), name, parts.subList(i + 1, parts.size).joinToString(" "))
                 .filter { it.isNotEmpty() }.joinToString(" ")
@@ -335,7 +336,7 @@ internal object HaLogbook {
                 for (s in states) {
                     if (s.domain != "person") continue
                     val uid = s.attributes["user_id"]?.toString()?.takeIf { it.isNotEmpty() && it != "null" } ?: continue
-                    names[uid] = entityPrimary(s.entityId, s)
+                    names[uid] = s.displayName
                     persons[uid] = s.entityId
                 }
                 val system = HashSet<String>()
