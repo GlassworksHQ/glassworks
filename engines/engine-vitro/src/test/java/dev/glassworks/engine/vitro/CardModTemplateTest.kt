@@ -36,6 +36,7 @@ class CardModTemplateTest {
     private val asked = ArrayList<Ask>()
     private val plain = ArrayList<String>()
     private var user: String? = "Ana"
+    private var signedIn = JSONObject()
     private var url = "https://ha.example/lovelace/kitchen"
     private val userWatchers = ArrayList<() -> Unit>()
     private val pageWatchers = ArrayList<() -> Unit>()
@@ -43,7 +44,7 @@ class CardModTemplateTest {
     private val ctx by lazy {
         val store = EntityStore().apply { putLocal(EntityState("light.desk", "on", emptyMap())) }
         testContext(activity, viewIndex = 3, session = testSession(store,
-            haUser = { JSONObject().apply { user?.let { put("name", it) } } }, pageUrl = { url },
+            haUser = { JSONObject(signedIn.toString()).apply { user?.let { put("name", it) } } }, pageUrl = { url },
             subscribeTemplate = { t, _ -> plain += t; {} },
             subscribeWs = { m, onEvent, _ -> Ask(m, onEvent).let { a -> asked += a; { a.ended = true } } },
             watchToken = { w -> userWatchers += w; { userWatchers -= w } },
@@ -53,8 +54,8 @@ class CardModTemplateTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun tile(value: String): TileCardView {
-        val raw = JSONObject().put("type", "tile").put("entity", "light.desk")
+    private fun tile(value: String, options: String = "{}"): TileCardView {
+        val raw = JSONObject(options).put("type", "tile").put("entity", "light.desk")
             .put("card_mod", JSONObject().put("style", "ha-card { background: $value; user-select: none; }"))
         val config = LovelaceParser.parseCard(raw)
         return TileCardView(ctx, config).also { it.applyCardMod(config); idle() }
@@ -135,6 +136,67 @@ class CardModTemplateTest {
         tile("{{ 'red' if browser == 'x' else 'blue' }}")
         assertEquals(0, asked.size)
         assertEquals(1, plain.size)
+    }
+
+    /** card-mod's `config` is the dashboard's own map: Home Assistant keeps the options its card doesn't read. */
+    @Test fun theConfigIsTheCardAsWritten() {
+        tile("{{ config.my_color }}", """{"my_color": "#ffb300", "title": "Desk"}""")
+        val config = asked.single().variables!!.getJSONObject("config")
+        assertEquals("#ffb300", config.opt("my_color"))
+        assertEquals("Desk", config.opt("title"))
+        assertEquals("light.desk", config.opt("entity"))
+    }
+
+    @Test fun aClosingMarkInsideATemplateDoesNotEndIt() {
+        for (template in listOf("{{ '}}' ~ config.entity }}", "{{ {'a': {'b': 1}}[config.entity] }}", "{% set a = '%}' ~ config.entity %}{{ a }}")) {
+            asked.clear()
+            tile(template)
+            assertEquals(template, setOf("config"), asked.singleOrNull()?.variables?.keys()?.asSequence()?.toSet())
+        }
+    }
+
+    @Test fun aTemplateHandedOnGetsThemAll() {
+        for (template in listOf("{% include 'card.jinja' %}", "{% from 'card.jinja' import color with context %}{{ color() }}", "{% import 'card.jinja' as c with context %}{{ c.color() }}")) {
+            asked.clear()
+            tile(template)
+            assertEquals(template, setOf("config", "user", "hash", "panel"), asked.singleOrNull()?.variables?.keys()?.asSequence()?.toSet())
+        }
+        asked.clear()
+        tile("{% from 'card.jinja' import color %}{{ color('light.desk') }}")
+        assertEquals("a macro is given what it needs", 0, asked.size)
+    }
+
+    /** Home Assistant sends nothing for a template it can't render: the style before it can't stay for good. */
+    @Test fun anOldStyleGoesWhenNoAnswerComes() {
+        val tile = tile("{{ 'red' if hash == 'lamp' else 'blue' }}")
+        val own = tile.color()
+        fun moveTo(hash: String) { url = url.substringBefore('#') + "#$hash"; pageWatchers.toList().forEach { it() }; idle() }
+        fun wait(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+        asked.last().says("ha-card { background: #112233; }")
+        wait(10_000)
+        assertEquals("nothing changed", 0xFF112233.toInt(), tile.color())
+        moveTo("lamp")
+        wait(500)
+        assertEquals("the answer may be on its way", 0xFF112233.toInt(), tile.color())
+        wait(5_000)
+        assertEquals(own, tile.color())
+        asked.last().says("ha-card { background: #ffb300; }")
+        assertEquals("a late answer still counts", 0xFFFFB300.toInt(), tile.color())
+        moveTo("desk")
+        asked.last().says("ha-card { background: #445566; }")
+        wait(5_000)
+        assertEquals("answered in time", 0xFF445566.toInt(), tile.color())
+    }
+
+    @Test fun aUserWithoutANameIsNotWaitedFor() {
+        user = null
+        signedIn = JSONObject().put("id", "abc")
+        tile("{{ 'red' if user == 'Ana' else config.entity }}")
+        assertEquals(JSONObject.NULL, asked.single().variables!!.get("user"))
+        user = "Ana"
+        userWatchers.toList().forEach { it() }; idle()
+        assertEquals("the config goes along each time", "light.desk", asked.last().variables!!.getJSONObject("config").getString("entity"))
+        assertEquals("Ana", asked.last().variables!!.getString("user"))
     }
 
     /** `_current_panel_state` (helpers/panel.ts). */

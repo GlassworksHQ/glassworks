@@ -1468,8 +1468,8 @@ function markdownReasons(content: string): string[] {
 /** Which CSS a sheet holds, so selectors and properties are checked against what Vitro draws there. */
 type Sheet = "card" | "stack" | "markdownCard" | "markdownContent" | "clockCard" | "clockDigital";
 
-/** Whether a style's Jinja names card-mod's `browser` (`CardModTemplate.named`). */
-const namesBrowser = (css: string) => (css.match(/\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}/g) ?? []).some((block) => /\bbrowser\b/.test(block));
+/** Whether a style's Jinja, first opening mark to last closing one, names card-mod's `browser` (`CardModTemplate.named`). */
+const namesBrowser = (css: string) => /\bbrowser\b/.test(css.match(/\{[{%][\s\S]*[}%]\}/)?.[0] ?? "");
 
 function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<string>) {
   const cardMod = card.card_mod;

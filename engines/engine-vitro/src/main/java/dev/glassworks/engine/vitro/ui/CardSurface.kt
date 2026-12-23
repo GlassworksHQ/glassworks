@@ -779,7 +779,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
         if (rawStyle != null && ("{{" in rawStyle || "{%" in rawStyle)) {
             apply(null)
-            renewing { ctx.subscribeCardModTemplate(rawStyle, config.raw, ::apply) }
+            renewing { ctx.subscribeCardModTemplate(rawStyle, config.source, ::apply) }
         } else apply(rawStyle)
     }
 

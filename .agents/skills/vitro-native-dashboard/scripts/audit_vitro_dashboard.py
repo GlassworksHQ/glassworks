@@ -1533,7 +1533,8 @@ def card_mod_reason(card: dict, card_type: str):
         return "card_mod uses an unsupported selector, at-rule or declaration"
     # card-mod's ID for each browser, which only its own script has (CardModTemplate.named).
     texts = style.values() if isinstance(style, dict) else [style]
-    if any(re.search(r"\bbrowser\b", block) for t in texts if isinstance(t, str) for block in re.findall(r"\{\{.*?\}\}|\{%.*?%\}", t, re.S)):
+    jinja = [m[0] for t in texts if isinstance(t, str) if (m := re.search(r"\{[{%].*[}%]\}", t, re.S))]
+    if any(re.search(r"\bbrowser\b", block) for block in jinja):
         return "card_mod names `browser` in a template"
     return None
 
