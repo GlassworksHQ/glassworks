@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.BubbleSlider
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -104,11 +105,7 @@ class BubbleCardView internal constructor(
 
     /** `setLayout`: `card_layout`, else `large` in every view but a masonry one (and outside a view, `normal`). With sub-buttons along the bottom a `normal` one is `large` too. */
     private val subGrid: BubbleSubButtons.Grid? = raw.text("card_layout").let { l -> BubbleSubButtons.Grid.entries.firstOrNull { it.layout == l } }
-    private val large: Boolean = subGrid != null || when (raw.text("card_layout")) {
-        "large" -> true
-        "normal" -> pinned
-        else -> pinned || ctx.viewType != null && ctx.viewType != "masonry"
-    }
+    private val large: Boolean = subGrid != null || bubbleIsLarge(ctx, raw, pinned)
 
     /**
      * `--row-height` and `--row-gap` in a sections view: what's in force for the card ([VitroCardContext.cardVars]: the
@@ -117,18 +114,16 @@ class BubbleCardView internal constructor(
      * frontend 20261125.5: 56 and 8 px by default). Elsewhere each of Bubble Card's stylesheets keeps its own fallback
      * (#3325).
      */
-    private fun rowVar(name: String, grid: String, default: Float): Float =
-        ThemeResolver.parseDimensionDp(ctx.cardVars[name] ?: ctx.theme.vars[grid], default)
-    private val rowHeightVar: Float? = if (ctx.viewType == "sections") rowVar("row-height", "ha-section-grid-row-height", 56f) else null
-    private val rowGap: Float = if (ctx.viewType == "sections") rowVar("row-gap", "ha-section-grid-row-gap", 8f) else 8f
+    private val rowHeightVar: Float? = bubbleRowHeight(ctx)
+    private val rowGap: Float = if (ctx.viewType == "sections") rowVar(ctx, "row-gap", "ha-section-grid-row-gap", 8f) else 8f
 
     /**
-     * `applyRowSize`: the card's `rows` or `grid_options.rows` as `--row-size` (a number; `auto` leaves it). The compat
+     * `applyRowSize`: `grid_options.rows`, which takes the place of the card's own `rows` (`setConfig`), as `--row-size` (a number; `auto` leaves it). The compat
      * rule admits only sizes that leave the card its content ([BUBBLE_MIN_ROWS]); anything else (`NaN`, 0, a negative
      * or tiny size) keeps the default rather than lay out a card with no height.
      */
     private fun rowSize(default: Float): Float {
-        val v = raw.opt("rows").takeUnless { it == null || it == JSONObject.NULL } ?: raw.optJSONObject("grid_options")?.opt("rows")
+        val v = raw.optJSONObject("grid_options")?.takeIf { it.has("rows") }?.opt("rows") ?: raw.opt("rows")
         val n = (v as? Number)?.toFloat() ?: (v as? String)?.toFloatOrNull() ?: return default
         return if (n.isFinite() && n >= BUBBLE_MIN_ROWS) minOf(n, BUBBLE_MAX_ROWS) else default
     }
@@ -599,6 +594,19 @@ internal fun bubbleActionLabel(tap: ActionConfig): String? = when (tap.action) {
     else -> null
 }?.ifEmpty { null }
 
+/** `setLayout`, but for the two grids of sub-buttons: `card_layout`, else `large` outside a masonry view. [pinned]: sub-buttons along the bottom, which leave no `normal` one. */
+internal fun bubbleIsLarge(ctx: VitroCardContext, raw: JSONObject, pinned: Boolean): Boolean = when (raw.text("card_layout")) {
+    "large" -> true
+    "normal" -> pinned
+    else -> pinned || ctx.viewType != null && ctx.viewType != "masonry"
+}
+
+private fun rowVar(ctx: VitroCardContext, name: String, grid: String, default: Float): Float =
+    ThemeResolver.parseDimensionDp(ctx.cardVars[name] ?: ctx.theme.vars[grid], default)
+
+/** `--row-height`, which only a sections view sets. */
+internal fun bubbleRowHeight(ctx: VitroCardContext): Float? = if (ctx.viewType == "sections") rowVar(ctx, "row-height", "ha-section-grid-row-height", 56f) else null
+
 /** The smallest `rows` a large Bubble card keeps its content in: 43 px of a button, for its 42 px icon and its two lines. */
 internal const val BUBBLE_MIN_ROWS = 0.8f
 
@@ -613,6 +621,12 @@ internal const val PICTURE_RETRY_MS = 30_000L
 
 internal object BubbleCardSpec : CardSpec(
     type = "custom:bubble-card",
+    // `getGridOptions`: as many rows as the card's own `rows` say; a separator's 0.8, and with its own its height's.
+    gridDefaults = {
+        val rows = (raw.opt("rows") as? Number)?.toDouble()?.takeIf { it > 0 }
+        val asked = if (raw.opt("card_type") == "separator") if (rows == null) 0.8 else null else rows
+        HaGridSize(12, asked?.toInt()?.coerceAtLeast(1), asked)
+    },
     // A theme can hold a gradient where the card's `styles` name a color: a web card then.
     build = { BubbleLook.of(ctx, card).let { if (it.unreadable) island() else BubbleCardView(ctx, card, it) } },
     optionCheck = { listOfNotNull(BubbleSubButtons.menuReason(raw), BubbleSubButtons.shortReason(raw)).forEach { reasons += it } },

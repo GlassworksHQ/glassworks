@@ -43,6 +43,8 @@ import kotlin.math.roundToInt
 internal class BubblePopUpSheet(
     private val ctx: VitroCardContext, private val popUp: BubblePopUp, content: View,
     private val onClose: () -> Unit, private val onClosed: () -> Unit,
+    /** What a sidebar beside it takes of the window, px. */
+    private val aside: () -> Int = { 0 },
 ) : MoreInfoGuardFrame(ctx.context) {
     private val raw = popUp.card.raw
     private fun dpx(v: Float): Int = (v * ctx.dp).roundToInt()
@@ -146,7 +148,8 @@ internal class BubblePopUpSheet(
 
     private fun place(w: Float, h: Float) {
         header?.measure(MeasureSpec.makeMeasureSpec(dpx(w), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        val s = BubblePopUpShape(raw, popUp.old, w, h, headerHeight = header?.let { it.measuredHeight / ctx.dp } ?: 50f)
+        val button = if (bubbleIsLarge(ctx, raw, pinned = false)) bubbleRowHeight(ctx) ?: 56f else 50f
+        val s = BubblePopUpShape(raw, popUp.old, w, h, headerHeight = header?.let { it.measuredHeight / ctx.dp } ?: button, button = button, aside = aside() / ctx.dp)
         shape = s
         fun put(v: View, x: Float, y: Float, width: Float, height: Float) {
             val left = dpx(x); val top = dpx(y)
@@ -160,7 +163,7 @@ internal class BubblePopUpSheet(
         // In the shell's own coordinates.
         header?.let { put(it, s.headerLeft - s.left, s.headerTop - s.top, s.headerWidth, it.measuredHeight / ctx.dp) }
         closeButton.visibility = if (s.showsClose) VISIBLE else GONE
-        put(closeButton, s.closeLeft - s.left, s.headerTop - s.top, header?.let { it.measuredHeight / ctx.dp } ?: 50f, header?.let { it.measuredHeight / ctx.dp } ?: 50f)
+        put(closeButton, s.closeLeft - s.left, s.headerTop - s.top, button, button)
         handle?.let { put(it, (s.popUpWidth - 40f) / 2f, 6f, 40f, 4f) }
         put(scroller, 0f, s.containerTop - s.top, s.popUpWidth, s.containerHeight)
         scroller.fades = s::fades
@@ -261,15 +264,18 @@ internal class BubblePopUpSheet(
         return (follows && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
     }
 
-    /** Where the press that may close it began: `clickOutside` closes only on a press that also began outside. */
+    /** `clickOutside`: a tap that began outside, which a finger that drags isn't (a browser sends no click then). */
     private var pressedOutside = false
+    private var pressX = 0f
+    private var pressY = 0f
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (dismissed) return true
         if (drag.swipeDragging) return drag.trackSwipe(event)
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> pressedOutside = true
+            MotionEvent.ACTION_DOWN -> { pressedOutside = true; pressX = event.x; pressY = event.y }
+            MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot(event.x - pressX, event.y - pressY) > slop) pressedOutside = false
             MotionEvent.ACTION_CANCEL -> pressedOutside = false
             MotionEvent.ACTION_UP -> if (pressedOutside && !onShell(event) && raw.optBoolean("close_by_clicking_outside", true)) onClose()
         }

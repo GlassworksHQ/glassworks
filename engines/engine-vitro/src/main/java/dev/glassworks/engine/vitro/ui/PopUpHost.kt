@@ -234,11 +234,11 @@ internal class PopUpHost(private val owner: VitroView) {
         val built = owner.runGuarded("build") {
             val cards = PopUpCards.of(owner, popUp, ctx)
             lateinit var made: Open
-            val sheet = BubblePopUpSheet(ctx, popUp, cards.view, onClose = { close() }, onClosed = { drop(made) })
+            val sheet = BubblePopUpSheet(ctx, popUp, cards.view, onClose = { close() }, onClosed = { drop(made) }, aside = { owner.sidebar.inset })
             made = Open(view.index, popUp.hash, sheet, cards)
             open = made
             if (slides) cards.makeFirst(began) else cards.makeAll()
-            owner.addView(sheet, at, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            owner.addView(sheet, at, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { marginStart = owner.sidebar.inset })
             owner.blockDashboardFocus(owner.openSheet != null)
             then(sheet, cards)
             owner.updateIslandsShown()

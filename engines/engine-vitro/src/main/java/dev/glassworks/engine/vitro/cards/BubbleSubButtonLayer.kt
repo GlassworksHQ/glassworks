@@ -13,8 +13,8 @@ import android.widget.ImageView
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.BubbleConditions
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
-import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -71,8 +71,8 @@ internal class BubbleSubButtonLayer(
 
     // ---- conditions on the window's width and on who is signed in, which no entity tells
 
-    private val checksScreen = views.values.any { v -> v.conditions.any { it.dependsOnScreen() } }
-    private val checksUser = views.values.any { v -> v.conditions.any { it.dependsOnUser() } }
+    private val checksScreen = views.values.any { it.conditions.dependsOnScreen }
+    private val checksUser = views.values.any { it.conditions.dependsOnUser }
     private var unwatchUser: (() -> Unit)? = null
     private fun checkAgain() = views.values.forEach { it.check() }
 
@@ -161,12 +161,12 @@ internal class BubbleSubButtonView(
     private val raw = button.raw
     private val cardEntity = card.text("entity")
     private val entity: String? = raw.text("entity") ?: cardEntity
-    val conditions: List<VisibilityCondition> = VisibilityCondition.parseList(raw.optJSONArray("visibility") ?: raw.optJSONObject("visibility")?.let { org.json.JSONArray().put(it) })
+    val conditions = BubbleConditions.of(raw.opt("visibility"))
     private val hidesWithCard = raw.optBoolean("hide_when_parent_unavailable", false) && cardEntity != null
     val entities: Set<String> = LinkedHashSet<String>().apply {
         entity?.let(::add)
         if (hidesWithCard) cardEntity?.let(::add)
-        conditions.forEach { it.referencedEntities(this) }
+        conditions.referencedEntities(this)
     }
 
     /** A press held on it does something of its own. */
@@ -224,16 +224,12 @@ internal class BubbleSubButtonView(
     fun check() {
         val shows = when {
             hidesWithCard && cardEntity?.let { ctx.store[it] }?.state == "unavailable" -> false
-            conditions.isNotEmpty() -> conditions.all(::holds)
+            conditions.any -> conditions.hold(ctx.now(), { ctx.store[it] }, ctx.windowWidthDp(), ctx.haUser().optString("id", "").ifEmpty { null })
             else -> line.wholeText.isNotEmpty() || showsIcon
         }
         val now = if (shows) VISIBLE else GONE
         if (visibility != now) visibility = now
     }
-
-    private fun holds(c: VisibilityCondition) = VisibilityCondition.evaluateAt(
-        c, ctx.now(), { ctx.store[it] }, ctx.windowWidthDp(), ctx.haUser().optString("id", "").ifEmpty { null }, ctx.scope.viewColumns,
-    )
 
     private val ticking: (EntityState, Long) -> String? = { s, now -> if (content != null && BubbleStateLine.ages(s, content)) text(s, now) else null }
     private fun show(text: String) {
