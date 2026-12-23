@@ -36,6 +36,8 @@ object HaDisplay {
         val nextNamePart: String? = null,
         /** `ec` by name (`entity_categories[ec]`): "config" or "diagnostic", null for none. */
         val category: String? = null,
+        /** Its labels' ids (`lb`). */
+        val labels: List<String> = emptyList(),
     )
 
     /** One area of `config/area_registry/list`: what HA's area card draws. */
@@ -46,23 +48,53 @@ object HaDisplay {
         val temperatureEntityId: String?,
         val humidityEntityId: String?,
         val floorId: String? = null,
+        /** Its labels' ids. */
+        val labels: List<String> = emptyList(),
     )
 
-    /** Device id to its name (`name_by_user`, else `name`), from `config/device_registry/list`. */
-    @Volatile var devices: Map<String, String> = emptyMap()
+    /** `config/device_registry/list`, read whole: published at once, so nobody sees its ids without their areas. */
+    internal class Devices(
+        val names: Map<String, String>,
+        val areas: Map<String, String>,
+        val parents: Map<String, String>,
+        val namingParent: Set<String>,
+        /** Every device's id, the ones without a name too. */
+        val ids: Set<String>,
+        /** Device id to its labels' ids, for the devices that have some. */
+        val labels: Map<String, List<String>>,
+    ) {
+        companion object {
+            /** Before Home Assistant sent the list, or when it refused to. */
+            val NONE = Devices(emptyMap(), emptyMap(), emptyMap(), emptySet(), emptySet(), emptyMap())
+        }
+    }
+
+    @Volatile internal var deviceRegistry: Devices = Devices.NONE
         private set
+
+    /** Device id to its name (`name_by_user`, else `name`), from `config/device_registry/list`. */
+    val devices: Map<String, String> get() = deviceRegistry.names
 
     /** Device id to its area id, from `config/device_registry/list`. */
-    @Volatile var deviceAreas: Map<String, String> = emptyMap()
-        private set
+    val deviceAreas: Map<String, String> get() = deviceRegistry.areas
 
     /** Device id to its parent device's id (`parent_device_id`), from `config/device_registry/list`. */
-    @Volatile var deviceParents: Map<String, String> = emptyMap()
-        private set
+    val deviceParents: Map<String, String> get() = deviceRegistry.parents
 
     /** Devices whose name includes their parent (`next_name_part` is `parent_device`). */
-    @Volatile var devicesNamingParent: Set<String> = emptySet()
-        private set
+    val devicesNamingParent: Set<String> get() = deviceRegistry.namingParent
+
+    /** The registries a `target` is resolved with; null until Home Assistant sent all three. */
+    internal fun targetRegistries(): HaTarget.Registries? =
+        registriesNow().takeIf { it.entities.isNotEmpty() && it.devicesKnown && areasIn }
+
+    /** [targetRegistries] as far as they're in: Home Assistant may have refused one. */
+    internal fun registriesNow() = HaTarget.Registries(registry, deviceRegistry, areas)
+
+    @Volatile private var areasIn = false
+
+    private fun labels(a: org.json.JSONArray?): List<String> =
+        if (a == null || a.length() == 0) emptyList() else (0 until a.length()).map { a.optString(it) }
 
     /** Area id to the area, from `config/area_registry/list`. */
     @Volatile var areas: Map<String, Area> = emptyMap()
@@ -118,10 +150,8 @@ object HaDisplay {
     fun reset() = connectionLock.locked {
         origin = null
         registry = emptyMap()
-        devices = emptyMap()
-        deviceAreas = emptyMap()
-        deviceParents = emptyMap()
-        devicesNamingParent = emptySet()
+        deviceRegistry = Devices.NONE
+        areasIn = false
         areas = emptyMap()
         floors = emptyMap()
         floorEntries = emptyMap()
@@ -170,6 +200,7 @@ object HaDisplay {
                 hidden = e.optBoolean("hb", false),
                 nextNamePart = if (e.isNull("np")) null else e.optString("np").ifEmpty { null },
                 category = if (e.has("ec") && !e.isNull("ec")) categories?.optString(e.optString("ec"))?.ifEmpty { null } else null,
+                labels = labels(e.optJSONArray("lb")),
             )
         }
         registry = out
@@ -181,8 +212,12 @@ object HaDisplay {
         val inArea = HashMap<String, String>()
         val parents = HashMap<String, String>()
         val namingParent = HashSet<String>()
+        val ids = HashSet<String>(result.length() * 2)
+        val labeled = HashMap<String, List<String>>()
         for (i in 0 until result.length()) {
             val d = result.optJSONObject(i) ?: continue
+            ids += d.optString("id")
+            labels(d.optJSONArray("labels")).takeIf { it.isNotEmpty() }?.let { labeled[d.optString("id")] = it }
             if (!d.isNull("area_id")) d.optString("area_id").takeIf { it.isNotEmpty() }?.let { inArea[d.optString("id")] = it }
             if (d.optString("next_name_part") == "parent_device") namingParent += d.optString("id")
             if (d.has("parent_device_id") && !d.isNull("parent_device_id")) {
@@ -192,10 +227,7 @@ object HaDisplay {
                 ?: d.optString("name").takeIf { it.isNotEmpty() && !d.isNull("name") } ?: continue
             out[d.optString("id")] = name
         }
-        devices = out
-        deviceAreas = inArea
-        deviceParents = parents
-        devicesNamingParent = namingParent
+        deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled)
     }
 
     /** Reads `config/area_registry/list`'s result, in its order (`hass.areas`', which a vacuum's areas follow). */
@@ -207,10 +239,11 @@ object HaDisplay {
             val id = a.str("area_id") ?: continue
             out[id] = Area(
                 a.str("name") ?: id, a.str("icon"), a.str("picture"), a.str("temperature_entity_id"), a.str("humidity_entity_id"),
-                a.str("floor_id"),
+                a.str("floor_id"), labels(a.optJSONArray("labels")),
             )
         }
         areas = out
+        areasIn = true
     }
 
     /** Reads `config/floor_registry/list`'s result, keeping each floor's name, icon and level, in its order. */

@@ -529,7 +529,7 @@ class NativeCardsAndRowsTest {
             "card":{"type":"entities"},"filter":{"include":[{"entity_id":"light.desk"}]}}""")
         val matches = AutoEntitiesFilter.evaluate(c.raw, store.ordered(), store::get)
         val matched = AutoEntitiesFilter.innerCard(c.raw, matches)
-        assertEquals("light.desk", matched.raw.optJSONArray("entities")?.optString(0))
+        assertEquals("light.desk", matched.raw.optJSONArray("entities")?.optJSONObject(0)?.optString("entity"))
         assertNull(WebFallback.cardReason(c))
         c.raw.put("entities", JSONArray().put("cover.new"))
         assertNull(WebFallback.cardReason(c))

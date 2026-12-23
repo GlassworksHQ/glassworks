@@ -246,6 +246,12 @@ class BubbleSubButtonTest {
         assertTrue("at the end of the card it keeps it", show("""[{"icon": "mdi:minus", $none}]""").subs().single().isClickable)
     }
 
+    @Test fun aWrappedTextsLinesAreTheirOwnHeight() {
+        val long = """[{"name": "A long name for a small button that wraps", "show_name": true, "show_icon": false}]"""
+        val line = show(long, more = """"scrolling_effect": false, """).subs().single().let { b -> (0 until b.childCount).map(b::getChildAt).filterIsInstance<BubbleTextLine>().single() }
+        assertEquals("no room over or under them", 0, line.spill + line.paddingTop + line.paddingBottom)
+    }
+
     @Test fun talkBackHearsWhatItIs() {
         val (named, silent) = show("""[{"icon": "mdi:cog", "name": "Setup"}, {"entity": "switch.fan"}]""").subs()
         fun label(v: View) = v.createAccessibilityNodeInfo().let { it.contentDescription ?: it.text }?.toString()

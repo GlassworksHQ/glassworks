@@ -49,7 +49,7 @@ import { buttonCardTemplates, caseTheme, viewThemeOf, withMjpegToken, withoutMjp
 import { cameraCodecGaps, camerasConnecting, holdCameraControls, releaseCameraControls, streamWaitDone } from './lib/camerahold.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { haMissing, imageOutcomes, imageResponse, noteSaved } from './lib/images.mjs';
-import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
+import { buildDisplay, capturedAreaIds, targetEntities, withTargetLabels } from './lib/display.mjs';
 import { typePickerSearch } from './lib/pickersearch.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall, energyEntities } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, cardElement, navigateFromWarmup, notOurs, warmup } from './lib/harness.mjs';
@@ -1492,6 +1492,8 @@ async function capture() {
             for (const id of Object.keys(c.expect || {})) ids.add(id);
             // An energy card's entities are named by the home's energy preferences, not by its config.
             for (const id of energyEntities(graphs.calls)) if (states[id]) ids.add(id);
+            // A logbook card's target can stand for entities it doesn't name.
+            for (const id of targetEntities(config, graphs.calls)) if (states[id]) ids.add(id);
             drawnStates = snapshotStates(states, ids, allStates);
             // The history and statistics the graphs drew, as of the screenshot (an answer after it would be data HA
             // never showed: the same check as the states).
@@ -1527,6 +1529,7 @@ async function capture() {
             // statistic card's display precision, getNumberFormatOptions(undefined, hass.entities[id])).
             display = await displayFor(statesBefore ? new Set([...ids, ...Object.keys(statesBefore)]) : ids, drawnStates,
               [...capturedAreaIds(config, areas), ...(Array.isArray(c.more_info_clean_areas) ? mappedAreaIds(c) : [])]);
+            display = withTargetLabels(display, registry, config);
             // One instant for the PNG, its states and its images: anything that moved meanwhile starts it over.
             const sameStates = JSON.stringify(snapshotStates(states, ids, allStates)) === JSON.stringify(drawnStates);
             const sameImages = JSON.stringify(await page.evaluate(DRAWN_IMAGES_JS, slots)) === JSON.stringify(drawn);

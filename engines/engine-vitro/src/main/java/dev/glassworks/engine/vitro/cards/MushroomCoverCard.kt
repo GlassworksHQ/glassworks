@@ -121,7 +121,8 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
     }
 
     override fun render(s: EntityState?) {
-        // Mushroom: blue while open or opening, the disabled color otherwise; the controls collapse unless active.
+        // Mushroom: blue while open or opening, the disabled color otherwise. The controls stay: cover-card.ts has no
+        // `collapsible_controls`, which only its size reads (base-card.ts, [HaGridSize.mushroomGrid]).
         val open = s != null && mushroomActive(s)
         val icon = MdiIcons.resolveIconName(null, s)
         if (mushroomIconColor(config.type, config.raw, s, ctx) != null) setShape(icon, BLUE, true) else setShapeDisabled(icon)
@@ -137,7 +138,6 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
         tiltSlider?.isEnabled = usable
         lastState = s
         showActive()
-        collapseWhen(!open)
     }
 
     /** The buttons [s] supports, shown while they are the active control, each enabled while it can act. */
