@@ -565,13 +565,15 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         //   card's height is definite (stretched, or a section's grid item), and it covers the card. In a masonry column
         //   (or any card of auto height) the percentage is auto and the picture keeps its natural height at the top
         //   (#1740, picture-entity-wide-masonry / -wide-sections).
+        //   Until its first picture loads, hui-image keeps a 16:9 `.ratio` box (`_lastImageHeight === undefined`).
+        val loaded = imageAspect != null
         val covers = config.type != "picture" && slotAspect == null &&
-            (given != null || imageAspect != null && ctx.cardLayout == "grid")
+            (loaded && ctx.cardLayout == "grid" || given != null && (loaded || fixedRowsSlot))
         val box = when {
             covers || height == naturalHeight -> MATCH_PARENT
             else -> slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: content
         }
-        changesInDefiniteHeight = box != MATCH_PARENT && config.type != "picture" && slotAspect == null
+        changesInDefiniteHeight = loaded && box != MATCH_PARENT && config.type != "picture" && slotAspect == null
         for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }

@@ -127,4 +127,17 @@ class PictureFillTest {
         grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
         for (c in cards) assertEquals(inner(c), image(c).height)
     }
+
+    @Test
+    fun beforeItsPictureLoadsACardIsMeasuredOnceAndKeepsHasBox() {
+        // hui-image's `.ratio` box, 16:9 until an image has loaded: 100 px wide it's shorter than the card's minimum.
+        val card = PictureCardView(testContext(activity, store), LovelaceParser.parseCard(JSONObject(
+            """{"type": "picture-entity", "entity": "light.a", "image": "/local/none.png"}""")))
+        val grid = GridCardLayout(activity, 1, 8, false)
+        grid.addView(card, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        grid.measure(View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+        assertEquals(1, card.measures)
+        assertEquals((card.width - card.paddingLeft - card.paddingRight) * 9 / 16f, image(card).height.toFloat(), 1f)
+    }
 }
