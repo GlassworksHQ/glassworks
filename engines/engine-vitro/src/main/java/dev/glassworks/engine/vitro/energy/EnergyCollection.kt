@@ -314,7 +314,7 @@ class EnergyCollection(
             if (requestRevision == revision) pendingParts = parts
             if (notFound) finish(EnergyData(periodStart, periodEnd, p, EnergyInfo.EMPTY, emptyMap(), emptyMap(), parts = EnergyPart.entries.toSet()))
             // Nobody shows more than what the settings say: no statistics are read.
-            else if (parts.isEmpty()) finish(EnergyData(periodStart, periodEnd, p, EnergyInfo.EMPTY, emptyMap(), emptyMap()))
+            else if (parts.isEmpty() && isActive) finish(EnergyData(periodStart, periodEnd, p, EnergyInfo.EMPTY, emptyMap(), emptyMap()))
             else fetchData(Fetch(p, periodStart, periodEnd, parts, mode, EnergyRanges.compared(mode, periodStart, periodEnd, now(), zones())), { requestRevision == revision }, ::finish)
         }
         val known = prefs
