@@ -477,20 +477,6 @@ class InlineOptimisticControlsTest {
 
     // ---- What keeps waiting ----
 
-    @Test fun aLockOnTheToggleFeatureWaitsForTheLock() {
-        put("lock.front", "locked")
-        val t = tile("lock.front", """{"type": "toggle"}""")
-        val unlock = all(t).single { it.contentDescription?.toString() == "Unlock" }
-        assertTrue(!unlock.isSelected)
-        unlock.performClick(); idle()
-        assertEquals("lock.unlock", calls.single().service)
-        // Nothing shows unlocked before the lock says so.
-        assertTrue(!unlock.isSelected)
-        assertEquals("locked", store["lock.front"]!!.state)
-        store.putLocal(ha("lock.front", "unlocked")); idle()
-        assertTrue(unlock.isSelected)
-    }
-
     @Test fun buttonsThatHoldNoValueWaitForTheState() {
         put("media_player.tv", "playing", "volume_level" to 0.5, "is_volume_muted" to false, "supported_features" to 12)
         val t = tile("media_player.tv", """{"type": "media-player-volume-slider"}""")

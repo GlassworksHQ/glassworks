@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { deviceMatrix } from '../lib/corpus.mjs';
+import { deviceMatrix, onlyFake } from '../lib/corpus.mjs';
 
 const tiles = n => Array.from({ length: n }, (_, i) => ({ id: 'tile-' + i, card: { type: 'tile' } }));
 const full = { mode: 'full', cases: [] };
@@ -95,4 +95,11 @@ test('the emergency shard list covers at least the current full plan', () => {
   const corpus = fileURLToPath(new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url));
   assert.deepEqual(fallback, Array.from({ length: fallback.length }, (_, i) => i));
   assert.ok(fallback.length >= deviceMatrix(corpus, full).sizes.length);
+});
+
+test('a case with `storage` is refused on a real Home Assistant, which would not have it', () => {
+  const kept = { id: 'energy-solar-graph-kept-combined', storage: { 'energy-combine-sources-_energy_x': 'true' } };
+  assert.match(onlyFake(kept, false), /`storage` \(energy-combine-sources-_energy_x\) .* energy-solar-graph-kept-combined/);
+  assert.equal(onlyFake(kept, true), null);
+  assert.equal(onlyFake({ id: 'tile' }, false), null);
 });

@@ -692,24 +692,34 @@ def _held(s, b, e):
     return [(t, float(v), w) for t, v, w in spans if v is not None and _num(v)]
 
 
+def _month(t, n):
+    """The start, in the home's time zone, of the month [n] after the one t is in."""
+    d = datetime.datetime.fromtimestamp(t, tz())
+    m = d.year * 12 + d.month - 1 + n
+    return datetime.datetime(m // 12, m % 12 + 1, 1, tzinfo=tz()).timestamp()
+
+
 def statistics(ids, start, end, period, types):
-    """recorder/statistics_during_period: hourly (or 5-minute, daily, ...) buckets of each entity's series."""
-    step = {"5minute": 300, "hour": 3600, "day": 86400, "week": 604800, "month": 2592000}.get(period or "hour", 3600)
+    """recorder/statistics_during_period: hourly (or 5-minute, daily, ...) buckets, or calendar months, of each entity's series."""
+    step = {"5minute": 300, "hour": 3600, "day": 86400, "week": 604800}.get(period or "hour", 3600)
     t0 = parse_time(start) if start else NOW - 86400
     t1 = min(parse_time(end), NOW) if end else NOW
+    by_month = period == "month"
     types = set(types or ["change", "state", "sum", "min", "max", "mean"])
     out = {}
     for eid in ids or []:
         m, s = _meta(eid), _series(eid)
         if not m or not s:
             continue
-        rows, b = [], math.floor(t0 / step) * step
+        rows, b = [], _month(t0, 0) if by_month else math.floor(t0 / step) * step
         total = 0.0
-        while b + step <= t1 + 1e-6:
-            held = _held(s, b, b + step)
+        # The month that's on has its statistics so far; a shorter bucket comes once it's over.
+        while (b < t1) if by_month else (b + step <= t1 + 1e-6):
+            e = _month(b, 1) if by_month else b + step
+            held = _held(s, b, min(e, t1))
             if held:
                 samples = [v for _, v, _ in held]
-                row = {"start": int(b * 1000), "end": int((b + step) * 1000)}
+                row = {"start": int(b * 1000), "end": int(e * 1000)}
                 if m["has_mean"]:
                     # HA's mean is weighted by how long each value held; min and max are over every value held.
                     mean = sum(v * w for _, v, w in held) / sum(w for _, _, w in held)
@@ -731,9 +741,19 @@ def statistics(ids, start, end, period, types):
                         if k in types:
                             row[k] = round(v, 6)
                 rows.append(row)
-            b += step
+            b = e
         if rows:
             out[eid] = rows
+    return out
+
+
+def solar_forecast():
+    """energy/solar_forecast: the fixture's `solar_forecast`, each entry's watt-hours by time (from now, "-2h" or "+90m")."""
+    out = {}
+    for entry, forecast in (fixture().get("solar_forecast") or {}).items():
+        hours = {datetime.datetime.fromtimestamp(NOW + (1 if t[0] == "+" else -1) * int(t[1:-1]) * _UNITS[t[-1]], tz()).isoformat(): wh
+                 for t, wh in forecast["wh_hours"].items()}
+        out[entry] = {"wh_hours": hours}
     return out
 
 
@@ -1157,6 +1177,7 @@ HANDLERS = {
                                       else c.result(m["id"], None, success=False, error={"code": "not_found", "message": "No prefs"})),
     # The cost statistics Home Assistant made for priced sources: none in a made-up home without prices.
     "energy/info": _const(lambda: {"cost_sensors": {}, "solar_forecast_domains": []}),
+    "energy/solar_forecast": lambda c, m: c.result(m["id"], solar_forecast()),
     "energy/fossil_energy_consumption": lambda c, m: c.result(m["id"], fossil_consumption(m)),
     "config_entries/flow/subscribe": lambda c, m: (c.result(m["id"]), c.event(m["id"], [
         {"type": None, "flow_id": f["flow_id"], "flow": f} for f in fixture().get("flows") or []])),

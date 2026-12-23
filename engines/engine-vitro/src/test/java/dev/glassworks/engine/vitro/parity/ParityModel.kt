@@ -281,6 +281,10 @@ data class ParityCase(
     val panelAction: String? = null,
     val panelSearch: String? = null,
     val recorder: JSONObject? = null,
+    /** What the case's page has in `localStorage`, by key: HA's web UI's own settings on the panel. */
+    val storage: JSONObject? = null,
+    /** What the card's energy period is compared with once it's drawn (`previous` or `yoy`), as the energy date picker does. */
+    val energyCompare: String? = null,
     /** Frontend cases have no image to compare, but their entities still have native More Info sheets to walk. */
     val frontendFixture: JSONObject? = null,
     /**
@@ -441,6 +445,11 @@ data class ParityCase(
                     }
                 },
                 recorder = o.optJSONObject("recorder"),
+                storage = o.optJSONObject("storage"),
+                energyCompare = o.optString("energy_compare").ifBlank { null }?.also {
+                    require(it == "previous" || it == "yoy") { "$id: `energy_compare` is previous or yoy, not $it" }
+                    require(o.optJSONObject("card")?.optString("collection_key")?.startsWith("energy_") == true) { "$id: `energy_compare` is for a card with a `collection_key`" }
+                },
                 panelSearch = o.optString("panel_search").ifBlank { null }?.also {
                     require(o.optString("panel_action") in setOf("add_target", "filter_types", "filter_types_scrolled", "filter_integrations")) { "$id: panel search needs a picker or filter" }
                 },

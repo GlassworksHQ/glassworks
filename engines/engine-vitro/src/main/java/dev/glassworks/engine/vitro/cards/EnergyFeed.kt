@@ -49,7 +49,8 @@ internal class EnergyFeed(
         configWatch?.invoke()
         configWatch = null
         if (subscription != null) return
-        val collection = ctx.session.energyCollection(key) { EnergyPresets(ctx).get(key) }
+        val kept = EnergyPresets(ctx)
+        val collection = ctx.session.energyCollection(key, { kept.get(key) }, { kept.combine(key) })
         this.collection = collection
         before(collection)
         subscription = collection.subscribe(parts, onData)
