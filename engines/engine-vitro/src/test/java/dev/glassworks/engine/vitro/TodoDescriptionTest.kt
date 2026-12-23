@@ -63,7 +63,7 @@ class TodoDescriptionTest {
         return card
     }
 
-    private fun shown(card: View) = all(card).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }.let { it.drop(it.indexOf("Filters") + 1) }
+    private fun shown(card: View) = all(card).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.layout.text.toString() }.let { it.drop(it.indexOf("Filters") + 1) }
 
     private fun blocks(md: String) = TodoMarkdown(ctx("2026.12.0")).blocks(md).let { (b, last) -> b.map { it.text.toString() to it.gapCss } to last }
 
@@ -94,17 +94,37 @@ class TodoDescriptionTest {
         val both = card("First\n\n$long\n\nLast")
         val views = all(both).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.takeLast(2)
         assertEquals("one line, then two of the long one", listOf(1, 2), views.map { it.lineCount })
-        assertTrue(views.last().text.endsWith("word…"))
+        assertTrue(views.last().layout.text.endsWith("word…"))
         assertEquals("a list too", listOf("One", "Two", "Three…"), shown(card("- One\n- Two\n- *Three*\n- Four")))
     }
 
     /** [md]'s lines as they're drawn, in a card [css] px wide. */
-    private fun lines(md: String?, css: Int, features: Int = 4): List<String> {
-        val card = card(md, features = features)
+    private fun lines(md: String?, css: Int, features: Int = 4, version: String = "2026.12.0"): List<String> {
+        val card = card(md, version, features)
         card.layoutParams = card.layoutParams.apply { width = (css * activity.resources.displayMetrics.density).toInt() }
         idleMainLooper(100, TimeUnit.MILLISECONDS)
         return all(card).filterIsInstance<TodoText>().filter { it.isShown }.flatMap { v ->
-            (0 until v.lineCount).map { v.text.subSequence(v.layout.getLineStart(it), v.layout.getLineEnd(it)).toString().trimEnd() }
+            (0 until v.lineCount).map { v.layout.text.subSequence(v.layout.getLineStart(it), v.layout.getLineEnd(it)).toString().trimEnd() }
+        }
+    }
+
+    @Test
+    fun a202611RowHasMaterialsLetterSpacing() {
+        fun spacing(version: String) = all(card("Text", version)).filterIsInstance<TextView>()
+            .filter { it.text.toString() in listOf("Filters", "Text") }.map { it.letterSpacing * it.textSize / activity.resources.displayMetrics.density }
+        assertEquals(2, spacing("2026.11.0").size)
+        for (css in spacing("2026.11.0")) assertEquals(0.13f, css, 0.005f)
+        assertEquals(listOf(0f, 0f), spacing("2026.12.0"))
+    }
+
+    /** Android 10 lays a text with spans out another way. */
+    @Test
+    @Config(sdk = [29, 34])
+    fun aCutTextOfSeveralLinesIsLaidOutOnOldAndroidsToo() {
+        val md = "First coat on Saturday.\n\nSecond coat on Sunday, if it's dry.\n\nThen the door."
+        for (version in listOf("2026.12.0", "2026.11.0")) {
+            val lines = lines(md, 150, version = version)
+            assertTrue("$version: $lines", lines.size >= 4 && lines.last().endsWith("…"))
         }
     }
 
@@ -142,7 +162,7 @@ class TodoDescriptionTest {
     fun whatIsCutIsStillReadOut() {
         val card = card("One two\n\nTwo\n\nThree\n\nFour")
         val last = all(card).filterIsInstance<TodoText>().last { it.isShown }
-        assertEquals("Three…" to "Three", last.text.toString() to last.contentDescription?.toString())
+        assertEquals("Three…" to "Three", last.layout.text.toString() to last.contentDescription?.toString())
         assertNull(all(card).filterIsInstance<TodoText>().first { it.text.toString() == "Two" }.contentDescription)
     }
 
@@ -204,7 +224,7 @@ class TodoDescriptionTest {
                     c.layoutParams = c.layoutParams.apply { this.width = width }
                     idleMainLooper(100, TimeUnit.MILLISECONDS)
                     return all(c).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }
-                        .map { listOf(it.text.toString(), it.lineCount, it.height, it.layout.getEllipsisCount(it.lineCount - 1)) } + c.height
+                        .map { listOf(it.layout.text.toString(), it.lineCount, it.height) } + c.height
                 }
                 val after = lines(resized)
                 val fresh = card(md).let { lines(it) }

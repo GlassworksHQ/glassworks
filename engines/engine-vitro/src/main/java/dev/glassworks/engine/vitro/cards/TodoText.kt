@@ -27,7 +27,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
  * A to-do item's summary or a part of its description: lines that break between words only, as `white-space: normal` breaks
  * them. A word wider than the row stays whole and is clipped at its edge, where Android would break it after any letter
  * ("Tow" / "els"). With [clampLines] the last line kept is the one it was, with "…" after it: Android fills it up from the
- * next. Its bold words, links and line boxes stay. [getText] keeps the whole text, for TalkBack; the lines are how it's shown
+ * next. Its bold words, links and line boxes stay. [getText] keeps the whole text; the lines are how it's shown
  * (a transformation, as [MdLineText]'s). In a right-to-left page, or a script that breaks between characters, they're
  * Android's.
  */
@@ -79,7 +79,8 @@ internal class TodoText(context: Context) : TextView(context) {
     fun restyle(edit: (Spannable) -> Unit) {
         whole = SpannableString(whole).also(edit)
         setting = true
-        try { setText(whole, BufferType.SPANNABLE) } finally { setting = false }
+        // Not as a Spannable: Android then lays it out for editing (DynamicLayout), which breaks on lines shorter than the text.
+        try { setText(whole, BufferType.NORMAL) } finally { setting = false }
         show(shown?.let { SpannableString(it).also(edit) })
     }
 
@@ -105,6 +106,9 @@ internal class TodoText(context: Context) : TextView(context) {
         isCut = laid.lineCount > clampLines || moreFollows
         show(if (isCut) cut(lines ?: whole, laid, room, au) else lines)
         setHorizontallyScrolling(lines != null)
+        // TalkBack reads what's shown, from its own transformation.
+        val said = if (shown != null) whole.toString() else null
+        if (contentDescription?.toString() != said) contentDescription = said
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
