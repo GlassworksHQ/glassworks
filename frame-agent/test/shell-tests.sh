@@ -679,7 +679,9 @@ has "adb folder: adb_build sets key folder mode 2750" "$(grep -x "2750 $T/adb" "
 has "adb folder: adb_build relabels key folder" "$(grep -x "$T/adb" "$T/restorecon.log" 2>/dev/null)" "$T/adb"
 # ...and so does adb_restore, which every frame's agent runs at its start: with no key missing, and with no boot keys at all
 mkdir -p "$T/boot"
-echo "QAAAAkey host@test" > "$T/adb/adb_keys"
+K1="$(python3 -c 'import base64; print(base64.b64encode(b"\x40\x00\x00\x00" + bytes(range(256))*2 + bytes(8)).decode())') kiln@test"
+K2="$(python3 -c 'import base64; print(base64.b64encode(b"\x40\x00\x00\x00" + bytes(512) + bytes(8)).decode())') laptop@test"
+echo "$K1" > "$T/adb/adb_keys"
 for keys in none same; do
   [ $keys = none ] || cp "$T/adb/adb_keys" "$T/boot/glassworks_adb_keys"
   : > "$T/chown.log"; : > "$T/chmod.log"; : > "$T/restorecon.log"
@@ -691,8 +693,25 @@ for keys in none same; do
   has "adb folder: adb_restore chowns key folder (boot keys: $keys)" "$(grep -x "system:shell $T/adb" "$T/chown.log")" "system:shell $T/adb"
   has "adb folder: adb_restore sets key folder mode (boot keys: $keys)" "$(grep -x "2750 $T/adb" "$T/chmod.log")" "2750 $T/adb"
   has "adb folder: adb_restore relabels key folder (boot keys: $keys)" "$(grep -x "$T/adb" "$T/restorecon.log")" "$T/adb"
-  eq "adb folder: adb_restore leaves the keys alone (boot keys: $keys)" "$(cat "$T/adb/adb_keys")" "QAAAAkey host@test"
+  eq "adb folder: adb_restore leaves the keys alone (boot keys: $keys)" "$(cat "$T/adb/adb_keys")" "$K1"
 done
+# A folder that can't be repaired doesn't stop a removal or the installer key's return, but a key isn't added to it
+mock chown 'for a; do :; done; [ "$a" != "$T/adb" ]'
+mock service 'exit 0'
+export K1 K2
+"$SH" -c '
+  DIR="$T/agent"; BOOT="$T/boot"; PUB_DIR="$T/pub"; GWA_ADB_KEYS="$T/adb/adb_keys"; GWA_ADB_SETTLE=0
+  . "'"$FA_DIR"'/glassworks_agent_lib.sh"
+  f2=$(adb_fp "$K2")
+  : > "$ADB_KEYS"; adb_restore; cp "$ADB_KEYS" "$T/restored"
+  echo "$K2" >> "$ADB_KEYS"; adb_remove 1 "$f2"; cp "$T/pub/adb-result" "$T/removed"; cp "$ADB_KEYS" "$T/left"
+  echo "$(date +%s).000 $f2 $K2" > "$ADB_ASK"; adb_allow 2 "$f2"
+'
+eq "adb folder unrepairable: adb_restore still puts the installer key back" "$(cat "$T/restored")" "$K1"
+eq "adb folder unrepairable: adb_remove still removes a key" "$(cat "$T/removed")" "1 ok removed"
+eq "adb folder unrepairable: adb_remove leaves the other keys" "$(cat "$T/left")" "$K1"
+eq "adb folder unrepairable: adb_allow says so" "$(cat "$T/pub/adb-result")" "2 error couldn't repair the adb key folder"
+eq "adb folder unrepairable: adb_allow adds nothing" "$(cat "$T/adb/adb_keys")" "$K1"
 rm -rf "$T"
 
 # 4e3. adb_build falls back to uid 1000:2000 when system:shell is refused

@@ -807,8 +807,10 @@ adb_repair_dir() { # the ADB key folder: owner system:shell (else 1000:2000), mo
 }
 adb_build() { # fingerprint-to-leave-out|"" extra-lines|"": $ADB_KEYS.gw.tmp
   n_=0; b_=0
-  # Panels set up before 1.1.5 never ran firstboot's folder setup: repair the folder here too.
-  adb_repair_dir || return 1
+  # Panels set up before 1.1.5 never ran firstboot's folder setup: repair the folder here too. Best effort: a folder
+  # that can't be repaired mustn't keep a removed key in the list. adb_allow, which adds one, insists on it.
+  mkdir -p "${ADB_KEYS%/*}" || return 1
+  adb_repair_dir || say "adb: couldn't repair the key folder"
   { if [ -f "$ADB_KEYS" ]; then
       while IFS= read -r bk_ || [ -n "$bk_" ]; do
         [ -n "$1" ] && [ "$(adb_fp "$bk_")" = "$1" ] && continue
@@ -970,6 +972,7 @@ adb_allow() { # id fingerprint [once] (IAdbManager tx 1 on Android 10+; IUsbMana
   timeout 10 service call "$ADB_SVC" "$ADB_ALLOW_TX" i32 1 s16 "$ak_" >/dev/null 2>&1 || say "adb: Android's allowDebugging call failed"
   sleep ${GWA_ADB_SETTLE:-2}
   if ! adb_has "$2"; then
+    adb_repair_dir || { adb_answer "$1" error "couldn't repair the adb key folder"; return 0; }
     adb_build "" "$ak_" && adb_write "$ADB_KEYS.gw.tmp" ||
       { adb_answer "$1" error "couldn't write the adb key list"; return 0; }
   fi
