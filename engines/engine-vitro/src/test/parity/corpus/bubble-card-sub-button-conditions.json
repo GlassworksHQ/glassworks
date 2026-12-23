@@ -1,0 +1,211 @@
+{
+ "title": "Bubble Card: when a sub-button shows (#0)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Missing",
+    "sub_button": [
+     {
+      "icon": "mdi:fan",
+      "name": "A",
+      "show_name": true,
+      "visibility": [
+       {
+        "condition": "state",
+        "entity": "switch.gone",
+        "state_not": "unavailable"
+       }
+      ]
+     },
+     {
+      "icon": "mdi:fan",
+      "name": "B",
+      "show_name": true,
+      "visibility": [
+       {
+        "condition": "state",
+        "entity": "switch.gone",
+        "state": "unavailable"
+       }
+      ]
+     },
+     {
+      "icon": "mdi:fan",
+      "name": "Always",
+      "show_name": true,
+      "visibility": [
+       {
+        "condition": "state",
+        "entity": "switch.fan",
+        "state": "on"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Not",
+    "sub_button": [
+     {
+      "icon": "mdi:fan",
+      "name": "A",
+      "show_name": true,
+      "visibility": [
+       {
+        "condition": "not",
+        "conditions": [
+         {
+          "condition": "state",
+          "entity": "switch.fan",
+          "state": "on"
+         },
+         {
+          "condition": "state",
+          "entity": "switch.off",
+          "state": "on"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "icon": "mdi:fan",
+      "name": "B",
+      "show_name": true,
+      "visibility": [
+       {
+        "condition": "not",
+        "conditions": [
+         {
+          "condition": "state",
+          "entity": "switch.fan",
+          "state": "off"
+         },
+         {
+          "condition": "state",
+          "entity": "switch.off",
+          "state": "on"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "icon": "mdi:fan",
+      "name": "Always",
+      "show_name": true,
+      "visibility": [
+       {
+        "condition": "state",
+        "entity": "switch.fan",
+        "state": "on"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Columns",
+    "sub_button": [
+     {
+      "icon": "mdi:fan",
+      "name": "A",
+      "show_name": true,
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "min": 9
+       }
+      ]
+     },
+     {
+      "icon": "mdi:fan",
+      "name": "B",
+      "show_name": true,
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "max": 9
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Unfinished",
+    "sub_button": [
+     {
+      "icon": "mdi:fan",
+      "name": "A",
+      "show_name": true,
+      "visibility": [
+       {
+        "condition": "state",
+        "entity": "switch.fan"
+       }
+      ]
+     },
+     {
+      "icon": "mdi:fan",
+      "name": "B",
+      "show_name": true,
+      "visibility": [
+       {
+        "condition": "and",
+        "conditions": [
+         {
+          "condition": "state",
+          "entity": "switch.fan"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "icon": "mdi:fan",
+      "name": "Always",
+      "show_name": true,
+      "visibility": [
+       {
+        "condition": "state",
+        "entity": "switch.fan",
+        "state": "on"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.off": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

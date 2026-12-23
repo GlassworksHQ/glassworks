@@ -1,0 +1,55 @@
+{
+ "title": "Bubble Card: rows both on the card and in its grid options (#0)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "rows": 2,
+    "grid_options": {
+     "rows": 1
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "rows": 1,
+    "grid_options": {
+     "rows": 2
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "rows": 2,
+    "grid_options": {
+     "rows": "auto"
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "rows": 2,
+    "grid_options": {
+     "columns": 6
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}
