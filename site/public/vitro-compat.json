@@ -3789,7 +3789,10 @@
             "by": "type",
             "default": "entity",
             "cases": {
-              "entity": "@entityBadge"
+              "entity": "@entityBadge",
+              "power-total": "@energyBadge",
+              "gas-total": "@energyBadge",
+              "water-total": "@energyBadge"
             }
           }
         ]
@@ -5575,8 +5578,8 @@
       "mcgName": {
         "anyOf": [
           {
-            "pattern": "^(?![\\s\\S]*(\\{%|\\{\\{|\\[\\[\\[))",
-            "why": "modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here"
+            "pattern": "^(?![\\s\\S]*\\[\\[\\[)",
+            "why": "modern-circular-gauge runs a [[[ ]]] name as JavaScript"
           },
           "@namePart",
           {
@@ -6101,6 +6104,14 @@
           "card_margin": "@cssMarginBox",
           "margin": "@cssMarginBox",
           "padding": "@cssBox"
+        }
+      },
+      "energyBadge": {
+        "keys": {
+          "type": "any",
+          "title": "text",
+          "collection_key": "@energyKey",
+          "visibility": "@visibility"
         }
       }
     },
@@ -9757,33 +9768,50 @@
         }
       },
       "custom:modern-circular-gauge": {
-        "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt and cards/McgDial.kt): the standard 270° ring filling its slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, and its countdown to a timestamp sensor's time (McgCountdown). Parity cases modern-circular-gauge*. A timer, button or scene (their countdowns), templates, the half and full gauges, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
+        "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt, cards/McgDial.kt and cards/McgCountdown.kt): the standard 270° ring, the half and the full one (rotate_gauge) filling their slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, its countdowns (a timestamp sensor, a timer, a button, a scene; show_seconds, time_format), and templates in name, min and max. Parity cases modern-circular-gauge*. JavaScript templates, a templated entity or icon, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
         "keys": {
           "entity": {
             "entity": [
               "sensor",
               "number",
               "input_number",
-              "counter"
-            ],
-            "why": "modern-circular-gauge counts down a timer, a button or a scene, and Vitro draws only a number"
+              "counter",
+              "timer",
+              "button",
+              "input_button",
+              "scene"
+            ]
           },
           "name": "@mcgName",
           "icon": "@icon",
           "unit": "text",
           "min": {
-            "range": [
-              null,
-              null
+            "anyOf": [
+              {
+                "range": [
+                  null,
+                  null
+                ]
+              },
+              {
+                "pattern": "^(?![\\s\\S]*\\[\\[\\[)[\\s\\S]*(\\{\\{|\\{%)[\\s\\S]*$"
+              }
             ],
-            "why": "a number, not a template"
+            "why": "a number or a template, not JavaScript"
           },
           "max": {
-            "range": [
-              null,
-              null
+            "anyOf": [
+              {
+                "range": [
+                  null,
+                  null
+                ]
+              },
+              {
+                "pattern": "^(?![\\s\\S]*\\[\\[\\[)[\\s\\S]*(\\{\\{|\\{%)[\\s\\S]*$"
+              }
             ],
-            "why": "a number, not a template"
+            "why": "a number or a template, not JavaScript"
           },
           "decimals": {
             "range": [
@@ -9831,9 +9859,19 @@
           },
           "gauge_type": {
             "values": [
-              "standard"
-            ],
-            "why": "Vitro draws the standard 270° gauge only"
+              "standard",
+              "half",
+              "full"
+            ]
+          },
+          "rotate_gauge": "@bool",
+          "show_seconds": "@bool",
+          "time_format": {
+            "values": [
+              "digital",
+              "compact",
+              "minutes"
+            ]
           },
           "header_position": {
             "values": [
