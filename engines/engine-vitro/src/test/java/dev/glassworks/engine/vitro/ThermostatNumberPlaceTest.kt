@@ -54,7 +54,7 @@ class ThermostatNumberPlaceTest {
         private val m = FloatArray(9)
         private fun note(text: String, x: Float, paint: Paint) {
             matrix.getValues(m)
-            starts += text to x + m[Matrix.MTRANS_X] + paint.letterSpacing * paint.textSize / 2f
+            starts += text.replace('\u00A0', ' ') to x + m[Matrix.MTRANS_X] + paint.letterSpacing * paint.textSize / 2f
         }
         override fun drawText(text: String, x: Float, y: Float, paint: Paint) { note(text, x, paint); super.drawText(text, x, y, paint) }
         override fun drawText(text: CharSequence, start: Int, end: Int, x: Float, y: Float, paint: Paint) { note(text.substring(start, end), x, paint); super.drawText(text, start, end, x, y, paint) }
