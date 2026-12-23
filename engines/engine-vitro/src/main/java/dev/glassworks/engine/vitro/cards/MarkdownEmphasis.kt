@@ -5,18 +5,19 @@
 package dev.glassworks.engine.vitro.cards
 
 /**
- * `*emphasis*`, `**strong**` and `~~struck~~` as `marked` 18.2.1 finds them (`Tokenizer.emStrong` and `del`): which run of `*` or `_` can open and
- * which can close depends on the letters, spaces and punctuation beside it, and a run is paired by its length, so
- * `***both***` is one inside the other and `**„x“**y` stays text.
+ * `*emphasis*`, `**strong**` and `~~struck~~` as `marked` 18.2.1 finds them (`Tokenizer.emStrong` and `del`): which run of
+ * marks can open and which can close depends on the letters, spaces and punctuation beside it, and a run is paired by its
+ * length, so `***both***` is one inside the other and `**„x“**y` stays text.
  *
- * One for each stretch of [text], with what it has read of it kept: a long text with many marks is asked about each.
+ * One for each stretch of [text], with what it has read of it kept: a long text with many marks is asked about each. Its
+ * expressions are written out here: Android copies the whole text for each match it's asked for at one place.
  * [tagEnd]: where a tag or `<url>` at an index ends.
  */
 internal class MarkdownEmphasis(private val text: String, private val tagEnd: (String, Int) -> Int?) {
     /** What's between [from] and [to] goes in a [tag] (`strong`, `em` or `del`), and its marks end at [end]. */
     class Span(val from: Int, val to: Int, val end: Int, val tag: String)
 
-    /** The runs of one mark that open, close or do either: where the character before each is, which it is, its length. */
+    /** The runs of one mark that open, close or do either: where the character before each is, which of the six groups it is, its length. */
     private class Runs(val before: IntArray, val kind: IntArray, val length: IntArray) {
         /** The first whose character before it is at [from] or later. */
         fun after(from: Int): Int = before.binarySearch(from).let { if (it < 0) -it - 1 else it }
@@ -24,9 +25,9 @@ internal class MarkdownEmphasis(private val text: String, private val tagEnd: (S
 
     /** [text] at its own length, with the marks no emphasis may use covered. */
     private val masked by lazy(LazyThreadSafetyMode.NONE) { mask() }
-    private val stars by lazy(LazyThreadSafetyMode.NONE) { runs(STARS) }
-    private val lines by lazy(LazyThreadSafetyMode.NONE) { runs(UNDERSCORES) }
-    private val tildes by lazy(LazyThreadSafetyMode.NONE) { runs(TILDES) }
+    private val stars by lazy(LazyThreadSafetyMode.NONE) { runs('*') }
+    private val lines by lazy(LazyThreadSafetyMode.NONE) { runs('_') }
+    private val tildes by lazy(LazyThreadSafetyMode.NONE) { runs('~') }
 
     /** For each of [MARKS], its last run with no space before it: nothing closes after it (`lastPossibleCloser`). */
     private val lastClosers by lazy(LazyThreadSafetyMode.NONE) {
@@ -43,14 +44,7 @@ internal class MarkdownEmphasis(private val text: String, private val tagEnd: (S
     private var runEnd = 0
 
     private fun mask(): String {
-        val escaped = ESCAPES.replace(text) { m ->
-            val ticks = m.groupValues[1]
-            when {
-                m.groupValues[2].isNotEmpty() -> "+".repeat(m.value.length)
-                ticks.isNotEmpty() -> ticks + m.value.substring(ticks.length, m.value.length - ticks.length).replace('`', '+') + ticks
-                else -> m.value
-            }
-        }
+        val escaped = escaped()
         val out = StringBuilder()
         var done = 0
         var at = 0
@@ -62,6 +56,28 @@ internal class MarkdownEmphasis(private val text: String, private val tagEnd: (S
             at = end
         }
         return out.append(escaped, done, escaped.length).toString()
+    }
+
+    /** `anyPunctuationOutsideCode`: [text] with its escapes, and the backticks inside code, as `+`. */
+    private fun escaped(): String {
+        val out = StringBuilder(text)
+        var i = 0
+        while (i < text.length) {
+            if (text[i] == '`') {
+                val ticks = runFrom(text, i)
+                var close = text.indexOf('`', i + ticks)
+                while (close >= 0 && runFrom(text, close) != ticks) close = text.indexOf('`', close + runFrom(text, close))
+                if (close >= 0) for (k in i + ticks until close) if (text[k] == '`') out[k] = '+'
+                i = (if (close >= 0) close else i) + ticks
+            } else if (text[i] == '\\' && kindAt(text, i + 1) == Beside.MARK) {
+                val end = i + 1 + Character.charCount(text.codePointAt(i + 1))
+                for (k in i until end) out[k] = '+'
+                i = end
+            } else {
+                i++
+            }
+        }
+        return out.toString()
     }
 
     /**
@@ -117,18 +133,52 @@ internal class MarkdownEmphasis(private val text: String, private val tagEnd: (S
         return end - at
     }
 
-    private fun runs(closers: Regex): Runs {
+    /** `emStrongRDelimAst`, `emStrongRDelimUnd` and `delRDelim`: which of their groups each run of [mark] is, 1 to 6. */
+    private fun runs(mark: Char): Runs {
         val before = ArrayList<Int>()
         val kind = ArrayList<Int>()
         val length = ArrayList<Int>()
-        for (m in closers.findAll(masked)) {
-            val g = m.groupValues
-            val run = (1 until g.size).firstOrNull { g[it].isNotEmpty() } ?: continue
-            before += m.range.first
-            kind += run
-            length += g[run].length
+        var i = masked.indexOf(mark)
+        while (i >= 0) {
+            val size = runFrom(masked, i)
+            // A `~` counts as a letter beside a `*`.
+            val left = if (i == 0) null else kindOf(masked.codePointBefore(i), mark == '*')
+            val right = kindAt(masked, i + size, mark == '*')
+            val group = when (left) {
+                null -> 0
+                Beside.MARK -> if (right == Beside.SPACE) 1 else if (right == Beside.LETTER) 3 else 5
+                Beside.LETTER -> if (right == Beside.LETTER) 6 else 2
+                Beside.SPACE -> if (right == Beside.LETTER) 3 else if (right == Beside.MARK) 4 else 0
+            }
+            if (group > 0 && (mark != '~' || size <= 2)) {
+                before += masked.offsetByCodePoints(i, -1)
+                kind += group
+                length += size
+            }
+            i = masked.indexOf(mark, i + size)
         }
         return Runs(before.toIntArray(), kind.toIntArray(), length.toIntArray())
+    }
+
+    /**
+     * Where their first alternative ends, right after an opening run at [from], or [from]: in `__a*b__`, a [mark] between
+     * two pairs of the [other] one isn't a closer.
+     */
+    private fun pastPair(from: Int, mark: Char, other: Char): Int {
+        val open = masked.nextMark(from)
+        if (!masked.startsWith(pairOf(other), open)) return from
+        val inside = masked.nextMark(open + 2)
+        if (masked.getOrNull(inside) != mark) return from
+        val close = masked.nextMark(inside + 1)
+        return if (masked.startsWith(pairOf(other), close)) close else from
+    }
+
+    private fun pairOf(mark: Char) = if (mark == '*') "**" else "__"
+
+    private fun String.nextMark(from: Int): Int {
+        var i = from
+        while (i < length && this[i] != '*' && this[i] != '_') i++
+        return i
     }
 
     private fun lastCloser(mark: Char) = lastClosers[MARKS.indexOf(mark)]
@@ -136,27 +186,27 @@ internal class MarkdownEmphasis(private val text: String, private val tagEnd: (S
     /** How many marks from the one at [at] on are text, because nothing after them can close them; 0 when something may. */
     fun unclosed(at: Int): Int = if (lastCloser(text[at]) <= at) runFrom(text, at) else 0
 
-    private fun beside(s: String) = s == "*" || s == "_" || BESIDE.matches(s)
+    private fun beside(s: String) = s.isNotEmpty() && kindAt(s, 0) != Beside.LETTER
 
     /**
      * The emphasis that opens at [at], or null. [previous]: the character before it, empty at the start and after
      * anything but text (a link, code, other emphasis).
      */
     fun at(at: Int, previous: String): Span? {
-        val open = OPENS.matchAt(text, at) ?: return null
-        val (starMark, starOther, lineMark, lineOther) = open.destructured
-        if (starMark.isEmpty() && starOther.isEmpty() && lineMark.isEmpty() && lineOther.isEmpty()) return null
         val mark = text[at]
         if (at >= runEnd || masked[at - 1] != mark) {
             runEnd = at + runFrom(text, at)
             runStart = at
             while (runStart > 0 && masked[runStart - 1] == mark) runStart--
         }
+        // `emStrongLDelim`: what follows the opening run.
+        val next = kindAt(text, runEnd, tildeIsLetter = true)
+        if (next == Beside.SPACE) return null
+        val nextIsMark = next == Beside.MARK
         val before = if (runStart == 0) "" else masked.substring(masked.offsetByCodePoints(runStart, -1), runStart)
         val afterMark = beside(before)
         val prior = if (runStart < at) before else previous
-        if (lineOther.isNotEmpty() && LETTER_OR_DIGIT.containsMatchIn(prior)) return null
-        val nextIsMark = starMark.isNotEmpty() || lineMark.isNotEmpty()
+        if (mark == '_' && !nextIsMark && prior.isNotEmpty() && isLetterOrNumber(prior.codePointAt(0))) return null
         if (nextIsMark && prior.isNotEmpty() && !(if (runStart < at) afterMark else beside(prior))) return null
 
         val length = runEnd - at
@@ -167,8 +217,7 @@ internal class MarkdownEmphasis(private val text: String, private val tagEnd: (S
         val whole = runEnd - runStart
         val opensAndCloses = before.isNotBlank() && (nextIsMark || mark == '*' && !afterMark)
         val sameBefore = previous == mark.toString()
-        val from = (if (mark == '*') STAR_IN_LINES else LINE_IN_STARS).matchAt(masked, runEnd)?.let { it.range.last + 1 } ?: runEnd
-        var i = runs.after(from)
+        var i = runs.after(pastPair(runEnd, mark, if (mark == '*') '_' else '*'))
         var unclosed = length
         var skipped = 0
         while (i < runs.before.size && runs.before[i] <= lastCloser) {
@@ -193,9 +242,10 @@ internal class MarkdownEmphasis(private val text: String, private val tagEnd: (S
 
     /** `~~struck~~` or `~struck~` at [at], or null: only a run as long as the one that opens closes it. [previous] as in [at]. */
     fun struck(at: Int, previous: String): Span? {
-        val open = if (text.getOrNull(at - 1) == '~') null else STRIKES.matchAt(text, at)
-        if (open == null || open.groupValues[1].isNotEmpty() && previous.isNotEmpty() && (previous in "*_" || !BESIDE.matches(previous))) return null
         val width = runFrom(text, at)
+        val next = kindAt(text, at + width)
+        if (width > 2 || text.getOrNull(at - 1) == '~' || next == Beside.SPACE) return null
+        if (next == Beside.MARK && previous.isNotEmpty() && (previous in "*_" || !beside(previous))) return null
         val last = lastCloser('~')
         var i = tildes.after(at + width)
         var unclosed = width
@@ -212,45 +262,32 @@ internal class MarkdownEmphasis(private val text: String, private val tagEnd: (S
         return null
     }
 
+    /** What stands beside a mark: a space or the end of the text, punctuation or a symbol, or anything else. */
+    private enum class Beside { SPACE, MARK, LETTER }
+
+    private fun kindAt(s: String, at: Int, tildeIsLetter: Boolean = false) =
+        if (at >= s.length) Beside.SPACE else kindOf(s.codePointAt(at), tildeIsLetter)
+
+    private fun kindOf(c: Int, tildeIsLetter: Boolean): Beside = when {
+        c == '~'.code -> if (tildeIsLetter) Beside.LETTER else Beside.MARK
+        c < 0x80 -> if (c in 0x09..0x0D || c == 0x20) Beside.SPACE else if (c > 0x20 && c != 0x7F && !isLetterOrNumber(c)) Beside.MARK else Beside.LETTER
+        c == 0xA0 || c == 0x1680 || c in 0x2000..0x200A || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000 || c == 0xFEFF -> Beside.SPACE
+        Character.getType(c).toByte() in MARK_TYPES -> Beside.MARK
+        else -> Beside.LETTER
+    }
+
+    /** `[\p{L}\p{N}]`. */
+    private fun isLetterOrNumber(c: Int) = Character.isLetterOrDigit(c) || Character.getType(c).toByte().let { it == Character.LETTER_NUMBER || it == Character.OTHER_NUMBER }
+
     private companion object {
         const val MARKS = "*_~"
-
-        /** JavaScript's `\s`, inside a character class. */
-        const val WS = """\s\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF"""
-
-        /** Punctuation and symbols, as `marked`'s GFM rules take them beside a `*`: not a `~`. */
-        const val P = """(?!~)[\p{P}\p{S}]"""
-
-        /** `emStrongLDelim`: the opening run, and what follows it (a mark in groups 1 and 3, anything else in 2 and 4). */
-        val OPENS = Regex("""(?:\*+(?:((?!\*)$P)|([^$WS*]))?|_+(?:((?!_)$P)|([^${WS}_]))?)""")
-
-        /** `emStrongRDelimAst` and `emStrongRDelimUnd`: runs that close (1, 2), open (3, 4) or do either (5, 6). */
-        val STARS = Regex(
-            """[^*]+(?=[^*])|(?!\*)$P(\*+)(?=[$WS]|$)|(?:[^$WS\p{P}\p{S}]|~)(\*+)(?!\*)(?=(?!~)[$WS\p{P}\p{S}]|$)|""" +
-                """(?!\*)(?!~)[$WS\p{P}\p{S}](\*+)(?=(?:[^$WS\p{P}\p{S}]|~))|[$WS](\*+)(?!\*)(?=$P)|(?!\*)$P(\*+)(?!\*)(?=$P)|""" +
-                """(?:[^$WS\p{P}\p{S}]|~)(\*+)(?=(?:[^$WS\p{P}\p{S}]|~))""",
-        )
-        val UNDERSCORES = Regex(
-            """[^_]+(?=[^_])|(?!_)[\p{P}\p{S}](_+)(?=[$WS]|$)|[^$WS\p{P}\p{S}](_+)(?!_)(?=[$WS\p{P}\p{S}]|$)|""" +
-                """(?!_)[$WS\p{P}\p{S}](_+)(?=[^$WS\p{P}\p{S}])|[$WS](_+)(?!_)(?=[\p{P}\p{S}])|(?!_)[\p{P}\p{S}](_+)(?!_)(?=[\p{P}\p{S}])""",
-        )
-
-        /** `delLDelim` and `delRDelim`, the groups as above. */
-        val STRIKES = Regex("""~~?(?:($P)|[^$WS~])""")
-        val TILDES = Regex(
-            """$P(~~?)(?=[$WS]|$)|[^$WS\p{P}\p{S}](~~?)(?!~)(?=[$WS\p{P}\p{S}]|$)|(?!~)[$WS\p{P}\p{S}](~~?)(?=[^$WS\p{P}\p{S}])|""" +
-                """[$WS](~~?)(?!~)(?=[\p{P}\p{S}])|$P(~~?)(?!~)(?=[\p{P}\p{S}])|[^$WS\p{P}\p{S}](~~?)(?=[^$WS\p{P}\p{S}])""",
-        )
-
-        /** The first alternative of [STARS] and [UNDERSCORES], right after the opening run only: a mark of the other kind's pair that isn't a closer. */
-        val STAR_IN_LINES = Regex("""[^_*]*?__[^_*]*?\*[^_*]*?(?=__)""")
-        val LINE_IN_STARS = Regex("""[^_*]*?\*\*[^_*]*?_[^_*]*?(?=\*\*)""")
-        val BESIDE = Regex("""[$WS\p{P}\p{S}]""")
-        val LETTER_OR_DIGIT = Regex("""[\p{L}\p{N}]""")
-
-        /** `anyPunctuationOutsideCode`: code, and escapes. */
-        val ESCAPES = Regex("""(`+)(?:[^`]|[^`][\s\S]*?[^`])\1(?!`)|`+|\\([\p{P}\p{S}])""")
-
         val ANGLES = charArrayOf('<', '>')
+
+        /** `[\p{P}\p{S}]`. */
+        val MARK_TYPES = setOf(
+            Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION, Character.END_PUNCTUATION,
+            Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION, Character.OTHER_PUNCTUATION,
+            Character.MATH_SYMBOL, Character.CURRENCY_SYMBOL, Character.MODIFIER_SYMBOL, Character.OTHER_SYMBOL,
+        )
     }
 }
