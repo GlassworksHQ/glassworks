@@ -433,10 +433,10 @@ views:
   it("keeps a card_mod that names Home Assistant's own variables", () => {
     // The same styles as CompatCheckerTest and test_audit_vitro_dashboard.py (#3984).
     for (const style of [
-      "ha-card { --ha-card-border-radius: var(--ha-border-radius-lg); }",
+      "ha-card { --ha-tile-info-primary-font-size: var(--ha-font-size-l); }",
       "ha-card { --ha-heading-card-title-font-size: var(--ha-font-size-xl); }",
       "ha-card { padding: var(--ha-space-4); border-radius: var(--ha-border-radius-pill, 9px); }",
-      "ha-card { --x: var(--ha-space-4); --ha-space-4: var(--x); }",
+      "ha-card { --grid-card-gap: var(--stack-card-gap); --stack-card-gap: var(--grid-card-gap); }",
     ]) {
       for (const type of ["tile", "heading", "entities"]) {
         const report = auditDashboard(JSON.stringify({ views: [{ cards: [{ type, ...(type === "entities" ? { entities: ["light.a"] } : type === "tile" ? { entity: "light.a" } : { heading: "A" }), card_mod: { style } }] }] }));

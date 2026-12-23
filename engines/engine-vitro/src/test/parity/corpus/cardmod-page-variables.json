@@ -18,7 +18,7 @@
     "type": "tile",
     "entity": "light.desk",
     "card_mod": {
-     "style": "ha-card { --ha-tile-info-primary-font-size: var(--ha-font-size-2xl); --ha-card-border-radius: var(--ha-border-radius-pill); --ha-card-background: var(--not-there, var(--ha-color-fill-neutral-normal-resting)); }"
+     "style": "ha-card { --ha-tile-info-primary-font-size: var(--ha-font-size-2xl); border-radius: var(--ha-border-radius-pill); background: var(--not-there, var(--ha-color-fill-neutral-normal-resting)); }"
     }
    }
   ]

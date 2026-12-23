@@ -249,10 +249,10 @@ class AuditVitroDashboardTest(unittest.TestCase):
 
     def test_a_card_mod_that_names_home_assistants_own_variables_stays(self):
         """The same styles as CompatCheckerTest and vitroCompat.test.ts (#3984)."""
-        for style in ("ha-card { --ha-card-border-radius: var(--ha-border-radius-lg); }",
+        for style in ("ha-card { --ha-tile-info-primary-font-size: var(--ha-font-size-l); }",
                       "ha-card { --ha-heading-card-title-font-size: var(--ha-font-size-xl); }",
                       "ha-card { padding: var(--ha-space-4); border-radius: var(--ha-border-radius-pill, 9px); }",
-                      "ha-card { --x: var(--ha-space-4); --ha-space-4: var(--x); }"):
+                      "ha-card { --grid-card-gap: var(--stack-card-gap); --stack-card-gap: var(--grid-card-gap); }"):
             for kind in ("tile", "heading", "entities"):
                 self.assertIsNone(auditor.card_mod_reason({"type": kind, "card_mod": {"style": style}}, kind), f"{kind}: {style}")
 
