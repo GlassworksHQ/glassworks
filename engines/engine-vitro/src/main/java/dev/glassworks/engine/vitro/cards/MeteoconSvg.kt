@@ -51,6 +51,15 @@ internal class MeteoconSvg private constructor(private val viewBox: RectF, priva
     /** Whether any part of the icon moves (`not-available` doesn't). */
     val moves: Boolean by lazy { moves(root) }
 
+    /** How faint the faintest of the icon's fading parts is at [ms] (tests): 1 with none. */
+    internal fun faintest(ms: Long): Float {
+        fun of(n: Node): Float = minOf(
+            n.motions.filter { it.what == MeteoconMotion.What.FADE }.minOfOrNull { it.at(ms, FloatArray(1))[0] } ?: 1f,
+            (n as? Group)?.children?.minOfOrNull(::of) ?: 1f,
+        )
+        return of(root)
+    }
+
     private fun moves(n: Node): Boolean = n.motions.isNotEmpty() || (n is Group && n.children.any(::moves)) ||
         listOf("mask", "clip-path").any { k -> when (val d = ref(n.attrs[k])) { is MaskDef -> d.children.any(::moves); is ClipDef -> d.children.any(::moves); else -> false } }
 

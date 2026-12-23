@@ -7,7 +7,7 @@ dash offset, and `animateTransform` that translates or rotates, linear or eased 
 """
 import re
 
-STILL_MS = 300
+STILL_MS = 1100
 NAME = r"[A-Za-z_][\w:.-]*"
 ATTRIBUTE = re.compile(rf"\s+({NAME})\s*=\s*(\"[^\"<]*\"|'[^'<]*')")
 # A comment, a declaration, or a tag with its attributes.

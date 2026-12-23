@@ -248,6 +248,9 @@ internal class AdjustableAccess(
     /** TalkBack's scroll actions move one [step], as the arrow keys do, not a tenth of the range. */
     private val scrollsByStep: () -> Boolean = { false },
 ) {
+    /** A tenth of the range: a control that counts fewer steps than it has gives its own ([dev.glassworks.engine.vitro.cards.SliderScale]). */
+    var tenth: () -> Double = { (max().toLong() - min()) / 10.0 }
+
     private var pending = false
 
     /** The key whose release ends the edit (a Shift let go meanwhile doesn't). */
@@ -264,7 +267,7 @@ internal class AdjustableAccess(
      */
     private fun byTenth(v: Int, sign: Int): Long {
         val s = step().coerceAtLeast(1)
-        val raw = v + sign * maxOf(s.toDouble(), (max().toLong() - min()) / 10.0)
+        val raw = v + sign * maxOf(s.toDouble(), tenth())
         return min() + Math.round((raw - min()) / s) * s
     }
 

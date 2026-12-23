@@ -21,7 +21,7 @@ class SvgStillTest(unittest.TestCase):
             '<g id="cloud" transform="translate(0.0000 -0.2450)"><path d="M0 0h9"/></g>'
             # An animated transform replaces the element's own, as SMIL's does.
             '<path id="drop" transform="translate(0.0000 16.7886)" d="M52 83v12" opacity="0.6667"></path></svg>',
-            svg_still.still(SVG.encode()).decode())
+            svg_still.still(SVG.encode(), 300).decode())
 
     def test_a_picture_without_animations_is_served_as_it_is(self):
         body = b'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h9"/></svg>'
@@ -39,7 +39,7 @@ class SvgStillTest(unittest.TestCase):
 
     def test_an_animation_with_a_tag_of_its_own_to_close_goes_whole(self):
         svg = '<svg><g><animate attributeName="opacity" dur="1s" repeatCount="indefinite" values="1;0"></animate></g></svg>'
-        self.assertEqual('<svg><g opacity="0.7000"></g></svg>', svg_still.still(svg.encode()).decode())
+        self.assertEqual('<svg><g opacity="0.7000"></g></svg>', svg_still.still(svg.encode(), 300).decode())
 
 
 if __name__ == "__main__":

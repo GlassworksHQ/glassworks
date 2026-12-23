@@ -46,6 +46,9 @@ internal class SliderScale(
     /** The steps from the range's start to its end by way of [value], which needn't be on one: 7 of 0–10 by twos is 7, 9, 10. */
     fun steps(value: Double): Int = index(value) + count(max - value)
 
+    /** A tenth of the range in steps, for the page keys: of all its steps, however many [steps] counts. */
+    fun tenth(): Double = if (max > min && step > 0) minOf((max - min) / step / 10, MOST - 1) else 0.0
+
     /** [value] (null: HA has none, and counts from 0) moved to step [to]: `boundedValue(value + step)`, or an end. */
     fun moved(value: Double?, to: Int): Double = when {
         to <= 0 -> min
