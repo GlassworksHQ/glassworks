@@ -1730,11 +1730,15 @@ class HistoryPanelViewTest {
     @Test
     fun aSeriesOfOnlyUnavailableStatesHasNoValueAxisAndTakesNoneFromAnother() {
         // #3759: the chart is there, with its unit and times, and no numbers beside it.
-        putTemp()
+        store.putLocal(dev.glassworks.engine.vitro.data.EntityState(temp, "unavailable", mapOf("friendly_name" to "Office", "unit_of_measurement" to "°C", "device_class" to "temperature")))
+        // From 1:20 on: no time label at the very start, which would move the plot in for itself.
+        val later = range.replace("13%3A00", "13%3A20")
         val hall = "sensor.hall_temperature"
         store.putLocal(dev.glassworks.engine.vitro.data.EntityState(hall, "20", mapOf("friendly_name" to "Hall", "unit_of_measurement" to "°C", "device_class" to "temperature")))
         fun states(vararg steps: Pair<String, Long>) = JSONArray(steps.map { (s, ago) -> JSONObject().put("s", s).put("lu", (nowMs - ago) / 1000.0) })
         val gone = states("unavailable" to 10_000_000L, "unknown" to 7_200_000L, "unavailable" to 3_600_000L)
+        var unitAt = 0f
+        var unitY = 0f
         fun numbers(url: String, history: JSONObject): List<String> {
             subs.clear()
             val view = panel(url)
@@ -1742,12 +1746,18 @@ class HistoryPanelViewTest {
             answerStats()
             val words = chartTexts(view)
             assertTrue(words.toString(), "°C" in words && words.any { ":" in it })
+            val scene = charts(view).single().builtScene!!
+            unitAt = scene.texts.single { it.text == "°C" }.x
+            unitY = scene.texts.single { it.text == "°C" }.cy
             return words.filter { it.toDoubleOrNull() != null }
         }
-        assertEquals(emptyList<String>(), numbers("/history?entity_id=$temp&$range", JSONObject().put(temp, gone)))
-        val both = numbers("/history?entity_id=$temp%2C$hall&$range",
+        assertEquals(emptyList<String>(), numbers("/history?entity_id=$temp&$later", JSONObject().put(temp, gone)))
+        assertEquals("no room is kept for them, only the unit's own margin", 3f, unitAt, 0.01f)
+        assertEquals("the unit right over the plot", 7f, unitY, 0.01f)
+        val both = numbers("/history?entity_id=$temp%2C$hall&$later",
             JSONObject().put(temp, gone).put(hall, states("18" to 10_000_000L, "22" to 3_600_000L)))
         assertTrue(both.toString(), both.size > 1 && both.all { it.toDouble() in 17.0..23.0 })
+        assertTrue("$unitAt", unitAt > 20f)
     }
 
     private val solar = "energy:solar_total"

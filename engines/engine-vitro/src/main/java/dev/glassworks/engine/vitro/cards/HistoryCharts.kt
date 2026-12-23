@@ -198,7 +198,7 @@ class LineChartSpec(
 )
 
 object HaLineChart {
-    /** The y labels and the width `_formatYAxisLabel` reports for them (`measureTextWidth + 5`, at least 25). */
+    /** The y labels and the width `_formatYAxisLabel` reports for them (`measureTextWidth + 5`, at least 25; 0 with none). */
     fun yAxis(spec: LineChartSpec, measure: (String) -> Float = { ChartView.measure(it) }): Triple<ECharts.ValueScale, List<String>, Float> {
         val (dMin, dMax) = extentIn(spec.lines, spec.windowStart.toDouble(), spec.xMax.toDouble())
         // fit_y_data: min(roundYAxis(min, floor), min_y_axis) and max(roundYAxis(max, ceil), max_y_axis), as HA's charts do.
@@ -206,10 +206,15 @@ object HaLineChart {
         val cfgMin = spec.minYAxis?.let { m -> if (spec.fitYData && dMin.isFinite()) min(roundY(dMin, ::floor), m) else m }
         val cfgMax = spec.maxYAxis?.let { m -> if (spec.fitYData && dMax.isFinite()) max(roundY(dMax, ::ceil), m) else m }
         val bounds = HaYBounds.of(dMin, dMax, spec.unit, false, cfgMin, cfgMax)
-        val scale = if (dMin.isFinite()) ECharts.valueScale(dMin, dMax, bounds.fixMin, bounds.fixMax, 0.02)
-            else ECharts.ValueScale(0.0, 1.0, if (spec.lines.isEmpty()) emptyList() else listOf(0.0, 1.0))
+        val scale = when {
+            dMin.isFinite() -> ECharts.valueScale(dMin, dMax, bounds.fixMin, bounds.fixMax, 0.02)
+            // Not one number: the axis is blank (scaleRawExtentInfo's `isBlank`: no ticks, labels or split lines, #3759)
+            // unless both its ends are given.
+            bounds.fixMin != null && bounds.fixMax != null -> ECharts.valueScale(bounds.fixMin, bounds.fixMax, bounds.fixMin, bounds.fixMax, 0.02)
+            else -> ECharts.ValueScale(0.0, 1.0, emptyList())
+        }
         val labels = scale.ticks.map { v -> HaChartFormat.number(v, if (v == 0.0) 0 else bounds.fractionDigits, bounds.fractionDigits) }
-        val width = labels.maxOfOrNull { max(measure(it) + 5f, 25f) } ?: 25f
+        val width = labels.maxOfOrNull { max(measure(it) + 5f, 25f) } ?: 0f
         return Triple(scale, labels, width)
     }
 
@@ -251,15 +256,16 @@ object HaLineChart {
         val widest = (labels.maxOfOrNull { ChartView.width(it) } ?: 0f) + ChartText.LABEL_PAD_X
         val valuesWide = if (labels.isEmpty()) 0f else widest + labelMargin
         val rawPad = max(spec.paddingYAxis, yWidth)
-        val yPad = max(rawPad, widest + labelMargin)
+        val yPad = max(rawPad, valuesWide)
         if (spec.containLabel) {
             left = 1f + valuesWide
             top = 15f + if (labels.isEmpty()) 0f else ChartText.LABEL_H / 2
             bottom = 8f + ChartText.X_LABEL_H
             right = 1f
         } else {
-            left = if (rtl) 1f else yPad
-            top = max(15f, ChartText.LABEL_H / 2 + if (hasName && !inverse) ChartText.NAME_H - ChartText.NAME_OVERLAP else 0f)
+            // The name's box starts its margin before the axis, and stays inside the chart too.
+            left = if (rtl) 1f else max(yPad, if (hasName) ChartText.LABEL_PAD_X else 0f)
+            top = if (labels.isEmpty()) 15f else max(15f, ChartText.LABEL_H / 2 + if (hasName && !inverse) ChartText.NAME_H - ChartText.NAME_OVERLAP else 0f)
             bottom = max(20f, 8f + ChartText.X_LABEL_H)
             right = if (rtl) yPad else 1f
         }
@@ -431,9 +437,9 @@ object HaLineChart {
         if (hasName) {
             // The name sits on top of the top label (ECharts moves it off the label it would overlap), or under an
             // inverse axis' bottom. `statistics-chart`'s grid contains its labels and moves no name: there the name's
-            // box ends nameGap (2 px) above the grid, over the top label's box.
+            // box ends nameGap (2 px) above the grid, over the top label's box. So it does where there are no labels.
             val nameY = if (inverse) grid.bottom + nameTop + ChartText.NAME_H / 2
-                else if (spec.containLabel) grid.top - 2f - ChartText.NAME_H / 2
+                else if (spec.containLabel || labels.isEmpty()) grid.top - 2f - ChartText.NAME_H / 2
                 else grid.top - ChartText.LABEL_H / 2 + ChartText.NAME_OVERLAP - ChartText.NAME_H / 2
             // The page's paragraph, as ECharts' canvas inherits it: `°C` reads `C°` in Hebrew (#3222).
             s.text(ChartScene.Text(spec.unit, finalAxisX, nameY, Paint.Align.LEFT, text, false, rtl = pageRtl()))
