@@ -160,8 +160,8 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val value = pct.coerceIn(1, 100)
         val bri = (value * 255.0 / 100).roundToInt().coerceIn(1, 255)
         val current = ctx.store[eid]
-        // An unavailable light takes no write: a release can land before the render that disables the dial.
-        if (current?.isUnavailable == true) return
+        // An unavailable light takes no write (an unknown one does, #3666): a release can land before the render that disables the dial.
+        if (current?.state == "unavailable") return
         ctx.callOptimistic(
             current?.let { it.copy(state = "on", attributes = it.attributes + ("brightness" to bri)) },
             "light", "turn_on", JSONObject().put("entity_id", eid).put("brightness_pct", value),
