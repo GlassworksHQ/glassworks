@@ -4183,15 +4183,15 @@
         "why": "a color Vitro doesn't read in a Bubble Card's styles"
       },
       "bubblePx": {
-        "pattern": "^[ \\t\\n\\r\\f]*(?:0|(?:[0-9]{1,2}(?:\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]*$",
+        "pattern": "^[ \\t\\n\\r\\f]*(?:0|(?:[0-9]{1,2}(?:\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]*(?![\\s\\S])",
         "why": "Vitro reads these lengths in px, under 100"
       },
       "bubbleIconPx": {
-        "pattern": "^[ \\t\\n\\r\\f]*(?:0|(?:[12]?[0-9](?:\\.[0-9]+)?|3[0-7](?:\\.[0-9]+)?|38|\\.[0-9]+)px)[ \\t\\n\\r\\f]*$",
+        "pattern": "^[ \\t\\n\\r\\f]*(?:0|(?:[12]?[0-9](?:\\.[0-9]+)?|3[0-7](?:\\.[0-9]+)?|38|\\.[0-9]+)px)[ \\t\\n\\r\\f]*(?![\\s\\S])",
         "why": "Vitro reads an icon's size in px, up to 38: a larger one makes its circle larger"
       },
       "bubbleOpacity": {
-        "pattern": "^[ \\t\\n\\r\\f]*(?:0(?:\\.[0-9]+)?|\\.[0-9]+|1(?:\\.0+)?)[ \\t\\n\\r\\f]*$",
+        "pattern": "^[ \\t\\n\\r\\f]*(?:0(?:\\.[0-9]+)?|\\.[0-9]+|1(?:\\.0+)?)[ \\t\\n\\r\\f]*(?![\\s\\S])",
         "why": "Vitro reads an opacity from 0 to 1"
       },
       "bubbleTextStyle": {
@@ -4215,7 +4215,7 @@
             ]
           },
           "letter-spacing": {
-            "pattern": "^[ \\t\\n\\r\\f]*(?:normal|0|-?(?:[0-9]{1,2}(?:\\.[0-9]+)?|\\.[0-9]+)(?:px|em))[ \\t\\n\\r\\f]*$"
+            "pattern": "^[ \\t\\n\\r\\f]*(?:normal|0|-?(?:[0-9]{1,2}(?:\\.[0-9]+)?|\\.[0-9]+)(?:px|em))[ \\t\\n\\r\\f]*(?![\\s\\S])"
           },
           "text-transform": {
             "values": [

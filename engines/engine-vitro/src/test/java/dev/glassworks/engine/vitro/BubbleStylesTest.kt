@@ -430,8 +430,63 @@ class BubbleStylesTest {
         assertEquals("built and counted alike", 0 to 2, host.bubble() to host.web())
         assertEquals(2, host.lastMetrics.webIslandCards)
         assertNotNull(host.fallbackDecision(view(stack("linear-gradient(red, blue)", IslandBudget.LARGE + 1))))
+        // One it sets from the theme's: only the two together say what it is.
+        val alias = stack("var(--my-glow)", 2)
+        for ((glow, web) in listOf(gradient to 2, "#123456" to 0)) {
+            val themed = host(themes("my-glow" to glow), alias)
+            assertEquals("built, $glow", 2 - web to web, themed.bubble() to themed.web())
+            assertEquals("counted", web, themed.lastMetrics.webIslandCards)
+            themed.resourcesList = emptyList()
+            assertEquals("no script to draw it with", web > 0, themed.fallbackDecision(themed.dashboard!!.views[0])?.cardType == "custom:bubble-card")
+        }
         // The nearer card's value is the one in force.
         assertNull(bare.fallbackDecision(view("""{"type": "vertical-stack", "card_mod": {"style": "ha-card { --my-panel: linear-gradient(red, blue) }"}, "cards": [${stack("#123456", 1)}]}""")))
+    }
+
+    @Test fun aNameBehindAMissingOneLeavesTheFallback() {
+        for (element in listOf(":host", "ha-card")) {
+            val css = "$element { --bubble-accent-color: var(--not-there); --bubble-icon-color: var(--bubble-accent-color, #f00) } .bubble-name { color: var(--bubble-icon-color) }"
+            assertEquals(element, RED, look(css).name())
+            assertFalse(element, look(css).unreadable)
+        }
+        // Home Assistant's `--mdc-theme-primary: var(--primary-color)`, under a theme whose own color is invalid, and one where it's empty.
+        val alias = ".bubble-name { color: var(--mdc-theme-primary, #f00) }"
+        assertEquals("missing with it", RED, look(alias, theme("primary-color" to "var(--not-there)")).name())
+        assertFalse(look(alias, theme("primary-color" to "var(--not-there)")).unreadable)
+        assertTrue("an empty one is there", look(alias, theme("primary-color" to " ")).unreadable)
+    }
+
+    @Test fun aPartThatNeverShowsIsNoReasonForAWebCard() {
+        fun web(css: String, more: String, type: String = "button") =
+            BubbleLook.of(context(theme("my-glow" to gradient)), LovelaceParser.parseCard(JSONObject(card(css, more, type)))).unreadable
+        val fan = """"entity": "switch.fan","""
+        val icon = ".bubble-icon { color: var(--my-glow) !important }"
+        val circle = ".bubble-icon-container { background: var(--my-glow) }"
+        val name = ".bubble-name { color: var(--my-glow) }"
+        val state = ".bubble-state { color: var(--my-glow) }"
+        for (css in listOf(icon, circle)) { assertTrue(css, web(css, fan)); assertFalse(css, web(css, """$fan "show_icon": false,""")) }
+        assertTrue(web(name, fan)); assertFalse(web(name, """$fan "show_name": false,"""))
+        assertFalse("a switch says no state unless it's asked to", web(state, fan))
+        assertTrue(web(state, """$fan "show_state": true,""")); assertTrue(web(state, """$fan "button_type": "state","""))
+        assertTrue("a line that may say something later", web(state, """$fan "show_attribute": true, "attribute": "brightness","""))
+        assertTrue(web(icon, """"icon": "mdi:sofa",""", "separator")); assertFalse(web(icon, """"name": "Den",""", "separator"))
+        assertTrue(web(name, """"name": "Den",""", "separator")); assertFalse(web(name, """"icon": "mdi:sofa",""", "separator"))
+        val accent = "ha-card { --bubble-accent-color: var(--my-glow) }"
+        assertTrue("a switch's background", web(accent, """$fan "show_icon": false,"""))
+        assertFalse("a state button has none", web(accent, """$fan "show_icon": false, "button_type": "state","""))
+    }
+
+    @Test fun aCardAutoEntitiesMakesCountsWithTheEntityItGets() {
+        val rule = JSONObject("""{"type": "custom:bubble-card", "card_type": "button", "styles": "ha-card { --bubble-accent-color: var(--my-glow) }"}""")
+        val auto = """{"type": "custom:auto-entities", "card_param": "cards", "card": {"type": "vertical-stack"}, "filter": {"include": [{"domain": "switch", "options": $rule}]}}"""
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [$auto]}"""))
+        val bare = VitroView(activity, store, android.graphics.Color.BLACK)
+        for ((glow, away) in listOf(gradient to true, "#123456" to false)) {
+            bare.setThemes(themes("my-glow" to glow))
+            assertEquals("no script, $glow", away, bare.fallbackDecision(view)?.cardType == "custom:bubble-card")
+            val host = host(themes("my-glow" to glow), auto)
+            assertEquals("built, $glow", if (away) 0 to 1 else 1 to 0, host.bubble() to host.web())
+        }
     }
 
     /** A view and a pop-up without a theme of their own have the one the person picked, not the server's default. */

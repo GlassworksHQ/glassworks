@@ -236,6 +236,22 @@
   {
    "css": ".bubble/**/ -icon { color: red }",
    "why": "a selector Vitro doesn't list"
+  },
+  {
+   "css": ".bubble-line { height: 1px }",
+   "why": "a value of the property `height`"
+  },
+  {
+   "css": ".bubble-icon { --mdc-icon-size: 20px  }",
+   "why": "a value of the property `--mdc-icon-size`"
+  },
+  {
+   "css": ".bubble-icon { opacity: .5  }",
+   "why": "a value of the property `opacity`"
+  },
+  {
+   "css": ".bubble-name { letter-spacing: 1px }",
+   "why": "a value of the property `letter-spacing`"
   }
  ]
 }

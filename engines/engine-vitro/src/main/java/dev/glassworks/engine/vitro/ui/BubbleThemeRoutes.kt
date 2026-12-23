@@ -63,7 +63,10 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
             if (mod.customProperties.isNotEmpty()) outer = outer + mod.customProperties
             parent = card
         }
-        return BubbleLook.of(c.around.last(), theme, outer).unreadable
+        // One auto-entities makes gets an entity when it's built; which one makes no difference here ([BubbleLook]).
+        val card = c.around.last()
+        val made = c.around.getOrNull(c.around.size - 3)?.let(CardRouter::generatesCards) == true
+        return BubbleLook.of(card, theme, outer, card.entity ?: if (made) "auto.entities" else null).unreadable
     }
 
     companion object {

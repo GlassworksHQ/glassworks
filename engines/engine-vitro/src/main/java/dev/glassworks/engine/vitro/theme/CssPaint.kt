@@ -34,7 +34,9 @@ internal sealed class CssPaint {
         is Literal -> Outcome.Color(color)
         is Var -> when (val given = vars(name).given()) {
             null -> fallback?.resolve(vars, depth) ?: Outcome.Unset
-            else -> if (depth >= MAX_DEPTH) Outcome.Unreadable else parse(given)?.resolve(vars, depth + 1) ?: Outcome.Unreadable
+            // One whose own `var()` has nothing behind it is as good as not there.
+            else -> (if (depth >= MAX_DEPTH) Outcome.Unreadable else parse(given)?.resolve(vars, depth + 1) ?: Outcome.Unreadable)
+                .let { if (it === Outcome.Unset) fallback?.resolve(vars, depth) ?: it else it }
         }
         is RgbVar -> when (val given = vars(name).given()) {
             null -> Outcome.Unset
