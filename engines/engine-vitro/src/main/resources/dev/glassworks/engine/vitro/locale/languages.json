@@ -1,6 +1,7 @@
 {
  "frontend": "20261125.5",
  "browser": "141.0.7390.37",
+ "currencyFirefox": "159.0",
  "rangesFirefox": "159.0",
  "node": {
   "icu": "78.3",
