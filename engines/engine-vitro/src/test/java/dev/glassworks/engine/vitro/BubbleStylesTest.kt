@@ -287,6 +287,10 @@ class BubbleStylesTest {
         assertEquals("the page's accent", RED, card.name())
         assertEquals("the card's own", BLUE, card.paint(BubbleStyles.STATE, "color", UNSET))
         assertEquals("one of Home Assistant's that names the theme's", BLUE, look(".bubble-name { color: var(--mdc-theme-primary) }", theme("primary-color" to "#00f")).name())
+        val red = theme("primary-color" to "#f00")
+        val inside = BubbleLook.of(BubbleStyles.parse(".bubble-name { color: var(--mdc-theme-primary) } .bubble-state { color: var(--primary-color) }"), red, outer = mapOf("primary-color" to "#00f"))
+        assertEquals("which is worked out on the page too, whatever a card around it sets", RED, inside.name())
+        assertEquals("what that card sets is for those in it", BLUE, inside.paint(BubbleStyles.STATE, "color", UNSET))
         val round = theme("my-accent" to "var(--my-other)", "my-other" to "var(--my-accent)")
         assertEquals("an invalid one leaves the fallback", RED, look(".bubble-name { color: var(--my-accent, #f00) }", round).name())
         assertFalse(look(".bubble-name { color: var(--my-accent, #f00) }", round).unreadable)
@@ -428,6 +432,23 @@ class BubbleStylesTest {
         assertNotNull(host.fallbackDecision(view(stack("linear-gradient(red, blue)", IslandBudget.LARGE + 1))))
         // The nearer card's value is the one in force.
         assertNull(bare.fallbackDecision(view("""{"type": "vertical-stack", "card_mod": {"style": "ha-card { --my-panel: linear-gradient(red, blue) }"}, "cards": [${stack("#123456", 1)}]}""")))
+    }
+
+    /** A view and a pop-up without a theme of their own have the one the person picked, not the server's default. */
+    @Test fun theUsersOwnThemeIsTheOneCounted() {
+        val styled = card(".bubble-line { background: var(--my-glow) }", """"name": "Den",""", "separator")
+        fun catalog(server: String, own: String) = ThemeCatalog("server", themes = mapOf("server" to server, "own" to own).mapValues { ThemeCatalog.ThemeDefinition(mapOf("my-glow" to it.value)) })
+        val popUp = """{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#den", "name": "Den", "cards": [$styled]}"""
+        for ((server, own, web) in listOf(Triple("#123456", gradient, 1), Triple(gradient, "#123456", 0))) {
+            val host = host(catalog(server, own), "$styled, $popUp")
+            host.setUserTheme("own", null); ShadowLooper.idleMainLooper()
+            assertEquals("built, own $own", 1 - web to web, host.bubble() to host.web())
+            assertEquals("counted", web, host.lastMetrics.webIslandCards)
+            host.resourcesList = emptyList()
+            val view = host.dashboard!!.views[0]
+            assertEquals("the view, with no script", web == 1, host.fallbackDecision(view) != null)
+            assertEquals("its pop-up", web == 1, host.popUps.reason(view, view.popUps.getValue("#den")) != null)
+        }
     }
 
     private companion object {

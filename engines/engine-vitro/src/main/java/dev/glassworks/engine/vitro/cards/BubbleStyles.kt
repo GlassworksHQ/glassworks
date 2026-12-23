@@ -248,18 +248,18 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
 
         /** [uses]: the parts of the card it's for, or null for all there are. */
         fun of(styles: BubbleStyles?, theme: ResolvedTheme, outer: Map<String, String> = emptyMap(), uses: BubbleUses? = null): BubbleLook {
-            val page = Page(theme, outer)
-            return BubbleLook(styles, uses) { page[it] }
+            val page = Page(theme)
+            return BubbleLook(styles, uses) { outer[it] ?: page[it] }
         }
 
         /** A card without `styles`. */
         private val NONE = BubbleLook(null, null) { null }
 
         /**
-         * The variables around the card, each worked out where it's set: the cards' around it, the theme's, and Home
-         * Assistant's own, which name the theme's. None sees what the card sets on itself.
+         * The variables of Home Assistant's page: the theme's and its own, which name the theme's. Each is worked out there,
+         * so none sees what a card sets, on itself or for the ones in it.
          */
-        private class Page(private val theme: ResolvedTheme, private val outer: Map<String, String>) : AbstractMap<String, String>() {
+        private class Page(private val theme: ResolvedTheme) : AbstractMap<String, String>() {
             private val root = HaRootVars.of(theme.dark)
             override val entries: Set<Map.Entry<String, String>> get() = emptySet()
             override fun get(key: String): String? = when (key) {
@@ -268,7 +268,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
                 // And this one on the card, from the entity's state: not a color to know here.
                 "bubble-button-background-color" -> NO_COLOR
                 // The theme's own are in `vars` worked out, and missing there when they're invalid: a `var()` then takes its fallback.
-                else -> outer[key] ?: if (key in theme.themeDeclared) theme.vars[key] else root[key]?.let { if ("var(" in it) ThemeResolver.resolveValue(it, this, 0) else it }
+                else -> if (key in theme.themeDeclared) theme.vars[key] else root[key]?.let { if ("var(" in it) ThemeResolver.resolveValue(it, this, 0) else it }
             }
         }
 
