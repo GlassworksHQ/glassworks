@@ -1,8 +1,10 @@
 """tools/ci/changes.py: which of pr.yml's jobs a change runs, and that pr.yml and docs/ci.md follow its table."""
 import importlib.util
 import json
+import os
 import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -536,9 +538,34 @@ class PrYmlSpeedUps(unittest.TestCase):
 
     def test_the_release_build_and_update_check_run_beside_the_tests(self):
         apk = self.jobs['app-apk']
-        self.assertIn('        run: ./gradlew :kiosk:assembleRelease\n', apk)
+        self.assertIn('        run: ./gradlew --stacktrace :kiosk:assembleRelease\n', apk)
         self.assertIn('tools/release/check-update-compat.sh frames/aqara-s1-plus/android/build/outputs/apk/release/'
                       'kiosk-release-unsigned.apk\n', apk)
+
+    def test_a_failed_app_build_says_why(self):
+        """#3623: `:kiosk:packageRelease` failed twice with no cause in the log. Every job that packages the app prints
+        the stack trace, and the machine's disk and memory after a failure."""
+        packages = re.compile(r':(?:kiosk|generic-android|engine-vitro):(?:assemble|bundle)')
+        jobs = {name for name, job in self.jobs.items() if packages.search(job)}
+        self.assertEqual(jobs, {'app-apk', 'size', 'size-generic', 'vitro-parity-apk'})
+        for name in jobs:
+            for call in re.findall(r'\./gradlew [^\n]*', self.jobs[name]):
+                if packages.search(call):
+                    self.assertIn(' --stacktrace ', call, name)
+            self.assertIn('        if: failure()\n        run: tools/ci/gradle-failure-facts.sh\n', self.jobs[name], name)
+
+    def test_the_failure_facts_never_fail_a_step_and_keep_the_daemons_environment_out(self):
+        with tempfile.TemporaryDirectory() as home:
+            daemon = Path(home) / 'daemon/9.8.1'
+            daemon.mkdir(parents=True)
+            (daemon / 'daemon-1.out.log').write_text(
+                'Configuring env variables: [TOKEN=hidden]\nCaused by: java.lang.OutOfMemoryError: Java heap space\n')
+            for gradle_home, says in ((home, 'java.lang.OutOfMemoryError: Java heap space'), (f'{home}/none', 'nothing')):
+                done = subprocess.run(['bash', str(ROOT / 'tools/ci/gradle-failure-facts.sh')], capture_output=True, text=True,
+                                      env={**os.environ, 'GRADLE_USER_HOME': gradle_home}, timeout=60)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn(says, done.stdout.split("daemons' logs\n", 1)[1])
+                self.assertNotIn('hidden', done.stdout + done.stderr)
 
     def test_app_passes_only_when_every_shard_did(self):
         """`app` is the required check: a failed or cancelled shard must fail it, whatever ran around it."""

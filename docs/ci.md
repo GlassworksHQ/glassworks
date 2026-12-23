@@ -260,6 +260,23 @@ only), and `setup-gradle` across `pr.yml` restore the shared caches on pull requ
 `core-emulators.yml` is also read-only, keeping the repository under GitHub's 10 GB cache cap so redundant
 `gradle-dependencies` and `gradle-transforms` entries do not evict `main`'s parity caches.
 
+## When a build fails
+
+The jobs that package the app (`app-apk`, `size`, `size-generic`, `vitro-parity-apk`) run Gradle with `--stacktrace`.
+After a failure, `tools/ci/gradle-failure-facts.sh` prints the free disk and memory, the heap of each daemon still
+running, and what the daemons' logs say about memory or disk.
+
+They do because `:kiosk:packageRelease` failed twice in `size` on 2026-12-23 at `IncrementalSplitterRunnable`, with no
+cause in the log (#3623). **The cause isn't known yet.** What's known:
+
+- The plugin packages on several threads. An error in one of them reaches Gradle through `ForkJoinTask.join()`, which
+  keeps the message of a full disk or a broken zip, but not of an `OutOfMemoryError` or a `NullPointerException`
+  (tried on JDK 21). The logs showed no message, so it's more likely one of those two.
+- It isn't simply a heap that's too small: the same build also passes with 2 GB instead of the usual 3.
+
+When it happens again, start with the last `Caused by:` of the stack trace. #3257 looked the same in `libs-publish`, whose
+build had only 512 MB of heap.
+
 ## Reruns
 
 A download that fails on one runner tends to keep failing there. On #631's runs (2026-11-19) the plugin portal and

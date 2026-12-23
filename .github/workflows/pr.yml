@@ -578,7 +578,7 @@ jobs:
 
       - name: Release build (unsigned)
         if: needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false'
-        run: ./gradlew :kiosk:assembleRelease
+        run: ./gradlew --stacktrace :kiosk:assembleRelease
 
       - name: Still updates panels in place
         if: needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false'
@@ -661,6 +661,10 @@ jobs:
           AVTRANSPORT_PYTHON="$RUNNER_TEMP/upnp-venv/bin/python" ./gradlew \
             :avtransport:testDebugUnitTest --tests dev.glassworks.avtransport.ControlPointInteropTest --rerun || { cat "$report"; exit 1; }
           grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
+
+      - name: The machine after a failed build
+        if: failure()
+        run: tools/ci/gradle-failure-facts.sh
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -1469,7 +1473,7 @@ jobs:
         id: compile-cache
         run: |
           touch "$RUNNER_TEMP/vitro-cache-marker"
-          ./gradlew --no-daemon :engine-vitro:assembleDebugAndroidTest \
+          ./gradlew --no-daemon --stacktrace :engine-vitro:assembleDebugAndroidTest \
             :engine-vitro:compileDebugUnitTestKotlin :engine-vitro:compileDebugUnitTestJavaWithJavac \
             -PvitroDeviceAbi=x86_64
           cache_dir="$HOME/.gradle/caches/build-cache-1"
@@ -1497,6 +1501,9 @@ jobs:
           name: compile-cache-vitro-parity
           path: ${{ runner.temp }}/vitro-compile-cache/entries.tar
           retention-days: 1
+      - name: The machine after a failed build
+        if: failure()
+        run: tools/ci/gradle-failure-facts.sh
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
@@ -2080,7 +2087,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/apk" "$RUNNER_TEMP/size"
           for abi in $ABIS; do
             bundle="$RUNNER_TEMP/bundle-head"; [ "$abi" = armeabi-v7a ] || bundle=""   # as release.yml
-            S1_RADIO_BUNDLE_ASSETS="$bundle" ./gradlew :kiosk:assembleRelease -Ps1Abi="$abi"
+            S1_RADIO_BUNDLE_ASSETS="$bundle" ./gradlew --stacktrace :kiosk:assembleRelease -Ps1Abi="$abi"
             cp frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk "$RUNNER_TEMP/apk/head-$abi.apk"
           done
 
@@ -2142,9 +2149,10 @@ jobs:
               echo "The base's radio bundle didn't build; no change column for $abi."
               echo "$abi=base-build-failed" >> "$missing"; continue
             fi
-            if S1_RADIO_BUNDLE_ASSETS="$b" ./gradlew :kiosk:assembleRelease -Ps1Abi="$abi"; then
+            if S1_RADIO_BUNDLE_ASSETS="$b" ./gradlew --stacktrace :kiosk:assembleRelease -Ps1Abi="$abi"; then
               cp frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk "$RUNNER_TEMP/apk/base-$abi.apk"
             else
+              "$GITHUB_WORKSPACE/tools/ci/gradle-failure-facts.sh"
               echo "The base didn't build for $abi; no change column for it."
               echo "$abi=base-build-failed" >> "$missing"
             fi
@@ -2205,6 +2213,10 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      - name: The machine after a failed build
+        if: failure()
+        run: tools/ci/gradle-failure-facts.sh
+
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
@@ -2262,7 +2274,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/generic"
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/aapt2"
           for a in $(jq -r '.abis[]' frames/generic-android/design/frame.json); do
-            ./gradlew :generic-android:assembleRelease -Ps1Abi="$a"
+            ./gradlew --stacktrace :generic-android:assembleRelease -Ps1Abi="$a"
             cp frames/generic-android/android/build/outputs/apk/release/generic-android-release-unsigned.apk "$RUNNER_TEMP/generic/$a.apk"
             tools/release/check-update-compat.sh --app generic-android "$RUNNER_TEMP/generic/$a.apk"
             # Only the legacy build's hotspot needs it (setWifiApEnabled); on Android 8+ it would be a user grant for nothing.
@@ -2320,9 +2332,10 @@ jobs:
           git worktree add -q "$RUNNER_TEMP/generic-base/src" "$BASE"
           cd "$RUNNER_TEMP/generic-base/src"
           for a in $abis; do
-            if ./gradlew :generic-android:assembleRelease -Ps1Abi="$a"; then
+            if ./gradlew --stacktrace :generic-android:assembleRelease -Ps1Abi="$a"; then
               cp frames/generic-android/android/build/outputs/apk/release/generic-android-release-unsigned.apk "$RUNNER_TEMP/generic-base/$a.apk"
             else
+              "$GITHUB_WORKSPACE/tools/ci/gradle-failure-facts.sh"
               echo "The base didn't build for $a; no change column for it."; echo "$a=base-build-failed" >> "$missing"
             fi
           done
@@ -2330,7 +2343,7 @@ jobs:
       - name: The legacy build (#198)
         # The Mirror's ABI. Its GeckoView follows -PlegacyAbi, the APK -Ps1Abi: the build checks they match.
         run: |
-          ./gradlew :generic-android:assembleLegacy -Ps1Abi=arm64-v8a -PlegacyAbi=arm64-v8a
+          ./gradlew --stacktrace :generic-android:assembleLegacy -Ps1Abi=arm64-v8a -PlegacyAbi=arm64-v8a
           apk=frames/generic-android/android/build/outputs/apk/legacy/generic-android-legacy-unsigned.apk
           tools/release/check-update-compat.sh --app generic-android-legacy "$apk"
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/aapt2"
@@ -2354,7 +2367,7 @@ jobs:
         # policies refuse (src/play/AndroidManifest.xml), the official shards compiled in (#2483) and no loader. The
         # checks are play-bundle.yml's too.
         run: |
-          ./gradlew :glassworks-core:testPlayUnitTest :generic-android:bundlePlay
+          ./gradlew --stacktrace :glassworks-core:testPlayUnitTest :generic-android:bundlePlay
           aab=frames/generic-android/android/build/outputs/bundle/play/generic-android-play.aab
           tools/release/check-play-bundle.sh --github-apk "$RUNNER_TEMP/generic/arm64-v8a.apk" "$aab"
           echo "Play bundle (every ABI): $(stat -c %s "$aab") bytes" >> "$GITHUB_STEP_SUMMARY"
@@ -2403,6 +2416,10 @@ jobs:
           path: ${{ runner.temp }}/generic/size.json
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: The machine after a failed build
+        if: failure()
+        run: tools/ci/gradle-failure-facts.sh
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
