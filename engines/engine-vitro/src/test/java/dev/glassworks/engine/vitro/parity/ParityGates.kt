@@ -1174,11 +1174,12 @@ object ParityGates {
             while (x <= sw - side) {
                 if (hasInk(x, y)) {
                     var best = score(x, y)
+                    var from = x to y
                     // Only the soft edge of a line beside it: the square that holds the line says whether the shape differs.
                     if (softEdges && best < MIN_SSIM) SoftEdge.move(la, lb, sw, sh, x, y, side, scale)?.let { (dx, dy) ->
-                        if (hasInk(x + dx, y + dy)) best = score(x + dx, y + dy)
+                        if (hasInk(x + dx, y + dy)) { best = score(x + dx, y + dy); from = x + dx to y + dy }
                     }
-                    if (best < worst) { worst = best; at = intArrayOf(x * w / sw, y * h / sh, side * w / sw) }
+                    if (best < worst) { worst = best; at = intArrayOf(from.first * w / sw, from.second * h / sh, side * w / sw) }
                 }
                 x += step
             }

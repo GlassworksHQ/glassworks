@@ -64,6 +64,19 @@ class SoftEdgeTest {
         assertTrue("level too", score(turned(real("web")), turned(real("vitro")), softEdges = false) < ParityGates.MIN_SSIM)
     }
 
+    /** The report points at the square that gave the score: the moved one, or the first one when that's judged as it is. */
+    @Test
+    fun aScoreComesWithTheSquareThatGaveIt() {
+        fun at(a: IntArray, b: IntArray, softEdges: Boolean) = requireNotNull(ParityGates.worstSsim(a, b, n, n, density, softEdges = softEdges).at).take(2)
+        // The line to the right of the square, which moves 6 px to it.
+        val web = mirrored(line(39, stretched, 12))
+        val vitro = mirrored(line(39, sharp, 12))
+        assertEquals("the square with the soft edge", listOf(30, 12), at(web, vitro, softEdges = false))
+        assertEquals("the one with the line", listOf(36, 12), at(web, vitro, softEdges = true))
+        val short = mirrored(line(39, sharp, 18))
+        assertEquals("a line that's too short is judged where it is", at(web, short, softEdges = false), at(web, short, softEdges = true))
+    }
+
     /** Vitro's half of the real pair, broken: each is red where the line's end meets the square, as before. */
     @Test
     fun aBrokenLineBesideTheSquareIsStillRed() {
