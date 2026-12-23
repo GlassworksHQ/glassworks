@@ -369,7 +369,7 @@ class SliderScrollTest {
     @Test fun theHueCountsFromTheColorTheLightHasNow() {
         fun hue(at: Int) = store.putLocal(EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("hs"), "color_mode" to "hs",
             "hs_color" to listOf(at, 100), "rgb_color" to listOf(255, 128, 0)))).also { idle() }
-        fun sent(from: Int, to: Int, vararg points: Float): List<String> {
+        fun sent(from: Int, to: Int, points: List<Float>): List<String> {
             hue(from)
             val tile = TileCardView(ctx, card("""{"type": "tile", "entity": "light.desk", "features": [{"type": "light-color"}]}"""))
             activity.setContentView(tile)
@@ -385,8 +385,8 @@ class SliderScrollTest {
             idle()
             return calls.toList()
         }
-        for (points in listOf(floatArrayOf(600f, 600f), floatArrayOf(600f, 560f, 500f, 500f))) {
-            assertEquals("${points.toList()}", sent(200, 200, *points), sent(20, 200, *points))
+        for (points in listOf(listOf(600f, 600f), listOf(600f, 560f, 500f, 500f))) {
+            assertEquals("$points", sent(200, 200, points), sent(20, 200, points))
         }
     }
 
