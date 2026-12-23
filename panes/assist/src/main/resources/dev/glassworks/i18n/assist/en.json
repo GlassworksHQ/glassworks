@@ -104,7 +104,6 @@
   "assist.sounds.problem.tooLarge": "The file is larger than {size}.",
   "assist.sounds.problem.tooLong": "The sound is longer than {seconds} seconds.",
   "assist.sounds.ready": "Your own sound, {seconds} s long.",
-  "assist.sounds.state": "Plays now",
   "assist.sounds.timer": "Timer sound",
   "assist.sounds.timerAddress": "Your own timer sound",
   "assist.sounds.timerDetail": "A chime when a timer finishes",

@@ -96,7 +96,7 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
     /** A sound file's address and what plays now (#3590). Saving waits for the download, so the page that comes back says how it went. */
     private fun ownSound(sound: CustomSound, title: String, key: String): List<SettingsItem> = listOf(
         SettingsItem.Text(title, assistText("assist.sounds.hint"), SettingsItem.TextKind.ADDRESS, value = { sound.url }) { v, d -> sound.set(v, d) }.keyed("$key-address"),
-        SettingsItem.Info(title = { assistText("assist.sounds.state") }, detail = sound::line, fixable = { sound.problem != null }).keyed("$key-status"),
+        SettingsItem.Info(title = { assistText("assist.custom.state") }, detail = sound::line, fixable = { sound.problem != null }).keyed("$key-status"),
     )
 
     /**
