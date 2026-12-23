@@ -598,11 +598,13 @@ class CardContainmentTest {
         assertTrue(guard.height > 0)
         // Nothing again, once laid out: it empties itself (a layout request) before it hides, and the guard still follows.
         store.putLocal(EntityState("switch.none_kettle", "off", mapOf("friendly_name" to "Kettle")))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(dev.glassworks.engine.vitro.cards.AutoEntitiesCardView.REFRESH_COOLDOWN_MS))
         drawAll(vv)
         assertEquals(View.GONE, autoView.visibility)
         assertEquals(View.GONE, guard.visibility)
         // The guard's own visibility (the card's conditions) still holds while the card shows.
         store.putLocal(EntityState("switch.none_kettle", "on", mapOf("friendly_name" to "Kettle")))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(dev.glassworks.engine.vitro.cards.AutoEntitiesCardView.REFRESH_COOLDOWN_MS))
         drawAll(vv)
         assertEquals(View.VISIBLE, guard.visibility)
         guard.visibility = View.GONE

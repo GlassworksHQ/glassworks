@@ -256,4 +256,144 @@ class AutoEntitiesParityEdgeCasesTest {
             ),
         )
     }
+
+    @Test
+    fun uniqueTreatsEmptyOptionsAsNull() {
+        val st = store(
+            EntityState("light.desk", "on", emptyMap()),
+            EntityState("light.hall", "on", emptyMap()),
+        )
+        // Object entry `{entity: light.desk}` has empty options `{}` while include match has null options.
+        assertEquals(
+            listOf("light.desk", "light.hall"),
+            ids(
+                """{"entities":[{"entity":"light.desk"}],"filter":{"include":[{"domain":"light"}]},"unique":true}""",
+                st,
+            ),
+        )
+        // Include rule with explicit `options: {}` also deduplicates against null options.
+        assertEquals(
+            listOf("light.desk", "light.hall"),
+            ids(
+                """{"filter":{"include":[{"domain":"light","options":{}},{"domain":"light"}]},"unique":true}""",
+                st,
+            ),
+        )
+        // Distinct non-empty options still stay separate under unique: true.
+        assertEquals(
+            listOf("light.desk", "light.hall", "light.desk", "light.hall"),
+            ids(
+                """{"filter":{"include":[{"domain":"light","options":{"name":"A"}},{"domain":"light"}]},"unique":true}""",
+                st,
+            ),
+        )
+    }
+
+    @Test
+    fun agoHandlesNullAsEpochZeroAndJsDateFormatsAndCaseSensitiveUnits() {
+        val nowMs = 1_796_299_200_000L // 2026-12-03T12:00:00Z
+        val clock = { nowMs }
+        val st = store(
+            EntityState("automation.never_run", "on", mapOf("last_triggered" to null)),
+            EntityState("automation.missing_attr", "on", emptyMap()),
+            EntityState("automation.recent", "on", mapOf("last_triggered" to "2026-12-03T11:55:00Z")),
+            EntityState("sensor.date_only", "ok", mapOf("last_cleaned" to "2026-12-01")),
+            EntityState("sensor.space_offset", "ok", mapOf("last_cleaned" to "2026-12-01 10:00:00+00:00")),
+            EntityState("sensor.compact_offset", "ok", mapOf("last_cleaned" to "2026-12-01T10:00:00+0100")),
+            EntityState("sensor.no_offset", "ok", mapOf("last_cleaned" to "2026-12-01T10:00:00")),
+            EntityState("sensor.not_a_date", "ok", mapOf("last_cleaned" to "never")),
+        )
+        // `null` -> new Date(null) = 1970 (matches > 1 d ago); missing (undefined) -> NaN (never matches).
+        val autoMatches = AutoEntitiesFilter.evaluate(
+            JSONObject("""{"filter":{"include":[{"domain":"automation","attributes":{"last_triggered":"> 1 d ago"}}]}}"""),
+            st.ordered(), st::get, clock,
+        ).map { it.entityId }
+        assertEquals(listOf("automation.never_run"), autoMatches)
+
+        // All four JS date formats parse and match `> 1 d ago`; non-date text does not match.
+        val cleanedMatches = AutoEntitiesFilter.evaluate(
+            JSONObject("""{"filter":{"include":[{"domain":"sensor","attributes":{"last_cleaned":"> 1 d ago"}}]}}"""),
+            st.ordered(), st::get, clock,
+        ).map { it.entityId }
+        assertEquals(
+            listOf("sensor.date_only", "sensor.space_offset", "sensor.compact_offset", "sensor.no_offset"),
+            cleanedMatches,
+        )
+
+        // Uppercase `H` and `D` fall through to minutes as in auto-entities `match.ts`.
+        assertTrue(AutoEntitiesFilter.matchValue("> 2 H ago", "2026-12-03T11:55:00Z", clock))
+        assertFalse(AutoEntitiesFilter.matchValue("> 2 h ago", "2026-12-03T11:55:00Z", clock))
+        assertTrue(AutoEntitiesFilter.matchValue("> 2 D ago", "2026-12-03T11:55:00Z", clock))
+        assertFalse(AutoEntitiesFilter.matchValue("> 2 d ago", "2026-12-03T11:55:00Z", clock))
+    }
+
+    @Test
+    fun indexedAttributesMatchAndSortAndNotNullAndSlashJsonStringifyWork() {
+        val st = store(
+            EntityState("light.low", "on", mapOf("hs_color" to listOf(120, 20), "rgb_color" to listOf(10, 20, 100), "battery_level" to 80, "entity_picture" to "/api/camera_proxy/a")),
+            EntityState("light.high", "on", mapOf("hs_color" to listOf(120, 65), "rgb_color" to listOf(10, 20, 40), "battery_level" to null, "entity_picture" to "/local/b.png")),
+            EntityState("light.none", "on", mapOf("rgb_color" to listOf(10, 20, 200))),
+        )
+        // Indexed list attribute in filter.
+        assertEquals(
+            listOf("light.high"),
+            ids("""{"filter":{"include":[{"attributes":{"hs_color:1":"> 30"}}]}}""", st),
+        )
+        // Indexed list attribute in sort.
+        assertEquals(
+            listOf("light.high", "light.low", "light.none"),
+            ids("""{"filter":{"include":[{"domain":"light"}]},"sort":{"method":"attribute","attribute":"rgb_color:2","numeric":true}}""", st),
+        )
+        // `not` with an explicit null attribute matches entities whose attribute is non-null or missing.
+        assertEquals(
+            listOf("light.low", "light.none"),
+            ids("""{"filter":{"include":[{"domain":"light","not":{"attributes":{"battery_level":null}}}]}}""", st),
+        )
+        // `$$` stringification must not escape `/` as `\/` (as Android's JSONObject.quote does).
+        assertEquals(
+            listOf("light.low"),
+            ids("""{"filter":{"include":[{"attributes":{"entity_picture":"$$*/api/*"}}]}}""", st),
+        )
+    }
+
+    @Test
+    fun unsafeRegexesAndDynamicOptionsFallBackAndLongRegexInputsAreCapped() {
+        val unsafeCases = listOf(
+            """{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"state":"/^(a+)+$/"}]}}""",
+            """{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"entity_id":"*(\\w+)+x"}]}}""",
+            """{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"attributes":{"note":"/(a|aa)+$/"}}]}}""",
+            """{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"not":{"state":"/(a+)+$/"}}]}}""",
+            """{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"exclude":[{"or":[{"and":[{"name":"/(a*)*b/"}]}]}]}}""",
+        )
+        for (raw in unsafeCases) {
+            assertTrue("expected HA frontend fallback for $raw", WebFallback.cardReason(LovelaceParser.parseCard(JSONObject(raw))) != null)
+            // Custom inner card -> island fallback (CardCompat) instead of staying native.
+            val customInner = JSONObject(raw).put("card", JSONObject().put("type", "custom:mushroom-entity-card"))
+            val verdict = LovelaceParser.parseCard(customInner).compat
+            assertFalse("expected island fallback for $customInner", verdict.isNative)
+        }
+        // Dynamic options (`this.entity_id` and `eval_js: true`) fall back to the web card / HA frontend (#3616).
+        val dynamicCases = listOf(
+            """{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"domain":"scene","options":{"tap_action":{"action":"call-service","service_data":{"entity_id":"this.entity_id"}}}}]}}""",
+            """{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"domain":"light","options":{"eval_js":true,"name":"test"}}]}}""",
+        )
+        for (raw in dynamicCases) {
+            assertTrue("expected HA frontend fallback for $raw", WebFallback.cardReason(LovelaceParser.parseCard(JSONObject(raw))) != null)
+            val customInner = JSONObject(raw).put("card", JSONObject().put("type", "custom:mushroom-entity-card"))
+            assertFalse("expected island fallback for $customInner", LovelaceParser.parseCard(customInner).compat.isNative)
+        }
+        // Safe regexes stay native.
+        assertNull(
+            WebFallback.cardReason(
+                LovelaceParser.parseCard(
+                    JSONObject("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"entity_id":"/^(light|switch)\\..+/","attributes":{"room":"*kitchen*"}}]}}"""),
+                ),
+            ),
+        )
+        // Input cap (4096 chars): long value does not match regex or glob.
+        val longText = "a".repeat(AutoEntitiesFilter.MAX_REGEX_INPUT + 1)
+        assertFalse(AutoEntitiesFilter.matchValue("/a+/", longText))
+        assertFalse(AutoEntitiesFilter.matchValue("*a*", longText))
+        assertTrue(AutoEntitiesFilter.matchValue("/a+/", "a".repeat(AutoEntitiesFilter.MAX_REGEX_INPUT)))
+    }
 }

@@ -10,11 +10,14 @@ import android.view.View
 import dev.glassworks.engine.vitro.cards.AutoEntitiesCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,15 +43,20 @@ class AutoEntitiesRefreshTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
 
-    private fun auto(): AutoEntitiesCardView {
+    @After fun tearDown() {
+        HaDisplay.reset()
+        HaText.reset()
+    }
+
+    private fun auto(configJson: String = """{"type": "custom:auto-entities", "card": {"type": "entities"},
+            "filter": {"include": [{"domain": "light"}]}}"""): AutoEntitiesCardView {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
-        val config = LovelaceParser.parseCard(JSONObject("""{"type": "custom:auto-entities", "card": {"type": "entities"},
-            "filter": {"include": [{"domain": "light"}]}}"""))
+        val config = LovelaceParser.parseCard(JSONObject(configJson))
         return AutoEntitiesCardView(ctx, config) { View(activity) }
     }
 
@@ -82,7 +90,86 @@ class AutoEntitiesRefreshTest {
         } finally {
             pool.shutdownNow()
         }
-        ShadowLooper.idleMainLooper()
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, TimeUnit.MILLISECONDS)
         assertEquals(ids.toSet(), auto.matchedEntities.toSet())
+    }
+
+    @Test fun translatedStatesRefreshWhenDisplayDataArrivesAndOnReattach() {
+        store.putLocal(EntityState("light.desk", "on", emptyMap()))
+        val auto = auto("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"domain":"light","state":"Ligado"}]}}""")
+        activity.setContentView(auto)
+        ShadowLooper.idleMainLooper()
+        assertEquals(emptyList<String>(), auto.matchedEntities)
+
+        // Translations arrive later -> EntityStore.renotifyAll() notifies DISPLAY_KEY -> card re-filters.
+        HaDisplay.applyTranslations(
+            JSONObject("""{"resources":{"component.light.entity_component._.state.on":"Ligado"}}"""),
+            component = true,
+            requested = listOf("light"),
+        )
+        store.renotifyAll()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("light.desk"), auto.matchedEntities)
+
+        // Detach: display updates while detached don't run; re-attaching catches up via displayGeneration.
+        val parent = auto.parent as android.view.ViewGroup
+        parent.removeView(auto)
+        val countDetached = auto.refreshCount
+        HaDisplay.applyTranslations(
+            JSONObject("""{"resources":{"component.light.entity_component._.state.on":"Encendido"}}"""),
+            component = true,
+            requested = listOf("light"),
+        )
+        store.renotifyAll()
+        ShadowLooper.idleMainLooper()
+        assertEquals("detached card must not refresh on DISPLAY_KEY", countDetached, auto.refreshCount)
+
+        parent.addView(auto)
+        ShadowLooper.idleMainLooper()
+        assertEquals(emptyList<String>(), auto.matchedEntities)
+    }
+
+    @Test fun cooldownCoalescesRapidChangesWithoutDroppingTheLastOne() {
+        val auto = auto()
+        activity.setContentView(auto)
+        ShadowLooper.idleMainLooper()
+        val initialRefreshes = auto.refreshCount
+
+        // First live state change runs on the next pass and starts the 500 ms cooldown.
+        store.putLocal(EntityState("light.first", "on", emptyMap()))
+        ShadowLooper.idleMainLooper()
+        assertEquals(initialRefreshes + 1, auto.refreshCount)
+        assertEquals(listOf("light.first"), auto.matchedEntities)
+
+        // Burst of 10 changes within the 500 ms cooldown: none triggers an immediate refresh.
+        for (i in 1..10) {
+            ShadowLooper.idleMainLooper(30, TimeUnit.MILLISECONDS)
+            store.putLocal(EntityState("light.burst_$i", "on", emptyMap()))
+        }
+        assertEquals("no extra refresh during cooldown", initialRefreshes + 1, auto.refreshCount)
+
+        // After the cooldown elapses, one trailing refresh runs and includes the last change.
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, TimeUnit.MILLISECONDS)
+        assertEquals(initialRefreshes + 2, auto.refreshCount)
+        assertTrue("last burst entity must not be lost", "light.burst_10" in auto.matchedEntities)
+        assertEquals(11, auto.matchedEntities.size)
+    }
+
+    @Test fun formattedStatesAreCachedPerEntityStateAndClearedOnDisplayChange() {
+        for (i in 1..5) store.putLocal(EntityState("light.c$i", "on", emptyMap()))
+        val auto = auto("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"state":"unavailable"}]}}""")
+        activity.setContentView(auto)
+        ShadowLooper.idleMainLooper()
+        assertEquals("initial build formats all 5 non-matching entities", 5, auto.stateFormatMisses)
+
+        // Updating 1 entity only formats that 1 new EntityState; the other 4 hit the identity cache.
+        store.putLocal(EntityState("light.c1", "off", emptyMap()))
+        ShadowLooper.idleMainLooper()
+        assertEquals("only the changed entity is formatted", 6, auto.stateFormatMisses)
+
+        // Display data change clears the cache so all 5 entities re-format with the new translations/settings.
+        store.renotifyAll()
+        ShadowLooper.idleMainLooper()
+        assertEquals("display change clears cache and formats all 5", 11, auto.stateFormatMisses)
     }
 }

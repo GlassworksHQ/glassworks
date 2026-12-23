@@ -1,0 +1,246 @@
+{
+ "case": "auto-entities-translated-state",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "901a70da92733670a6f047d6e11a5314eca046967c61c194c2293821f1f94461",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 187
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 170.8,
+   "type": "auto-entities"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Translated matches",
+   "x": 17,
+   "y": 21,
+   "w": 206.3,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Front door",
+   "x": 73,
+   "y": 77.59,
+   "w": 64.52,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Open",
+   "x": 450.38,
+   "y": 77.59,
+   "w": 32.63,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Room temperature",
+   "x": 73,
+   "y": 125.59,
+   "w": 116.27,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21.5 °C",
+   "x": 437.92,
+   "y": 125.59,
+   "w": 45.08,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "binary_sensor.front_door": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Front door",
+    "device_class": "door"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "binary_sensor.back_door": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Back door",
+    "device_class": "door"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "sensor.room_temp": {
+   "s": "21.5",
+   "a": {
+    "friendly_name": "Room temperature",
+    "device_class": "temperature",
+    "unit_of_measurement": "°C"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "sensor.room_humidity": {
+   "s": "45",
+   "a": {
+    "friendly_name": "Room humidity",
+    "device_class": "humidity",
+    "unit_of_measurement": "%"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "binary_sensor.back_door",
+    "pl": "template",
+    "en": "Back door"
+   },
+   {
+    "ei": "binary_sensor.front_door",
+    "pl": "template",
+    "en": "Front door"
+   },
+   {
+    "ei": "sensor.room_humidity",
+    "pl": "template",
+    "en": "Room humidity"
+   },
+   {
+    "ei": "sensor.room_temp",
+    "pl": "template",
+    "en": "Room temperature"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "binary_sensor",
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "binary_sensor": {
+     "_": {
+      "default": "mdi:radiobox-blank",
+      "state": {
+       "on": "mdi:checkbox-marked-circle"
+      }
+     },
+     "door": {
+      "default": "mdi:door-closed",
+      "state": {
+       "on": "mdi:door-open"
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "humidity": {
+      "default": "mdi:water-percent"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.binary_sensor.entity_component._.state.off": "Off",
+    "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
+    "component.binary_sensor.entity_component.door.state.off": "Closed",
+    "component.binary_sensor.entity_component.door.state.on": "Open",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.temperature.name": "Temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

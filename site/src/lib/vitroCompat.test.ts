@@ -1115,4 +1115,34 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "(a|b)?x" }] })).toEqual([]);
     expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "^(on|off)$" }] })).toEqual([]);
   });
+
+  it("sends auto-entities unsafe regexes and dynamic options (this.entity_id / eval_js) to HA frontend or island", () => {
+    const unsafe = [
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ state: "/^(a+)+$/" }] } },
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ entity_id: "*(\\w+)+x" }] } },
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ attributes: { note: "/(a|aa)+$/" } }] } },
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { exclude: [{ not: { or: [{ name: "/(a*)*b/" }] } }] } },
+    ];
+    for (const c of unsafe) {
+      frontend(c, "an auto-entities regex with nested quantifiers");
+      const custom = { ...c, card: { type: "custom:mushroom-entity-card" } };
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [custom] }] }));
+      expect(r.triggers.some((t) => t.reasons.includes("an auto-entities regex with nested quantifiers"))).toBe(true);
+    }
+    const dynamic = [
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ domain: "scene", options: { tap_action: { service_data: { entity_id: "this.entity_id" } } } }] } },
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ domain: "light", options: { eval_js: true } }] } },
+    ];
+    for (const c of dynamic) {
+      frontend(c, "auto-entities options with this.entity_id or eval_js");
+      const custom = { ...c, card: { type: "custom:mushroom-entity-card" } };
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [custom] }] }));
+      expect(r.triggers.some((t) => t.reasons.includes("auto-entities options with this.entity_id or eval_js"))).toBe(true);
+    }
+    const safe = auditDashboard(
+      JSON.stringify({ views: [{ cards: [{ type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ entity_id: "/^(light|switch)\\..+/", attributes: { room: "*kitchen*" } }] } }] }] }),
+    );
+    expect(safe.ok).toBe(true);
+    expect(safe.triggers).toHaveLength(0);
+  });
 });
