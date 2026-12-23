@@ -569,6 +569,17 @@ class PrYmlSpeedUps(unittest.TestCase):
                 self.assertIn(says, done.stdout.split("daemons' logs\n", 1)[1])
                 self.assertNotIn('hidden', done.stdout + done.stderr)
 
+    def test_every_app_packages_after_a_full_collection(self):
+        """#3623: packaging ran out of heap over the garbage lint leaves. The convention plugin collects it first, so every
+        module that builds an APK has to apply it."""
+        convention = (ROOT / 'build-logic/src/main/kotlin/glassworks.android.gradle.kts').read_text(encoding='utf-8')
+        self.assertIn('\ntasks.withType<PackageAndroidArtifact>().configureEach { doFirst { System.gc() } }\n', convention)
+        files = subprocess.run(['git', 'ls-files', '*/build.gradle.kts'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+        apps = [f for f in files if '    id("com.android.application")\n' in (ROOT / f).read_text(encoding='utf-8')]
+        self.assertGreaterEqual(len(apps), 8)
+        for f in apps:
+            self.assertIn('    id("glassworks.android")\n', (ROOT / f).read_text(encoding='utf-8'), f)
+
     def test_the_failure_facts_show_how_the_daemons_collections_ended(self):
         with tempfile.TemporaryDirectory() as logs:
             pauses = [f'[{n}.0s] GC({n}) Pause Young (Normal) (G1 Evacuation Pause) 900M->300M(3072M) 9.1ms' for n in range(30)]
