@@ -4,7 +4,7 @@
 # Every command says what it does and has its own time limit: on 2026-12-23 a silent `apt-get install` held the required
 # `scripts` job for 29 minutes (#3673). Downloads are apart from installs, so only a command that needs no network ever
 # runs dpkg. A mirror gets two tries: 90 s, then 60 s for new lists and 120 s more, which go on from the files the first
-# one got. tools/ci/test/test_apt_install.py runs this with fake commands.
+# one got. tools/ci/test/test_changes.py runs this with fake commands.
 set -euo pipefail
 
 d="$HOME/.cache/apt-archives"
