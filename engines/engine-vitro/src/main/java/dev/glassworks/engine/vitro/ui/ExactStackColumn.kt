@@ -59,6 +59,9 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
     final override var mainHeightPx: Int = -1
         private set
 
+    final override var exactAtPx: Int = -1
+        private set
+
     override var fractionOnly = false
     private var settlingY = false
     private var exactEnabled = true
@@ -102,6 +105,7 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        exactAtPx = -1
         exactEnabled = reportsExactHeight()
         val fy = ExactOrigin.ofY(this)
         if (!exactEnabled) {
@@ -142,6 +146,7 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
         val whole = measuredHeight
         val grow = grownByPx(fy)
         if (grow != 0) setMeasuredDimension(measuredWidth, whole + grow)
+        if (!exactHeightPx.isNaN()) exactAtPx = measuredHeight
         val main = whole - ExactHeight.pastMain(this)
         if (main != measuredHeight) mainHeightPx = main
     }

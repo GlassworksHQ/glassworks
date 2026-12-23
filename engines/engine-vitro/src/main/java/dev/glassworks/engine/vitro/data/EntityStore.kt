@@ -469,6 +469,9 @@ class EntityStore {
         return { snapshotListeners -= listener }
     }
 
+    /** How many listen for Home Assistant's answers ([subscribeSnapshot]; tests). */
+    internal fun snapshotListenerCount(): Int = snapshotListeners.size
+
     /** True when HA has answered for [entityId] and has no such entity: HA's cards show "Entity not found". */
     fun isMissing(entityId: String): Boolean {
         val f = snapshot.get().filter ?: return false

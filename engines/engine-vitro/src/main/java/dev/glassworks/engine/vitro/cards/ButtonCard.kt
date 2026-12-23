@@ -21,8 +21,10 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactTextClip
+import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -47,7 +49,7 @@ import dev.glassworks.engine.vitro.ui.LaysOutInDefiniteHeight
  * GeckoView lays that column out in fractions of a device px and rounds only where it draws. [Column] does the same,
  * so a 120 px card 324 px wide gets HA's 111.3 px icon at 14 px, not the 112 px a whole-px padding gives.
  */
-class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), LaysOutInDefiniteHeight {
+class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), LaysOutInDefiniteHeight, ExactHeight {
     private val icon = MdiIconView(ctx.context)
 
     // The name and the state are spans in HA's column: a long one wraps onto more lines ("Kitchen / Pendant"),
@@ -94,6 +96,19 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     private var modPadding = false
 
     private val col = Column()
+
+    /**
+     * The card's own height as GeckoView lays it out ([ExactHeight], #3503): its borders, its padding and what it shows, from
+     * its cell's exact width. NaN where that width isn't known, and with a card_mod padding. A slot that makes the card
+     * taller is a px or more off it, which [ExactHeight.of] leaves out.
+     */
+    override val exactHeightPx: Float
+        get() = if (modPadding) Float.NaN else contentInsets.let { it[1] + it[3] } + col.exactHeight
+
+    /** The card's exact width, device px, when it's [w] px wide in a cell whose exact width is known; else NaN. */
+    private fun exactWidth(w: Int): Float =
+        (ExactOrigin.exactWidthOf(this, w)?.takeIf { ExactOrigin.knowsWidth(this) } ?: GridCardLayout.knownWidth(this)?.takeIf { kotlin.math.abs(it - w) < 1f })
+            ?: Float.NaN
 
     init {
         if (showIcon) col.addView(icon)
@@ -233,6 +248,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         val w = MeasureSpec.getSize(widthMeasureSpec)
         // `padding: 4% 0` is a share of the card's own width (its containing block's), kept unrounded.
         col.pad = if (modPadding) 0f else 0.04f * w
+        col.exactCardWidth = exactWidth(w)
         col.contentHeight = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
             (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom).coerceAtLeast(0)
         } else {
@@ -252,6 +268,13 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
 
         /** The height inside the border when the card's height is fixed (a sections grid), else -1 (masonry). */
         var contentHeight = -1
+
+        /** The card's exact width, borders and all, device px; NaN when it isn't known. */
+        var exactCardWidth = Float.NaN
+
+        /** How tall the column is by itself at [exactCardWidth], its padding with it, as the last measure showed it; NaN without one. */
+        var exactHeight = Float.NaN
+            private set
 
         /** Where the name's and the state's line boxes start, and the glyph's top and size, device px. */
         private var labelTop = 0f
@@ -290,9 +313,11 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 ?.times(ctx.dp)
             // The icon's intrinsic height: `icon_height` when non-percentage, else the line its svg sits on.
             val intrinsicIcon = if (!showIcon) 0f else fixedIh ?: if (iconEmpty) 0f else iconLine(iconWidth)[1]
-            // A grid card's row as tall as this card alone is its unrounded height in HA, 32.2 px where the view has 32.
+            exactHeight = exactHeight(fixedIh, nameGap + nameH + stateH)
+            // A grid card's row as tall as this card alone is its unrounded height in HA, 32.2 px where the view has 32 (or
+            // 33, by where the row falls).
             val own = 2 * pad + intrinsicIcon + nameGap + nameH + stateH
-            val height = if (own.roundToInt() == contentHeight && inGridCard()) own else contentHeight.toFloat()
+            val height = if (fixed && kotlin.math.abs(own - contentHeight) < 1f && inGridCard()) own else contentHeight.toFloat()
             // A content box can't be less than nothing: padding past the height leaves it 0.
             val content = if (fixed) (height - 2 * pad).coerceAtLeast(0f) else 0f
             // Percentage `icon_height` resolves against a definite content box; without one, CSS treats it as `auto`.
@@ -336,8 +361,26 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             setMeasuredDimension(width, if (fixed) contentHeight else (2 * pad + total).roundToInt())
         }
 
+        /**
+         * [exactHeight] with [texts] px of name and state under the icon, itself [iconHeight] tall when set. GeckoView floors
+         * a percentage to a whole app unit: `padding: 4%` of the card's width, `width: 40%` of what's inside its borders.
+         */
+        private fun exactHeight(iconHeight: Float?, texts: Float): Float {
+            if (exactCardWidth.isNaN()) return Float.NaN
+            val au = 60.0 / ctx.dp
+            fun share(of: Float, part: Double) = (kotlin.math.floor(of * au * part + 1e-3) / au).toFloat()
+            val insets = this@ButtonCardView.contentInsets
+            val icon = when {
+                !showIcon -> 0f
+                iconHeight != null -> iconHeight
+                iconEmpty -> 0f
+                else -> iconLine(share(exactCardWidth - insets[0] - insets[2], 0.4), GeckoMiddleIcon.xHeight(label.paint))[1]
+            }
+            return 2 * share(exactCardWidth, 0.04) + icon + texts
+        }
+
         /** The card fills a cell of a grid card ([GridCardLayout]), whose rows are as tall as their tallest card. */
-        private fun inGridCard(): Boolean = dev.glassworks.engine.vitro.ui.GridCardLayout.exactWidth(this@ButtonCardView) != null
+        private fun inGridCard(): Boolean = GridCardLayout.exactWidth(this@ButtonCardView) != null
 
         /**
          * `ha-svg-icon`, an inline-flex box [size] tall with `vertical-align: middle`, on a line of the card's font
@@ -451,7 +494,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         private fun lineShifts(tv: SpanText, viewLeft: Int, width: Int): IntArray? {
             val layout = tv.layout?.takeIf { it.lineCount > 1 } ?: return null
             val card = this@ButtonCardView
-            val exact = ExactOrigin.exactWidthOf(card) ?: dev.glassworks.engine.vitro.ui.GridCardLayout.exactWidth(card) ?: card.width.toFloat()
+            val exact = ExactOrigin.exactWidthOf(card) ?: GridCardLayout.exactWidth(card) ?: card.width.toFloat()
             return IntArray(layout.lineCount) { lineShift(tv, layout, it, viewLeft, width + (exact - card.width)) }.takeIf { s -> s.any { it != 0 } }
         }
 

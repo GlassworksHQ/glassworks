@@ -20,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 
@@ -112,6 +113,31 @@ class PictureElementsConditionalTest {
         assertEquals(listOf("Tap:Show more info: \nHold:Show more info: ", "Tap: Navigate to /lovelace/1",
             "Tap:Perform action light.turn_off\nHold:Perform action scene.turn_on"),
             icons.map { (it.parent as View).contentDescription?.toString() })
+    }
+
+    /** #3403: a rotation, and a split screen that only narrows the window, with no entity change. */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-hdpi")
+    fun aScreenConditionFollowsTheWindowsWidth() {
+        store.putLocal(EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C")))
+        val card = card("""
+            {"type": "conditional", "conditions": [{"condition": "screen", "media_query": "(min-width: 1024px)"}],
+             "elements": [{"type": "state-label", "entity": "sensor.t", "prefix": "wide ", "style": {"left": "50%", "top": "50%"}}]},
+            {"type": "conditional", "conditions": [{"condition": "not", "conditions": [{"condition": "screen", "media_query": "(min-width: 1024px)"}]}],
+             "elements": [{"type": "state-label", "entity": "sensor.t", "prefix": "narrow ", "style": {"left": "50%", "top": "50%"}}]}""")
+        fun shown() = listOf("wide ", "narrow ").map { label(card, it).visibility == View.VISIBLE }
+        assertEquals(listOf(true, false), shown())
+        for ((window, wide) in listOf("w800dp-h1280dp-port-hdpi" to false, "w1280dp-h800dp-land-hdpi" to true, "w960dp-h800dp-land-hdpi" to false)) {
+            RuntimeEnvironment.setQualifiers(window)
+            card.dispatchConfigurationChanged(activity.resources.configuration)
+            idleMainLooper()
+            assertEquals(window, listOf(wide, !wide), shown())
+        }
+        activity.setContentView(View(activity))
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land-hdpi")
+        activity.setContentView(card)
+        idleMainLooper()
+        assertEquals("back in a window that changed meanwhile", listOf(true, false), shown())
     }
 
     @Test
