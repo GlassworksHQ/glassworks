@@ -412,6 +412,8 @@
  "ui.dialogs.more_info_control.cover.requested_value_text": "{value}, כרגע {current}",
  "ui.dialogs.more_info_control.cover.stop": "עצור",
  "ui.dialogs.more_info_control.history": "היסטוריה",
+ "ui.dialogs.more_info_control.last_changed": "שינוי אחרון",
+ "ui.dialogs.more_info_control.last_updated": "עודכן לאחרונה",
  "ui.dialogs.more_info_control.light.color": "צבע",
  "ui.dialogs.more_info_control.light.color_temp": "טמפרטורה",
  "ui.dialogs.more_info_control.light.favorite_color.set": "הגדרת צבע מועדף {number}",

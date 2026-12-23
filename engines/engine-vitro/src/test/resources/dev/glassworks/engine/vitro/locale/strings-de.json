@@ -412,6 +412,8 @@
  "ui.dialogs.more_info_control.cover.requested_value_text": "{value}, momentan {current}",
  "ui.dialogs.more_info_control.cover.stop": "Stopp",
  "ui.dialogs.more_info_control.history": "Verlauf",
+ "ui.dialogs.more_info_control.last_changed": "Letzte Änderung",
+ "ui.dialogs.more_info_control.last_updated": "Letzte Aktualisierung",
  "ui.dialogs.more_info_control.light.color": "Farbe",
  "ui.dialogs.more_info_control.light.color_temp": "Temperatur",
  "ui.dialogs.more_info_control.light.favorite_color.set": "Farbfavoriten {number} einstellen",

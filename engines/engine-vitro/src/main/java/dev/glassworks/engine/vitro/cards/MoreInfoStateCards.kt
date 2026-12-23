@@ -86,6 +86,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         val labels = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         private val name = label(theme.primaryTextColor)
         private val time = label(theme.secondaryTextColor)
+        private val times = StateTimesTip(ctx, time)
 
         // state-info's name and time inherit the page direction and ellipsize at the inline end.
         private fun label(color: Int) = cssText(ctx, 14f, color).apply {
@@ -108,6 +109,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             // No age without a last change (0: HA never sent one), as ha-relative-time shows nothing then. state-info's
             // is `capitalize`d (state-info.ts): "Yesterday", where a tile's reads "yesterday".
             time.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
+            times.bind(s)
         }
     }
 

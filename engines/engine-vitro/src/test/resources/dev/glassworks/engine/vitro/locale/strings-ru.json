@@ -412,6 +412,8 @@
  "ui.dialogs.more_info_control.cover.requested_value_text": "{value}, в настоящее время {current}",
  "ui.dialogs.more_info_control.cover.stop": "Остановить",
  "ui.dialogs.more_info_control.history": "История",
+ "ui.dialogs.more_info_control.last_changed": "Последнее изменение",
+ "ui.dialogs.more_info_control.last_updated": "Последнее обновление",
  "ui.dialogs.more_info_control.light.color": "Цвет",
  "ui.dialogs.more_info_control.light.color_temp": "Цветовая температура",
  "ui.dialogs.more_info_control.light.favorite_color.set": "Установить избранный цвет {number}",

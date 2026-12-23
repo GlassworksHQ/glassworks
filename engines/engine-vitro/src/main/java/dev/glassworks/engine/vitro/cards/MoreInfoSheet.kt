@@ -1220,6 +1220,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
             val name = label(theme.primaryTextColor)
             val time = label(theme.secondaryTextColor)
+            val times = StateTimesTip(ctx, time)
             val number = id.substringBefore('.') in NUMBER_DOMAINS
             var control: EntityRowControls.Control? = null
             var stateCard: MoreInfoStateCard? = null
@@ -1258,6 +1259,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 // No age without a last change (0: HA never sent one), as ha-relative-time shows nothing then. state-info's
                 // is `capitalize`d (state-info.ts): "Yesterday", where a tile's reads "yesterday".
                 time.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
+                times.bind(s)
             }
         }
         // computeShowHistoryComponent: no history section when HA runs without its `history` integration.
