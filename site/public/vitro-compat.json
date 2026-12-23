@@ -9664,6 +9664,12 @@
                         false
                       ]
                     },
+                    "show": {
+                      "anyOf": [
+                        "any"
+                      ],
+                      "note": "mini-graph-card reads no `show` of an entity"
+                    },
                     "aggregate_func": "@miniGraphAggregate"
                   },
                   "required": [
