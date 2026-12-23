@@ -142,6 +142,37 @@ export function capturedAreaIds(config, areas) {
   return readsAllAreas(config) ? areas.map((a) => a.area_id) : referencedAreas(config);
 }
 
+/** The `target`s of [config]'s logbook cards that name devices, areas, floors or labels, nested cards included. */
+function registryTargets(config) {
+  const out = [];
+  const walk = (v) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') {
+      if (v.type === 'logbook' && ['device_id', 'area_id', 'floor_id', 'label_id'].some((k) => v.target?.[k]?.length)) out.push(v.target);
+      Object.values(v).forEach(walk);
+    }
+  };
+  walk(config);
+  return out;
+}
+
+/**
+ * The entities HA asked the logbook for, of [calls], where a card's target doesn't name them itself (it names an area,
+ * say): Vitro finds them in the reference's registry, so it holds them like the ones a card names.
+ */
+export function targetEntities(config, calls) {
+  if (!registryTargets(config).length) return [];
+  return [...new Set(calls.filter((c) => c.request?.type === 'logbook/event_stream').flatMap((c) => c.request.entity_ids || []))];
+}
+
+/** [display] with the labels its entities have in [registry], only those the logbook cards' targets in [config] name. */
+export function withTargetLabels(display, registry, config) {
+  const named = new Set(registryTargets(config).flatMap((t) => t.label_id ?? []));
+  if (!named.size) return display;
+  const labels = new Map((registry.entities || []).map((e) => [e.ei, (e.lb || []).filter((l) => named.has(l))]));
+  return { ...display, entities: display.entities.map((e) => (labels.get(e.ei)?.length ? { ...e, lb: labels.get(e.ei) } : e)) };
+}
+
 /** The areas [config]'s area cards name (`type: area`, `area: <id>`), nested cards included. */
 export function referencedAreas(config) {
   const out = new Set();

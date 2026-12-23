@@ -102,9 +102,8 @@ object NativeOptions {
      */
     fun cardReasons(type: String, raw: JSONObject): List<String> {
         val spec = schema.getJSONObject("cards").opt(type) ?: return emptyList()
-        val open = IgnoredKeys.cardModReadsConfig(raw)
-        val ignored = if (open) null else IgnoredKeys(schema.getJSONObject("ignored"), type, raw)
-        return Walk("`$type`", if (open) null else cardReads(type), ignored).apply { check(raw, spec, "", common) }.reasons.toList()
+        val ignored = IgnoredKeys(schema.getJSONObject("ignored"), type, raw)
+        return Walk("`$type`", cardReads(type), ignored).apply { check(raw, spec, "", common) }.reasons.toList()
     }
 
     /** Why [value] doesn't pass `defs.`[def], for tests of a declaration's own parts. */
@@ -116,12 +115,13 @@ object NativeOptions {
     /**
      * [raw], a `type` card's config, without the top-level keys HA never reads for that card type (`ha-reads.json`, `ignored`):
      * HA ignores them, so the native card mustn't draw them either (a heading's `title`, a tile's `layout`). A copy, or
-     * [raw] itself when it has none, HA's reads aren't known for the type, or a card_mod template may read them.
+     * [raw] itself when it has none or HA's reads aren't known for the type. A card_mod template may read them: it's
+     * given the dashboard's own map ([dev.glassworks.engine.vitro.model.CardConfig.source]).
      */
     fun withoutUnread(type: String, raw: JSONObject): JSONObject {
         val read = cardReads(type)
         val ignored = schema.getJSONObject("ignored").getJSONObject("cards").optJSONObject(type)
-        if (read == null && ignored == null || IgnoredKeys.cardModReadsConfig(raw)) return raw
+        if (read == null && ignored == null) return raw
         val unread = raw.keys().asSequence().filter { read != null && it !in read || ignored?.has(it) == true }.toList()
         if (unread.isEmpty()) return raw
         return JSONObject(raw.toString()).apply { unread.forEach { remove(it) } }

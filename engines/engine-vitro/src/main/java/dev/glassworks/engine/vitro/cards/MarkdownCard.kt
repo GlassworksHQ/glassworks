@@ -120,7 +120,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         }
         ThemeResolver.cardModSheet(cardMod, "ha-markdown$")?.let { css ->
             if (isTemplate(css)) {
-                renewing { ctx.subscribeTemplate(css) { rendered -> ctx.main.post { setMarkdownCss(rendered) } } }
+                renewing { ctx.subscribeCardModTemplate(css, config.source, ::setMarkdownCss) }
             } else {
                 markdownCss = css
                 markdownSheet = MdSheet.parse(css)

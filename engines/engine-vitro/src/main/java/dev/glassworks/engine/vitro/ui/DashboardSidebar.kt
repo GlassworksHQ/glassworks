@@ -55,7 +55,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     val docked get() = inset > owner.px(56f) + safe.left
     internal val panelView: View? get() = if (childCount > 0) getChildAt(0) else null
     internal val isReady: Boolean get() = feed?.waitingForSettings != true
-    private val dock get() = pending ?: storedDock()
+    internal val dock get() = pending ?: storedDock()
 
     /**
      * HA's dock from its page storage. The kiosk's own `always_hidden` (the helper keeps what it hid in

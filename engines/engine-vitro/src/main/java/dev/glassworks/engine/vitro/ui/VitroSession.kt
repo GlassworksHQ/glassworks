@@ -109,6 +109,10 @@ class VitroSession(
     val now: () -> Long = VitroClock::now,
     /** The dashboard's own URL (HA's page `location`), which relative links resolve against; null when unknown. */
     val pageUrl: () -> String? = { null },
+    /** `onChange` runs (on any thread) each time [pageUrl] changes, its `#hash` too, until the returned handle is called. */
+    val watchPage: (onChange: () -> Unit) -> () -> Unit = { { } },
+    /** card-mod's `panel` variable for the view being built ([dev.glassworks.engine.vitro.data.CardModPanel]). Main thread. */
+    val cardModPanel: (view: ViewBuildTag) -> JSONObject = { JSONObject() },
     /**
      * A web island looked up [entityId] at runtime: the entity subscription takes it in, so its changes reach the
      * island. Any thread. The default (tests, no engine) does nothing.

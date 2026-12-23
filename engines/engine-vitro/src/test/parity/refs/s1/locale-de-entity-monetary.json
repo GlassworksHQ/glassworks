@@ -1,0 +1,159 @@
+{
+ "case": "locale-de-entity-monetary",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "2d1fe2f0bb70746a8dda1f9f40c17f28fb5a66f5f0f7793b72304fec99ead202",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "hui-entity-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Stromkosten",
+   "x": 17,
+   "y": 19,
+   "w": 91.88,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1.234,50",
+   "x": 17,
+   "y": 57.2,
+   "w": 107.2,
+   "h": 33,
+   "size": 28,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "€",
+   "x": 128.2,
+   "y": 68.2,
+   "w": 8.98,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.stromkosten": {
+   "s": "1234.5",
+   "a": {
+    "state_class": "total",
+    "unit_of_measurement": "EUR",
+    "device_class": "monetary",
+    "friendly_name": "Stromkosten"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.stromkosten",
+    "pl": "template",
+    "en": "Stromkosten"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "monetary": {
+      "default": "mdi:cash"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Aus",
+    "component.sensor.entity_component._.state.on": "Ein",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Letzter Reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Mögliche Zustände",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "Zustandsklasse",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Messwert",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Messwinkel",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Summenwert",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Steigender Summenwert",
+    "component.sensor.entity_component.monetary.name": "Geldsaldo"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "de",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

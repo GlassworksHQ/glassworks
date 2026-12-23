@@ -29,6 +29,9 @@ export const RECORDED_TYPES = new Set([
   // Who a logbook entry's `context_user_id` is: recorded only from the fake HA, whose users are made up, and only for a
   // case with a logbook or a More Info dialog (capture.mjs keepCall). A real HA's user list is never kept.
   'config/auth/list',
+  // The devices Home Assistant split into one per integration: a logbook card asks when its target names a device that's
+  // gone. Recorded only from the fake HA (device ids), for a logbook card (keepCall).
+  'config/device_registry/list_composite_splits',
   // Which streams a live camera offers (`camera_view: live`, ha-camera-stream): Vitro picks its player from the same
   // answer. The stream itself (`camera/stream`, the video) isn't recorded: the video is masked out of the comparison.
   'camera/capabilities',
@@ -147,7 +150,7 @@ export function wsRecorder({ fake = false } = {}) {
 }
 
 /** The commands answered by one result (everything recorded but the subscriptions). */
-const ONE_SHOT = new Set([...PICKER_TYPES_LIST, 'history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'update/release_notes', 'repairs/list_issues', 'energy/get_prefs', 'energy/info', 'energy/fossil_energy_consumption', 'energy/solar_forecast']);
+const ONE_SHOT = new Set([...PICKER_TYPES_LIST, 'history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'config/device_registry/list_composite_splits', 'update/release_notes', 'repairs/list_issues', 'energy/get_prefs', 'energy/info', 'energy/fossil_energy_consumption', 'energy/solar_forecast']);
 
 /** The calls whose answers describe the home itself (its repairs, its discovered devices): only the fake HA's are kept. */
 // A home's energy preferences and `energy/info` name its meters: as private as its repairs.
@@ -157,6 +160,7 @@ const PRIVATE_EVENTS = new Set(['repairs_issue_registry_updated']);
 /**
  * Whether a recorded call belongs in a reference: the user list only from the fake HA ([fake]) and only for a case
  * whose panel or card shows a logbook ([config]) or that opens a More Info dialog ([moreInfo]), whose Activity section is one;
+ * its split devices only from the fake HA and for a logbook card;
  * a home's repairs and discovered devices only from the fake HA; every other recorded call always.
  */
 export function keepCall(call, fake, config, moreInfo) {
@@ -168,9 +172,11 @@ export function keepCall(call, fake, config, moreInfo) {
   // fixtures go into a reference, never a real home's.
   if (PRIVATE_TYPES.has(type)) return Boolean(fake);
   if (type === 'subscribe_events' && PRIVATE_EVENTS.has(call?.request?.event_type)) return Boolean(fake);
+  const card = JSON.stringify(config ?? null).includes('"logbook"');
+  if (type === 'config/device_registry/list_composite_splits') return Boolean(fake) && card;
   if (type !== 'config/auth/list') return true;
   return Boolean(fake) && (Boolean(moreInfo) || /^\/logbook(?:[/?#]|$)/.test(config?.panel) ||
-    JSON.stringify(config ?? null).includes('"logbook"'));
+    card);
 }
 
 /**

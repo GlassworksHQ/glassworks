@@ -696,8 +696,17 @@ class ParityWs(recorded: JSONArray?) {
      * once, the last one: its answer is the one HA held when the screenshot was taken.
      */
     fun find(msg: JSONObject): JSONObject? {
-        val want = canonical(msg)
-        return calls.lastOrNull { canonical(it.getJSONObject("request")) == want }
+        val want = comparable(msg)
+        return calls.lastOrNull { comparable(it.getJSONObject("request")) == want }
+    }
+
+    /**
+     * [msg] to compare: core makes a set of the logbook's `entity_ids`, and a target's come in the order of the page's
+     * registries, which the reference doesn't keep.
+     */
+    private fun comparable(msg: JSONObject): String {
+        val ids = msg.optJSONArray("entity_ids")?.takeIf { msg.optString("type") == "logbook/event_stream" } ?: return canonical(msg)
+        return canonical(JSONObject(msg.toString()).put("entity_ids", JSONArray((0 until ids.length()).map(ids::getString).sorted())))
     }
 
     // A new Mushroom recording covers every field, including strict renders with no event.
