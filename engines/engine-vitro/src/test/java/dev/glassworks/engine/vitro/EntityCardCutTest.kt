@@ -43,7 +43,7 @@ class EntityCardCutTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     /** The value's line as drawn, without direction marks, in a card [css] px wide. */
-    private fun value(language: String, css: Int, state: String, vararg attributes: Pair<String, Any>): String {
+    private fun value(language: String, css: Int, state: String, attributes: Map<String, Any>): String {
         HaLocale.set(FrontendLocale(language = language), notify = false)
         val store = EntityStore()
         store.putLocal(EntityState("sensor.a", state, mapOf("friendly_name" to "A") + attributes))
@@ -56,18 +56,18 @@ class EntityCardCutTest {
         return line.text.filterIndexed { i, c -> i !in hidden || c == '\u2026' }.filter { it.isDigit() || it in ".,\u2026" }.toString()
     }
 
-    private val money = arrayOf("device_class" to "monetary", "unit_of_measurement" to "ILS", "state_class" to "total")
-    private val plain = arrayOf("unit_of_measurement" to "kWh", "state_class" to "total")
+    private val money = mapOf("device_class" to "monetary", "unit_of_measurement" to "ILS", "state_class" to "total")
+    private val plain = mapOf("unit_of_measurement" to "kWh", "state_class" to "total")
 
     @Test
     fun aValueThatDoesNotFitKeepsTheEndHomeAssistantKeeps() {
         for ((what, attributes) in listOf("money" to money, "a plain number" to plain)) {
-            val whole = value("en", 400, "1234567.51", *attributes)
+            val whole = value("en", 400, "1234567.51", attributes)
             assertEquals("$what, left to right, not cut", "1,234,567.51", whole)
-            assertEquals("$what, right to left, not cut", "1,234,567.51", value("he", 400, "1234567.51", *attributes))
-            val ltr = value("en", 150, "1234567.51", *attributes)
+            assertEquals("$what, right to left, not cut", "1,234,567.51", value("he", 400, "1234567.51", attributes))
+            val ltr = value("en", 150, "1234567.51", attributes)
             assertTrue("$what, left to right: $ltr", ltr.endsWith("\u2026") && whole.startsWith(ltr.dropLast(1)) && ltr.length in 3 until whole.length)
-            val rtl = value("he", 150, "1234567.51", *attributes).replace("\u2026", "")
+            val rtl = value("he", 150, "1234567.51", attributes).replace("\u2026", "")
             assertTrue("$what, right to left: $rtl", whole.endsWith(rtl) && rtl.length in 2 until whole.length)
         }
     }
