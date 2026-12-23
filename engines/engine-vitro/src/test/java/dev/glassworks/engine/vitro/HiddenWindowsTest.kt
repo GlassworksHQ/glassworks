@@ -26,7 +26,9 @@ import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.showLightColorInput
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroView
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
@@ -244,6 +246,51 @@ class HiddenWindowsTest {
             assertFalse(w.showing())
             assertEquals("nothing listens on", 0, connection.size)
         }
+    }
+
+    /** Its action's name is asked of Home Assistant first, and the view can change meanwhile. */
+    @Test fun aConfirmationStillLookingUpItsWordsOpensOverNoOtherView() {
+        val answers = ArrayList<() -> Unit>()
+        val slow = testContext(activity, store, session = testSession(store, callWs = { _, done -> answers += { done(true, JSONObject(), null) } }))
+        val action = ActionConfig.parse(JSONObject("""{"action": "perform-action", "perform_action": "light.turn_on", "confirmation": true}"""), "none")
+        fun answered(): Int {
+            val before = ShadowDialog.getShownDialogs().size
+            while (answers.isNotEmpty()) { answers.removeAt(0)(); idle(600) }
+            return ShadowDialog.getShownDialogs().size - before
+        }
+        HaConfirmDialog.ask(slow, action, action.confirmation!!) { did += "confirmed" }
+        assertTrue("it asks", answers.isNotEmpty())
+        vv.navigateToView("two"); idle()
+        assertEquals("over another view", 0, answered())
+        HaConfirmDialog.forget()
+        HaConfirmDialog.ask(slow, action, action.confirmation!!) { did += "confirmed" }
+        assertEquals("on the view it was asked on", 1, answered())
+        assertTrue(HaConfirmDialog.lastShown!!.isShowing)
+        assertEquals(emptyList<String>(), did)
+    }
+
+    /** `loadPage`: another dashboard can have the same view number. */
+    @Test fun anotherPageClosesThemAll() {
+        for (open in listOf(::confirmation, ::code, ::date, ::color, { todo("Bread") })) {
+            did.clear()
+            val w = open()
+            OpenWindows.leave(vv); idle(600)
+            assertFalse(w.showing())
+            did -= "cancel"
+            runCatching { w.press() }; idle(600)
+            assertEquals(emptyList<String>(), did)
+            HaConfirmDialog.forget()
+        }
+    }
+
+    /** Nothing in it is a question to Home Assistant. */
+    @Test fun aDateOutlivesTheConnection() {
+        val w = date()
+        connection.toList().forEach { it(false) }; idle(600)
+        connection.toList().forEach { it(true) }; idle(600)
+        assertTrue(w.showing())
+        w.press(); idle(600)
+        assertEquals(listOf("date 2026-12-24"), did)
     }
 
     @Test fun noneOpensOverAHiddenDashboard() {
