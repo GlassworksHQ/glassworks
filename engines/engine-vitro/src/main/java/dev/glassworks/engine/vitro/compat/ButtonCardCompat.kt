@@ -145,20 +145,39 @@ internal object ButtonCardCompat {
     }
 
     private val TAG = Regex("""<[a-zA-Z/!]""")
-    private val ENTITY_REF = Regex("""&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);""")
+    private val ENTITY_REF = Regex("""&(#[0-9]+|#[xX][0-9a-fA-F]+|amp|lt|gt|quot|apos|nbsp|deg);""")
+
+    /**
+     * A character reference a browser reads and Vitro doesn't ([decodeEntity]): another name, or one without its semicolon,
+     * which HTML allows for numbers and the 106 oldest names. `bubbleName` in native-options.json and the site's checker
+     * (vitroButtonCard.ts) have the same.
+     */
+    private val UNREAD_REF = Regex(
+        "&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|" +
+            "[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|" +
+            "AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|" +
+            "laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)",
+    )
 
     /** HTML the browser would parse: a tag, or a character reference Vitro doesn't decode. */
-    fun isHtml(s: String): Boolean = TAG.containsMatchIn(s) ||
-        ENTITY_REF.findAll(s).any { decodeEntity(it.value) == null }
+    fun isHtml(s: String): Boolean = TAG.containsMatchIn(s) || UNREAD_REF.containsMatchIn(s)
 
     /** `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&nbsp;` and numeric references, as the browser decodes them. */
     fun decodeEntity(ref: String): String? {
         val body = ref.removePrefix("&").removeSuffix(";")
         return when {
-            body.startsWith("#x", ignoreCase = true) -> body.substring(2).toIntOrNull(16)?.let { String(Character.toChars(it)) }
-            body.startsWith("#") -> body.substring(1).toIntOrNull()?.let { String(Character.toChars(it)) }
+            body.startsWith("#x", ignoreCase = true) -> character(body.substring(2).toIntOrNull(16))
+            body.startsWith("#") -> character(body.substring(1).toIntOrNull())
             else -> mapOf("amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "nbsp" to " ", "deg" to "°")[body]
         }
+    }
+
+    /** The character a browser shows for [code]: U+FFFD where there's none, and Windows' own for the codes 128 to 159. */
+    private fun character(code: Int?): String = when (code) {
+        null, 0, in 0xD800..0xDFFF -> "\uFFFD"
+        in 0x80..0x9F -> String(byteArrayOf(code.toByte()), charset("windows-1252")).takeIf { it != "\uFFFD" } ?: code.toChar().toString()
+        in 0..Character.MAX_CODE_POINT -> String(Character.toChars(code))
+        else -> "\uFFFD"
     }
 
     fun decodeText(s: String): String = ENTITY_REF.replace(s) { m -> decodeEntity(m.value) ?: m.value }

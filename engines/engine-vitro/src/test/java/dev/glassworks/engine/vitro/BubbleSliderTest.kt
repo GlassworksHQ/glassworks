@@ -199,11 +199,43 @@ class BubbleSliderTest {
         assertEquals(listOf("climate.turn_on {}"), did)
         assertEquals(0f, s.track.at, 0.1f)
         did.clear()
-        // No answer in time is no yes, even when one comes later.
-        s.slide(200f, 250f); pass(5_000L + 600)
+        // A slow answer: the slider goes back 5 s after the last slide, and the temperature still goes out when it's on.
+        s.slide(200f, 250f); pass(4_000L); s.slide(200f, 375f); pass(3_000L)
+        assertEquals("another slide starts the 5 s again", 75f, s.track.at, 0.1f)
+        pass(2_600L)
         assertEquals(0f, s.track.at, 0.1f)
         answer("turn_on", ok = true)
+        assertEquals(listOf("climate.turn_on {}", """climate.set_temperature {"temperature":25}"""), did)
+        answer("set_temperature", ok = true); pass(6_000L); did.clear()
+        // After a minute nobody expects it any more: it's dropped, and a new slide asks again.
+        s.slide(200f, 250f); pass(61_000L)
+        answer("turn_on", ok = true)
         assertEquals(listOf("climate.turn_on {}"), did)
+        s.slide(200f, 250f); pass(61_000L); s.slide(200f, 375f)
+        assertEquals("never answered", List(3) { "climate.turn_on {}" }, did)
+        val (first, second) = waiting.toList(); waiting.clear()
+        first.second(true); ShadowLooper.idleMainLooper()
+        assertEquals("the first one's answer says nothing about the second", 3, did.size)
+        second.second(true); ShadowLooper.idleMainLooper()
+        assertEquals("""climate.set_temperature {"temperature":25}""", did.last())
+    }
+
+    /** A temperature that goes out by itself is newer than one that waits for the climate to be on. */
+    @Test fun anOlderTemperatureNeverFollowsANewerOne() {
+        fun climate(state: String) = EntityState("climate.hall", state, mapOf("friendly_name" to "Hall", "temperature" to 20, "min_temp" to 10, "max_temp" to 30))
+        for (more in listOf("", """, "slider_live_update": true""")) {
+            store.putLocal(climate("off")); waiting.clear()
+            val s = show(more, "climate.hall")
+            s.slide(200f, 250f)
+            assertEquals(more, listOf("climate.turn_on {}"), did)
+            store.putLocal(climate("heat")); s.render(store["climate.hall"]); ShadowLooper.idleMainLooper()
+            pass(300)
+            s.slide(200f, 375f)
+            assertEquals(more, """climate.set_temperature {"temperature":25}""", did.last())
+            val sent = did.toList()
+            answer("turn_on", ok = true); pass(300)
+            assertEquals("nothing after it$more", sent, did)
+        }
     }
 
     @Test fun aHeldPressSlidesAndShowsTheNumber() {

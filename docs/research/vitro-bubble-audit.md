@@ -55,7 +55,7 @@ The pop-up's `helpers.js`, `style.js`, `styles.css`, `backdrop.css` and `view-po
 
 - **A slider goes back** to what the entity has when Home Assistant refuses the change, or 5 s after it with nothing new. Bubble leaves it where the finger did. Never while a finger or a key moves it.
 - **A name or a state from Home Assistant stays plain text.** Bubble writes them as HTML too, so a device's name could format the page.
-- **A climate that can't be turned on gets no temperature.** Bubble sends it anyway.
+- **A climate that can't be turned on gets no temperature.** Bubble sends it anyway. So does one that takes longer than a minute to answer: nobody expects it any more by then.
 
 ## Open questions
 

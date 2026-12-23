@@ -757,6 +757,8 @@ class BubbleCardTest {
         fun name(json: String) = laid(json).says().first()
         assertEquals("Tom & Jerry <3", name(""""card_type": "button", "entity": "switch.fan", "name": "Tom &amp; Jerry &lt;3""""))
         assertEquals("Tom & Jerry", name(""""card_type": "button", "entity": "switch.fan", "name": "Tom & Jerry""""))
+        assertEquals("A code no character has", "A\uFFFD\uFFFD\uFFFDB", name(""""card_type": "button", "entity": "switch.fan", "name": "A&#99999999;&#99999999999;&#xD800;B""""))
+        assertEquals("one a browser reads as Windows' own", "It\u2019s A", name(""""card_type": "button", "entity": "switch.fan", "name": "It&#146;s &#X41;""""))
         assertEquals("Home Assistant's own is plain text", "Tom &amp; <i>Jerry</i>", name(""""card_type": "button", "entity": "light.hall""""))
         assertEquals("A & B", (laid(""""card_type": "button", "entity": "switch.fan", "sub_button": [{"name": "A &amp; B", "show_name": true}]""").says()).last())
     }

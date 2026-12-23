@@ -74,9 +74,10 @@ function jsPaths(v: unknown, path: string, out: string[]) {
 }
 
 const TAG = /<[a-zA-Z/!]/;
-const ENTITY_REF = /&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);/g;
-const NAMED_REFS = new Set(["amp", "lt", "gt", "quot", "apos", "nbsp", "deg"]);
-const isHtml = (s: string) => TAG.test(s) || [...s.matchAll(ENTITY_REF)].some((m) => !m[1].startsWith("#") && !NAMED_REFS.has(m[1]));
+// ButtonCardCompat.kt's UNREAD_REF: a character reference a browser reads and Vitro doesn't.
+const UNREAD_REF =
+  /&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)/;
+const isHtml = (s: string) => TAG.test(s) || UNREAD_REF.test(s);
 
 const LENGTH = /^[+-]?(\d+\.?\d*|\.\d+)(px|%|em|rem|vw|vh|pt)?$/i;
 const isLength = (s: string, auto = false) => (auto && s === "auto") || (LENGTH.test(s) && (/[a-z%]$/i.test(s) || parseFloat(s) === 0));
