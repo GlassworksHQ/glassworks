@@ -967,11 +967,22 @@ class TileCoverValveFeaturesTest {
         val btn0 = select.getChildAt(0)
         val btn100 = select.getChildAt(3)
 
-        // Closed cover (0%): tap 100%, then immediately tap 0% before HA updates store -> BOTH calls must fire.
-        btn100.performClick()
-        btn100.performClick() // duplicate against pending 100% is ignored
+        // Closed cover (0%) with nothing pending: tapping 0% skips; tapping 100%, 100% again while pending,
+        // and quickly 0% sends all three calls.
         btn0.performClick()
-        assertEquals(listOf(100, 0), calls.map { it.data?.optInt("position") })
+        assertTrue("tapping real position 0 with nothing pending must skip", calls.isEmpty())
+        btn100.performClick()
+        btn100.performClick() // second tap while pending must still send (as in HA)
+        btn0.performClick()
+        assertEquals(listOf(100, 100, 0), calls.map { it.data?.optInt("position") })
+
+        // Accepted call with no state update (stuck/slow motor): tapping the same favorite again still resends.
+        calls.clear()
+        replies.forEach { it(true) }
+        replies.clear()
+        ShadowLooper.idleMainLooper()
+        btn0.performClick()
+        assertEquals(listOf(0), calls.map { it.data?.optInt("position") })
     }
 
     @Test

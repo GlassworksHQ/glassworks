@@ -121,10 +121,9 @@ internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: Nu
                         if (cur.state == "unavailable" || cur.domain != spec.domain || !spec.supportsPosition(cur)) return@Option
                         val oldRaw = cur.attributes[spec.stateAttribute]
                         val oldNum = if (oldRaw is Number) oldRaw.toDouble().takeIf { d -> d.isFinite() } else null
-                        // Different on purpose from HA: compare against the pending target when one is in flight so
-                        // tapping 100% then quickly 0% on a closed cover still sends 0% instead of dropping it.
-                        val currentNum = if (hasOptimistic) optimisticPosition else oldNum
-                        if (currentNum != null && pos == currentNum) return@Option
+                        // Different on purpose from HA: skip only when nothing is pending and the real position matches,
+                        // so 100% then quickly 0% on a closed cover sends both and a stuck motor can always be retried.
+                        if (!hasOptimistic && oldNum != null && pos == oldNum) return@Option
                         val gen = ++callGen
                         optimisticPosition = pos
                         hasOptimistic = true
