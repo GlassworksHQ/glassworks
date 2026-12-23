@@ -185,10 +185,11 @@ internal class BubbleSubButtonView(
     init {
         addView(line, LayoutParams(0, 0)); addView(icon, LayoutParams(0, 0)); addView(picture, LayoutParams(0, 0))
         clipToOutline = true
+        val tap = wire.action(raw.optJSONObject("tap_action"), "more-info", entity)
         val acts = wire.act(
-            this, wire.action(raw.optJSONObject("tap_action"), "more-info", entity), wire.action(raw.optJSONObject("hold_action"), "none", entity),
+            this, tap, wire.action(raw.optJSONObject("hold_action"), "none", entity),
             wire.action(raw.optJSONObject("double_tap_action"), "none", entity).takeIf { it.action != "none" }, entity, radius * ctx.dp,
-        ) { raw.text("name") ?: line.wholeText.toString().ifEmpty { null } ?: entity?.let { ctx.store[it]?.friendlyName ?: it } }
+        ) { raw.text("name") ?: line.wholeText.toString().ifEmpty { null } ?: entity?.let { ctx.store[it]?.friendlyName ?: it } ?: bubbleActionLabel(tap) }
         // One without any action keeps the card's from running at the end of the card, and lets it through along the bottom.
         if (!acts) {
             isClickable = !inBottom

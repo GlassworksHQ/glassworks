@@ -378,7 +378,7 @@ class BubbleCardView internal constructor(
         val buttonDouble = bubbleDoubleTap(buttonAction?.optJSONObject("double_tap_action"), buttonDefaults.third, eid)
         // A target's name: the card's name, else its entity's, else what its tap does (an icon-only `name` button).
         fun label(tap: ActionConfig): () -> CharSequence? = {
-            name.line.ifEmpty { null } ?: eid?.let { ctx.store[it]?.friendlyName } ?: eid ?: actionLabel(tap)
+            name.line.ifEmpty { null } ?: eid?.let { ctx.store[it]?.friendlyName } ?: eid ?: bubbleActionLabel(tap)
         }
         cardLabel = label(buttonTap)
         if (showIcon && wireActions(iconContainer, iconTap, iconHold, iconDouble, eid, oval = iconRadius == null, radius = (iconRadius ?: 0f) * ctx.dp, label(iconTap))) {
@@ -497,16 +497,6 @@ class BubbleCardView internal constructor(
         }
     }
 
-    /** What a target's tap does, in HA's words (its action editor's), for a target with no other name. */
-    private fun actionLabel(tap: ActionConfig): String? = when (tap.action) {
-        "more-info" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info")
-        "toggle" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.toggle")
-        "navigate" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.navigate")
-        "url" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.url")
-        "perform-action", "call-service" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.perform-action")
-        else -> null
-    }?.ifEmpty { null }
-
     private fun wireActions(view: View, tap: ActionConfig, hold: ActionConfig, double: ActionConfig?, eid: String?, oval: Boolean, radius: Float, label: () -> CharSequence?): Boolean {
         // `has_action`: any of the three.
         val acts = tap.action != "none" || hold.action != "none" || double != null
@@ -564,6 +554,16 @@ class BubbleCardView internal constructor(
             includeFontPadding = false
         }
 }
+
+/** What a target's tap does, in HA's words (its action editor's), for a target with no other name. */
+internal fun bubbleActionLabel(tap: ActionConfig): String? = when (tap.action) {
+    "more-info" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info")
+    "toggle" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.toggle")
+    "navigate" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.navigate")
+    "url" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.url")
+    "perform-action", "call-service" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.perform-action")
+    else -> null
+}?.ifEmpty { null }
 
 /** The smallest `rows` a large Bubble card keeps its content in: 43 px of a button, for its 42 px icon and its two lines. */
 internal const val BUBBLE_MIN_ROWS = 0.8f
