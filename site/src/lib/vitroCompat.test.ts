@@ -430,6 +430,22 @@ views:
     expect(check(":host(.hero.warn) ha-card .label").warnings).not.toEqual([]);
   });
 
+  it("keeps a card_mod that names Home Assistant's own variables", () => {
+    // The same styles as CompatCheckerTest and test_audit_vitro_dashboard.py (#3984).
+    for (const style of [
+      "ha-card { --ha-card-border-radius: var(--ha-border-radius-lg); }",
+      "ha-card { --ha-heading-card-title-font-size: var(--ha-font-size-xl); }",
+      "ha-card { padding: var(--ha-space-4); border-radius: var(--ha-border-radius-pill, 9px); }",
+      "ha-card { --x: var(--ha-space-4); --ha-space-4: var(--x); }",
+    ]) {
+      for (const type of ["tile", "heading", "entities"]) {
+        const report = auditDashboard(JSON.stringify({ views: [{ cards: [{ type, entity: "light.a", entities: [], card_mod: { style } }] }] }));
+        expect(report.triggers, `${type}: ${style}`).toEqual([]);
+        expect(report.warnings, `${type}: ${style}`).toEqual([]);
+      }
+    }
+  });
+
   it("reads a card_mod style map's own entry as native, and warns on the rest", () => {
     const own = auditDashboard("views:\n  - cards:\n      - type: tile\n        card_mod:\n          style:\n            .: |\n              ha-card { opacity: .5; }\n");
     expect(own.warnings).toHaveLength(0);

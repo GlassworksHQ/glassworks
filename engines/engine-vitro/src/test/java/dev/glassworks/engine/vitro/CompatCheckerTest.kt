@@ -566,6 +566,18 @@ class CompatCheckerTest {
         )) assertNull(text, reason(text))
     }
 
+    @Test
+    fun aCardModThatNamesHomeAssistantsOwnVariablesStays() {
+        // The same styles in vitroCompat.test.ts and test_audit_vitro_dashboard.py (#3984).
+        for (style in listOf(
+            "ha-card { --ha-card-border-radius: var(--ha-border-radius-lg); }", "ha-card { --ha-heading-card-title-font-size: var(--ha-font-size-xl); }",
+            "ha-card { padding: var(--ha-space-4); border-radius: var(--ha-border-radius-pill, 9px); }", "ha-card { --x: var(--ha-space-4); --ha-space-4: var(--x); }",
+        )) for (type in listOf("tile", "heading", "entities")) {
+            val raw = JSONObject().put("type", type).put("entity", "light.a").put("card_mod", JSONObject().put("style", style))
+            assertNull("$type: $style", dev.glassworks.engine.vitro.compat.WebFallback.cardReason(dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(raw)))
+        }
+    }
+
     // ---- Routing ----
 
     @Test

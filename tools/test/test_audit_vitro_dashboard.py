@@ -247,6 +247,15 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
                 self.assertNotIn(auditor.MATCHED_ROWS_NOTE, out)
 
+    def test_a_card_mod_that_names_home_assistants_own_variables_stays(self):
+        """The same styles as CompatCheckerTest and vitroCompat.test.ts (#3984)."""
+        for style in ("ha-card { --ha-card-border-radius: var(--ha-border-radius-lg); }",
+                      "ha-card { --ha-heading-card-title-font-size: var(--ha-font-size-xl); }",
+                      "ha-card { padding: var(--ha-space-4); border-radius: var(--ha-border-radius-pill, 9px); }",
+                      "ha-card { --x: var(--ha-space-4); --ha-space-4: var(--x); }"):
+            for kind in ("tile", "heading", "entities"):
+                self.assertIsNone(auditor.card_mod_reason({"type": kind, "card_mod": {"style": style}}, kind), f"{kind}: {style}")
+
     def test_a_named_theme_gets_a_note_on_its_other_card_mod_styles(self):
         tile = {"type": "tile", "entity": "light.a"}
         for view, notes in (({"cards": [tile]}, 0), ({"cards": [{**tile, "theme": "Glass"}]}, 1), ({"theme": "Glass", "cards": [tile]}, 1), ({"theme": "default", "cards": [tile]}, 0)):
