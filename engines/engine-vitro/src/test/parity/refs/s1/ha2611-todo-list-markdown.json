@@ -2,7 +2,7 @@
  "case": "ha2611-todo-list-markdown",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9622f602f1cdb53713ffc57268302eb65e7662553d45eaf671f84b9f504f52f9",
+ "pngSha256": "a6a256f9b73429377367debb26f58ad4434cb954b651297d25cbe0b94ffaa2e3",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.11.3",
@@ -154,10 +154,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Board games",
+   "text": "Games",
    "x": 89,
    "y": 205.22,
-   "w": 70.83,
+   "w": 37.58,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -336,7 +336,7 @@
        "uid": "item-2",
        "status": "needs_action",
        "due": null,
-       "description": "- Towels\n- Sunscreen\n- *Board games*"
+       "description": "- Towels\n- Sunscreen\n- *Games*"
       },
       {
        "summary": "Paint the shed",
