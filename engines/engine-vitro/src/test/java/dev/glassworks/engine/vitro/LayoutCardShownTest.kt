@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.View
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.cards.LayoutCardView
+import dev.glassworks.engine.vitro.cards.layoutCardConfig
 import dev.glassworks.engine.vitro.cards.MasonryLayoutCard
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -45,7 +46,7 @@ class LayoutCardShownTest {
     private val built = ArrayList<CardConfig>()
 
     private fun config(options: String, cards: List<String>) =
-        LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card"$options, "cards": [${cards.joinToString()}]}"""))
+        layoutCardConfig(LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card"$options, "cards": [${cards.joinToString()}]}""")))
 
     /** The titles of the cards a layout-card of [type] draws. */
     private fun shown(type: String, vararg cards: String) = shown(type, cards.toList())

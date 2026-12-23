@@ -129,7 +129,7 @@ class LayoutCardView(
     internal var hasVerticalLayoutMargin = false
         private set
 
-    private val children = layoutCardChildren(config)
+    private val children = config.childCards
 
     /** The cards it shows, as the sidebar and the window are now ([layoutCardShows]). */
     private var cards = children.filter { layoutCardShows(ctx, it) }
@@ -795,5 +795,5 @@ internal fun shownNow(ctx: VitroCardContext, c: CardConfig): Boolean {
 
 internal object LayoutCardSpec : CardSpec(
     type = "custom:layout-card",
-    build = { if (!card.raw.isNull("layout_type")) LayoutCardView(ctx, card, childBuilder) else MasonryLayoutCard(ctx, card, childBuilder) },
+    build = { layoutCardConfig(card).let { if (!it.raw.isNull("layout_type")) LayoutCardView(ctx, it, childBuilder) else MasonryLayoutCard(ctx, it, childBuilder) } },
 )
