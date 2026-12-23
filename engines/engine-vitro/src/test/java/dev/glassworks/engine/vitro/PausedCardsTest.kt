@@ -168,6 +168,66 @@ class PausedCardsTest {
         assertTrue(vv.openSheet === sheet)
     }
 
+    /** An edit in Home Assistant, a reconnect or a command to show another view, while the photos are up. */
+    @Test
+    fun aViewBuiltUnderTheScreensaverWaitsTooAndIsCompleteWhenItGoes() {
+        val store = EntityStore()
+        val rooms = (1..24).map { "sensor.room_$it" }
+        for (id in rooms + "sensor.kitchen") put(store, id, "20.0")
+        val vv = vitroView(store, oneView)
+        vv.cover.set(true)
+        val cards = rooms.joinToString { """{"type": "entities", "entities": ["$it"]}""" }
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "New", "path": "new", "cards": [$cards]},
+            {"title": "Two", "path": "two", "cards": [{"type": "entities", "entities": ["sensor.kitchen"]}]}]}""")), null)
+        // Its first cards, then the rest a slice at a time.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        fun made() = all(vv).filterIsInstance<EntitiesCardView>().filter { "20.0" in texts(it) || "21.0" in texts(it) }
+        val new = made()
+        assertEquals("all there", rooms.size, new.size)
+        val renders = new.map { it.rendersRun }
+        for (id in rooms) put(store, id, "21.0")
+        idle()
+        assertEquals("and waiting", renders, new.map { it.rendersRun })
+        vv.navigateToView("two")
+        idle()
+        put(store, "sensor.kitchen", "21.0")
+        idle()
+        val second = made().single { it !in new }
+        assertFalse("another view shown meanwhile waits", "21.0" in texts(second))
+        vv.navigateToView("new")
+        idle()
+        vv.cover.set(false)
+        // Those below the screen aren't drawn, so they catch up as they're scrolled to, as ever ([ViewportCull]).
+        val (below, seen) = new.partition { it.culled }
+        assertTrue("some on screen", seen.isNotEmpty())
+        for (card in seen) assertTrue(texts(card).toString(), "21.0" in texts(card))
+        for (card in below) assertTrue(card.paused)
+    }
+
+    @Test
+    fun moreInfoThatOpensOrClosesUnderTheScreensaverLeavesTheCardsCurrentAsItGoes() {
+        for (openFirst in listOf(true, false)) {
+            val store = EntityStore()
+            put(store, "sensor.kitchen", "20.0")
+            val vv = vitroView(store, oneView)
+            val card = all(vv).filterIsInstance<EntitiesCardView>().single()
+            if (openFirst) vv.openMoreInfo("sensor.kitchen")
+            idle()
+            vv.cover.set(true)
+            put(store, "sensor.kitchen", "21.0")
+            idle()
+            if (openFirst) vv.closeMoreInfo() else vv.openMoreInfo("sensor.kitchen")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            put(store, "sensor.kitchen", "22.0")
+            idle()
+            vv.cover.set(false)
+            assertTrue("open first: $openFirst, ${texts(card)}", "22.0" in texts(card))
+            put(store, "sensor.kitchen", "23.0")
+            idle()
+            assertTrue("and live again", "23.0" in texts(card))
+        }
+    }
+
     /** It may be playing something, and a stopped page can show an empty frame as it comes back. */
     @Test
     fun aWebCardRunsOnUnderTheScreensaver() {
