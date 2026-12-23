@@ -734,8 +734,6 @@ class ThemeResolverTest {
         }
         // The simple parts of a complex rule still apply.
         assertEquals(argb(0xFF000000), ThemeResolver.parseCardMod(mapOf("card-mod-card" to complex[0])).backgroundColor)
-        // Complex rules in the -yaml variable count too.
-        assertTrue(ThemeResolver.parseCardMod(mapOf("card-mod-card-yaml" to complex[1])).hasComplexSelectors)
         assertFalse(ThemeResolver.parseCardMod(mapOf("card-mod-card" to "ha-card { background: #000000; }")).hasComplexSelectors)
     }
 

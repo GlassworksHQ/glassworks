@@ -2077,7 +2077,7 @@ def pop_up_reason(card: dict) -> str | None:
 # A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
 THEME_COLORS_NOTE = "colors from your theme: check on the panel"
 # The script sees the dashboard, not what's in a theme it names.
-THEME_CARD_MOD_NOTE = "card-mod styles from your theme, other than `card-mod-card` and `card-mod-card-yaml`, aren't drawn: check on the panel"
+THEME_CARD_MOD_NOTE = "card-mod styles from your theme: only the card's own are drawn (`card-mod-card`, or `.` in `card-mod-card-yaml`). Check on the panel"
 
 
 def names_theme(config: dict) -> bool:
