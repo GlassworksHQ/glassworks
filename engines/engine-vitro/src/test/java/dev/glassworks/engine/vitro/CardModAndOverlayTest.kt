@@ -605,19 +605,19 @@ class CardModAndOverlayTest {
         val templates = Templates()
         val config = card(
             """{"type": "tile", "entity": "light.lounge", "card_mod": {"style":
-               "ha-card { background: {{ '#ffb300' if is_state(entity, 'on') else '#202020' }}; }"}}""",
+               "ha-card { background: {{ '#ffb300' if is_state('light.lounge', 'on') else '#202020' }}; }"}}""",
         )
         val tile = TileCardView(context(store, templates), config)
         tile.applyCardMod(config)
 
-        val tpl = templates.live.keys.single { "is_state(entity" in it }
-        assertTrue("entity is set Mushroom-style", tpl.startsWith("{% set entity = 'light.lounge' %}"))
+        // Sent as it is: card-mod has no `entity` variable, only the card's `config`.
+        assertTrue(templates.live.keys.single { "is_state(" in it }.startsWith("ha-card {"))
 
-        templates.push("is_state(entity", "ha-card { background: #202020; }")
+        templates.push("is_state(", "ha-card { background: #202020; }")
         assertEquals(0xFF202020.toInt(), (tile.background as GradientDrawable).color?.defaultColor)
 
         // The room lights up: HA re-renders and the tile turns amber.
-        templates.push("is_state(entity", "ha-card { background: #ffb300; }")
+        templates.push("is_state(", "ha-card { background: #ffb300; }")
         assertEquals(0xFFFFB300.toInt(), (tile.background as GradientDrawable).color?.defaultColor)
         assertEquals(0xFFFFB300.toInt(), tile.activeCardMod.backgroundColor)
     }

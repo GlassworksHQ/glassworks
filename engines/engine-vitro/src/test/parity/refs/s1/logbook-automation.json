@@ -1,0 +1,267 @@
+{
+ "case": "logbook-automation",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "febfab6a601dd9fc8b499c3969d64af09b8e11b2c2269843886f50f2974304af",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 392
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 376,
+   "type": "hui-logbook-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today · November 12, 2026",
+   "x": 17,
+   "y": 28,
+   "w": 170.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today · November 12, 2026",
+   "x": 17,
+   "y": 36,
+   "w": 170.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Triggered",
+   "x": 53,
+   "y": 66.69,
+   "w": 59.03,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "9:43:00 AM",
+   "x": 390.22,
+   "y": 67.88,
+   "w": 60.78,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Triggered",
+   "x": 53,
+   "y": 107.19,
+   "w": 59.03,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3:08:00 AM",
+   "x": 390.2,
+   "y": 108.38,
+   "w": 60.8,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "automation.good_night": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Good night"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "automation.good_night",
+    "en": "Good night",
+    "ai": "bedroom"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "automation"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "automation": {
+     "_": {
+      "default": "mdi:robot",
+      "state": {
+       "off": "mdi:robot-off",
+       "unavailable": "mdi:robot-confused"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.automation.entity_component._.state.off": "Off",
+    "component.automation.entity_component._.state.on": "On",
+    "component.automation.entity_component._.state_attributes.current.name": "Running automations",
+    "component.automation.entity_component._.state_attributes.id.name": "ID",
+    "component.automation.entity_component._.state_attributes.last_triggered.name": "Last triggered",
+    "component.automation.entity_component._.state_attributes.max.name": "Max running automations",
+    "component.automation.entity_component._.state_attributes.mode.name": "Run mode",
+    "component.automation.entity_component._.state_attributes.mode.state.parallel": "Parallel",
+    "component.automation.entity_component._.state_attributes.mode.state.queued": "Queued",
+    "component.automation.entity_component._.state_attributes.mode.state.restart": "Restart",
+    "component.automation.entity_component._.state_attributes.mode.state.single": "Single"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/auth/list"
+   },
+   "events": [],
+   "result": [
+    {
+     "id": "parity-user",
+     "name": "Sam",
+     "is_owner": true,
+     "is_admin": true,
+     "credentials": [
+      {
+       "auth_provider_type": "homeassistant",
+       "auth_provider_id": null
+      }
+     ],
+     "mfa_modules": [],
+     "system_generated": false,
+     "group_ids": [
+      "system-admin"
+     ],
+     "username": "parity",
+     "is_active": true,
+     "local_only": false
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "logbook/event_stream",
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2027-11-12T16:08:00.000Z",
+    "entity_ids": [
+     "automation.good_night"
+    ]
+   },
+   "events": [
+    {
+     "events": [
+      {
+       "entity_id": "automation.good_night",
+       "domain": "automation",
+       "name": "Good night",
+       "message": "triggered by time",
+       "source": "time",
+       "when": 1794474480
+      },
+      {
+       "entity_id": "automation.good_night",
+       "domain": "automation",
+       "name": "Good night",
+       "message": "triggered by state of light.lounge",
+       "source": "state of light.lounge",
+       "when": 1794498180
+      }
+     ],
+     "start_time": 1794413280,
+     "end_time": 1794499680,
+     "partial": true
+    },
+    {
+     "events": [],
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}

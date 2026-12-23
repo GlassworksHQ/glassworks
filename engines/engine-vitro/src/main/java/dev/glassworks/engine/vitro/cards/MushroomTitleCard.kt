@@ -103,7 +103,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
             if (alignment == "justify" && Platform.hasTextJustification) Api26.justify(this)
             setCssLetterSpacing(if (line.sizeDp > 0f) line.letterDp / line.sizeDp else 0f)
         }
-        val action = config.raw.optJSONObject(line.actionKey)?.let { ActionConfig.parse(it, "none") }
+        val action = config.raw.optJSONObject(line.actionKey)?.let { ActionConfig.parse(it) }
         val actionable = action != null && action.action != "none"
         fun show(value: String) {
             if (value.isEmpty()) {

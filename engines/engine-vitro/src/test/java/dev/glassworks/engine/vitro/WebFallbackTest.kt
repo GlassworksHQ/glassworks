@@ -1761,7 +1761,7 @@ class WebFallbackTest {
         assertNull(reason(lamp))
         // The matches keep the states' order (HA's `hass.states`, where the lamp came first): the weather is the second row.
         assertEquals(
-            "a row `custom:auto-entities` matched: `entities` `entities[1]` (a `weather` entity) isn't drawn natively: HA draws this domain's row with its own control or picture",
+            "a row `custom:auto-entities` matched: `entities` `entities[1].entity` (a `weather` entity) isn't drawn natively: HA draws this domain's row with its own control or picture",
             reason(lamp, garden),
         )
         // The weather gone again: native again (nothing is remembered).
@@ -1813,7 +1813,7 @@ class WebFallbackTest {
             WebFallback.matchedRowsReason(v, IslandScripts.ANY, states.toList()) { id -> states.firstOrNull { it.entityId == id } }
         assertNull(reason(view, lamp))
         assertEquals(
-            "a row `custom:auto-entities` matched: `entities` `entities[1]` (a `weather` entity) isn't drawn natively: HA draws this domain's row with its own control or picture",
+            "a row `custom:auto-entities` matched: `entities` `entities[1].entity` (a `weather` entity) isn't drawn natively: HA draws this domain's row with its own control or picture",
             reason(view, lamp, garden),
         )
         // Two levels down, inside a stack: the innermost one's weather is found as well.

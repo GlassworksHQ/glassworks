@@ -219,8 +219,13 @@ class HaConfirmDialogTest {
         assertTrue("nothing runs before OK", calls.isEmpty())
         v.confirmButton.performClick()
         idle(400)
-        assertEquals(listOf("switch.toggle switch.kettle"), calls)
+        assertEquals(listOf("switch.turn_on switch.kettle"), calls)
         assertFalse(HaConfirmDialog.lastShown!!.isShowing)
+        // On now: the same toggle turns it off.
+        act("""{"action": "toggle", "confirmation": true}""")
+        shown().confirmButton.performClick()
+        idle(400)
+        assertEquals(listOf("switch.turn_on switch.kettle", "switch.turn_off switch.kettle"), calls)
     }
 
     @Test
@@ -260,9 +265,9 @@ class HaConfirmDialogTest {
 
     @Test
     fun anExemptUserIsNotAsked() {
-        act("""{"action": "toggle", "confirmation": {"exemptions": [{"user": "someone-else"}, {"user": "user-wall"}]}}""")
+        repeat(2) { act("""{"action": "toggle", "confirmation": {"exemptions": [{"user": "someone-else"}, {"user": "user-wall"}]}}""") }
         assertNull("no dialog", HaConfirmDialog.lastView)
-        assertEquals(listOf("switch.toggle switch.kettle"), calls)
+        assertEquals(listOf("switch.turn_on switch.kettle", "switch.turn_off switch.kettle"), calls)
     }
 
     @Test
