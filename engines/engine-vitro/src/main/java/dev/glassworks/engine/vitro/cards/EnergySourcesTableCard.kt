@@ -39,9 +39,9 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * HA's sources table (hui-energy-sources-table-card.ts, frontend 20261125.5): [EnergySourcesTable]'s rows, 52 px each
@@ -122,12 +122,15 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
             val head = listOf(Cell(word("energy"), was("previous_energy"))) + if (table.costs) listOf(Cell(word("cost"), was("previous_cost"))) else emptyList()
             val body = table.rows.map { it to cells(it, table) }
             // The compared words in the header wrap, so only their longest one counts.
-            val widths = head.indices.map { i ->
+            val own = head.indices.map { i ->
                 val h = head[i]
-                val words = h.compared?.split(' ')?.maxOf { text(it, SMALL, false, 0f).measure() } ?: 0
-                val all = body.maxOfOrNull { (row, cells) -> max(text(cells[i].text, SIZE, row.total, BODY).measure(), cells[i].compared?.let { text(it, SMALL, row.total, BODY).measure() } ?: 0) } ?: 0
-                maxOf(text(h.text, SIZE, true, HEAD).measure(), words, all) + 2 * ctx.px(SIDE)
+                val words = h.compared?.split(' ')?.maxOf { text(it, SMALL, false, 0f).measure() } ?: 0f
+                val all = body.maxOfOrNull { (row, cells) -> max(text(cells[i].text, SIZE, row.total, BODY).measure(), cells[i].compared?.let { text(it, SMALL, row.total, BODY).measure() } ?: 0f) } ?: 0f
+                maxOf(text(h.text, SIZE, true, HEAD).measure(), words, all) + 2 * SIDE * ctx.dp
             }
+            // The numbers' columns are as wide as their texts, to the fraction, and end on whole px from the card's end.
+            fun edge(i: Int) = own.drop(i).sum().roundToInt()
+            val widths = own.indices.map { edge(it) - edge(it + 1) }
             // A bullet's cell is as wide as the bullet and its side; without any it's the 48 px it asks for, or as little as its
             // side in a card too narrow for that.
             val any = table.rows.any { it.color != null }
@@ -172,9 +175,15 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
                 val end = if (pageRtl(this)) Gravity.LEFT else Gravity.RIGHT
                 for ((i, c) in cells.withIndex()) addView(LinearLayout(ctx.context).apply {
                     orientation = VERTICAL
-                    setPadding(ctx.px(SIDE), 0, ctx.px(SIDE), 0)
+                    val side = ctx.px(SIDE)
+                    val rtl = end == Gravity.LEFT
+                    // A number may be a fraction of a px wider than its cell's whole ones: it has the side before it too.
+                    setPadding(if (rtl) side else 0, 0, if (rtl) 0 else side, 0)
                     addView(text(c.text, SIZE, bold, spacing).apply { maxLines = 1; gravity = end }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                    c.compared?.let { addView(text(it, SMALL, r != null && bold, spacing, ctx.theme.secondaryTextColor).apply { cssWrap(); gravity = end }, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+                    c.compared?.let {
+                        addView(text(it, SMALL, r != null && bold, spacing, ctx.theme.secondaryTextColor).apply { cssWrap(); gravity = end },
+                            LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (rtl) rightMargin = side - 1 else leftMargin = side - 1 })
+                    }
                 }, LayoutParams(widths[i], WRAP_CONTENT))
                 r?.opens?.let { id ->
                     VitroAccess.role(this, A11yRole.BUTTON, (listOf(label) + cells.map { it.text.removePrefix(LRM) }).filter { it.isNotEmpty() }.joinToString(", "))
@@ -187,7 +196,8 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
     /** What a number's cell says, over what it was in the compared period. */
     private class Cell(val text: String, val compared: String?)
 
-    private fun TextView.measure(): Int = ceil(paint.measureText(text.toString())).toInt()
+    /** A text's own width, px. The marks that give it its direction have none, but Android gives each the letter spacing. */
+    private fun TextView.measure(): Float = CssFlex.width(this, text.filter { it != '\u200E' && it != '\u200F' })
 
     private fun text(words: String, sizeCss: Float, bold: Boolean, spacing: Float, color: Int = ctx.theme.primaryTextColor): TextView =
         cssText(ctx, sizeCss, color, if (bold) Inter.MEDIUM else Inter.REGULAR).apply {

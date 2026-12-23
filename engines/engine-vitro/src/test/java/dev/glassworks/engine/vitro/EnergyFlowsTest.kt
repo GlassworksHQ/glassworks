@@ -230,6 +230,26 @@ class EnergyFlowsTest {
         assertEquals("a bullet keeps its 32", nameAt(900, ""), nameAt(225, ""))
     }
 
+    /** The numbers' columns take their widest text's own width and 32 px, no more: each px too much cut the names' last letters. */
+    @Test
+    fun theNumbersColumnsAreAsWideAsTheirTexts() {
+        for (language in listOf("en", "he")) {
+            HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = language), notify = false)
+            try {
+                val c = show(card("energy-sources-table"))
+                val rows = all(c).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.groupBy { v -> generateSequence(v.parent) { it.parent }.first { p -> (p as? ViewGroup)?.let { it.childCount == 4 } == true } }
+                assertTrue("$language: ${rows.size} rows", rows.size > 4)
+                for (column in 2..3) {
+                    val cells = rows.keys.map { (it as ViewGroup).getChildAt(column) as ViewGroup }
+                    val widest = cells.maxOf { cell -> (cell.getChildAt(0) as TextView).let { android.text.Layout.getDesiredWidth(it.text.filter { ch -> ch != '\u200E' && ch != '\u200F' }, it.paint) } }
+                    assertEquals("$language, column $column", widest + 2 * 16f * ctx.dp, cells[0].width.toFloat(), 1f)
+                }
+            } finally {
+                HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+            }
+        }
+    }
+
     /** The marks browsers write in Hebrew put the space on the number's left; Android's older data had it before the "$". */
     @Test
     fun hebrewMoneyIsWrittenAsBrowsersDo() {
