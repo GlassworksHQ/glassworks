@@ -86,6 +86,8 @@ kiosk|speaker_muted|Boolean|false
 kiosk|speaker_volume|-|-
 kiosk|time_zone_enabled|Boolean|true
 kiosk|time_zone_kept|String|""
+kiosk|timer_sound|Boolean|true
+kiosk|timer_sound_url|String|null
 kiosk|update_channel|String|null
 kiosk|url|String|null
 kiosk|vitro_crash_strikes|Int|0
@@ -104,6 +106,7 @@ kiosk|wake_cutoff|Float|0.97
 kiosk|wake_model|String|"hey_jarvis_v0.1.tflite"
 kiosk|wake_on_approach|Boolean|true
 kiosk|wake_sound|Boolean|true
+kiosk|wake_sound_url|String|null
 kiosk|wake_threshold|Float|0.5
 kiosk|wake_word|String|null
 kiosk|wall_base_enabled|Boolean|true

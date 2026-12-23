@@ -306,6 +306,24 @@ class AssistPaneTest {
         assertEquals(0, chimes)
     }
 
+    @Test
+    fun theTimerChimePlaysUnlessTimerSoundIsOff() {
+        val begun = ArrayList<Int>()
+        val output = object : AudioOutput {
+            override fun begin(rate: Int, width: Int, channels: Int) { begun += rate }
+            override fun write(pcm: ByteArray) {}
+            override fun end(onDone: () -> Unit) {}
+            override fun cancel() {}
+        }
+        val p = pane()
+        p.timerChime(output)
+        assertEquals("the built-in chime, with no sound added", listOf(Chimes.RATE), begun)
+        prefs.timerSound = false
+        p.timerChime(output)
+        prefs.timerSound = true
+        assertEquals(1, begun.size)
+    }
+
     // ---- settings
 
     @Test
