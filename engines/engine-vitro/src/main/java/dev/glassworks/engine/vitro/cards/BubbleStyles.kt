@@ -148,13 +148,13 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
         styles?.declaration(selector, property)?.takeIf { it.important || !inline }
 
     /** A color, or null when the card gives none. [unset]: what it is when the `var()` it names has nothing behind it. */
-    fun color(selector: String, property: String, unset: Int, inline: Boolean = false): Int? {
+    fun paint(selector: String, property: String, unset: Int, inline: Boolean = false): Int? {
         val d = given(selector, property, inline) ?: return null
         return (outcomes[d] as? CssPaint.Outcome.Color)?.argb ?: unset
     }
 
     /** A background's color: none and an unset `var()` are transparent. */
-    fun background(selector: String): Int? = color(selector, "background", unset = 0)
+    fun background(selector: String): Int? = paint(selector, "background", unset = 0)
 
     /** A number, or a length in CSS px. */
     fun number(selector: String, property: String, inline: Boolean = false): Float? =
@@ -186,7 +186,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
                 else -> w.toIntOrNull() ?: weight
             },
             opacity = number(selector, "opacity") ?: opacity,
-            color = color(selector, "color", unset = color) ?: color,
+            color = paint(selector, "color", unset = color) ?: color,
             spacingEm = when {
                 spacing.endsWith("em") -> spacing.removeSuffix("em").toFloatOrNull() ?: 0f
                 spacing.endsWith("px") && px > 0f -> (spacing.removeSuffix("px").toFloatOrNull() ?: 0f) / px

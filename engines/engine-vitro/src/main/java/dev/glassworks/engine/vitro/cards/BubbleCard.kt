@@ -234,7 +234,7 @@ class BubbleCardView internal constructor(
         val iconName = raw.text("icon").orEmpty().trim()
         val iconSize = look.number(BubbleStyles.ICON, "--mdc-icon-size") ?: 24f
         val icon = MdiIconView(ctx.context).apply {
-            setIcon(iconName.ifEmpty { "mdi:blank" }, look.color(BubbleStyles.ICON, "color", ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor)
+            setIcon(iconName.ifEmpty { "mdi:blank" }, look.paint(BubbleStyles.ICON, "color", ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor)
             alpha = look.number(BubbleStyles.ICON, "opacity") ?: 1f
         }
         // `.with-bottom-buttons`: the icon and the name each on a 36 px line at the top, the line 15 px down.
@@ -424,7 +424,7 @@ class BubbleCardView internal constructor(
             val on = s != null && palette.isStateOn(s)
             // A pop-up's header without a `button_type` keeps its icon in the text color, on or off (`noColor`).
             val noColor = buttonType == "name" || (inPopUp && raw.text("button_type") == null)
-            val iconColor = look.color(BubbleStyles.ICON, "color", unset = textColor, inline = true) ?: if (on && !noColor) palette.iconColor(s!!, raw) else ctx.theme.primaryTextColor
+            val iconColor = look.paint(BubbleStyles.ICON, "color", unset = textColor, inline = true) ?: if (on && !noColor) palette.iconColor(s!!, raw) else ctx.theme.primaryTextColor
             // Bubble's `getIcon` has no icon for an entity that doesn't exist (no state to take one from): the
             // icon's circle stays empty, unless the card sets one.
             val configIcon = raw.text("icon")

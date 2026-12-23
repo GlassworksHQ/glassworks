@@ -58,7 +58,7 @@ class BubbleStylesTest {
 
     private fun look(css: String, theme: ResolvedTheme = theme()) = BubbleLook.of(BubbleStyles.parse(css), theme)
 
-    private fun BubbleLook.name(): Int? = color(BubbleStyles.NAME, "color", unset = UNSET)
+    private fun BubbleLook.name(): Int? = paint(BubbleStyles.NAME, "color", unset = UNSET)
 
     private fun card(css: String, more: String = "", type: String = "button") =
         """{"type": "custom:bubble-card", "card_type": "$type", $more "styles": ${JSONObject.quote(css)}}"""
