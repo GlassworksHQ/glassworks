@@ -170,6 +170,49 @@ class EnergyCardsTest {
         dev.glassworks.engine.vitro.data.HaDisplay.reset()
     }
 
+    /**
+     * In a cell narrower than its 210 px the card starts where the cell does, and runs out at the other side: on the right,
+     * or on the left on a right-to-left page. The card beside it stays in its own cell.
+     */
+    @Test
+    fun aCardWiderThanItsCellRunsOutAtTheEndOfTheLine() {
+        fun left(v: View, of: View): Int { var x = 0f; var p: View = v; while (p !== of) { x += p.x; p = p.parent as View }; return Math.round(x) }
+        val cell = 225
+        fun places(host: ViewGroup): List<Pair<Int, Int>> {
+            val views = List(2) { card("""{"type": "energy-distribution"}""") }
+            views.forEach { v ->
+                host.addView(v, when (host) {
+                    is dev.glassworks.engine.vitro.ui.HaGridLayout -> dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(1)
+                    is dev.glassworks.engine.vitro.ui.HorizontalStackRow -> LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    else -> LinearLayout.LayoutParams(cell, ViewGroup.LayoutParams.WRAP_CONTENT)
+                })
+            }
+            activity.setContentView(LinearLayout(activity).apply { addView(host, LinearLayout.LayoutParams(2 * cell, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+            idle()
+            views.forEach { assertEquals(315, it.width) }
+            return views.map { v ->
+                val x = left(v, host)
+                // The device report measures both sides from the cell.
+                if (host is dev.glassworks.engine.vitro.ui.HaGridLayout) assertEquals(cell, dev.glassworks.engine.vitro.device.VitroDump.slotWidth(v))
+                x to dev.glassworks.engine.vitro.device.VitroDump.slotLeft(v, x)
+            }
+        }
+        fun grid() = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 2, 0, 0, stretch = false)
+        fun row() = dev.glassworks.engine.vitro.ui.HorizontalStackRow(activity, 0)
+        fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        assertEquals("a section, left to right", listOf(0 to 0, cell to cell), places(grid()))
+        assertEquals("a horizontal stack", listOf(0 to 0, cell to cell), places(row()))
+        assertEquals("a column", listOf(0 to 0, 0 to 0), places(column()))
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            assertEquals("a section, right to left", listOf(cell - 90 to cell, -90 to 0), places(grid()))
+            assertEquals("a horizontal stack", listOf(cell - 90 to cell, -90 to 0), places(row()))
+            assertEquals("a column", listOf(-90 to 0, -90 to 0), places(column()))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
+    }
+
     /** HA's words are a flex item as wide as its text or its room: on one line in the middle, wrapped from the room's start. */
     @Test
     fun aGaugesWordsStartAtTheStartOnceTheyWrap() {
