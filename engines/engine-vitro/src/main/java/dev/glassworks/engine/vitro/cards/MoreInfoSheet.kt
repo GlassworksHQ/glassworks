@@ -1046,7 +1046,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             visibility = GONE
             onApply = ::setPosition
             onHold = {
-                if (ctx.haUser().optBoolean("is_admin", false)) inFrontend?.invoke(id, "info", "a cover's favorite positions (edit mode)")
+                if (ctx.haUser().optBoolean("is_admin", false)) inFrontend?.invoke(id, "info", EDITS_FAVORITES)
                 else null
             }
         }

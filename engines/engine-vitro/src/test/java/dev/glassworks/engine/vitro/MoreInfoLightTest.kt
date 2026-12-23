@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ColorTempSliderView
+import dev.glassworks.engine.vitro.cards.FavoriteColorsView
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
 import dev.glassworks.engine.vitro.cards.LightModeButton
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -55,6 +56,7 @@ class MoreInfoLightTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val services = ArrayList<String>()
+    private var admin = false
     private var entry: JSONObject? = JSONObject().put("entity_id", ID).put("options", JSONObject())
 
     @After fun tearDown() = HaDisplay.reset()
@@ -65,6 +67,7 @@ class MoreInfoLightTest {
         callService = { domain, service, data, _ -> services += "$domain.$service ${data?.toString()}" }, navigate = {},
         openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         callWs = { msg, done -> if (msg.optString("type") == "config/entity_registry/get") done(entry != null, entry, null) },
+        haUser = { JSONObject().put("is_admin", admin) },
     )
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -525,6 +528,29 @@ class MoreInfoLightTest {
         // No registry entry: none (HA shows them only with `this.entry`).
         entry = null
         assertTrue(named(open("on", "supported_color_modes" to listOf("hs"), "color_mode" to "hs"), "Set favorite color").isEmpty())
+    }
+
+    @Test fun holdingAFavoriteOpensHasEditorForAnAdminAndIsATapForAnyoneElse() {
+        entry = JSONObject("""{"entity_id":"$ID","options":{"light":{"favorite_colors":[{"rgb_color":[1,2,3]},{"color_temp_kelvin":2700}]}}}""")
+        fun hold(state: String = "on"): List<String> {
+            services.clear()
+            val sheet = open(state, "supported_color_modes" to listOf("hs"), "color_mode" to "hs", "rgb_color" to listOf(255, 0, 0))
+            val opened = ArrayList<String>()
+            sheet.inFrontend = { id, view, reason -> opened += "$id $view $reason" }
+            val favorite = all(sheet).filterIsInstance<FavoriteColorsView>().single().getChildAt(1)
+            favorite.performLongClick()
+            ShadowLooper.idleMainLooper()
+            return opened
+        }
+        assertTrue(hold().isEmpty())
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","color_temp_kelvin":2700}"""), services)
+        assertTrue(hold("unavailable").isEmpty())
+        assertTrue(services.isEmpty())
+        admin = true
+        assertEquals(listOf("$ID info favorites (edit mode)"), hold())
+        assertTrue(services.isEmpty())
+        assertTrue(hold("unavailable").isEmpty())
+        assertTrue(services.isEmpty())
     }
 
     @Test

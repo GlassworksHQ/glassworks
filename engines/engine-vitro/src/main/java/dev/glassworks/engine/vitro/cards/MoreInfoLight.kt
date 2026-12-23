@@ -185,6 +185,10 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             forget()
             ctx.callService("light", "turn_on", data, null)
         }
+        favorites.onHold = {
+            // Editing the favorites is HA's: an admin's hold opens HA's dialog, where it's a hold away, as for a cover's.
+            if (ctx.haUser().optBoolean("is_admin", false)) host.inFrontend(entityId, "info", EDITS_FAVORITES) else null
+        }
         effect.onPick = pick@{ v ->
             val s = ctx.store[entityId] ?: return@pick
             if (v.isEmpty() || s.attributes["effect"]?.toString() == v) return@pick
@@ -588,10 +592,14 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
 /**
  * `ha-more-info-favorites` of `ha-more-info-light-favorite-colors`: `ha-favorite-color-button`s, 40 px circles 16 px
  * apart, wrapped and centred within 250 px; a light color (luminosity over 0.8) gets a 1 px `--divider-color` border.
- * A tap turns the light on in that color (`_apply`: the favorite's own keys). In RTL each row runs from the right.
+ * A tap turns the light on in that color (`_apply`: the favorite's own keys); a hold is [onHold]'s (HA's edit mode, for
+ * an admin), and a tap for anyone else, who has none. In RTL each row runs from the right.
  */
 internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
     var onPick: ((JSONObject) -> Unit)? = null
+
+    /** Null when the user has no hold. */
+    var onHold: (() -> Unit?)? = null
     private var shown: List<String> = emptyList()
     private var colors: List<JSONObject> = emptyList()
 
@@ -613,6 +621,10 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
                     contentDescription = HaText.ui("ui.dialogs.more_info_control.light.favorite_color.set", "number" to (i + 1))
                     isClickable = true
                     setOnGuardedClick { if (isEnabled) onPick?.invoke(colors[i]) }
+                    setOnGuardedLongClick {
+                        if (isEnabled && onHold?.invoke() == null) onPick?.invoke(colors[i])
+                        true
+                    }
                 })
             }
         }
