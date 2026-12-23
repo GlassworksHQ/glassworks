@@ -61,7 +61,12 @@ class NullConfigKeysTest : NullConfigFixture() {
 
     @Test fun aViewsTitlePathIconThemeAndBackgroundLeftEmptyAreNone() {
         val v = LovelaceParser.parseView(0, android("""{"title": null, "path": null, "icon": null, "theme": null, "background": null, "cards": []}"""))
-        assertEquals("HA's default title", "View 1", v.title)
+        // hui-root.ts: a subview's header is `curViewConfig.title`, a tab without one "Unnamed view" and no aria-label.
+        // The window's title is the dashboard's alone (panel-title-mixin.ts).
+        assertEquals("title: no name made up for the header", "", v.title)
+        assertEquals("the tab's words", dev.glassworks.engine.vitro.model.ViewTab(null, "Unnamed view", null), v.tab { "Unnamed view" })
+        assertEquals("Vitro's own name for it, in Settings", "View 1", VitroDrawing.name(v))
+        assertEquals("card-mod's panel.viewTitle", "", dev.glassworks.engine.vitro.data.CardModPanel.of("lovelace", null, v, 0, false).getString("viewTitle"))
         assertNull("path", v.path)
         assertNull("icon", v.icon)
         assertNull("theme", v.theme)

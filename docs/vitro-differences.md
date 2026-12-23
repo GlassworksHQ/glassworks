@@ -1,0 +1,22 @@
+# Where Vitro differs from Home Assistant on purpose
+
+Vitro draws a dashboard the way Home Assistant's own page does, and a difference is normally a bug. This page lists the ones we chose, so nobody "fixes" them and a comparison can skip them.
+
+**Adding one:** write what happens in Home Assistant, what Vitro does instead and why, with the issue and the test that holds it. If you only read Home Assistant's source and didn't try it, say so.
+
+What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https://www.glassworks.dev/vitro#vitro-check) says that for your dashboard. Home Assistant quirks that Vitro copies are in [vitro-upstream-bugs.md](research/vitro-upstream-bugs.md).
+
+## Questions before an action
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| A fast double tap on something that asks first | The dialog takes taps while it fades in, so the second tap can press OK (read in the source, not tried) | OK, and Submit for a code, ignore a touch that begins less than 250 ms after the dialog opens. Cancel, keys and TalkBack work at once | A confirmation or a code protects something | #3928, `HaConfirmDialogTest`, `HaCodeDialogTest` |
+| A question still open when the panel signs in again or moves to another Home Assistant | Not compared | The confirmation or code dialog closes, and nothing runs | Its OK would act on the new Home Assistant, on a lock too | #3886, `VitroSignInTest` |
+| A lock's or an alarm's code lookup that answers after such a change | Not compared | The answer is dropped: nothing is sent or asked | The same | #3886, #3934, `RowConfirmationTest`, `MushroomAlarmCardTest` |
+| A confirmation with `exemptions` before the signed-in user is known | The page always knows its user | Vitro asks | A question too many is better than one skipped | #3885, `HaConfirmDialogTest` |
+
+## Pictures
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| A picture in an entities row that can't be loaded | An empty space (seen on its page) | The entity's icon | A row stays easy to recognize | #3930, `EntityRowViewTest` |

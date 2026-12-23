@@ -15,6 +15,8 @@ export function cardTap(c) {
   if (!c.card || c.more_info || c.dialog || c.toast || c.popup || c.panel || c.transition || c.route === 'island') {
     throw new Error(`${c.id}: \`card_tap\` is for a card Vitro draws, with nothing else opened`);
   }
+  // What a tap is aimed at, and what says that it was taken, is known for this card's page only (cardTapState, lib/devicepage.mjs).
+  if (c.card.type !== 'custom:mini-graph-card') throw new Error(`${c.id}: \`card_tap\` knows only mini-graph-card's page: teach cardTapState the card first`);
   return tap;
 }
 

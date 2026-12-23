@@ -107,7 +107,7 @@ class LovelaceModelTest {
     }
 
     @Test
-    fun masonryViewIsTheDefaultAndGetsATitleFromItsPosition() {
+    fun masonryViewIsTheDefaultAndNeedsNoTitle() {
         val dash = LovelaceParser.parseDashboard(
             JSONObject(
                 """{"views": [
@@ -119,7 +119,7 @@ class LovelaceModelTest {
         assertNull(dash.title)
         assertEquals(listOf("masonry", "masonry"), dash.views.map { it.type })
         assertEquals("Home", dash.views[0].title)
-        assertEquals("View 2", dash.views[1].title)
+        assertEquals("as HA leaves it", "", dash.views[1].title)
         assertEquals(1, dash.views[0].cards.size)
         assertEquals(listOf(0, 1), dash.views.map { it.index })
         assertEquals(4, dash.views[0].maxColumns) // default
@@ -276,9 +276,11 @@ class LovelaceModelTest {
             assertEquals("$t is Tier 2", CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "$t"}""")))
         }
         assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.den"}""")))
+        // Without a list of `entities` mini-graph-card throws, and Vitro draws Home Assistant's error card itself (#3944).
+        assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "custom:mini-graph-card"}""")))
         // A fast path that doesn't match its card (the strict compat rule) goes to the island when a Lovelace resource
         // provides its script, and is drawn natively only when none does.
-        for (c in listOf("""{"type": "custom:bubble-card", "card_type": "climate"}""", """{"type": "custom:mini-graph-card"}""", """{"type": "custom:clock-weather-card"}""")) {
+        for (c in listOf("""{"type": "custom:bubble-card", "card_type": "climate"}""", """{"type": "custom:mini-graph-card", "entities": []}""", """{"type": "custom:clock-weather-card"}""")) {
             assertEquals("$c with its script", CardTier.WEB_ISLAND, CardRouter.tier(card(c)))
             assertEquals("$c without one", CardTier.NATIVE_HACS, CardRouter.tier(card(c), dev.glassworks.engine.vitro.compat.IslandScripts.of(emptyList())))
         }

@@ -163,7 +163,9 @@
         "input_select", "select", "script", "scene", "button", "input_button", "lock", "cover",
         "device_tracker", "person", "group", "remote", "vacuum", "alert", "event", "update", "timer",
         "climate", "water_heater", "humidifier", "valve", "text", "input_text", "date", "time", "datetime", "input_datetime",
-        "media_player"
+        "media_player",
+        "ai_task", "air_quality", "assist_satellite", "camera", "conversation", "geo_location", "image", "infrared",
+        "lawn_mower", "notify", "persistent_notification", "proximity", "radio_frequency", "stt", "tag", "tts", "wake_word"
       ],
       "why": "HA draws this domain's row with its own control or picture",
       "note": "HA draws a weather row with its own picture; Vitro would draw plain state text. The text, date and time rows are InputRows', media_player's is MediaPlayerRow's. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
@@ -394,6 +396,24 @@
             "hold_action": "@haAction",
             "double_tap_action": "@haAction"
           }
+        },
+        {
+          "keys": {
+            "type": {"pattern": "^(?!custom:)"},
+            "entity": "@stateEntity",
+            "name": "@name",
+            "icon": "@icon",
+            "show_state": {"values": [true, false]},
+            "show_last_changed": {"values": [true, false]},
+            "time_format": "@timeFormat",
+            "state_color": {"values": [true, false]},
+            "color": "@badgeColor",
+            "tap_action": "@haAction",
+            "hold_action": "@haAction",
+            "double_tap_action": "@haAction"
+          },
+          "required": ["entity"],
+          "note": "HA makes no row of a glance entity's `type`: it only skips the check of `entity` (process-config-entities.ts). A custom one also loses the card's default color (entity-color-config.ts)."
         }
       ]
     },
@@ -2157,6 +2177,10 @@
         "title": "src/main.ts of auto-entities 1.16.1: the shown card's title is in `card`",
         "filter.attributes": "src/main.ts of auto-entities 1.16.1 reads `filter.include`, `exclude` and `template`"
       },
+      "custom:swipe-card": {
+        "id": "nothing in src/index.js of swipe-card 5.0.0 reads it",
+        "panel": "nothing in src/index.js of swipe-card 5.0.0 reads it"
+      },
       "custom:stack-in-card": {
         "horizontal": "src/stack-in-card.ts of stack-in-card 0.2.0 reads `mode`"
       }
@@ -2301,7 +2325,7 @@
         "days_to_show": {"range": [0, null]},
         "period": {"values": ["5minute", "hour", "day", "week", "month", "auto"]},
         "stat_types": {"list": {"values": ["change", "state", "sum", "min", "max", "mean"]}},
-        "chart_type": {"values": ["line"]},
+        "chart_type": {"values": ["line", "bar"]},
         "unit": "text",
         "min_y_axis": {"range": [null, null]},
         "max_y_axis": {"range": [null, null]},
@@ -2514,6 +2538,7 @@
             "entity": {"entity": ["*"]},
             "name": "@name",
             "image": "@mediaImageUrl",
+            "state_image": {"keys": {}, "others": "@mediaImageUrl"},
             "camera_image": {"entity": ["camera"]},
             "camera_view": {"values": ["auto"]},
             "state_filter": {"anyOf": [{"keys": {}, "others": "@cssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
@@ -2532,6 +2557,7 @@
             "entity": {"entity": ["*"]},
             "name": "@name",
             "image": "@mediaImageUrl",
+            "state_image": {"keys": {}, "others": "@mediaImageUrl"},
             "camera_image": {"entity": ["camera"]},
             "camera_view": {"values": ["live"]},
             "state_filter": {"anyOf": [{"keys": {}, "others": "@safeCssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
@@ -2556,6 +2582,7 @@
             "title": "text",
             "entities": {"list": "@pictureGlanceEntity"},
             "image": "@mediaImageUrl",
+            "state_image": {"keys": {}, "others": "@mediaImageUrl"},
             "camera_image": {"entity": ["camera"]},
             "camera_view": {"values": ["auto"]},
             "entity": {"entity": ["*"]},
@@ -2574,6 +2601,7 @@
             "title": "text",
             "entities": {"list": "@pictureGlanceEntity"},
             "image": "@mediaImageUrl",
+            "state_image": {"keys": {}, "others": "@mediaImageUrl"},
             "camera_image": {"entity": ["camera"]},
             "camera_view": {"values": ["live"]},
             "entity": {"entity": ["*"]},
@@ -3182,6 +3210,7 @@
                   "show_legend": {"values": [true, false]},
                   "smoothing": {"values": [true, false]},
                   "fixed_value": {"values": [true, false]},
+                  "show": { "anyOf": ["any"], "note": "mini-graph-card reads no `show` of an entity" },
                   "aggregate_func": "@miniGraphAggregate"
                 },
                 "required": ["entity"]
@@ -3426,6 +3455,7 @@
       }
     },
     "custom:auto-entities": {
+      "note": "With `card_param: cards` and no `type` in `options`, each match is drawn as a tile on purpose. Home Assistant shows \"Configuration error\" for it (#3839)",
       "keys": {
         "card": "any",
         "card_param": "text",
@@ -3436,7 +3466,7 @@
         "unique": {"values": [true, false]}
       }
     },
-    "custom:stack-in-card": {"keys": {"cards": "any", "mode": {"values": ["vertical", "horizontal"]}, "keep": "@stackInCardKeep"}},
+    "custom:stack-in-card": {"keys": {"title": "text", "cards": "any", "mode": {"values": ["vertical", "horizontal"]}, "keep": "@stackInCardKeep"}},
     "custom:mod-card": {
       "note": "lovelace-card-mod v4.2.1 (ModCardView, cards/ModCard.kt; src/mod-card.ts:4-85): wraps `card` in `<ha-card modcard>` with `NO_STYLE` prepended to `card_mod.style`; `getCardSize` returns `report_size` when truthy, else 1. Legacy top-level `style` falls back.",
       "keys": {
