@@ -1,0 +1,259 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.Application
+import android.app.Dialog
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CameraSnapshotMenu
+import dev.glassworks.engine.vitro.cards.DatePickerDialog
+import dev.glassworks.engine.vitro.cards.DateTimeFields
+import dev.glassworks.engine.vitro.cards.EnergyTip
+import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.HaCodeDialog
+import dev.glassworks.engine.vitro.cards.HaConfirmDialog
+import dev.glassworks.engine.vitro.cards.StateTimesTip
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.TodoItem
+import dev.glassworks.engine.vitro.cards.TodoItemRow
+import dev.glassworks.engine.vitro.cards.TodoListCardView
+import dev.glassworks.engine.vitro.cards.showLightColorInput
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.VitroView
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowLooper
+
+/**
+ * What each window of its own does as its dashboard goes out of sight (#3981). Closed counts as cancelled: what's left of
+ * it sends nothing, and it doesn't come back.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w480dp-h800dp-port-mdpi")
+class HiddenWindowsTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val did = ArrayList<String>()
+    private val connection = ArrayList<(Boolean) -> Unit>()
+    private val store = EntityStore()
+    private lateinit var vv: VitroView
+    private val session by lazy {
+        testSession(store, callService = { d, s, _, _ -> did += "$d.$s" }, callWs = { m, done -> did += m.optString("service", m.optString("type")); done(true, JSONObject(), null) },
+            watchConnection = { f -> connection += f; { connection -= f } })
+    }
+    private val ctx by lazy { testContext(activity, store, session = session) }
+
+    private enum class Fate { CLOSED, HIDDEN, STAYS }
+
+    /** [showing]: it's there, hidden or not. [press]: the button that sends. */
+    private class Open(val dialog: Dialog?, val showing: () -> Boolean, val press: () -> Unit = {})
+
+    private val ways = mapOf<String, (Boolean) -> Unit>(
+        "another view" to { away -> vv.navigateToView(if (away) "two" else "one") },
+        "HA's page" to { away -> vv.visibility = if (away) View.GONE else View.VISIBLE; vv.dashboardShown = !away },
+        "photos" to { away -> vv.cover.set(away) },
+        "sleep by black" to { away -> vv.cover.setDark(away) },
+        "screen off" to { away -> vv.activityShown = !away },
+    )
+    private val closes = ways.keys.associateWith { Fate.CLOSED }
+    private val input = closes + mapOf("sleep by black" to Fate.HIDDEN, "screen off" to Fate.STAYS)
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private inline fun <reified V : View> one(): V = all(vv).filterIsInstance<V>().first()
+    private fun idle(ms: Long = 0) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
+
+    @Before fun dashboard() {
+        HaConfirmDialog.forget()
+        HaCodeDialog.lastShown = null
+        EnergyTip.close()
+        dev.glassworks.engine.vitro.ui.MdiIcons.init(activity)
+        store.putLocal(EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp"), lastChanged = 1.7e9))
+        store.putLocal(EntityState("input_datetime.day", "2026-12-24", mapOf("friendly_name" to "Day", "has_date" to true, "has_time" to false)))
+        store.putLocal(EntityState("todo.home", "1", mapOf("supported_features" to 127)))
+        vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.holdFirstBuildForStatesMs = 0
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN }, callService = { d, s, _, _ -> did += "$d.$s" })
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"path": "one", "cards": [
+            {"type": "tile", "entity": "light.lamp", "tap_action": {"action": "toggle", "confirmation": {"text": "Sure?"}}},
+            {"type": "entities", "entities": ["input_datetime.day"]}, {"type": "todo-list", "entity": "todo.home"}]}, {"path": "two", "cards": []}]}""")), null)
+        activity.setContentView(vv)
+        showWindow(activity.window.decorView)
+        idle()
+    }
+
+    @After fun forget() = HaConfirmDialog.forget()
+
+    private fun confirmation(): Open {
+        one<TileCardView>().performClick(); idle(500)
+        val d = HaConfirmDialog.lastShown!!; val v = HaConfirmDialog.lastView!!
+        return Open(d, { d.isShowing }) { v.confirmButton.performClick() }
+    }
+
+    private fun code(): Open {
+        HaCodeDialog.ask(ctx, "text", "Disarm", onCancel = { did += "cancel" }) { did += "code" }; idle(300)
+        val d = HaCodeDialog.lastShown!!; val v = HaCodeDialog.lastView!!
+        v.codeInput.setText("1234")
+        return Open(d, { d.isShowing }) { all(v).filterIsInstance<HaButton>().last().performClick() }
+    }
+
+    private fun date(): Open {
+        val f = one<DateTimeFields>()
+        f.open(LocalDate.of(2026, 12, 24)) { did += "date $it" }; idle(300)
+        val v = f.dialog!!.view!!
+        val d = ShadowDialog.getLatestDialog()
+        return Open(d, { d.isShowing }) { v.buttons["ui.common.ok"]!!.performClick() }
+    }
+
+    private fun todo(text: String?): Open {
+        val card = one<TodoListCardView>()
+        card.setItemsForTest(listOf(TodoItem("a", "Milk", false))); idle()
+        all(card).filterIsInstance<TodoItemRow>().first().performClick(); idle(300)
+        val e = card.editDialog!!; val v = e.view!!
+        if (text != null) v.summaryField.editor.setText(text)
+        idle(); did.clear()
+        val d = ShadowDialog.getLatestDialog()
+        return Open(d, { d.isShowing }) { if (e.view != null) v.saveButton.performClick() }
+    }
+
+    private fun color(): Open {
+        val d = showLightColorInput(ctx, 0xffff0000.toInt()) { did += "color" }; idle()
+        return Open(d, { d.isShowing }) { d.getButton(AlertDialog.BUTTON_POSITIVE).performClick() }
+    }
+
+    private fun popup(): Open = shadowOf(activity.application).latestPopupWindow.let { w -> Open(null, { w.isShowing }) }
+
+    /** Opens it afresh for each way, and leaves nothing of it behind for the next. */
+    private fun check(kind: String, fates: Map<String, Fate>, open: () -> Open) {
+        for ((how, away) in ways) {
+            val what = "$kind, $how"
+            did.clear()
+            val w = open()
+            assertTrue("$what: opened", w.showing())
+            away(true); idle(600)
+            val decor = w.dialog?.window?.decorView
+            when (fates.getValue(how)) {
+                Fate.CLOSED -> {
+                    assertFalse("$what: closed", w.showing())
+                    did -= "cancel"
+                    runCatching { w.press() }; idle(600)
+                    assertEquals("$what: sends nothing", emptyList<String>(), did)
+                }
+                Fate.HIDDEN -> {
+                    assertTrue("$what: kept", w.showing())
+                    assertEquals("$what: out of sight and out of reach", View.GONE, decor!!.visibility)
+                }
+                Fate.STAYS -> assertTrue("$what: stays", w.showing() && decor!!.visibility == View.VISIBLE)
+            }
+            away(false); idle(600)
+            assertEquals("$what: after", fates.getValue(how) != Fate.CLOSED, w.showing())
+            if (w.showing()) assertEquals("$what: in sight again", View.VISIBLE, decor!!.visibility)
+            w.dialog?.dismiss(); one<TodoListCardView>().editDialog?.close(); one<DateTimeFields>().dialog?.close(); idle(600)
+            HaConfirmDialog.forget()
+        }
+    }
+
+    @Test fun aConfirmationClosesEveryWay() = check("confirmation", closes, ::confirmation)
+    @Test fun aCodeClosesEveryWayAndCountsAsCancelled() {
+        check("code", closes, ::code)
+        did.clear()
+        code(); vv.cover.setDark(true)
+        assertEquals("a lock's control goes back", listOf("cancel"), did)
+        assertEquals("nothing typed is kept", "", HaCodeDialog.lastView?.codeInput?.text?.toString().orEmpty())
+    }
+    @Test fun aDateStaysOnlyThroughSleep() = check("date", input, ::date)
+    @Test fun aColorStaysOnlyThroughSleep() = check("color", input, ::color)
+    @Test fun aToDoStaysOnlyThroughSleep() = check("to-do", input) { todo(null) }
+
+    /** Its text would be lost: it's out of sight under the photos, and there again after. */
+    @Test fun aToDoWithUnsavedTextWaitsUnderThePhotosToo() {
+        check("unsaved to-do", input + ("photos" to Fate.HIDDEN)) { todo("Bread") }
+        val w = todo("Bread")
+        vv.cover.set(true); vv.cover.set(false); idle(600)
+        assertEquals("Bread", one<TodoListCardView>().editDialog!!.view!!.summaryField.text)
+        w.press(); idle()
+        assertTrue("and saves: $did", "update_item" in did)
+    }
+
+    @Test fun tooltipsAndTheCameraMenuCloseEveryWay() {
+        check("energy tip", closes) { EnergyTip.toggle(ctx, one<TileCardView>(), "Words"); idle(); popup() }
+        check("camera menu", closes) { CameraSnapshotMenu(ctx, "camera.a").show(one<TileCardView>()); idle(); popup() }
+        check("times tip", closes) {
+            val time = TextView(activity).apply { text = "Now" }
+            (one<TileCardView>().parent as ViewGroup).addView(time)
+            StateTimesTip(ctx, time).bind(store["light.lamp"]); idle(); time.performClick(); idle(); popup()
+        }
+    }
+
+    /** The panel sleeps by drawing black (the Mirror): the touch that wakes it lands on the black, never on what was open. */
+    @Test fun theTouchThatWakesASleepByBlackReachesNoWindow() {
+        for (open in listOf(::confirmation, ::code, ::date, ::color)) {
+            did.clear()
+            val w = open()
+            vv.cover.setDark(true)
+            assertTrue("no window to touch", !w.showing() || w.dialog!!.window!!.decorView.visibility == View.GONE)
+            did -= "cancel"
+            assertEquals(emptyList<String>(), did)
+            vv.cover.setDark(false); idle(600)
+            w.dialog!!.dismiss(); one<DateTimeFields>().dialog?.close(); idle(600)
+            HaConfirmDialog.forget()
+        }
+    }
+
+    /** What it asked may not hold any more when Home Assistant is back. */
+    @Test fun aQuestionDoesntOutliveTheConnection() {
+        for (ask in listOf<() -> Open>({
+            HaConfirmDialog.ask(ctx, HaConfirmDialog.Words("Sure?", "Turn off?", "Cancel", "OK"), onConfirm = { did += "confirmed" }, onDismiss = { did += "cancel" }); idle(500)
+            val d = HaConfirmDialog.lastShown!!; val v = HaConfirmDialog.lastView!!
+            Open(d, { d.isShowing }) { v.confirmButton.performClick() }
+        }, ::code)) {
+            did.clear()
+            val w = ask()
+            connection.toList().forEach { it(false) }; idle(600)
+            assertFalse("closed as it drops", w.showing())
+            connection.toList().forEach { it(true) }; idle(600)
+            runCatching { w.press() }; idle(600)
+            assertEquals(listOf("cancel"), did)
+            assertFalse(w.showing())
+            assertEquals("nothing listens on", 0, connection.size)
+        }
+    }
+
+    @Test fun noneOpensOverAHiddenDashboard() {
+        for ((how, away) in ways) if (how != "another view") {
+            did.clear()
+            val before = ShadowDialog.getShownDialogs().count { it.isShowing }
+            away(true); idle(600)
+            one<TileCardView>().performClick(); idle(500)
+            HaCodeDialog.ask(ctx, "text", "Disarm", onCancel = { did += "cancel" }) { did += "code" }
+            assertFalse(how, DatePickerDialog(ctx, null, {}).show())
+            EnergyTip.toggle(ctx, one<TileCardView>(), "Words"); idle(500)
+            assertEquals(how, before, ShadowDialog.getShownDialogs().count { it.isShowing })
+            assertFalse(how, EnergyTip.showing)
+            assertEquals("$how: a code nobody can enter is cancelled", listOf("cancel"), did)
+            away(false); idle(600)
+            assertEquals("$how: nor later", before, ShadowDialog.getShownDialogs().count { it.isShowing })
+            confirmation().dialog!!.dismiss()
+            HaConfirmDialog.forget(); idle(600)
+        }
+    }
+}

@@ -19,6 +19,8 @@ internal class DashboardCover(private val owner: VitroView) {
     var covered = false
         private set
 
+    fun setDark(dark: Boolean) {}
+
     /** The native cards wait now. */
     val resting: Boolean get() = covered && !owner.sheetOpen
 
