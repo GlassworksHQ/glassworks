@@ -339,15 +339,6 @@ class AssistPaneTest {
 
         p.dispatch(VoiceEvent.WakeDetected)
         assertEquals(listOf<Int?>(16_000), wakeSounds.map { it?.rate })
-        val rates = ArrayList<Int>()
-        val length = p.timerChime(object : AudioOutput {
-            override fun begin(rate: Int, width: Int, channels: Int) { rates += rate }
-            override fun write(pcm: ByteArray) {}
-            override fun end(onDone: () -> Unit) {}
-            override fun cancel() {}
-        })
-        assertEquals(listOf(22_050), rates)
-        assertEquals("the repeats wait for it", 100L, length)
 
         // Clearing one from Home Assistant leaves the other.
         val e = p.entities().associateBy { it.objectId }
@@ -355,8 +346,21 @@ class AssistPaneTest {
         e.getValue("wake_sound_url").command(ProtoMessage(ProtoWriter().string(2, "").toByteArray()))
         assertNull(p.wakeSound.sound)
         assertNotNull(p.timerSound.sound)
-        e.getValue("timer_sound_url").command(ProtoMessage(ProtoWriter().string(2, "").toByteArray()))
+
+        val rates = ArrayList<Int>()
+        val length = p.timerChime(object : AudioOutput {
+            override fun begin(rate: Int, width: Int, channels: Int) {
+                rates += rate
+                // The sound changes just as it starts to play.
+                e.getValue("timer_sound_url").command(ProtoMessage(ProtoWriter().string(2, "").toByteArray()))
+            }
+            override fun write(pcm: ByteArray) {}
+            override fun end(onDone: () -> Unit) {}
+            override fun cancel() {}
+        })
         assertNull(p.timerSound.sound)
+        assertEquals(listOf(22_050), rates)
+        assertEquals("the repeats wait for the sound that played", 100L, length)
     }
 
     // ---- settings
