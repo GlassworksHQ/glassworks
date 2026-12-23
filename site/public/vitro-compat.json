@@ -6796,7 +6796,8 @@
           },
           "chart_type": {
             "values": [
-              "line"
+              "line",
+              "bar"
             ]
           },
           "unit": "text",
