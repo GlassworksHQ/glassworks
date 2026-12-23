@@ -270,10 +270,10 @@ carry it.
   >
   > This product includes software developed at
   > The Apache Software Foundation (https://www.apache.org/).
-- **zrender** (the canvas library ECharts draws with: where thin lines meet whole pixels, how large its canvas is, a
-  slice's round corners and where a text may wrap, for the same charts). BSD-3-Clause, Copyright (c) 2017, Baidu Inc.
+- **zrender** (the canvas library ECharts draws with: where thin lines meet whole pixels, how large its canvas is, which
+  steps of a line are too short to draw, a slice's round corners and where a text may wrap, for the same charts). BSD-3-Clause, Copyright (c) 2017, Baidu Inc.
   (`LICENSES/BSD-3-Clause.txt`). Ported from https://github.com/ecomfe/zrender tag `6.1.0`, the version Home
-  Assistant's frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `EnergyDevicesChart.kt` and `ZrText.kt` of
+  Assistant's frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `ChartPen.kt`, `EnergyDevicesChart.kt` and `ZrText.kt` of
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/`, whose ported parts stay under BSD-3-Clause.
   zrender itself isn't in the app.
 - **Home Assistant's flow diagrams** (what an energy, power, water or gas flow is made of, where its nodes and links go, and how large

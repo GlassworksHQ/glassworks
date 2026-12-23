@@ -105,7 +105,7 @@ data class DashboardConfig(
 
 data class ViewConfig(
     val index: Int,
-    val title: String,
+    val title: String, // the config's, empty without one, as a subview's header is then ([tab] has its own words)
     val path: String?,
     val icon: String?,
     val type: String, // "masonry", "sections", "panel", "sidebar"
@@ -212,7 +212,7 @@ data class ViewConfig(
      * title, or [unnamed] (HA's "Unnamed view") when it has none.
      */
     fun tab(unnamed: () -> String): ViewTab {
-        val title = raw.optString("title", "").ifEmpty { null }
+        val title = title.ifEmpty { null }
         val both = icon != null && title != null && truthy(raw.opt("show_icon_and_title"))
         return when {
             both -> ViewTab(icon, title, title)
@@ -1242,7 +1242,7 @@ object LovelaceParser {
         val backgroundObj = raw.optJSONObject("background")
         return ViewConfig(
             index = index,
-            title = raw.text("title") ?: "View ${index + 1}",
+            title = raw.text("title").orEmpty(),
             path = raw.text("path"),
             icon = raw.text("icon"),
             type = inferredType,
