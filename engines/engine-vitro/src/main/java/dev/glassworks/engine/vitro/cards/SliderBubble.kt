@@ -21,6 +21,9 @@ import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 
+/** `_hideTooltip(500)`: how long a More Info slider's value stays after a key comes up. */
+internal const val BUBBLE_AFTER_KEY_MS = 500L
+
 /**
  * `ha-control-slider`'s tooltip (`tooltip-mode="interaction"`) on a More Info slider (#3655): the value beside the
  * slider while a finger drags it, or a key moves it and for half a second after. It stands to the slider's left, in a
