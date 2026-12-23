@@ -379,6 +379,8 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 |---|---|---|---|
 | `TILE_VERTICAL_ZERO_SIDE_PADDING` | 2026.6 | A vertical compact area card drops its 10 px side padding to 0 (`10px 0`) until 2026.8 restores 8 px | `cards/AreaCard.kt` |
 | `TILE_FIXED_INFO_HEIGHT` | 2026.8 | A vertical tile, compact area card, or Mushroom card drawn as one, sitting straight in a sections grid keeps a fixed-height info block so sibling tiles line up, and vertical compact area cards use 8 px side padding (`10px var(--ha-space-2)`) | `cards/TileCard.kt`, `cards/AreaCard.kt`, `cards/MushroomTileLayout.kt` |
+| `LIGHT_GROUP_MEMBER_COLOR` | 2026.11 | A light group's members have a color slider while the group's More Info is in color mode; before, no control | `cards/MoreInfoMembers.kt` |
+| `STATE_BADGE_PICTURE_CORNERS` | 2026.11 | An entity's picture in a More Info row has the theme's picture corners (12 px); before, it's a circle | `cards/MoreInfoBadge.kt` |
 | `DEFAULT_NAME_FROM_REGISTRY` | 2026.11 | A button-card without a `name` is named from the device and entity registries, so an entity with an area of its own drops its device's name; before, its friendly name | `cards/ButtonCardText.kt` |
 | `GRAPH_DOWN_SAMPLING` | 2026.12 | A line chart keeps a frame's last value when the next point is more than a frame away, and the sensor card's graph holds a quiet stretch flat | `cards/HistoryGraphCard.kt`, `cards/StatisticsGraphCard.kt`, `cards/MoreInfoHistory.kt`, `cards/GraphFooterView.kt` (through `HaGraph`) |
 | `TIMELINE_DOWN_SAMPLING` | 2026.12 | A run of short states on a timeline never disappears into the state next to it | `cards/HistoryCharts.kt` |

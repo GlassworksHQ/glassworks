@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -16,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -51,7 +53,14 @@ internal class GroupButton(
  * `--disabled-text-color`, and sends nothing. The group is a flex row: its first button on the right in a right-to-left
  * page ([MirrorLinearLayout], #3104).
  */
-internal class ButtonGroup(private val ctx: VitroCardContext, private val noStretch: Boolean = false, private val lineIcons: Boolean = false) : MirrorLinearLayout(ctx.context) {
+internal class ButtonGroup(
+    private val ctx: VitroCardContext,
+    private val noStretch: Boolean = false,
+    private val lineIcons: Boolean = false,
+    private val guardTap: Boolean = false,
+    private val absorbDisabled: Boolean = false,
+    private val solidActive: Boolean = false,
+) : MirrorLinearLayout(ctx.context) {
     private var keys: List<String>? = null
     private val views = ArrayList<Pair<FrameLayout, MdiIconView>>()
     private var current: List<GroupButton> = emptyList()
@@ -129,6 +138,7 @@ internal class ButtonGroup(private val ctx: VitroCardContext, private val noStre
                     VitroAccess.role(this, A11yRole.BUTTON)
                     addView(icon, FrameLayout.LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
                     setGuardedClickListener { v -> if (v.isEnabled) current.getOrNull(i)?.takeIf { !it.disabled }?.onTap?.invoke() }
+                    if (guardTap) ActionGestures.guardTap(this)
                 }
                 addView(box, LayoutParams(0, MATCH_PARENT, 1f).apply { if (i > 0) marginStart = ctx.px(12f) })
                 views += box to icon
@@ -138,12 +148,19 @@ internal class ButtonGroup(private val ctx: VitroCardContext, private val noStre
             val (box, icon) = views[i]
             box.contentDescription = b.label
             box.isEnabled = !b.disabled
-            box.isClickable = !b.disabled
+            box.isClickable = absorbDisabled || !b.disabled
             if (b.activeColor != null || previous.getOrNull(i)?.activeColor != null) {
                 val color = b.activeColor ?: ctx.theme.color("disabled-color")
-                (box.background as GradientDrawable).setColor(CardSurface.withAlpha(color, 0.2f))
+                val alpha = if (solidActive && b.activeColor != null) 1f else 0.2f
+                (box.background as GradientDrawable).setColor(CardSurface.withAlpha(color, alpha))
             }
-            icon.setIcon(b.icon, b.activeColor ?: if (b.disabled) ctx.theme.disabledTextColor else ctx.theme.primaryTextColor)
+            val iconColor = when {
+                solidActive && b.activeColor != null -> Color.WHITE
+                b.activeColor != null -> b.activeColor
+                b.disabled -> ctx.theme.disabledTextColor
+                else -> ctx.theme.primaryTextColor
+            }
+            icon.setIcon(b.icon, iconColor)
             if (i == restoreFocus && box.isEnabled) box.requestFocus()
         }
     }

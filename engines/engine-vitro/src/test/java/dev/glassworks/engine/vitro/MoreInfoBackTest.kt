@@ -1,0 +1,105 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/** The way back from a dialog opened in another's, a group's member (`_parentEntityIds` in ha-more-info-dialog, #3703). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h1280dp-port-mdpi")
+class MoreInfoBackTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val view by lazy { VitroView(activity, store, 0xFF000000.toInt()).also { it.useTestSession(testSession(store)); activity.setContentView(it) } }
+    private val back get() = HaText.ui("ui.dialogs.more_info_control.back_to_info")
+    private val close get() = HaText.ui("ui.common.close")
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun idle() = ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+
+    private fun open(id: String) {
+        if (store[id] == null) store.putLocal(EntityState(id, "on", mapOf("friendly_name" to id, "supported_color_modes" to listOf("brightness"), "brightness" to 128)))
+        view.openMoreInfo(id)
+        idle()
+    }
+
+    private val sheet: MoreInfoSheet get() = view.openSheet!!
+
+    /** The entity the dialog shows, by its pane title. */
+    private fun shows(id: String) = assertEquals(id, all(sheet).filterIsInstance<android.widget.TextView>().first { it.isShown && it.text.startsWith("light.") }.text.toString())
+    private fun button(label: String) = all(sheet).single { it.isShown && it.isClickable && it.contentDescription == label }
+    private fun has(label: String) = all(sheet).any { it.isShown && it.isClickable && it.contentDescription == label }
+
+    @Test fun theArrowGoesBackOneLevelAtATime() {
+        open("light.house")
+        assertTrue(has(close))
+        open("light.floor")
+        open("light.lamp")
+        shows("light.lamp")
+        assertTrue(has(back) && !has(close))
+        button(back).performClick()
+        idle()
+        shows("light.floor")
+        button(back).performClick()
+        idle()
+        shows("light.house")
+        assertTrue(has(close) && !has(back))
+        button(close).performClick()
+        idle()
+        assertNull(view.openSheet)
+        assertEquals("one at a time", 0, all(view).filterIsInstance<MoreInfoSheet>().size)
+    }
+
+    @Test fun theSameEntityAgainIsNoStep() {
+        open("light.house")
+        open("light.lamp")
+        open("light.lamp")
+        assertEquals(listOf("light.house"), sheet.parents)
+    }
+
+    @Test fun closingForgetsTheWayBack() {
+        open("light.house")
+        open("light.lamp")
+        // The back key closes the dialog, as the browser's back does Home Assistant's.
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) sheet.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BACK))
+        idle()
+        assertNull(view.openSheet)
+        open("light.lamp")
+        assertEquals(emptyList<String>(), sheet.parents)
+        assertTrue(has(close))
+    }
+
+    @Test fun historyIsLeftBeforeTheEntityIs() {
+        open("light.house")
+        open("light.lamp")
+        button(HaText.ui("ui.dialogs.more_info_control.history")).performClick()
+        idle()
+        button(back).performClick()
+        idle()
+        shows("light.lamp")
+        assertTrue("the arrow to the group", has(back))
+        button(back).performClick()
+        idle()
+        shows("light.house")
+    }
+}

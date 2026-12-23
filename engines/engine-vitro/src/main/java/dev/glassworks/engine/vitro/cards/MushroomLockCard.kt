@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
@@ -35,7 +36,10 @@ class MushroomLockCardView(ctx: VitroCardContext, config: CardConfig) : Mushroom
     init {
         // lock-card.ts:113-120: the actions are always drawn (`hasControls` is true), even with no button shown.
         val row = controlRow()
-        buttons.forEach { addCell(row, it) }
+        buttons.forEach {
+            ActionGestures.guardTap(it)
+            addCell(row, it)
+        }
         start()
     }
 

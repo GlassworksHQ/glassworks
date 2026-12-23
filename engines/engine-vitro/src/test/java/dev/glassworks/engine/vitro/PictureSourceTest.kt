@@ -49,7 +49,7 @@ class PictureSourceTest {
         return "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
 
-    private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) = store.putLocal(EntityState(id, state, mapOf(*attrs)))
+    private fun put(id: String, state: String, attrs: Map<String, Any?> = emptyMap()) = store.putLocal(EntityState(id, state, attrs))
 
     private fun card(json: String) = PictureCardView(testContext(activity, store), LovelaceParser.parseCard(JSONObject(json)))
         .also { activity.setContentView(it) }
@@ -119,12 +119,12 @@ class PictureSourceTest {
     @Test
     fun anImageEntityShowsItsOwnPictureNotTheCardsImage() {
         for (type in listOf("picture-entity", "picture-glance")) {
-            put("image.door", "2026-12-22T00:00:00+00:00", "access_token" to "t1")
+            put("image.door", "2026-12-22T00:00:00+00:00", mapOf("access_token" to "t1"))
             val card = card("""{"type": "$type", "entity": "image.door", "image": "${png(Color.RED)}", "entities": []}""")
             idleMainLooper()
             assertEquals(type, "/api/image_proxy/image.door?token=t1&state=2026-12-22T00:00:00+00:00", card.pictureForTests)
             // A new picture keeps the token: its new state is what asks for it.
-            put("image.door", "2026-12-22T01:00:00+00:00", "access_token" to "t1")
+            put("image.door", "2026-12-22T01:00:00+00:00", mapOf("access_token" to "t1"))
             idleMainLooper()
             assertEquals(type, "/api/image_proxy/image.door?token=t1&state=2026-12-22T01:00:00+00:00", card.pictureForTests)
         }
@@ -132,7 +132,7 @@ class PictureSourceTest {
 
     @Test
     fun aCameraImageComesBeforeAnImageEntity() {
-        put("image.door", "2026-12-22T00:00:00+00:00", "access_token" to "t1")
+        put("image.door", "2026-12-22T00:00:00+00:00", mapOf("access_token" to "t1"))
         put("camera.back", "idle")
         val card = card("""{"type": "picture-glance", "entity": "image.door", "camera_image": "camera.back", "entities": []}""")
         assertEquals("camera.back", card.cameraForTests)
@@ -145,14 +145,14 @@ class PictureSourceTest {
         store.markSnapshot(emptySet())
         val card = card("""{"type": "picture-glance", "entity": "image.gone", "image": "${png(Color.RED)}", "entities": []}""")
         assertEquals(Color.RED, awaitColor(card))
-        put("image.gone", "2026-12-22T00:00:00+00:00", "access_token" to "t1")
+        put("image.gone", "2026-12-22T00:00:00+00:00", mapOf("access_token" to "t1"))
         idleMainLooper()
         assertEquals("its own once HA has it", "/api/image_proxy/image.gone?token=t1&state=2026-12-22T00:00:00+00:00", card.pictureForTests)
     }
 
     @Test
     fun aPersonsPictureComesAfterTheCardsImage() {
-        put("person.sam", "home", "entity_picture" to png(Color.GREEN))
+        put("person.sam", "home", mapOf("entity_picture" to png(Color.GREEN)))
         assertEquals(Color.RED, awaitColor(card("""{"type": "picture-entity", "entity": "person.sam", "image": "${png(Color.RED)}"}""")))
         assertEquals(Color.GREEN, awaitColor(card("""{"type": "picture-entity", "entity": "person.sam"}""")))
     }

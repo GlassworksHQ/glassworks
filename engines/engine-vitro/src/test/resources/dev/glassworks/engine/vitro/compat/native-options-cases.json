@@ -1463,6 +1463,8 @@
       "card": {"type": "markdown", "content": "{% include 'a.jinja' %}", "name": "A"} },
     { "what": "#3682: a markdown template that imports with context may read config", "route": "frontend",
       "card": {"type": "markdown", "content": "{% import 'a.jinja' as a with context %}", "name": "A"} },
+    { "what": "#3680: an action of a line break alone is a text like any other", "route": "native",
+      "card": {"type": "button", "entity": "light.a", "tap_action": "\n"} },
     { "what": "#3682: a markdown macro imported with context over two lines may read config", "route": "frontend",
       "card": {"type": "markdown", "content": "{% from 'a.jinja' import label with\n  context %}{{ label() }}", "name": "A"} },
     { "what": "#3682: a markdown template that extends another may read config", "route": "frontend",

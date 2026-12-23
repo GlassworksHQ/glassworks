@@ -655,13 +655,17 @@ class VitroView(
         localeRebuilds++
         // An open More Info sheet built its words once: it opens again in the new language.
         val reopen = moreInfoEntityId?.takeIf { moreInfo != null }
+        val parents = moreInfo?.parents
         // HA's page re-renders in place: the view stays where it was scrolled.
         val scrolledTo = currentScroll()?.scrollY ?: 0
         closeMoreInfo()
         dropBuiltViews(keepIslands = false)
         dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
         if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
-        reopen?.let { openMoreInfo(it) }
+        reopen?.let {
+            backToParents = parents
+            openMoreInfo(it)
+        }
     }
 
     fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
@@ -733,8 +737,12 @@ class VitroView(
 
     internal fun backFromMoreInfo() = moreInfo?.exitCameraFullscreen() == true || closeMoreInfo()
 
+    /** The parents of the dialog about to open, when it's one the user goes back to ([MoreInfoSheet.parents]). */
+    private var backToParents: List<String>? = null
+
     fun closeMoreInfo(): Boolean {
         moreInfoRequest++
+        backToParents = null
         val sheet = moreInfo ?: return false
         moreInfo = null
         sheet.dismiss()
@@ -809,12 +817,16 @@ class VitroView(
     }
 
     private fun showMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?) {
+        // `_handleMoreInfoEvent`: opened from a dialog (a group's member), that one is a step back from this.
+        val before = moreInfo
+        val parents = backToParents ?: before?.let { it.parents + listOfNotNull(moreInfoEntityId?.takeIf { id -> id != entityId }) }.orEmpty()
+        moreInfo = null
         closeMoreInfo()
         moreInfoEntityId = entityId
         // HA's dialogs live outside the view: a view's `theme` never reaches them, the user's theme does (#885).
         val theme = ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)
         // Its fonts are the user theme's too, as a view's cards get their own theme's.
-        val cardCtx = cardContext(theme, viewIndex = -1)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return
+        val cardCtx = cardContext(theme, viewIndex = -1)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return before?.dismiss() ?: Unit
         var sheetRef: MoreInfoSheet? = null
         // A sheet that throws as it's built or opened (it guards itself once open, MoreInfoGuardFrame) opens nothing:
         // it's reported as a card's failure is, and the dashboard stays as it was.
@@ -829,6 +841,11 @@ class VitroView(
             }
             sheetRef = sheet
             sheet.trace = trace
+            sheet.parents = parents
+            sheet.onParent = {
+                backToParents = parents.dropLast(1)
+                openMoreInfo(parents.last())
+            }
             // What only HA's dialog has (an Activity entry's detail): its dialog, on the same view, over this one.
             if (onMoreInfoInFrontend != null) sheet.inFrontend = { id, moreInfoView, reason ->
                 val shown = dashboard?.views?.getOrNull(currentViewIndex)
@@ -849,6 +866,9 @@ class VitroView(
             if (moreInfo === sheetRef) moreInfo = null
             moreInfoEntityId = null
             blockDashboardFocus(false)
+        } finally {
+            // Last, so that what this one follows too (the member that was tapped) stays all along.
+            before?.dismiss()
         }
     }
 

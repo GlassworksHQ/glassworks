@@ -482,6 +482,21 @@ class EntityStore {
     }
 
     /**
+     * Nothing follows [ids] any more: their states go, and whether Home Assistant has them is unknown again. Unlike a
+     * removal, a card that asks for one later waits for it, and never says there's no such entity. Any thread.
+     */
+    fun forget(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        while (true) {
+            val current = snapshot.get()
+            val known = current.filter
+            if (known.isNullOrEmpty() || snapshot.compareAndSet(current, Snapshot(current.owner, (known - ids).ifEmpty { null }))) break
+        }
+        val gone = ids.filterTo(LinkedHashSet()) { removeDelivered(it) != null }
+        if (gone.isNotEmpty()) dispatch(gone)
+    }
+
+    /**
      * Bumped by each [renotifyAll]: HA's names, icons and translations changed without a new state object, so a view
      * that wasn't listening then (detached) tells it from the state alone by this ([buildBadge]).
      */

@@ -93,7 +93,8 @@ internal class LogbookUsersFeed(private val ctx: VitroCardContext, private val o
             personWatches += ctx.store.subscribe(id) { _ ->
                 ctx.main.post { if (gen == generation && refresh()) onChange() }
             }
-            if (ctx.store[id] == null) ctx.watchEntity(id)
+            // Asked for even with a state: a dialog may have brought it, and takes it along when it closes.
+            ctx.watchEntity(id)
         }
     }
 }

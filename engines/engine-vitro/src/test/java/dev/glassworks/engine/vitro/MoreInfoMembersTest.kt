@@ -250,4 +250,12 @@ class MoreInfoMembersTest {
         val tile = all(sheet).filterIsInstance<TileCardView>().single()
         assertEquals("grid", tile.cardContext.cardLayout)
     }
+
+    @Test fun before202611ALightHasNoControlWhileTheGroupIsInColorMode() {
+        val hue = EntityState("light.a", "on", mapOf("supported_color_modes" to listOf("hs"), "brightness" to 128))
+        assertEquals("light-color", MoreInfoMembers.feature(hue, MoreInfoMembers.COLOR))
+        assertNull(MoreInfoMembers.feature(hue, MoreInfoMembers.COLOR, memberColor = false))
+        assertEquals("light-brightness", MoreInfoMembers.feature(hue, MoreInfoMembers.BRIGHTNESS, memberColor = false))
+    }
+
 }
