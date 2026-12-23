@@ -625,6 +625,7 @@
  "ui.panel.lovelace.editor.features.types.valve-position-favorite.label": "Valve favorite positions",
  "ui.panel.lovelace.editor.menu.open": "Open dashboard menu",
  "ui.panel.lovelace.editor.section.default_section_title": "New section",
+ "ui.panel.lovelace.editor.view.panel_mode.warning_multiple_cards": "This view contains more than one card, but a panel view can only show 1 card.",
  "ui.panel.lovelace.menu.add": "Add to Home Assistant",
  "ui.panel.lovelace.menu.add_device_or_integration": "Add device or integration",
  "ui.panel.lovelace.menu.add_person": "Add person",
