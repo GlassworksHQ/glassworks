@@ -156,7 +156,8 @@ class TileNativeOptionsTest {
         }
         val t = android.os.SystemClock.uptimeMillis()
         val y = slider.height / 2f
-        slider.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, slider.width * 0.9f, y, 0))
+        slider.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, slider.width * 0.5f, y, 0))
+        slider.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 50, android.view.MotionEvent.ACTION_MOVE, slider.width * 0.9f, y, 0))
         assertEquals("the drag is live: it shows 90 %", 90f, shown(), 1f)
         // The fan goes unavailable mid-drag: the slider is disabled and the drag's up never arrives.
         store.putLocal(fan(10.0, 20, state = "unavailable"))

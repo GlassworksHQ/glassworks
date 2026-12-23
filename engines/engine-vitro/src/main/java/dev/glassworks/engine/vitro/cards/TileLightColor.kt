@@ -29,7 +29,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal val LIGHT_COLOR_MODES = setOf("hs", "xy", "rgb", "rgbw", "rgbww")
@@ -143,9 +142,7 @@ internal class TileLightColor(
 
         private var reported: Float? = null
         private var value = 0f
-        private var down: Float? = null
         private var start = 0f
-        private var panning = false
         private val gradient = Paint(Paint.ANTI_ALIAS_FLAG)
         private val translation = Matrix()
         private var shaderSpan = 0f
@@ -158,6 +155,8 @@ internal class TileLightColor(
 
         init {
             SliderAccess.install(this)
+            // ha-control-slider; the hue's ha-control-scrubber doesn't.
+            if (!isHue) SliderAccess.lockSheet(this)
             contentDescription = if (isHue) HaText.ui("ui.card.light.hue") else HaText.ui("ui.card.light.saturation")
             setOnClickListener {
                 if (isEnabled && this !== expanded) {
@@ -173,9 +172,9 @@ internal class TileLightColor(
             isEnabled = enabled
             if (!enabled) {
                 access.cancel()
-                cancelDrag()
+                touch.stop()
             }
-            if (down == null && !access.editing) value = next ?: 0f
+            if (!touch.sliding && !access.editing) value = next ?: 0f
             invalidate()
         }
 
@@ -230,50 +229,38 @@ internal class TileLightColor(
             if (!gainFocus) access.cancel()
         }
 
-        private fun cancelDrag() {
-            if (down == null) return
-            down = null
-            parent?.requestDisallowInterceptTouchEvent(false)
-            finish(null)
-        }
-
         // ha-control-scrubber pans the spectrum under a fixed window. Taps instead move the window
         // to the tapped color. ha-control-slider uses the absolute position for both gestures.
-        private fun at(x: Float, origin: Float): Float {
+        private fun at(x: Float, panning: Boolean): Float {
             if (!isHue) {
                 val fraction = (x / width.coerceAtLeast(1)).coerceIn(0f, 1f)
                 return (if (mirrored) 1f - fraction else fraction) * 100f
             }
-            val offset = if (panning) origin - x else x - center.toFloat()
+            val offset = if (panning) touch.downX - x else x - center.toFloat()
             return ((start + offset * 360f / trackWidth) % 360f + 360f) % 360f
         }
+
+        private val touch: SliderTouch = SliderTouch(
+            this, ctx.dp,
+            slide = { x -> panned = true; preview(at(x, true)) },
+            drop = { x ->
+                val result = at(x, panned).roundToInt()
+                finish(if (isHue) result % 360 else result)
+            },
+            cancel = { finish(null) },
+        )
+        /** The touch slid, rather than tapped. */
+        private var panned = false
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (!isEnabled) return true
             if (this !== expanded) return super.onTouchEvent(event)
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                down = event.x
+                touch.stop()
                 start = value
-                panning = false
-                if (!isHue) parent?.requestDisallowInterceptTouchEvent(true)
+                panned = false
             }
-            val origin = down ?: return false
-            when (event.actionMasked) {
-                MotionEvent.ACTION_CANCEL -> cancelDrag()
-                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                    if (!panning && abs(event.x - origin) > 10f * ctx.dp) {
-                        panning = true
-                        parent?.requestDisallowInterceptTouchEvent(true)
-                    }
-                    if (panning || !isHue) preview(at(event.x, origin))
-                }
-                MotionEvent.ACTION_UP -> {
-                    down = null
-                    parent?.requestDisallowInterceptTouchEvent(false)
-                    val result = at(event.x, origin).roundToInt()
-                    finish(if (isHue) result % 360 else result)
-                }
-            }
+            touch.on(event)
             return true
         }
 
