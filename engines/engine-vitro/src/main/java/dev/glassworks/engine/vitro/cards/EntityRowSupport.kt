@@ -164,6 +164,9 @@ internal object EntityRowSupport {
         else -> false
     }
 
+    /** What `ha-entity-toggle` calls its switch. */
+    fun toggleLabel(name: CharSequence?): String = haUi("ui.components.entity.entity-toggle.toggle", "Toggle {name}", "name" to name)
+
     /** `ha-entity-toggle.ts:18`: checked when defined and not in `STATES_OFF`, `unavailable`, or `unknown`. */
     fun isToggleChecked(s: EntityState?): Boolean =
         s != null && s.state !in STATES_OFF && s.state != "unavailable" && s.state != "unknown"

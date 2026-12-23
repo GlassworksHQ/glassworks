@@ -238,7 +238,7 @@ data class EntityRowConfig(
                     if (item.str("attribute") == null) return errorRow("Attribute not specified", item)
                     entityRowConfig(id, item, name, nameSpec, icon, "attribute")
                 }
-                SLIDER_ROW -> item.str("entity")?.let { entityRowConfig(it, item, name, nameSpec, icon, type) }
+                SLIDER_ROW -> item.str("entity")?.let { entityRowConfig(it, item, name, nameSpec, icon, type) } ?: errorRow("No entity specified.", item)
                 "simple-entity", "toggle-entity" -> {
                     // hui-simple-entity-row / hui-toggle-entity-row don't throw on missing `entity`;
                     // `hass.states[config.entity]` is undefined -> `<hui-warning>Entity not found</hui-warning>`.

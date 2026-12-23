@@ -114,7 +114,7 @@ internal class SliderRowView(
             slider.show(r.min, r.max, r.step, r.value, name()) { v -> model.said(s, v, degrees()) }
         }
         switch?.apply {
-            contentDescription = "Toggle ${name()}"
+            contentDescription = EntityRowSupport.toggleLabel(name())
             setOn(EntityRowSupport.isToggleChecked(s))
             isEnabled = s?.state != "unavailable"
         }

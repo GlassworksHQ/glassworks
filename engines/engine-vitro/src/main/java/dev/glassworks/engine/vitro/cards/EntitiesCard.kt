@@ -441,7 +441,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                         val showSwitch = EntityRowSupport.showsSwitch(ctx.store, mode, s)
                         if (dynamicSwitch) row.setSwitchVisible(showSwitch)
                         if (showSwitch && switchView != null) {
-                            switchView.contentDescription = "Toggle ${row.accessibleName}"
+                            switchView.contentDescription = EntityRowSupport.toggleLabel(row.accessibleName)
                             switchView.setOn(EntityRowSupport.isToggleChecked(s))
                             switchView.isEnabled = s?.state != "unavailable"
                             if (dynamicSwitch) stopTickers()
@@ -577,7 +577,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 control?.empty?.let { row.empty = it(s) }
                 row.bindName(nameView, rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
-                switchView?.contentDescription = "Toggle $spokenName"
+                switchView?.contentDescription = EntityRowSupport.toggleLabel(spokenName)
                 // A row that doesn't show its name still says it: it's a control of its own.
                 if (control != null) row.contentDescription = spokenName.takeIf { control.hidesName(s) }
                 if (control != null && !control.hideName) row.hideName(control.hidesName(s), nameBox, control.view)
