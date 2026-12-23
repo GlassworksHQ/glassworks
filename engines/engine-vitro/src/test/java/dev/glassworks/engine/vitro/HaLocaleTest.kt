@@ -92,7 +92,7 @@ class HaLocaleTest {
         // Home Assistant's settings name another one: the next date is written in it.
         HaLocale.applyConfig(JSONObject().put("time_zone", "Asia/Tokyo"))
         assertEquals("Asia/Tokyo", HaLocale.timeZone(server).id)
-        assertEquals("6:07", HaFormat.formatTime24h(evening, server))
+        assertEquals("06:07", HaFormat.formatTime24h(evening, server))
 
         // Another connection: nothing of the last one's.
         HaLocale.reset()
