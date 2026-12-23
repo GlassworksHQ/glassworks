@@ -154,6 +154,49 @@ class MushroomLooksTest {
         assertEquals(100f, height("a\\nb\\nc\\nd").toFloat(), 2f)
     }
 
+    /** GeckoView at 1.5x (case mushroom-template-multiline): lines 21.6 px apart, their baselines on whole px, and words that stay whole. */
+    @Config(qualifiers = "hdpi")
+    @Test fun manyLinesSitWhereGeckoViewHasThem() {
+        val options = """, "primary": "Bins", "secondary": "Paper on Monday\nGlass on Tuesday\nGarden on Friday", "multiline_secondary": true"""
+        fun at(width: Int): Pair<TileCardView, TextView> {
+            val card = template(options)
+            repeat(2) {
+                card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+                idleMainLooper()
+            }
+            return card to card.mushroom!!.secondary
+        }
+        fun top(card: View, v: View): Int { var y = 0; var c: View? = v; while (c != null && c !== card) { y += c.top; c = c.parent as? View }; return y }
+        fun baselines(card: View, v: TextView) = (0 until v.lineCount).map { top(card, v) + v.layout.getLineBaseline(it) }
+        val (wide, three) = at(498)
+        assertEquals(listOf(65, 87, 108), baselines(wide, three))
+        assertEquals("Bins", listOf(38), baselines(wide, wide.mushroom!!.primary))
+        assertEquals(127f, wide.height.toFloat(), 1f)
+        val (middle, six) = at(237)
+        assertEquals("Paper on\nMonday\nGlass on\nTuesday\nGarden on\nFriday", six.text.toString())
+        assertEquals(listOf(65, 87, 108, 130, 151, 173), baselines(middle, six))
+        assertEquals(192f, middle.height.toFloat(), 1f)
+        val (narrow, nine) = at(107)
+        assertEquals("a line a word", 9, nine.lineCount)
+        assertEquals("P o M G o T G o F", nine.text.toString().split("\n").joinToString(" ") { it.take(1) })
+        assertEquals("257 px", 257f, narrow.height.toFloat(), 1f)
+        assertEquals("the whole for TalkBack", "Paper on Monday\nGlass on Tuesday\nGarden on Friday", nine.contentDescription.toString())
+    }
+
+    /** The slider is stopped as the cover's new state is drawn: the text is that state's. */
+    @Test fun aCoverThatGoesAwayWhileYouDragSaysSo() {
+        put("cover.a", "open", "supported_features" to 4, "current_position" to 20)
+        val view = card("""{"type": "custom:mushroom-cover-card", "entity": "cover.a", "show_position_control": true}""", build = ::MushroomCoverCardView)
+        val slider = view.slider()
+        for ((action, x) in listOf(MotionEvent.ACTION_DOWN to 0f, MotionEvent.ACTION_MOVE to slider.width * 0.6f)) {
+            MotionEvent.obtain(0, 20, action, x, 5f, 0).let { slider.dispatchTouchEvent(it); it.recycle() }
+        }
+        assertTrue("${view.texts()}", "Open ⸱ 60%" in view.texts())
+        put("cover.a", "unavailable", "supported_features" to 4)
+        assertTrue("${view.texts()}", view.texts().any { "navailable" in it } && view.texts().none { it.startsWith("Open") })
+    }
+
     @Test fun theBadgesTextIsHomeAssistantsRem() {
         val badge = template(""", "primary": "Mail", "badge_text": "3"""").all().filterIsInstance<TextView>().single { it.text.toString() == "3" }
         assertEquals("0.8 of 14 px", 11.2f, badge.textSize, 0.05f)

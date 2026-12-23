@@ -19,8 +19,6 @@ import android.text.TextUtils
 import android.view.View
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
-import dev.glassworks.engine.vitro.data.HaDuration
-import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
@@ -193,57 +191,8 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         else -> null
     }
 
-    /**
-     * `formatEntityStateToParts` as (`valueFromParts`, `unitFromParts`). On HA's numeric path (a unit, a state class, a
-     * number domain or a numeric sensor class) it's the number as HA formats it, or the state as it is when it isn't
-     * one ("standby" with a unit of W: "standby" and "W"), and its unit. A duration is its formatted time alone, and
-     * money is its amount and currency symbol, apart (`style: currency`). Off that path it's the state, no unit.
-     */
-    private fun parts(s: EntityState): Pair<String, String?> {
-        if (!s.numericDisplay) return s.plainState() to null
-        if (s.deviceClass == "duration") s.unit?.let { u -> HaDuration.format(s.state, u, HaDisplay.displayPrecision(s.entityId)) }?.let { return it to null }
-        if (s.deviceClass == "monetary") money(s)?.let { return it }
-        return EntityCardView.stateValue(s) to s.unit
-    }
-
-    /**
-     * A monetary state's amount and currency symbol as HA's `formatNumberToParts` gives them (`style: currency`, at least
-     * 2 decimals, at most 2 whatever the locale's own currency has, the display precision when it has one), in the user's
-     * number format (`numberFormatToLocale`): "12.50" and "$" for 12.5 USD, "12,50" and "$" with `decimal_comma`. The
-     * value is every part but the currency, trimmed (`valueFromParts`); Infinity has no value part (MONETARY_TYPE_MAP
-     * drops "infinity"). Intl takes the code in any case ("usd"). A state that isn't a number is one literal part: the
-     * state, no unit ("n/a"). Null when the unit isn't a currency code, where HA's Intl throws and it falls back to the
-     * plain number and unit.
-     */
-    private fun money(s: EntityState): Pair<String, String?>? {
-        val locale = HaLocale.current
-        val number = HaFormat.jsNumber(s.state) ?: return s.state to null
-        return runCatching {
-            // `none`: en-US without grouping.
-            val none = locale.numberFormat == "none"
-            val tag = if (none) "en-US" else HaFormat.numberLocale(locale) ?: HaFormat.systemTag()
-            val format = java.text.NumberFormat.getCurrencyInstance(Locale.forLanguageTag(tag))
-            format.currency = java.util.Currency.getInstance(s.unit?.uppercase(Locale.ROOT))
-            if (none) format.isGroupingUsed = false
-            // Intl rounds half away from zero.
-            format.roundingMode = java.math.RoundingMode.HALF_UP
-            val precision = HaDisplay.displayPrecision(s.entityId)
-            format.minimumFractionDigits = precision ?: 2
-            format.maximumFractionDigits = precision ?: 2
-            val amount: Any = HaFormat.jsTrim(s.state).toBigDecimalOrNull() ?: number
-            val parts = format.formatToCharacterIterator(amount)
-            val value = StringBuilder()
-            val symbol = StringBuilder()
-            var c = parts.first()
-            while (c != java.text.CharacterIterator.DONE) {
-                if (java.text.NumberFormat.Field.CURRENCY in parts.attributes.keys) symbol.append(c) else value.append(c)
-                c = parts.next()
-            }
-            val infinity = (format as? java.text.DecimalFormat)?.decimalFormatSymbols?.infinity
-            val shown = if (number.isInfinite() && infinity != null) value.toString().replace(infinity, "") else value.toString()
-            HaFormat.jsTrim(shown) to symbol.toString()
-        }.getOrNull()
-    }
+    /** `formatEntityStateToParts` as (`valueFromParts`, `unitFromParts`). */
+    private fun parts(s: EntityState): Pair<String, String?> = s.stateParts().let { it.value to it.unit }
 
     /**
      * The name under the badge: `name` (`null`: none), else `hass.formatEntityName(stateObj)`: the registry's name links

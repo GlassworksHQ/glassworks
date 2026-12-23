@@ -734,8 +734,6 @@ class ThemeResolverTest {
         }
         // The simple parts of a complex rule still apply.
         assertEquals(argb(0xFF000000), ThemeResolver.parseCardMod(mapOf("card-mod-card" to complex[0])).backgroundColor)
-        // Complex rules in the -yaml variable count too.
-        assertTrue(ThemeResolver.parseCardMod(mapOf("card-mod-card-yaml" to complex[1])).hasComplexSelectors)
         assertFalse(ThemeResolver.parseCardMod(mapOf("card-mod-card" to "ha-card { background: #000000; }")).hasComplexSelectors)
     }
 
@@ -1140,10 +1138,11 @@ class ThemeResolverTest {
         assertEquals("a theme that isn't there", own, radius("""{"card-mod-theme": "gone", $css}"""), 0f)
         assertEquals("another theme's", 5f, radius("""{"card-mod-theme": "other", $css}""", other), 0f)
         assertEquals("another theme without a style", own, radius("""{"card-mod-theme": "other", $css}""", """, "other": {}"""), 0f)
-        val yaml = """"card-mod-card-yaml": "ha-card { border-width: 7px; }""""
+        val yaml = """"card-mod-card-yaml": ".: |\\n  ha-card { border-width: 7px; }\\nha-tile-icon$: |\\n  .x { color: red; }""""
         val both = ThemeResolver.resolve(catalog("""{"themes": {"t": {"card-mod-theme": "t", $css, $yaml}}}"""), true, "t")
         assertEquals("the YAML form alone", own, both.cardBorderRadiusDp, 0f)
         assertEquals(7f, both.cardBorderWidthDp, 0f)
+        assertEquals("a YAML form without a sheet for the card", own, radius("""{"card-mod-theme": "t", $css, "card-mod-card-yaml": "ha-tile-icon$: 'a {}'"}"""), 0f)
         assertEquals("an empty one doesn't count", 24f, radius("""{"card-mod-theme": "t", $css, "card-mod-card-yaml": ""}"""), 0f)
     }
 }

@@ -1,0 +1,150 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.util.Base64
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import dev.glassworks.engine.vitro.cards.GlanceBar
+import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.GridCardLayout
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper.idleMainLooper
+import java.io.ByteArrayOutputStream
+
+/**
+ * The picture cards in a container that stretches them (`ha-card { height: 100% }`, frontend 20261125.5, #3724): each
+ * fills the height it's given. hui-image covers the card with a picture of no `aspect_ratio`, keeps one with it at the
+ * top, and hui-picture-card keeps its picture's own shape there.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PictureFillTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore().apply { putLocal(EntityState("light.a", "on", emptyMap())) }
+
+    /** A picture [w] by [h]. */
+    private fun png(w: Int, h: Int): String {
+        val out = ByteArrayOutputStream()
+        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }.compress(Bitmap.CompressFormat.PNG, 100, out)
+        return "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
+
+    private fun children(card: PictureCardView) = (0 until card.childCount).map { card.getChildAt(it) }
+
+    /** The card with its picture loaded, 300 px wide and [height] tall (null: its own height). */
+    private fun laidOut(type: String, picture: String, extra: String = "", height: Int? = null, layout: String? = null): PictureCardView {
+        val card = PictureCardView(testContext(activity, store, cardLayout = layout), LovelaceParser.parseCard(JSONObject(
+            """{"type": "$type", "entity": "light.a", "entities": [], "title": "A", "image": "$picture"$extra}""")))
+        activity.setContentView(card)
+        val end = System.nanoTime() + 3_000_000_000L
+        while (System.nanoTime() < end && image(card).drawable == null) {
+            idleMainLooper()
+            Thread.sleep(5)
+        }
+        val spec = if (height != null) View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY) else View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        (card.parent as ViewGroup).removeView(card)
+        card.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), spec)
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        return card
+    }
+
+    private fun image(card: PictureCardView) = children(card).filterIsInstance<ImageView>().first()
+
+    private fun inner(card: PictureCardView) = card.height - card.paddingTop - card.paddingBottom
+
+    @Test
+    fun aStretchedCardFillsWhatItIsGiven() {
+        for (type in listOf("picture", "picture-entity", "picture-glance")) for (given in listOf(200, 100)) {
+            assertEquals("$type given $given", given, laidOut(type, png(300, 150), height = given).height)
+        }
+        val glance = laidOut("picture-glance", png(300, 30), height = 200)
+        assertEquals("its bar at the bottom", inner(glance), children(glance).filterIsInstance<GlanceBar>().single().bottom - glance.paddingTop)
+    }
+
+    @Test
+    fun aPictureOfItsOwnShapeCoversAStretchedCard() {
+        for (type in listOf("picture-entity", "picture-glance")) {
+            val card = laidOut(type, png(300, 30), height = 200)
+            assertEquals(type, inner(card), image(card).height)
+        }
+    }
+
+    @Test
+    fun anAspectRatioStaysAtTheTop() {
+        for (type in listOf("picture-entity", "picture-glance")) {
+            val card = laidOut(type, png(300, 30), """, "aspect_ratio": "4:1"""", height = 200)
+            assertEquals(type, (card.width - card.paddingLeft - card.paddingRight) / 4f, image(card).height.toFloat(), 1f)
+            assertEquals(type, card.paddingTop, image(card).top)
+            val rows = laidOut(type, png(300, 30), """, "aspect_ratio": "4:1", "grid_options": {"rows": 3}""", height = 200, layout = "grid")
+            assertEquals("$type, dropped with fixed rows", inner(rows), image(rows).height)
+        }
+    }
+
+    @Test
+    fun aPictureCardKeepsItsPicturesShape() {
+        for (given in listOf(200, 60)) {
+            val card = laidOut("picture", png(300, 100), height = given)
+            assertEquals("given $given", (card.width - card.paddingLeft - card.paddingRight) / 3f, image(card).height.toFloat(), 1f)
+            assertEquals(card.paddingTop, image(card).top)
+        }
+    }
+
+    @Test
+    fun withoutAHeightEachKeepsItsOwnAndItsMinimum() {
+        for ((type, min) in listOf("picture" to 0, "picture-glance" to 48, "picture-entity" to 75)) {
+            assertEquals("$type, tall", 150f, laidOut(type, png(300, 150)).height.toFloat(), 3f)
+            val wide = laidOut(type, png(300, 6))
+            assertEquals("$type, wide", maxOf(min.toFloat(), 6f + wide.paddingTop + wide.paddingBottom), wide.height.toFloat(), 2f)
+        }
+    }
+
+    @Test
+    fun aCardThatMadeItsRowThatTallIsCoveredToo() {
+        // Two cards at their 75 px minimum: the row is as tall as they are, and still stretches them.
+        val cards = List(2) { laidOut("picture-entity", png(300, 6)) }
+        val grid = GridCardLayout(activity, 2, 8, false)
+        for (c in cards) grid.addView(c, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        grid.measure(View.MeasureSpec.makeMeasureSpec(608, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+        for (c in cards) assertEquals(inner(c), image(c).height)
+        // Another card's picture loads, say: the grid measures again, these cards from Android's measure cache.
+        repeat(2) {
+            grid.requestLayout()
+            grid.measure(View.MeasureSpec.makeMeasureSpec(608, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            for (c in cards) assertEquals("laid out again", inner(c), image(c).height)
+        }
+    }
+
+    @Test
+    fun beforeItsPictureLoadsACardIsMeasuredOnceAndKeepsHasBox() {
+        // hui-image's `.ratio` box, 16:9 until an image has loaded: 100 px wide it's shorter than the card's minimum.
+        val card = PictureCardView(testContext(activity, store), LovelaceParser.parseCard(JSONObject(
+            """{"type": "picture-entity", "entity": "light.a", "image": "/local/none.png"}""")))
+        val grid = GridCardLayout(activity, 1, 8, false)
+        grid.addView(card, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        grid.measure(View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+        assertEquals(1, card.measures)
+        assertEquals((card.width - card.paddingLeft - card.paddingRight) * 9 / 16f, image(card).height.toFloat(), 1f)
+    }
+}

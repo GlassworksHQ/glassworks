@@ -1,0 +1,22 @@
+{
+ "title": "modern-circular-gauge: an unavailable sensor on a half gauge (#3366)",
+ "card": {
+  "type": "custom:modern-circular-gauge",
+  "entity": "sensor.living_room_humidity",
+  "min": 0,
+  "max": 100,
+  "gauge_type": "half"
+ },
+ "fixture": {
+  "states": {
+   "sensor.living_room_humidity": {
+    "state": "unavailable",
+    "last_changed": "-9m",
+    "attributes": {
+     "friendly_name": "Living Room Sensor Humidity",
+     "unit_of_measurement": "%"
+    }
+   }
+  }
+ }
+}

@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -18,6 +19,9 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoWrapText
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
@@ -150,10 +154,12 @@ internal fun TileCardView.buildMushroomTemplate() {
     val primary = MarkdownRenderer.cssLine(ctx.context, dp, "", infoStyle(14f, 500, if (fixedInfo) 16f else 22.4f, 0.1f)).apply {
         ellipsize = TextUtils.TruncateAt.END
     }
-    val secondary = MarkdownRenderer.cssLine(ctx.context, dp, "", infoStyle(12f, 400, 14.4f, 0.4f)).apply {
-        maxLines = if (multiline) Int.MAX_VALUE else 1
-        ellipsize = if (multiline) null else TextUtils.TruncateAt.END
+    val secondary: TextView = if (multiline) manyLines(ctx, primaryText, vertical) else MarkdownRenderer.cssLine(ctx.context, dp, "", infoStyle(12f, 400, 14.4f, 0.4f)).apply {
+        ellipsize = TextUtils.TruncateAt.END
     }
+    // Lines under each other stack at their fractional heights, each baseline on the px nearest its place.
+    val primaryLine = if (multiline) geckoLines(primary, (if (fixedInfo) 16f else 22.4f) * dp) else null
+    val secondaryLine = if (multiline) geckoLines(secondary, 14.4f * dp) else null
     if (vertical) {
         primary.gravity = Gravity.CENTER_HORIZONTAL
         secondary.gravity = Gravity.CENTER_HORIZONTAL
@@ -162,9 +168,11 @@ internal fun TileCardView.buildMushroomTemplate() {
         (primary as? GeckoCutText)?.centreExactly = true
         (secondary as? GeckoCutText)?.centreExactly = true
     }
-    // A vertical card's height is its content's: GeckoView stacks the 22.4 and 14.4 px lines at their fractional
+    // A vertical card's height is its content's, and so is a card's of many lines: GeckoView stacks the 22.4 and 14.4 px lines at their fractional
     // tops (55.2 device px at 1.5x), where each TextView's own box rounds up (56) ([CssLinesColumn]).
-    val labels = (if (vertical && !fixedInfo && !multiline) CssLinesColumn(ctx.context).apply {
+    val labels = (if ((vertical || multiline) && !fixedInfo) CssLinesColumn(ctx.context).apply {
+        // The content starts over the card's border, which the browser draws a whole px wide.
+        if (multiline) originPx = { containerMarginPx }
         line(primary, 22.4f * dp)
         line(secondary, 14.4f * dp)
     } else LinearLayout(ctx.context)).apply {
@@ -361,17 +369,17 @@ internal fun TileCardView.buildMushroomTemplate() {
             apply(tpl)
         }
     }
-    fun TextView.setLine(v: String) {
+    fun TextView.setLine(v: String, own: CssLineBoxSpan? = null) {
         val old = text as? android.text.Spanned
-        val span = old?.getSpans(0, old.length, CssLineBoxSpan::class.java)?.firstOrNull()
+        val span = own ?: old?.getSpans(0, old.length, CssLineBoxSpan::class.java)?.firstOrNull()
         val sb = android.text.SpannableStringBuilder(v)
         if (span != null) sb.setSpan(span, 0, sb.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         text = sb
         visibility = if (v.isEmpty()) GONE else VISIBLE
     }
     // template-card.ts reads `primary` alone: a `name` is not its text.
-    bindTpl("primary", "") { v -> primary.setLine(cssOneLine(v)); refreshContent() }
-    bindTpl("secondary", "") { v -> secondary.setLine(if (multiline) v else cssOneLine(v)); refreshContent() }
+    bindTpl("primary", "") { v -> primary.setLine(cssOneLine(v), primaryLine); refreshContent() }
+    bindTpl("secondary", "") { v -> secondary.setLine(if (multiline) v else cssOneLine(v), secondaryLine); refreshContent() }
     bindTpl("icon", config.icon ?: "") { v -> iconName = v; refreshAvatar() }
     // migrateTemplateCardConfig: `icon_color` is the old name of `color`, which wins unless it's left blank (`color == null`).
     bindTpl(if (raw.isNull("color") && !raw.isNull("icon_color")) "icon_color" else "color", "") { v ->
@@ -463,6 +471,30 @@ private val CSS_SPACES = Regex("""[ \t\n\r\f]+""")
 
 /** [text] as `white-space: nowrap` shows it: each line break or run of spaces is one space. */
 private fun cssOneLine(text: String): String = text.replace(CSS_SPACES, " ")
+
+/**
+ * `multiline_secondary`: `white-space: pre-wrap` in ha-tile-info's `overflow: hidden; text-overflow: ellipsis`. A line
+ * breaks between words only, and a word wider than the text is cut there.
+ */
+private fun manyLines(ctx: VitroCardContext, color: Int, centered: Boolean) = GeckoWrapText(ctx.context).apply {
+    preLine = true
+    breakHyphens = true
+    pageParagraph = true
+    centerLines = centered
+    gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+    setTextSize(TypedValue.COMPLEX_UNIT_PX, 12f * ctx.dp)
+    cssTypeface = MdFonts.typeface(ctx.context, 400, false, null, 12f)
+    setTextColor(color)
+    includeFontPadding = false
+    setCssLetterSpacing(0.4f / 12f)
+}
+
+/** The line boxes of [tv], each [linePx] tall, stacked and placed as GeckoView does. */
+private fun geckoLines(tv: TextView, linePx: Float): CssLineBoxSpan {
+    val fm = tv.paint.fontMetrics
+    val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, linePx, tv.typeface)
+    return CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, linePx - above), cumulative = true, baselineAbove = above)
+}
 
 /**
  * Mushroom's `computeCssColor` (`ha/common/color/compute-color.ts`), as the template card reads `color` and
