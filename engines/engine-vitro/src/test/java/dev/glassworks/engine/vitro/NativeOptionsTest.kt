@@ -141,7 +141,7 @@ class NativeOptionsTest {
         assertEquals(emptyList<String>(), NativeOptions.viewReasons(JSONObject("""{"id": "home", "title": "Home", "cards": []}""")))
         // HA reads these, and Vitro doesn't draw them: they fall back as before.
         assertEquals(listOf("`entities` `footer.type: custom:banner` isn't drawn natively: Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type"), card("entities", """{"entities": ["light.a"], "footer": {"type": "custom:banner"}}"""))
-        assertEquals(listOf("`picture-entity` `state_image` isn't drawn natively"), card("picture-entity", """{"entity": "light.a", "state_image": {"on": "/local/on.png"}}"""))
+        assertEquals(listOf("`picture-entity` `show_entity_picture: true` isn't drawn natively"), card("picture-entity", """{"entity": "light.a", "show_entity_picture": true}"""))
         // card-mod 4 doesn't read a card's `style:` (#3681); mod-card, which does, keeps it.
         assertEquals(emptyList<String>(), card("tile", """{"entity": "light.a", "style": "ha-card { color: red; }"}"""))
         // Only the card's own top level: a feature's, a row's or a section's keys are checked as before.
