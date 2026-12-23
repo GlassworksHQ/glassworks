@@ -21,7 +21,8 @@
 //   - A screen holds at most [MAX_ISLANDS] island pages: Vitro draws each in its own GeckoView page, and hands a view
 //     with more than its budget to HA's frontend. And at most [MAX_ISLAND_AREA] of them, by their size: the emulator
 //     composites every island's surface in software, so a screen of twelve tall charts never finished drawing where
-//     twelve small Mushroom cards drew in seconds.
+//     twelve small Mushroom cards drew in seconds. And at most [MAX_ISLAND_LOAD] of them, by the work of their cards: a
+//     Bubble Card page takes the time of three others.
 //   - A transition (`t-*`) shares a screen with transitions only, and an entity its change touches with no other case
 //     on it: the screen draws every case's states before, then the fake pushes the changes of them all at once
 //     ([batch.transition]), and each card is captured after its own. A static case would see the change too.
@@ -464,6 +465,27 @@ export const MAX_ISLANDS = 12;
 export const MAX_ISLAND_AREA = 450_000;
 
 /**
+ * The most island work a screen holds ([islandLoad] of its cases, summed), counted in ordinary island pages. What a page
+ * costs CI's emulator depends on the card in it (#3564): each page runs its card's whole script, and Bubble Card's and
+ * mini-media-player's are the work of three others. Over 538 island screens of six CI runs (2026-12-22, wait until every
+ * page had drawn, of the 57 s there are): twelve Mushroom pages took 8 s, while eight Bubble pages took 52 s and twelve
+ * 33 s, up to 58 with the CPU stalled for up to 83% of it, out of time on 7 of 26 screens, and six to eight
+ * mini-media-player pages took up to 51 s. Four of either never took over 16 s: that's what 12 leaves them.
+ */
+export const MAX_ISLAND_LOAD = 12;
+
+/** The cards whose island page is the work of several ordinary ones ([MAX_ISLAND_LOAD]). */
+const HEAVY_PAGES = { 'custom:bubble-card': 3, 'custom:mini-media-player': 3 };
+
+/** The island work of [c], in ordinary pages: [islandCards], each by its card. */
+export function islandLoad(c, onlyWidth) {
+  const pages = islandCards(c, onlyWidth);
+  const types = [...JSON.stringify(c.card || c.view_config || {}).matchAll(/"type":\s*"(custom:[^"]+)"/g)].map((m) => m[1]);
+  // A page holds one community card, those inside it included in the count: the average of what's there.
+  return types.length ? pages * types.reduce((n, type) => n + (HEAVY_PAGES[type] ?? 1), 0) / types.length : pages;
+}
+
+/**
  * How much island surface case [c] puts on a screen, in CSS px²: for a case Vitro draws in islands ([inIslands]), its
  * card at each width it's drawn at ([widthsOf]), [cardHeight] tall (the planned height of its card, the same at every
  * width: an estimate, as the screen's height is); 0 for a native case. A whole view is a screen of its own whatever
@@ -528,19 +550,19 @@ export function batchGroup(c) {
  * `transition` is its cases' changes merged, entity id to its new state (null: removed), for the run to push after
  * the screen drew its states before. [heightOf](case) is the CSS height
  * of the case's row (its tallest width), [budget] the screen's CSS height, [maxCards] the most cases on one screen,
- * [maxIslands] the most island pages ([islandCards]) and [maxIslandArea] the most island surface ([islandAreaOf]: by
+ * [maxIslands] the most island pages ([islandCards]), [maxIslandLoad] the most island work ([islandLoad]) and [maxIslandArea] the most island surface ([islandAreaOf]: by
  * default [islandArea] with the card's height read back from its row's, [heightOf] over [rowsOf]). A case taller than
- * the budget, or with more island surface than its budget, gets a screen of its own.
+ * the budget, or with more island work or surface than its budget, gets a screen of its own.
  */
 export function planBatches(cases, {
-  heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = MAX_ISLANDS, maxIslandArea = MAX_ISLAND_AREA,
+  heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = MAX_ISLANDS, maxIslandLoad = MAX_ISLAND_LOAD, maxIslandArea = MAX_ISLAND_AREA,
   islandAreaOf = (c) => islandArea(c, heightOf(c) / rowsOf(c)), gap = 24, prefix = 'b', groupBy = batchGroup,
 }) {
   // A limit that isn't a number would compare false with everything and let every case through.
-  for (const [k, v] of Object.entries({ budget, maxCards, maxIslands, maxIslandArea })) {
+  for (const [k, v] of Object.entries({ budget, maxCards, maxIslands, maxIslandLoad, maxIslandArea })) {
     if (!(v > 0)) throw new Error(`planBatches: ${k} ${v} isn't a number above 0`);
   }
-  const open = []; // {key, cases, fixture, height, islands, area, absent, transition, changed}
+  const open = []; // {key, cases, fixture, height, islands, load, area, absent, transition, changed}
   const out = [];
   const domains = new Set(cases.flatMap((c) => Object.keys(c.fixture?.states || {}).map((id) => id.split('.')[0])));
   const sorted = [...cases].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -549,6 +571,7 @@ export function planBatches(cases, {
     const group = groupBy ? groupBy(c) : '';
     const h = heightOf(c) + gap;
     const area = islandAreaOf(c);
+    const load = islandLoad(c);
     if (c.panel) {
       for (const vp of caseViewports(c)) {
         out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: 0, area: 0, transition: null, viewport: vp });
@@ -592,6 +615,7 @@ export function planBatches(cases, {
     for (const b of open) {
       if (b.key !== key || b.group !== group || b.cases.length >= maxCards || (b.height + h > budget && b.cases.length)) continue;
       if (b.islands + islandCards(c) > maxIslands && b.cases.length) continue;
+      if (load > 0 && b.load + load > maxIslandLoad && b.cases.length) continue;
       if (area > 0 && b.area + area > maxIslandArea && b.cases.length) continue;
       // A case that leaves an entity out must not find it in another case's fixture, either way round.
       const absent = absentEntities(c, domains);
@@ -609,13 +633,14 @@ export function planBatches(cases, {
       b.cases.push(c);
       b.height += h;
       b.islands += islandCards(c);
+      b.load += load;
       b.area += area;
       for (const id of absentEntities(c, domains)) b.absent.add(id);
       placed = true;
       break;
     }
     if (!placed) {
-      const b = { key, group, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, absent: absentEntities(c, domains),
+      const b = { key, group, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), load, area, absent: absentEntities(c, domains),
         transition: c.transition ? { ...c.transition.states } : null, changed: changedEntities(c) };
       open.push(b);
       out.push(b);
