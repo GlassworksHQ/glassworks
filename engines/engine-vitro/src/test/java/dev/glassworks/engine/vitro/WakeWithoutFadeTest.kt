@@ -47,11 +47,13 @@ class WakeWithoutFadeTest {
         EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "color_mode" to "rgb", "rgb_color" to listOf(r, g, b), "brightness" to 255)),
     )
 
-    private fun page(): VitroView {
+    private lateinit var page: VitroView
+
+    private fun page(card: String = """{"type": "tile", "entity": "light.desk"}"""): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.holdFirstBuildForStatesMs = 0
         vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
-        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"cards": [{"type": "tile", "entity": "light.desk"}]}]}""")), null)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"cards": [$card]}]}""")), null)
         activity.setContentView(vv)
         later()
         return vv
@@ -84,6 +86,40 @@ class WakeWithoutFadeTest {
         assertFalse("only while the cards catch up", HaMotion.settling)
         later()
         assertEquals(blue, icon.tintColor)
+    }
+
+    /** A card whose condition turns while the screen is off has turned before the wake: no fade is left for it (`crossfade`). */
+    @Test
+    fun aConditionalCardHasFlippedBeforeTheWake() {
+        fun tile() = all(page).filterIsInstance<TileCardView>().single()
+        light(214, 40, 40)
+        val page = page("""{"type": "tile", "entity": "light.desk", "visibility": [{"condition": "state", "entity": "input_boolean.shown", "state": "on"}]}""")
+        this.page = page
+        assertEquals("hidden at first", View.GONE, tile().visibility)
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        fun turn(on: Boolean) = store.putLocal(EntityState("input_boolean.shown", if (on) "on" else "off", emptyMap()))
+
+        page.activityShown = false
+        turn(true)
+        ShadowLooper.idleMainLooper()
+        assertEquals("there in full with no frame drawn", View.VISIBLE to 1f, tile().visibility to tile().alpha)
+        turn(false)
+        ShadowLooper.idleMainLooper()
+        assertEquals("and gone", View.GONE, tile().visibility)
+        turn(true)
+        ShadowLooper.idleMainLooper()
+        page.activityShown = true
+        assertEquals("nothing left to fade on the wake", View.VISIBLE to 1f, tile().visibility to tile().alpha)
+
+        // With the screen on it still fades.
+        turn(false)
+        ShadowLooper.idleMainLooper()
+        frames(6)
+        assertEquals("on its way out", View.VISIBLE, tile().visibility)
+        assertNotEquals(1f, tile().alpha)
+        frames(30)
+        assertEquals(View.GONE, tile().visibility)
     }
 
     @Test
