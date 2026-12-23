@@ -8,7 +8,7 @@ export function splitBatch(b, byId, why, named = []) {
   const halved = why === 'frontend' || why === 'overflow' || why === 'unframed';
   // A card Vitro's log names as the one it hands to HA's frontend goes to a screen of its own at once, the rest stay
   // together; without a name, halves until the card is alone.
-  const groups = named.length ? [b.cases.filter((id) => !named.includes(id)), ...named.map((id) => [id])]
+  const groups = named.length ? [b.cases.filter((id) => !named.includes(id)), ...named.map((id) => [id])].filter((ids) => ids.length)
     : halved ? halves(b.cases) : b.cases.map((id) => [id]);
   return groups.map((ids, k) => {
     const cs = ids.map((id) => byId.get(id));
