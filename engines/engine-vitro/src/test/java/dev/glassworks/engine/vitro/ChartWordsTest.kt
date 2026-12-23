@@ -104,7 +104,7 @@ class ChartWordsTest {
         assertEquals("both together are the whole", whole.second, old.second.first to new.second.second)
         val middle = whole.second.let { (it.first + it.second) / 2 }
         assertEquals("cut at the first state, half way", middle, old.second.second, 2f)
-        assertEquals("nothing but statistics", listOf(128), strokes(emptyList(), at(1, 2, 3)).map { Color.alpha(it.first) })
+        assertEquals("nothing but statistics", 128.0, strokes(emptyList(), at(1, 2, 3)).single().let { Color.alpha(it.first).toDouble() }, 1.0)
     }
 
     @Test

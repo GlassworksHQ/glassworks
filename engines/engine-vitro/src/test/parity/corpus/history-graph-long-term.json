@@ -13,8 +13,8 @@
  "fixture": {
   "states": {
    "sensor.attic_temperature": {
-    "state": "21.4",
-    "last_changed": "-10m",
+    "state": "20.6",
+    "last_changed": -480,
     "attributes": {
      "unit_of_measurement": "°C",
      "device_class": "temperature",
