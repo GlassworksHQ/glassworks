@@ -46,25 +46,26 @@ class MmpPlacesTest {
             Triple("mini-media-player-all-parts", 672, listOf(503.93, 574.5, 645.07, 715.65)),
             Triple("mini-media-player-all-parts", 324, listOf(656.58, 727.15, 797.72, 868.3)),
         )) draw(id, width) { card ->
-            val got = ParityViews.all(card).filterIsInstance<HaSwitchView>().filter { it.isShown }.map { val y = place(it, card).second; y to y + thumbTop(it) }
+            val got = ParityViews.all(card).filterIsInstance<HaSwitchView>().filter { it.isShown }.map { val y = place(it, card).second; y to y + thumbTop(it) }.toList()
             assertEquals("$id at $width", tops.map { Math.round(it).toInt() to Math.round(it + 4.5).toInt() }, got)
         }
     }
 
     @Test fun aButtonsWordsStartWhereThePageCentersThem() {
         for ((id, width, starts) in listOf(
-            // Wider than their buttons in a 150 px card.
+            // Wider than their buttons in a 150 px card, where HA's number is the first letter's that shows ([hidden] before it).
             Triple("mini-media-player-speakers-master", 150, listOf("LEAVE" to 38.60, "UNGROUP" to 92.30, "GROUP ALL" to 146.62)),
             Triple("mini-media-player-speakers-master", 324, listOf("LEAVE" to 70.70, "UNGROUP" to 194.15, "GROUP ALL" to 349.80)),
             Triple("mini-media-player-all-parts", 150, listOf("Send" to 342.57, "LEAVE" to 34.68, "UNGROUP" to 88.22, "GROUP ALL" to 142.57)),
             Triple("mini-media-player-all-parts", 324, listOf("Send" to 375.90, "LEAVE" to 64.50, "UNGROUP" to 184.38, "GROUP ALL" to 342.87)),
         )) draw(id, width) { card ->
+            val hidden = if (width == 150) mapOf("LEAVE" to "L", "UNGROUP" to "UN", "GROUP ALL" to "G") else emptyMap()
             val words = ParityViews.all(card).filterIsInstance<MmpWord>().filter { it.isShown }
             for ((said, x) in starts) {
                 val w = words.first { it.text.toString() == said }
                 val l = w.layout
                 val at = (0 until l.lineCount).maxByOrNull { l.getLineMax(it) }!!
-                val got = place(w, card).first + GeckoTextCentre.androidCentredLeft(l, l.width, w.paint, at) + w.textShiftPx
+                val got = place(w, card).first + GeckoTextCentre.androidCentredLeft(l, l.width, w.paint, at) + w.textShiftPx + w.paint.measureText(hidden[said].orEmpty())
                 assertEquals("'$said' in $id at $width", x, got.toDouble(), 0.15)
             }
         }

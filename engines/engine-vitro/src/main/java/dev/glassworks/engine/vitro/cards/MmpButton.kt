@@ -111,11 +111,16 @@ internal class MmpButton(private val ctx: VitroCardContext, private val unit: Fl
     /** Its exact width, CSS px, where the layout knows it better than whole px. */
     var cssWidth = 0f
 
-    /** Where its exact middle is, device px from its top and from its left. */
+    /** Where its exact middle is, device px from its top. */
     var centreY = Float.NaN
         set(v) { if (field != v) { field = v; forceLayout() } }
+
+    /** Where its words' exact middle is ([contentMiddle]), device px from its left. */
     var centreX = Float.NaN
         set(v) { if (field != v) { field = v; forceLayout() } }
+
+    /** What its content is centered on in [box], CSS px: the page keeps both margins, so in a narrower button it's a margin in from the start. */
+    fun contentMiddle(box: MmpBox, rtl: Boolean): Float = max(box.w / 2f, side).let { if (rtl) box.right - it else box.x + it }
 
     /** What's in it (`.container`), cut at its edges (`overflow: hidden`); the shadow is outside them. */
     private val content = object : ViewGroup(ctx.context) {

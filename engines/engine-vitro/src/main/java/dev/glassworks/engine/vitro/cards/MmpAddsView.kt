@@ -341,7 +341,7 @@ internal class MmpAddsView(
             val top = y(b.y)
             val middle = (originY + b.y + b.h / 2f) * ctx.dp - px(originY) - top
             when (v) {
-                is MmpButton -> { v.centreY = middle; v.centreX = (originX + b.x + b.w / 2f) * ctx.dp - px(originX) - x(b.x) }
+                is MmpButton -> { v.centreY = middle; v.centreX = (originX + v.contentMiddle(b, pageRtl(this))) * ctx.dp - px(originX) - x(b.x) }
                 is MmpDropdownButton -> v.centreY = middle
                 else -> rows.firstOrNull { it.view === v }?.let {
                     val side = if (pageRtl(this)) b.right else b.x
