@@ -816,8 +816,8 @@ class Cameras(unittest.TestCase):
 
     def test_an_image_entitys_picture_is_its_fixture_picture(self):
         H.CASE.update(id="t", fixture={"states": {"image.door": {"state": "2026-11-12T14:08:00+00:00", "attributes": {
-            "access_token": "x", "entity_picture": "/local/vitro-harness-fixtures/images/album.png"}}}})
-        self.assertEqual(H.http_get("/api/image_proxy/image.door", {"token": ["x"]}), (200, self.fixture_bytes("images/album.png"), "image/png"))
+            "entity_picture": "/local/vitro-harness-fixtures/images/album.png"}}}})
+        self.assertEqual(H.http_get("/api/image_proxy/image.door", {}), (200, self.fixture_bytes("images/album.png"), "image/png"))
 
     def test_a_camera_without_a_picture_of_its_own_shows_the_harness_still(self):
         camera = self.fixture_bytes("images/camera.png")

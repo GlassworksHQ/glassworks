@@ -2,7 +2,7 @@
  "case": "picture-camera-choice",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7b1f8092cc7a11e56354434e2b5a2607ed6be57ad98399139e252b725a7e3702",
+ "pngSha256": "30a17de6f2c2b84c148f2c7b49596dbf4e8a793c1e2e5077006fa70748fcbd31",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,19 +18,19 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 156
+  "height": 589
  },
  "docSize": {
   "width": 960,
-  "height": 480
+  "height": 620
  },
  "slots": [
   {
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 139.25,
-   "type": "hui-grid-card"
+   "h": 572.25,
+   "type": "hui-vertical-stack-card"
   }
  ],
  "texts": [
@@ -39,7 +39,7 @@
    "clipped": false,
    "text": "Front",
    "x": 17,
-   "y": 104.25,
+   "y": 247.13,
    "w": 37.08,
    "h": 19,
    "size": 16,
@@ -51,8 +51,8 @@
    "slot": 0,
    "clipped": false,
    "text": "Idle",
-   "x": 203.27,
-   "y": 104.25,
+   "x": 457.27,
+   "y": 247.13,
    "w": 25.73,
    "h": 19,
    "size": 16,
@@ -64,8 +64,8 @@
    "slot": 0,
    "clipped": false,
    "text": "Front door",
-   "x": 271,
-   "y": 108.25,
+   "x": 17,
+   "y": 541.25,
    "w": 74.13,
    "h": 19,
    "size": 16,

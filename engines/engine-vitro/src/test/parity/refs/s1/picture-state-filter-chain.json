@@ -2,7 +2,7 @@
  "case": "picture-state-filter-chain",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8297f21198da251af2fa63faf1d7ad8e8ab5b1982a7c42675b4aa827297b9539",
+ "pngSha256": "4a13800a3c0eba3e9067864e6ba8ca995b0b4a7aa9d4db601b71a415ec85fac4",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,19 +18,19 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 156
+  "height": 589
  },
  "docSize": {
   "width": 960,
-  "height": 480
+  "height": 620
  },
  "slots": [
   {
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 139.25,
-   "type": "hui-grid-card"
+   "h": 572.25,
+   "type": "hui-vertical-stack-card"
   }
  ],
  "texts": [
@@ -39,7 +39,7 @@
    "clipped": false,
    "text": "Hall lamp",
    "x": 17,
-   "y": 104.25,
+   "y": 247.13,
    "w": 67.42,
    "h": 19,
    "size": 16,
@@ -51,8 +51,8 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 209.17,
-   "y": 104.25,
+   "x": 463.17,
+   "y": 247.13,
    "w": 19.83,
    "h": 19,
    "size": 16,
@@ -64,8 +64,8 @@
    "slot": 0,
    "clipped": false,
    "text": "Hall",
-   "x": 271,
-   "y": 108.25,
+   "x": 17,
+   "y": 541.25,
    "w": 28.2,
    "h": 19,
    "size": 16,

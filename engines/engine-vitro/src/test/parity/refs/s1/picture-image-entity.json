@@ -2,7 +2,7 @@
  "case": "picture-image-entity",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "079207e50bec3e3eba9e344f35748fb66119184795a3b301d0eba724e14c0b5b",
+ "pngSha256": "2dde278782af1816a1e6eb0f779c84d25d20a66a0c2d13a08e5eb96dfadcf8d1",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,19 +18,19 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 156
+  "height": 589
  },
  "docSize": {
   "width": 960,
-  "height": 480
+  "height": 620
  },
  "slots": [
   {
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 139.25,
-   "type": "hui-grid-card"
+   "h": 572.25,
+   "type": "hui-vertical-stack-card"
   }
  ],
  "texts": [
@@ -38,8 +38,8 @@
    "slot": 0,
    "clipped": false,
    "text": "Door snapshot",
-   "x": 70.84,
-   "y": 104.25,
+   "x": 197.84,
+   "y": 247.13,
    "w": 104.3,
    "h": 19,
    "size": 16,
@@ -51,8 +51,8 @@
    "slot": 0,
    "clipped": false,
    "text": "Door",
-   "x": 271,
-   "y": 108.25,
+   "x": 17,
+   "y": 541.25,
    "w": 34.3,
    "h": 19,
    "size": 16,
