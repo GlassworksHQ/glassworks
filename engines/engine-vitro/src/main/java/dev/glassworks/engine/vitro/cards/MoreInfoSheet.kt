@@ -1211,9 +1211,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val logbook = HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
         if (stateRow) {
             // state-info: a 40 px badge with its 24 px icon and the name over the time.
-            val badge = FrameLayout(ctx.context)
-            val icon = MdiIconView(ctx.context)
-            badge.addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+            val badge = MoreInfoBadge(ctx, id)
             fun label(color: Int) = cssText(ctx, 14f, color).apply {
                 if (this is GeckoCutText) pageParagraph = true
                 maxLines = 1
@@ -1253,10 +1251,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             update = update@{ s ->
                 stateCard?.let { it.bind(s); return@update }
                 control?.update?.invoke(s)
-                // state-info's state-badge (`stateColor`): an active entity in its state's color (a tracker at home
-                // green), anything else in the icon color.
-                val tint = s?.takeIf { it.isActive }?.let { HaStateColor.of(ctx, it) } ?: theme.stateIconColor
-                icon.setIcon(MdiIcons.resolveIconName(null, s), tint)
+                badge.bind(s)
                 // formatEntityName(stateObj, { type: "entity" }): the entity's own name, else its device's.
                 val parts = HaDisplay.nameParts(id, s?.friendlyName ?: id)
                 name.text = parts.entity ?: parts.device ?: s?.friendlyName ?: id

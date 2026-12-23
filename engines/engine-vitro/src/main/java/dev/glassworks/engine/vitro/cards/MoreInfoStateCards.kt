@@ -21,10 +21,8 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.inlineLeft
 import dev.glassworks.engine.vitro.ui.mirrorChildren
-import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -83,8 +81,8 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
 
     // ---- state-info: the 40 px badge, 8 px, the name (16.8 px line) over the time (22.4 px line) ----
 
-    private inner class StateInfo(val badge: FrameLayout = FrameLayout(ctx.context)) {
-        private val icon = MdiIconView(ctx.context)
+    private inner class StateInfo {
+        val badge = MoreInfoBadge(ctx, entityId)
         val labels = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         private val name = label(theme.primaryTextColor)
         private val time = label(theme.secondaryTextColor)
@@ -98,18 +96,13 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         }
 
         init {
-            badge.addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             labels.addView(name, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Math.round(16.8f * ctx.dp)))
             labels.addView(time, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Math.round(22.4f * ctx.dp)))
         }
 
         /** The badge alone ([withLabels] false: a select's row) or with the name and the time. */
         fun bind(s: EntityState?, withLabels: Boolean = true) {
-            // state-badge (`stateColor`): `stateColorCss`, so an active entity in its state's color and an unavailable one
-            // in `--state-unavailable-color`; an inactive one in the icon color (the badge's `--state-inactive-color:
-            // initial`).
-            val tint = s?.takeIf { it.isActive || it.state == "unavailable" }?.let { HaStateColor.of(ctx, it) } ?: theme.stateIconColor
-            icon.setIcon(MdiIcons.resolveIconName(null, s), tint)
+            badge.bind(s)
             if (!withLabels) return
             name.text = entityName(s)
             // No age without a last change (0: HA never sent one), as ha-relative-time shows nothing then. state-info's
@@ -326,14 +319,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
     // ---- state-card-select / state-card-input_select ----
 
     private fun buildSelect(): (EntityState?) -> Unit {
-        val info = StateInfo(object : FrameLayout(ctx.context) {
-            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-                super.onLayout(changed, l, t, r, b)
-                // The flex-shrunk badge can be an odd pixel wider than the icon. CENTER leaves
-                // that pixel on the right even in RTL, but HA leaves it at the inline end.
-                if (pageRtl(this)) mirrorChildrenNow(this)
-            }
-        })
+        val info = StateInfo()
         val menu = SelectMenu()
         addView(SelectRow(info.badge, menu), LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(48f)))
         return { s ->
