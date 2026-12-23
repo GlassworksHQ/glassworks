@@ -203,26 +203,22 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         val ticked = countdown?.let(McgCountdown::ticks) == true
         countdown = if (counts) s else null
         if (ticked != (countdown?.let(McgCountdown::ticks) == true)) syncTick()
-        frame(warning = true)
         if (s == null) {
             setActions(eid, false)
             // `_renderWarning(this._config.entity, undefined, undefined, "mdi:help")`: the entity id over an empty ring.
-            setName(eid, true)
-            dial.showWarning(text = "", icon = "mdi:help", iconColor = unavailableColor())
+            warn(eid, "", "mdi:help")
             return
         }
         setActions(eid, true)
         val name = nameOf(eid, s)
         if (s.state == "unavailable") {
-            setName(name, true)
-            dial.showWarning(HaText.ui("state.default.unavailable"), MdiIcons.resolveIconName(config.icon, s), unavailableColor())
+            warn(name, HaText.ui("state.default.unavailable"), MdiIcons.resolveIconName(config.icon, s))
             return
         }
         // A countdown's seconds (`secondsUntil`, l. 297-311), NaN for a state that isn't a date.
         val value = if (counts) McgCountdown.remaining(s, ctx.now()) else HaFormat.jsNumber(s.state)
         if (value == null || value.isNaN()) {
-            setName(name, true)
-            dial.showWarning("NaN", MdiIcons.resolveIconName(config.icon, s), unavailableColor())
+            warn(name, "NaN", MdiIcons.resolveIconName(config.icon, s))
             return
         }
         frame(warning = false)
@@ -247,6 +243,13 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
             iconCenter = !showState,
             iconColor = ctx.theme.stateIconColor,
         )
+    }
+
+    /** `_renderWarning`: [name] and [text] with the unavailable color's [icon], and the header whatever `show_header` says. */
+    private fun warn(name: String, text: String, icon: String?) {
+        frame(warning = true)
+        setName(name, true)
+        dial.showWarning(text, icon, unavailableColor())
     }
 
     /** A string `name` as it is, else HA's `formatEntityName(stateObj, name)` (entity-name.ts l. 32-45). */
