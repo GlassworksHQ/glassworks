@@ -127,6 +127,8 @@ internal class LightWhiteSliders(private val ctx: VitroCardContext, private val 
     init {
         orientation = VERTICAL
         val rtl = pageRtl(this)
+        // `ha-slider` is one of the controls that keep a bottom sheet still (`SWIPE_LOCKED_COMPONENTS`).
+        sliders.forEach(SliderAccess::lockSheet)
         captions.forEachIndexed { i, key ->
             val title = cssBlockText(ctx, 14f, ctx.theme.primaryTextColor).apply {
                 gravity = if (rtl) Gravity.RIGHT else Gravity.LEFT

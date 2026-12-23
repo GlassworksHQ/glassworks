@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.cards.LightTint
 import dev.glassworks.engine.vitro.cards.LightWhiteSliders
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.RgbColorWheelView
+import dev.glassworks.engine.vitro.cards.isSheetSwipeLocked
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -164,6 +165,20 @@ class LightWhiteTest {
         s = open(light("off", "rgbw"))
         s.slide(0, 50)
         assertEquals(sent("rgbw_color", 128, 128, 128, 0), calls.single())
+    }
+
+    @Config(qualifiers = "w800dp-h1280dp-port-mdpi")
+    @Test fun aFingerOnASliderNeverMovesTheSheet() {
+        val s = open(light("on", "rgbww", "color_mode" to "rgbww", "rgbww_color" to listOf(0, 255, 0, 51, 102)))
+        val sheet = IntArray(2).also(s.surface::getLocationInWindow)
+        fun locked(v: View, x: Float): Boolean {
+            val at = IntArray(2).also(v::getLocationInWindow)
+            return isSheetSwipeLocked(s.surface, at[0] - sheet[0] + x, at[1] - sheet[1] + v.height / 2f)
+        }
+        for (slider in s.sliders()) assertTrue(locked(slider, slider.width / 2f))
+        // Its caption is the sheet's.
+        val caption = all(s).filterIsInstance<TextView>().first { it.text.toString() == "Color brightness *" }
+        assertTrue(!locked(caption, 5f))
     }
 
     @Test fun otherLightsHaveNoneAndTheyLeaveWithTheWheel() {
