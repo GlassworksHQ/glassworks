@@ -4,8 +4,14 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.theme.CssPaint
+import dev.glassworks.engine.vitro.theme.CssSheet
+import dev.glassworks.engine.vitro.theme.CssSheet.Companion.cssTrim
+import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 /**
  * The strict compat rule: a card Vitro draws natively claims a config only when it draws every option and value in it
@@ -39,6 +45,10 @@ import org.json.JSONObject
  *   has none) picks the case that checks it; a value with no case isn't drawn.
  * - `{"dataImage": {...}}`: a `data:` image Vitro draws exactly ([DataImages]: a raster within `maxChars`, or an SVG
  *   made only of the `svg` list's elements, attributes and values); any other value is checked by its `otherwise`.
+ * - `{"paint": "color"}`: a color of a card's own CSS ([CssPaint]): a CSS color name, hex, `rgb()`, `hsl()`, `hwb()`, or a
+ *   `var()` of one. With `"background"` also `none`, with `"border"` a width in px, `solid` and a color, `none` or 0.
+ * - `{"sheet": {".selector": {"keys": {"property": spec}}}}`: a text of flat CSS ([CssSheet]) with these selectors alone, each with
+ *   these properties and values. One thing outside the lists and none of it is drawn.
  * - `{"gap": "why"}`: never drawn exactly, so it always falls back.
  *
  * Any spec object may carry `"why"`, a short reason the checker quotes, and `"note"`, the longer evidence for whoever
@@ -96,6 +106,9 @@ object NativeOptions {
         val ignored = if (open) null else IgnoredKeys(schema.getJSONObject("ignored"), type, raw)
         return Walk("`$type`", if (open) null else cardReads(type), ignored).apply { check(raw, spec, "", common) }.reasons.toList()
     }
+
+    /** Why [value] doesn't pass `defs.`[def], for tests of a declaration's own parts. */
+    internal fun defReasons(def: String, value: Any): List<String> = Walk("it").apply { check(value, "@$def", "", null) }.reasons.toList()
 
     /** Why [key] of a [type] card isn't drawn, as `defs.`[def] (a `gap`) says it: for a rule the declaration can't express. */
     fun gapReason(type: String, key: String, def: String): String = Walk("`$type`").apply { check("", "@$def", key, null) }.reasons.first()
@@ -169,6 +182,8 @@ object NativeOptions {
                 spec.has("pattern") -> {
                     if (value !is String || !Regex(spec.getString("pattern")).containsMatchIn(value)) fail(path, why = why)
                 }
+                spec.has("paint") -> if (value !is String || !painted(value, spec.getString("paint"))) fail(path, why = why)
+                spec.has("sheet") -> sheetProblem(value, spec.getJSONObject("sheet"))?.let { fail(path, it, why) }
                 spec.has("range") -> {
                     val r = spec.getJSONArray("range")
                     val n = (value as? Number)?.toDouble() ?: (value as? String)?.takeIf { NUMBER.matches(it) }?.trim()?.toDoubleOrNull()
@@ -244,6 +259,34 @@ object NativeOptions {
             }
         }
 
+        private fun painted(value: String, kind: String): Boolean {
+            val function = { f: String -> colorFunction.containsMatchIn(f) }
+            return when (kind) {
+                "border" -> CssPaint.border(value, function) != null
+                else -> kind == "background" && value.cssTrim().lowercase(java.util.Locale.ROOT) == "none" || CssPaint.parse(value, function) != null
+            }
+        }
+
+        /** The first thing in [value] that [lists] doesn't hold, in the text's order. */
+        private fun sheetProblem(value: Any, lists: JSONObject): String? {
+            if (value !is String) return T("vitro.styles.not_text")
+            val read = CssSheet.parse(value)
+            for (rule in read.sheet?.rules ?: return read.problem) {
+                for (selector in rule.selectors) {
+                    val properties = (resolve(lists.opt(selector) ?: return otherSelector(selector)) as JSONObject).getJSONObject("keys")
+                    for (d in rule.declarations) {
+                        val spec = properties.opt(d.property) ?: return otherProperty(d.property)
+                        if (Walk(subject).also { it.check(d.value, spec, "", null) }.reasons.isNotEmpty()) return T("vitro.styles.value", "name" to d.property)
+                    }
+                }
+            }
+            return null
+        }
+
+        /** [name] only where it can be a name of Bubble's or of CSS's, not anything a dashboard may say. */
+        private fun otherSelector(name: String): String = if (CSS_NAME.matches(name)) T("vitro.styles.selector", "name" to name) else T("vitro.styles.other_selector")
+        private fun otherProperty(name: String): String = if (CSS_NAME.matches(name)) T("vitro.styles.property", "name" to name) else T("vitro.styles.other_property")
+
         /** Whether [spec] is meant for a value shaped like [value] (an object, a list, or a scalar). */
         private fun fits(value: Any, spec: Any?): Boolean = when (val s = resolve(spec)) {
             "any" -> true
@@ -259,12 +302,15 @@ object NativeOptions {
         }
     }
 
+    private val colorFunction by lazy { Regex(defs.getJSONObject("cssColorFunction").getString("pattern")) }
+
     /** A number written as text, as all three checkers read one (no hex, `NaN`, `Infinity` or `_`). */
     private val INTEGER = Regex("""[+-]?[0-9]+""")
     private val NUMBER = Regex("""^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$""")
 
     /** Values that can be named in a reason: a key, a type, an enum value. Never a path, a URL or an entity id. */
     private val SAFE = Regex("""^[A-Za-z0-9_:+\-]{1,48}$""")
+    private val CSS_NAME = Regex("""[.:]?[A-Za-z0-9_-]{1,64}""")
 
     private fun shown(value: Any?): String? = when (value) {
         is Boolean -> value.toString()

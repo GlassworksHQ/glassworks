@@ -727,7 +727,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val sx = ECharts.canvasStretch(w, density, shown)
         val sy = ECharts.canvasStretch(h, density)
         canvas.scale(density * sx, density * sy)
-        val stretched = sx != 1f || sy != 1f
+        val stretched = !s.straight && (sx != 1f || sy != 1f)
         // Once a scene and stretch, at the scene's first draw ([prepareLabels]); again after a detach dropped them.
         if (stretched) prepareLabels(s, sx, sy)
         for (item in over?.let { s.order + it.order } ?: s.order) when (item) {

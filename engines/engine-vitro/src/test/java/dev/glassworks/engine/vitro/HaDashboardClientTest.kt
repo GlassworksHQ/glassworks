@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.data.REGISTRY_DEBOUNCE_MAX_MS
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.locked
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.DashboardSummary
@@ -2163,6 +2164,20 @@ class HaDashboardClientTest {
         assertFalse(done.get(10, TimeUnit.SECONDS))
         awaitCondition("the failure told") { listener.serviceFailures.isNotEmpty() }
         assertEquals(listOf("Failed to perform the action light/turn_on. Entity light.porch is unavailable"), listener.serviceFailures.toList())
+    }
+
+    @Test
+    fun aDialogThatAsksGetsHasErrorBesideTheRefusal() {
+        val refusal = JSONObject().put("code", "home_assistant_error").put("message", "The dustbin is full")
+        server.callServiceError = refusal
+        val c = connected()
+        val done = CompletableFuture<Pair<ServiceCallOutcome, JSONObject?>>()
+        c.callServiceWithError("vacuum", "clean_area", null, null) { outcome, error -> done.complete(outcome to error) }
+        val (outcome, error) = done.get(10, TimeUnit.SECONDS)
+        assertEquals(ServiceCallOutcome.REFUSED, outcome)
+        assertEquals("The dustbin is full", error!!.getString("message"))
+        // The toast is told as for any other call (`notifyOnError`).
+        awaitCondition("the failure told") { listener.serviceFailures.isNotEmpty() }
     }
 
     @Test

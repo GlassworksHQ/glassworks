@@ -942,8 +942,8 @@ object CardRouter {
         else -> CardTier.WEB_ISLAND
     }
 
-    /** Counts how many cards in [view] fall into each [CardTier] (flattening layout containers). */
-    fun tierCounts(view: ViewConfig, scripts: IslandScripts = IslandScripts.ANY): Map<CardTier, Int> {
+    /** Counts how many cards in [view] fall into each [CardTier] (flattening layout containers). [web]: ones the theme makes web cards. */
+    fun tierCounts(view: ViewConfig, scripts: IslandScripts = IslandScripts.ANY, web: List<CardConfig> = emptyList()): Map<CardTier, Int> {
         val counts = linkedMapOf(
             CardTier.NATIVE_CORE to 0,
             CardTier.NATIVE_HACS to 0,
@@ -953,7 +953,7 @@ object CardRouter {
             if (c.childCards.isNotEmpty() && c.type in CONTAINER_TYPES && !c.inIsland(scripts)) {
                 builtChildren(c).forEach { walk(it.value) }
             } else {
-                val t = tier(c, scripts)
+                val t = if (web.any { it === c }) CardTier.WEB_ISLAND else tier(c, scripts)
                 counts[t] = (counts[t] ?: 0) + 1
             }
         }

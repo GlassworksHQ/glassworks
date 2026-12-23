@@ -39,7 +39,7 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeCoreTypes).toEqual(kotlinSet("CORE_CARD_TYPES"));
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
     expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
-    expect(published.nativeCoreTypes).toHaveLength(61);
+    expect(published.nativeCoreTypes).toHaveLength(65);
     expect(published.nativeHacsTypes).toHaveLength(31);
   });
 
@@ -783,6 +783,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       cards: [{ type: "custom:mushroom-template-card", primary: "a" }],
       card_mod: { style: "ha-card { height: 100%; box-sizing: border-box; background: none; border: none; padding: 16px 20px; --vertical-stack-card-gap: 8px; }" },
     });
+  });
+
+  it("says that a Bubble Card's colors from the theme are for the panel to check", () => {
+    const styled = (styles: string) => native({ type: "custom:bubble-card", card_type: "separator", name: "Den", styles });
+    expect(styled(".bubble-line { background: VAR(--my-panel) }").join()).toMatch(/colors from your theme: check on the panel$/);
+    expect(styled(".bubble-line { background: red }")).toEqual([]);
   });
 
   it("notes the known gaps of a native card without sending it to an island", () => {
