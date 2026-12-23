@@ -362,9 +362,9 @@ internal class BubbleSliderFrame(
         val turn = ++sent
         removeCallbacks(unanswered)
         postDelayed(unanswered, ANSWER_MS)
-        // The answer comes on the socket's thread.
         ctx.callServiceThen(call.domain, call.service, call.data.put("entity_id", entity), null) { ok ->
-            ctx.main.post { then(ok); if (!ok && turn == sent) giveUp() }
+            then(ok)
+            if (!ok && turn == sent) giveUp()
         }
     }
 

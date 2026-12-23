@@ -296,20 +296,18 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             busy = true
             val run = ++generation
             ctx.callServiceThen(entityId.substringBefore('.'), "press", JSONObject().put("entity_id", entityId), null) { ok ->
-                ctx.main.post {
-                    if (run != generation) return@post
-                    busy = false
-                    label.alpha = 0f
-                    result.setIcon(if (ok) "mdi:check-bold" else "mdi:alert-octagram",
-                        if (ok) theme.primaryTextColor else HaStateColor.property(ctx, "error-color") ?: theme.primaryTextColor)
-                    result.visibility = VISIBLE
-                    postDelayed(guardedRunnable("tick") {
-                        if (run == generation) {
-                            result.visibility = GONE
-                            label.alpha = 1f
-                        }
-                    }, RESULT_MS)
-                }
+                if (run != generation) return@callServiceThen
+                busy = false
+                label.alpha = 0f
+                result.setIcon(if (ok) "mdi:check-bold" else "mdi:alert-octagram",
+                    if (ok) theme.primaryTextColor else HaStateColor.property(ctx, "error-color") ?: theme.primaryTextColor)
+                result.visibility = VISIBLE
+                postDelayed(guardedRunnable("tick") {
+                    if (run == generation) {
+                        result.visibility = GONE
+                        label.alpha = 1f
+                    }
+                }, RESULT_MS)
             }
         }
 
