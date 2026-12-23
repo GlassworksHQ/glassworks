@@ -167,6 +167,11 @@ internal object EntityRowSupport {
     /** What `ha-entity-toggle` calls its switch. */
     fun toggleLabel(name: CharSequence?): String = haUi("ui.components.entity.entity-toggle.toggle", "Toggle {name}", "name" to name)
 
+    /** What HA calls a button that turns [name] on or off. */
+    fun turnLabel(name: CharSequence?, on: Boolean): String =
+        if (on) haUi("ui.components.entity.entity-toggle.turn_on", "Turn {name} on", "name" to name)
+        else haUi("ui.components.entity.entity-toggle.turn_off", "Turn {name} off", "name" to name)
+
     /** `ha-entity-toggle.ts:18`: checked when defined and not in `STATES_OFF`, `unavailable`, or `unknown`. */
     fun isToggleChecked(s: EntityState?): Boolean =
         s != null && s.state !in STATES_OFF && s.state != "unavailable" && s.state != "unknown"
@@ -212,34 +217,21 @@ internal object EntityRowSupport {
     }
 
     /**
-     * `ha-entity-toggle.ts:111-125`: calls `homeassistant.turn_on`/`turn_off` for `group`,
-     * `<domain>.turn_on`/`turn_off` for `alert`/`remote`/`vacuum` and non-TOGGLE_DOMAINS, and preserves
-     * `ActionConfig("toggle")` for existing `TOGGLE_DOMAINS` (`light`, `switch`, etc.).
+     * `ha-entity-toggle`'s `_callService` for its switch: `getToggleAction`'s service for the domain, `homeassistant`'s for a
+     * group. Not `valve.toggle` or `light.toggle`: a valve that only opens or only closes has none, and a light HA has lost
+     * track of could go the other way.
      */
-    fun toggleRowEntity(ctx: VitroCardContext, entityId: String, current: EntityState?) {
+    fun toggleRowEntity(ctx: VitroCardContext, entityId: String, current: EntityState?) = turnRowEntity(ctx, entityId, on = !isToggleChecked(current))
+
+    /** Turns [entityId] on or off with the command itself, never a `toggle`: HA would take that from a state we may not have. */
+    fun turnRowEntity(ctx: VitroCardContext, entityId: String, on: Boolean) {
         val domain = entityId.substringBefore('.')
-        if (domain == "valve") {
-            // `getToggleAction`: not `valve.toggle`, which a valve that only opens or only closes doesn't have.
-            ctx.callOptimistic(null, domain, if (isToggleChecked(current)) "close_valve" else "open_valve", JSONObject().put("entity_id", entityId))
-            return
-        }
-        if (domain in VitroCardContext.TOGGLE_DOMAINS) {
-            ctx.performAction(ActionConfig("toggle"), entityId)
-            return
-        }
-        val turnOn = !isToggleChecked(current)
-        val serviceDomain = if (domain == "group") "homeassistant" else domain
-        val service = when (domain) {
-            "button", "input_button" -> "press"
-            "scene" -> "turn_on"
-            else -> if (turnOn) "turn_on" else "turn_off"
-        }
-        val flipped = if (current != null && current.state in setOf("on", "off")) {
-            current.copy(state = if (turnOn) "on" else "off")
-        } else {
-            null
-        }
-        ctx.callOptimistic(flipped, serviceDomain, service, JSONObject().put("entity_id", entityId))
+        val current = ctx.store[entityId]
+        val flipped = current?.takeIf { it.state == "on" || it.state == "off" }?.copy(state = if (on) "on" else "off")
+        ctx.callOptimistic(
+            flipped, if (domain == "group") "homeassistant" else domain, ToggleGroupCardView.toggleAction(domain, on),
+            JSONObject().put("entity_id", entityId),
+        )
     }
 
     /**

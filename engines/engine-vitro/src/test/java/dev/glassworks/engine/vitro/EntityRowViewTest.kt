@@ -784,7 +784,7 @@ class EntityRowViewTest {
         assertEquals(listOf("light.desk", "sensor.temp", "sensor.temp"), moreInfo)
         assertFalse("hold_action none: no long press", rows[2].isLongClickable)
         assertTrue(rows[0].switch!!.performClick())
-        assertEquals("light" to "toggle", calls.last().first to calls.last().second)
+        assertEquals("light" to "turn_off", calls.last().first to calls.last().second)
         assertEquals("light.desk", calls.last().third!!.optString("entity_id"))
     }
 
