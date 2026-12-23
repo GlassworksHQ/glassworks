@@ -18,8 +18,9 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
  * `show_direction_control`.
  */
 class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
+    private val color = mushroomFanColor(ctx)
     private val row = controlRow()
-    private val slider = if (config.raw.optBoolean("show_percentage_control")) mushroomSlider(GREEN) { frac -> setPercentage(frac * 100.0) } else null
+    private val slider = if (config.raw.optBoolean("show_percentage_control")) mushroomSlider(color) { frac -> setPercentage(frac * 100.0) } else null
 
     /** The slider let go at [at] percent, or moved there by a key or TalkBack. */
     private fun setPercentage(at: Double) {
@@ -48,6 +49,10 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
 
     init {
         slider?.let { addCell(row, it, fill = true) }
+        slider?.showWhileSliding({ eid?.let { ctx.store[it] } }, { s, at ->
+            val step = stepOf(s)
+            s.with("percentage", (Math.round(at * 100.0 / step) * step).coerceAtMost(100.0))
+        }) { setSecondary(mushroomStateLine(config.type, it)) }
         listOfNotNull(oscillate, direction).forEach { b ->
             row.addView(b, LinearLayout.LayoutParams(if (slider == null) 0 else ctx.px(controlHeight), ctx.px(controlHeight), if (slider == null) 1f else 0f).apply {
                 if (row.childCount > 0) marginStart = ctx.px(controlGap)
@@ -59,7 +64,7 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
     override fun render(s: EntityState?) {
         val on = s?.isActive == true
         val icon = MdiIcons.resolveIconName(null, s)
-        if (on) setShape(icon, GREEN, true) else setShapeDisabled(icon)
+        if (on) setShape(icon, color, true) else setShapeDisabled(icon)
         // `getPercentage`: whole.
         val pct = (s?.attributes?.get("percentage") as? Number)?.toDouble()?.roundToInt()
         setSecondary(s?.let { mushroomStateLine(config.type, it) } ?: "…")
@@ -69,11 +74,6 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
         // fan-percentage-control.ts: `.disabled=${!isAvailable(entity)}`.
         slider?.isEnabled = s != null && s.state != "unavailable"
         collapseWhen(!on)
-    }
-
-    private companion object {
-        /** `--rgb-state-fan`: Mushroom's green. */
-        val GREEN = 0xFF4CAF50.toInt()
     }
 }
 

@@ -82,6 +82,10 @@ NATIVE_CORE_TYPES = {
     "energy-grid-balance",
     "energy-sankey",
     "power-sankey",
+    "water-sankey",
+    "gas-sankey",
+    "water-flow-sankey",
+    "gas-flow-sankey",
     "updates",
     "repairs",
     "discovered-devices",
@@ -122,6 +126,8 @@ NATIVE_HACS_TYPES = {
     "custom:swipe-card",
     "custom:weather-card",
     "custom:mod-card",
+    "custom:gap-card",
+    "custom:layout-break",
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
@@ -715,12 +721,8 @@ class _Inner(dict):
 CONFIG_READER = re.compile(r"config|include|extends|with\s+context")
 
 
-def _reads_config(value) -> bool:
-    """Whether a text anywhere in `value` may read the config."""
-    if isinstance(value, str):
-        return bool(CONFIG_READER.search(value))
-    items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
-    return any(_reads_config(v) for v in items)
+def _reads_config(template) -> bool:
+    return isinstance(template, str) and bool(CONFIG_READER.search(template))
 
 
 def _ignored_keys(ctype: str, card: dict):
@@ -752,10 +754,8 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
         return []
     if isinstance(card, _Inner):
         card = {k: v for k, v in card.items() if k not in card.written}
-    # card-mod hands its templates the card's whole config: one that may read it leaves no key nothing reads.
-    is_open = _reads_config(card.get("card_mod"))
-    reads = None if is_open else HA_READS["cards"].get(ctype)
-    w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, None if is_open else _ignored_keys(ctype, card))
+    reads = HA_READS["cards"].get(ctype)
+    w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, _ignored_keys(ctype, card))
     w.check(card, spec, "", NATIVE_OPTIONS["common"])
     return w.reasons
 
@@ -932,12 +932,20 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
     variables = cfg.get("variables") if isinstance(cfg.get("variables"), dict) else {}
     if any(isinstance(v, dict) and v.get("force_eval") is True for v in variables.values()):
         return "variables with force_eval"
-    fields = cfg.get("custom_fields") if isinstance(cfg.get("custom_fields"), dict) else {}
-    if any(isinstance(v, dict) and "card" in v for v in fields.values()):
-        return "a card in custom_fields"
     if cfg.get("state") is not None and not isinstance(cfg.get("state"), list):
         return "a state: that isn't a list"
     texts = [cfg] + [st for st in (cfg.get("state") or []) if isinstance(st, dict)]
+    # ButtonCardCompat.checkCustomFields: the card's own and each state's.
+    for fields in (t["custom_fields"] for t in texts if isinstance(t.get("custom_fields"), dict)):
+        for name, v in fields.items():
+            if isinstance(v, dict) and "card" in v:
+                return "a card in custom_fields"
+            if isinstance(v, (dict, list)):
+                return "custom_fields that aren't text"
+            if isinstance(v, str) and _is_html(v):
+                return "HTML in custom_fields"
+            if not re.fullmatch(r"[a-zA-Z_][\w-]*", name, re.A):
+                return "a custom field whose name isn't a grid area name"
     if any(isinstance(t.get(k), str) and _is_html(t[k]) for t in texts for k in ("name", "label", "state_display")):
         return "HTML in its texts"
     # The name picker's `text` parts (one, or a list) go into the same HTML.
@@ -1602,6 +1610,11 @@ def card_mod_reason(card: dict, card_type: str):
         unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True)
     if unsupported:
         return "card_mod uses an unsupported selector, at-rule or declaration"
+    # card-mod's ID for each browser, which only its own script has (CardModTemplate.named).
+    texts = style.values() if isinstance(style, dict) else [style]
+    jinja = [m[0] for t in texts if isinstance(t, str) if (m := re.search(r"\{[{%].*[}%]\}", t, re.S))]
+    if any(re.search(r"\bbrowser\b", block) for block in jinja):
+        return "card_mod names `browser` in a template"
     return None
 
 
@@ -2063,6 +2076,13 @@ def pop_up_reason(card: dict) -> str | None:
 
 # A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
 THEME_COLORS_NOTE = "colors from your theme: check on the panel"
+# The script sees the dashboard, not what's in a theme it names.
+THEME_CARD_MOD_NOTE = "card-mod styles from your theme, other than `card-mod-card`, aren't drawn: check on the panel"
+
+
+def names_theme(config: dict) -> bool:
+    theme = config.get("theme")
+    return isinstance(theme, str) and theme.strip() not in ("", "default", "Backend-selected")
 
 
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
@@ -2153,6 +2173,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
 
     if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
         warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
+    if names_theme(card):
+        warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
     children = produced_cards(card, ctype, False)
     param = generated_param(card) if ctype == "custom:auto-entities" else None
     if param:
@@ -2277,7 +2299,7 @@ def audit(data: dict) -> int:
         vname = view.get("path") or view.get("title") or f"view_{vi}"
         vcounts = {"tier1": 0, "tier2": 0, "tier3": 0}
         vtriggers: list[str] = []
-        vwarnings: list[str] = []
+        vwarnings: list[str] = [f"  WARN  {vname}: {THEME_CARD_MOD_NOTE}"] if names_theme(view) else []
 
         original_states = is_original_states(view)
         view_for_check = view

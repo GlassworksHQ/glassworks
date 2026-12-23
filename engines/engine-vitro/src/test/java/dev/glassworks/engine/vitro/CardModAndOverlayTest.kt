@@ -381,7 +381,7 @@ class CardModAndOverlayTest {
         val vv = VitroView(activity, EntityStore(), 0xFF000000.toInt())
         vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
         val css = ":host(.hero) ha-card { position: fixed; top: 0; left: 0; width: 132px }"
-        vv.setThemes(ThemeCatalog(themes = mapOf("pinned" to ThemeCatalog.ThemeDefinition(mapOf("card-mod-card" to css)))))
+        vv.setThemes(ThemeCatalog(themes = mapOf("pinned" to ThemeCatalog.ThemeDefinition(mapOf("card-mod-theme" to "pinned", "card-mod-card" to css)))))
         val dashboard = """{"views":[{"type":"sections","sections":[{"type":"grid","cards":[
             {"type":"tile","theme":"pinned","entity":"light.room","card_mod":{"class":"hero"}}
         ]}]}]}"""
@@ -450,7 +450,7 @@ class CardModAndOverlayTest {
     fun cardModClassThemeAppliesWhileTheTemplateIsPendingAndAfterEachUpdate() {
         val sheet = ":host(.hero) ha-card { opacity: 0.4 }"
         val catalog = ThemeCatalog(defaultTheme = "test", themes = mapOf(
-            "test" to ThemeCatalog.ThemeDefinition(base = mapOf("card-mod-card" to sheet)),
+            "test" to ThemeCatalog.ThemeDefinition(base = mapOf("card-mod-theme" to "test", "card-mod-card" to sheet)),
         ))
         val templates = Templates()
         val ctx = context(EntityStore(), templates, catalog)
@@ -605,19 +605,19 @@ class CardModAndOverlayTest {
         val templates = Templates()
         val config = card(
             """{"type": "tile", "entity": "light.lounge", "card_mod": {"style":
-               "ha-card { background: {{ '#ffb300' if is_state(entity, 'on') else '#202020' }}; }"}}""",
+               "ha-card { background: {{ '#ffb300' if is_state('light.lounge', 'on') else '#202020' }}; }"}}""",
         )
         val tile = TileCardView(context(store, templates), config)
         tile.applyCardMod(config)
 
-        val tpl = templates.live.keys.single { "is_state(entity" in it }
-        assertTrue("entity is set Mushroom-style", tpl.startsWith("{% set entity = 'light.lounge' %}"))
+        // Sent as it is: card-mod has no `entity` variable, only the card's `config`.
+        assertTrue(templates.live.keys.single { "is_state(" in it }.startsWith("ha-card {"))
 
-        templates.push("is_state(entity", "ha-card { background: #202020; }")
+        templates.push("is_state(", "ha-card { background: #202020; }")
         assertEquals(0xFF202020.toInt(), (tile.background as GradientDrawable).color?.defaultColor)
 
         // The room lights up: HA re-renders and the tile turns amber.
-        templates.push("is_state(entity", "ha-card { background: #ffb300; }")
+        templates.push("is_state(", "ha-card { background: #ffb300; }")
         assertEquals(0xFFFFB300.toInt(), (tile.background as GradientDrawable).color?.defaultColor)
         assertEquals(0xFFFFB300.toInt(), tile.activeCardMod.backgroundColor)
     }
@@ -1307,5 +1307,18 @@ class CardModAndOverlayTest {
                 {"type": "custom:mushroom-light-card", "entity": "light.dimmer", "show_brightness_control": true}]}]},
             {"title": "Other", "path": "other", "type": "sections", "sections": [{"type": "grid", "cards": [
                 {"type": "custom:mushroom-light-card", "entity": "light.other", "show_brightness_control": true}]}]}]}"""
+    }
+
+    /** `EXCLUDED_CARDS` (card-mod 4.2.1, patch/hui-card.ts). */
+    @Test
+    fun aConditionalOrEntityFilterCardsOwnCardModDoesNothing() {
+        val mod = """"card_mod": {"style": "ha-card { margin: 20px; --primary-text-color: red; }"}"""
+        fun style(json: String) = dev.glassworks.engine.vitro.ui.cardModAround(card(json), emptyMap(), inModCard = false)
+        for (type in listOf("conditional", "entity-filter")) {
+            val s = style("""{"type": "$type", "conditions": [], "entities": [], "card": {"type": "tile", "entity": "light.a"}, $mod}""")
+            assertNull(type, s.marginInsets)
+            assertTrue(type, s.customProperties.isEmpty())
+        }
+        assertEquals(20f, style("""{"type": "tile", "entity": "light.a", $mod}""").marginInsets!!.left)
     }
 }

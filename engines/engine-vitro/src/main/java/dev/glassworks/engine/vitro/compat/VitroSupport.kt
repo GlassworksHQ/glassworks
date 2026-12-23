@@ -58,7 +58,7 @@ object VitroSupport {
         "energy-carbon-consumed-gauge", "energy-date-selection", "energy-compare",
         "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-detail-graph",
         "energy-devices-graph", "power-sources-graph", "energy-sources-table", "energy-grid-balance",
-        "energy-sankey", "power-sankey",
+        "energy-sankey", "power-sankey", "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey",
         // HA's Home dashboard's administrator tiles and placeholders (`recovery-mode`, with HA's error log, isn't).
         "updates", "repairs", "discovered-devices", "empty-state", "starting",
         // Its page in a browser island of its own, the way HA's iframe shows it.
@@ -75,7 +75,7 @@ object VitroSupport {
         "custom:mushroom-vacuum-card", "custom:mushroom-humidifier-card", "custom:mushroom-number-card",
         "custom:mushroom-select-card", "custom:mini-media-player", "custom:auto-entities", "custom:stack-in-card",
         "custom:vertical-stack-in-card", "custom:layout-card", "custom:button-card", "custom:mushroom-empty-card",
-        "custom:swipe-card", "custom:weather-card", "custom:mod-card",
+        "custom:swipe-card", "custom:weather-card", "custom:mod-card", "custom:gap-card", "custom:layout-break",
     )
 
     /**
@@ -89,6 +89,7 @@ object VitroSupport {
             type == "custom:mini-media-player" -> setOf("mini-media-player-bundle.js", "mini-media-player.js")
             type == "custom:weather-card" -> setOf("weather-card.js")
             type == "custom:mod-card" -> setOf("card-mod.js")
+            type == "custom:gap-card" || type == "custom:layout-break" -> setOf("layout-card.js")
             else -> setOf(type.removePrefix("custom:") + ".js")
         }
     }

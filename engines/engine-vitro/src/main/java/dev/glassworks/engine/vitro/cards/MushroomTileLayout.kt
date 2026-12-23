@@ -113,10 +113,10 @@ internal fun TileCardView.buildMushroomTemplate() {
         shape = GradientDrawable.OVAL
         setColor(ctx.theme.primaryColor)
     }
-    // `badge_text`: ha-tile-badge's `<span>` instead of the icon, 0.8rem bold on a 16 px line, in the badge's
+    // `badge_text`: ha-tile-badge's `<span>` instead of the icon, 0.8rem (of HA's 14 px root) bold on a 16 px line, in the badge's
     // white (`--tile-badge-icon-color`).
     val badgeText = TextView(ctx.context).apply {
-        val size = ctx.scaledSp(12.8f)
+        val size = ctx.scaledSp(0.8f * dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX)
         textSize = size
         setTextColor(Color.WHITE)
         cssTypeface = VitroFonts.typeface(ctx.context, 700, size)
@@ -180,13 +180,15 @@ internal fun TileCardView.buildMushroomTemplate() {
         addView(secondary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
     val gap = ctx.px(4f)
+    // `.content:has(.multiline)`: 10 px above and below, which one line's 56 px have room for.
+    val linesPad = if (multiline) ctx.px(10f) else 0
     val row = LinearLayout(ctx.context).apply {
         orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         gravity = if (vertical) Gravity.CENTER_HORIZONTAL or Gravity.TOP else Gravity.CENTER_VERTICAL
         clipChildren = false
         clipToPadding = false
         // HA's tile content: vertical is a centered column with 10 / 8 px padding and 2 px gaps.
-        if (vertical) setPadding(ctx.px(8f), ctx.px(10f), ctx.px(8f), ctx.px(10f)) else setPadding(gap, 0, ctx.px(10f), 0)
+        if (vertical) setPadding(ctx.px(8f), ctx.px(10f), ctx.px(8f), ctx.px(10f)) else setPadding(gap, linesPad, ctx.px(10f), linesPad)
         minimumHeight = ctx.px(56f)
         addView(avatarFrame, LinearLayout.LayoutParams(shapeBox, shapeBox).apply {
             when {
@@ -194,7 +196,11 @@ internal fun TileCardView.buildMushroomTemplate() {
                 // ha-tile-icon's 6 px padding is taken back by a -6 px margin: the column lays out the 36 px
                 // shape, then the content's 10 px gap.
                 vertical -> { topMargin = -ctx.px(6f); bottomMargin = ctx.px(10f - 6f) }
-                else -> marginEnd = gap
+                else -> {
+                    marginEnd = gap
+                    // The same -6 px above and below: with [linesPad], a 36 px icon still fits the 56 px of one line.
+                    if (multiline) { topMargin = -ctx.px(6f); bottomMargin = -ctx.px(6f) }
+                }
             }
         })
         addView(labels, LinearLayout.LayoutParams(if (vertical) MATCH_PARENT else 0, WRAP_CONTENT, if (vertical) 0f else 1f))
@@ -209,7 +215,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     val features = if (!hasFeatures) null else buildFeatures(row, config.entity, ctx.px(10f), vertical) {
         // `.container.horizontal .features-inline`: the content gives up its end padding to the feature beside it.
         inlineFeature = true
-        row.setPaddingRelative(row.paddingStart, 0, 0, 0)
+        row.setPaddingRelative(row.paddingStart, linesPad, 0, linesPad)
         (labels.layoutParams as LinearLayout.LayoutParams).marginEnd = ctx.px(10f)
     }
     // Mushroom 5's horizontal content (`.content`, min-height 56 px) starts at the card's padding: card-mod padding
@@ -301,7 +307,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         refreshContent()
         // The content's own `padding: 0 10px`: the icon box's 6 px (taken back by its -6 px margin) sits in it, so
         // without the icon the text starts at 10 px.
-        mushroom?.row?.let { r -> if (!vertical) r.setPaddingRelative(if (noIcon) ctx.px(10f) else gap, 0, if (inlineFeature) 0 else ctx.px(10f), 0) }
+        mushroom?.row?.let { r -> if (!vertical) r.setPaddingRelative(if (noIcon) ctx.px(10f) else gap, linesPad, if (inlineFeature) 0 else ctx.px(10f), linesPad) }
         val showPicture = pictureUrl.isNotBlank() && pictureLoaded
         picture.visibility = if (showPicture) VISIBLE else GONE
         icon.visibility = if (showPicture) GONE else VISIBLE
@@ -364,11 +370,11 @@ internal fun TileCardView.buildMushroomTemplate() {
         visibility = if (v.isEmpty()) GONE else VISIBLE
     }
     // template-card.ts reads `primary` alone: a `name` is not its text.
-    bindTpl("primary", "") { v -> primary.setLine(v); refreshContent() }
-    bindTpl("secondary", "") { v -> secondary.setLine(v); refreshContent() }
+    bindTpl("primary", "") { v -> primary.setLine(cssOneLine(v)); refreshContent() }
+    bindTpl("secondary", "") { v -> secondary.setLine(if (multiline) v else cssOneLine(v)); refreshContent() }
     bindTpl("icon", config.icon ?: "") { v -> iconName = v; refreshAvatar() }
-    // migrateTemplateCardConfig: `icon_color` is the old name of `color`, which wins when both are set.
-    bindTpl(if (raw.has("color") || !raw.has("icon_color")) "color" else "icon_color", "") { v ->
+    // migrateTemplateCardConfig: `icon_color` is the old name of `color`, which wins unless it's left blank (`color == null`).
+    bindTpl(if (raw.isNull("color") && !raw.isNull("icon_color")) "icon_color" else "color", "") { v ->
         // template-card.ts's computeCssColor: a theme color name is the theme's `--<name>-color`, anything else a CSS color.
         iconColor = templateCssColor(v); refreshAvatar()
     }
@@ -452,6 +458,11 @@ internal fun TileCardView.buildMushroomTemplate() {
     entityId?.let { eid -> observe(eid) { s -> features?.let { bindFeatures(it, s) } } }
     if (entityId == null) features?.let { bindFeatures(it, null) }
 }
+
+private val CSS_SPACES = Regex("""[ \t\n\r\f]+""")
+
+/** [text] as `white-space: nowrap` shows it: each line break or run of spaces is one space. */
+private fun cssOneLine(text: String): String = text.replace(CSS_SPACES, " ")
 
 /**
  * Mushroom's `computeCssColor` (`ha/common/color/compute-color.ts`), as the template card reads `color` and

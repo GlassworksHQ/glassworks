@@ -1468,6 +1468,9 @@ function markdownReasons(content: string): string[] {
 /** Which CSS a sheet holds, so selectors and properties are checked against what Vitro draws there. */
 type Sheet = "card" | "stack" | "markdownCard" | "markdownContent" | "clockCard" | "clockDigital";
 
+/** Whether a style's Jinja, first opening mark to last closing one, names card-mod's `browser` (`CardModTemplate.named`). */
+const namesBrowser = (css: string) => /\bbrowser\b/.test(css.match(/\{[{%][\s\S]*[}%]\}/)?.[0] ?? "");
+
 function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<string>) {
   const cardMod = card.card_mod;
   if (!isObj(cardMod)) return;
@@ -1496,6 +1499,8 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
       continue;
     }
     if (css.trim() === "") continue;
+    // An ID card-mod makes up for each browser: only its own script has one.
+    if (namesBrowser(css)) reasons.add(`card_mod \`${key}\` \`browser\` isn't supported here`);
     const sheet: Sheet =
       key === "ha-markdown$"
         ? "markdownContent"
@@ -2141,6 +2146,10 @@ function backgroundProblem(value: string, allowGradient: boolean): string | null
   return null;
 }
 
+/** The checker sees the dashboard, not what's in a theme it names. */
+const THEME_CARD_MOD_NOTE = "card-mod styles from your theme, other than `card-mod-card`, aren't drawn: check on the panel";
+const namesTheme = (o: Obj) => typeof o.theme === "string" && !["", "default", "Backend-selected"].includes(o.theme.trim());
+
 // ---- The dashboard (CompatChecker.walk) ----
 
 /**
@@ -2160,6 +2169,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
+  if (namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
   // What a closed pop-up holds isn't part of its view.
   if (drawsNothing(card)) {
     view.tier2++;
@@ -2284,6 +2294,7 @@ export function auditDashboard(input: string): VitroAuditResult {
     // view option checks run, replacing any saved `cards`. Generated cards can still send the view to HA's frontend
     // (`map` when a `geo_location` exists),
     // so report it as "check on the panel" instead of PASS.
+    if (namesTheme(v)) view.warnings.push(`${name}: ${THEME_CARD_MOD_NOTE}`);
     const originalStates = isOriginalStates(v);
     let viewForCheck = v;
     if (originalStates) {

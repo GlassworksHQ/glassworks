@@ -747,21 +747,21 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
     }
 
-    /** button-card's own keyframes on [v]: `blink` (opacity 1, 0, 1) or `rotating` (a full turn), repeated. */
+    /** button-card's own keyframes on [v]: `blink` (opacity 1, 0, 1) or `rotating` (a full turn), as often as [value] says. */
     private fun animate(v: View, value: String?, running: ValueAnimator?): ValueAnimator? {
         val spec = value?.let { ButtonCardCss.animation(it.trim().lowercase(Locale.ROOT)) }
-        val key = spec?.let { "${it.first}/${it.second}" }
+        val key = spec?.toString()
         if (running != null && animKeys[running] == key) return running
         running?.cancel()
         running?.let { animKeys.remove(it) }
         v.rotation = 0f
-        if (spec == null || spec.second <= 0L) return null
-        val anim = when (spec.first) {
+        if (spec == null || spec.ms <= 0L || spec.times?.let { it <= 0 } == true) return null
+        val anim = when (spec.name) {
             "rotating" -> ObjectAnimator.ofFloat(v, View.ROTATION, 0f, 360f)
             else -> ObjectAnimator.ofFloat(v, View.ALPHA, v.alpha, 0f, v.alpha)
         }.apply {
-            duration = spec.second
-            repeatCount = ValueAnimator.INFINITE
+            duration = spec.ms
+            repeatCount = spec.times?.let { it - 1 } ?: ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
         }
         animKeys[anim] = key
@@ -770,16 +770,20 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         return anim
     }
 
+    private fun animEnded(anim: ValueAnimator) = anim.repeatCount != ValueAnimator.INFINITE && !anim.isStarted && anim.animatedFraction >= 1f
+
     /**
      * Starts or resumes [anim] while the card runs: not while it waits ([CardSurface.paused]: culled, its view hidden,
      * the screen off), where an endless `rotating` would draw at 60 fps for no one, nor once it has failed.
      */
     private fun runAnimation(anim: ValueAnimator) {
         if (surface.paused || surface.failure != null) return
+        // One that has run its times is over, until the card leaves the page.
+        if (animEnded(anim)) return
         if (!anim.isStarted) anim.start() else if (anim.isPaused) anim.resume()
     }
 
-    /** The card waits ([CardSurface.paused]) or runs again: its endless animations pause and resume with it. */
+    /** The card waits ([CardSurface.paused]) or runs again: its animations pause and resume with it. */
     private fun pauseAnimations(paused: Boolean) {
         for (a in listOfNotNull(cardAnimator, iconAnimator)) if (paused) a.pause() else if (isAttachedToWindow) runAnimation(a)
     }
@@ -794,6 +798,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         stopOwnTimers()
+        // Back on the page, the browser runs them from the start.
+        for (a in listOfNotNull(cardAnimator, iconAnimator)) a.currentPlayTime = 0
     }
 
     override fun onAttachedToWindow() {

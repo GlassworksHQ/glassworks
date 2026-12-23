@@ -43,7 +43,7 @@ class MushroomVacuumCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         // Mushroom: HA's icon for the entity (its own `icon` first), teal (--rgb-state-vacuum) while active, the
         // disabled look otherwise; HA's state label under the name ("Docked").
         val icon = MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:robot-vacuum"
-        if (s != null && mushroomActive(s)) setShape(icon, TEAL, true) else setShapeDisabled(icon)
+        if (s != null && mushroomActive(s)) setShape(icon, mushroomVacuumColor(ctx), true) else setShapeDisabled(icon)
         setSecondary(s?.formattedState() ?: "…")
         for ((c, button) in buttons) {
             val shown = s != null && (c.needs == 0 || supportsAll(s, c.needs)) && !supports(s, c.without) && c.shown(s)
@@ -56,8 +56,6 @@ class MushroomVacuumCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     }
 
     private companion object {
-        val TEAL = 0xFF009688.toInt()
-
         /** `VacuumEntityFeature`. */
         const val TURN_ON = 1
         const val TURN_OFF = 2

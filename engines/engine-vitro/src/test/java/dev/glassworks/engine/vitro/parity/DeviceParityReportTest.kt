@@ -617,8 +617,8 @@ class DeviceParityReportTest {
             }
         }
         cards += unsettled
-        if (unsettled.isNotEmpty()) println("::warning title=Vitro device parity::${unsettled.size} card-width(s) not judged: their screen went to HA's " +
-            "frontend and the run couldn't find the card that sent it: " + unsettled.joinToString { it.key })
+        if (unsettled.isNotEmpty()) println("::warning title=Vitro device parity::${unsettled.size} card-width(s) not judged: " +
+            unsettled.groupBy { it.unsettled }.entries.joinToString("; ") { (why, of) -> "$why: ${of.joinToString { it.key }}" })
         for ((id, why) in failed) {
             cards += Card(id, null, "", null, null, emptyList(), "the device run's $why: this card alone")
             errors += "$id: $why" + failedLog[id]?.let { log -> "\n" + log.lines().takeLast(25).joinToString("\n") { "    $it" } }.orEmpty()
