@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -301,7 +302,9 @@ class SliderScrollTest {
             assertEquals("$direction: $calls", 1, calls.size)
             // Beside the slider, on the card's name.
             calls.clear()
-            touch(swipe, Triple(300f, 12f, 0), Triple(210f, 12f, 16), Triple(120f, 12f, 32), Triple(120f, 12f, 48))
+            // To the next page: from the right, or from the left where the page runs the other way.
+            fun x(ltr: Float) = if (pageRtl(swipe)) 400f - ltr else ltr
+            touch(swipe, Triple(x(300f), 12f, 0), Triple(x(210f), 12f, 16), Triple(x(120f), 12f, 32), Triple(x(120f), 12f, 48))
             idle(1_000)
             measured(swipe.parent as View, 960, 600)
             assertTrue("$direction: another page", at(swipe, slider, 0f) != from)
