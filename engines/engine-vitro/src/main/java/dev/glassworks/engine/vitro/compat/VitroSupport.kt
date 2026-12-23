@@ -344,6 +344,16 @@ object VitroSupport {
      */
     val CARD_VARIABLES: Set<String> = setOf(
         "vertical-stack-card-gap", "horizontal-stack-card-gap", "stack-card-gap", "grid-card-gap",
+        // Card titles, switches and sliders in rows, heading titles and a tile's two lines (#3878).
+        "ha-card-header-font-family", "ha-switch-background-color", "ha-switch-border-color",
+        "ha-switch-thumb-background-color", "ha-switch-thumb-border-color",
+        "ha-switch-checked-background-color", "ha-switch-checked-border-color",
+        "ha-switch-checked-thumb-background-color", "ha-switch-checked-thumb-border-color",
+        "ha-slider-thumb-color", "ha-heading-card-title-font-size", "ha-heading-card-title-color",
+        "ha-tile-info-primary-font-size", "ha-tile-info-primary-font-weight", "ha-tile-info-primary-line-height",
+        "ha-tile-info-primary-letter-spacing", "ha-tile-info-primary-color",
+        "ha-tile-info-secondary-font-size", "ha-tile-info-secondary-font-weight", "ha-tile-info-secondary-line-height",
+        "ha-tile-info-secondary-letter-spacing", "ha-tile-info-secondary-color",
     )
 
     // ---------------------------------------------------------------------------------------------------------
