@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -545,6 +546,33 @@ class EnergyFlowsTest {
         assertEquals("beside a taller card in a horizontal stack", 400f, height(null, ",layout:'horizontal'"), 0.5f)
         assertEquals(500f, height(null, ",layout:'vertical'"), 0.5f)
         for (layout in listOf("grid", "panel")) assertEquals(layout, 700f, height(layout, ",layout:'horizontal'"), 0.5f)
+    }
+
+    /** `layout: auto` follows HA's `mobileSizeQuery`, 450 px wide or 500 high, as the window changes (#3831). */
+    @Test
+    fun aFlowTurnsWithTheWindow() {
+        fun window(w: Int, h: Int) = Configuration(activity.resources.configuration).apply { screenWidthDp = w; screenHeightDp = h }
+        for (type in listOf("energy-sankey", "power-sankey")) {
+            val c = show(card(type))
+            fun tall() = Math.round(c.height / ctx.dp)
+            /** Whether the card is laid out again in a window that size. */
+            fun turns(w: Int, h: Int): Boolean {
+                c.dispatchConfigurationChanged(window(w, h))
+                return c.isLayoutRequested.also { idle() }
+            }
+            assertEquals("$type, a wide window", 400, tall())
+            for ((w, h) in listOf(800 to 900, 451 to 900, 451 to 501)) assertFalse("$type at $w x $h", turns(w, h))
+            assertTrue("$type, 450 wide", turns(450, 900))
+            assertEquals(500, tall())
+            for ((w, h) in listOf(449 to 900, 300 to 480, 1000 to 500)) assertFalse("$type still a phone's at $w x $h", turns(w, h))
+            assertTrue("$type and back", turns(1000, 501))
+            assertEquals(400, tall())
+            assertTrue("$type: 500 high", turns(1000, 500))
+            assertEquals(500, tall())
+            val own = show(card(type, ",layout:'horizontal'"))
+            own.dispatchConfigurationChanged(window(400, 900))
+            assertFalse("$type with a layout of its own", own.isLayoutRequested)
+        }
     }
 
     @Test

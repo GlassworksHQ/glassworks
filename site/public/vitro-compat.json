@@ -3732,7 +3732,10 @@
             "by": "type",
             "default": "entity",
             "cases": {
-              "entity": "@entityBadge"
+              "entity": "@entityBadge",
+              "power-total": "@energyBadge",
+              "gas-total": "@energyBadge",
+              "water-total": "@energyBadge"
             }
           }
         ]
@@ -5955,6 +5958,14 @@
           "card_margin": "@cssMarginBox",
           "margin": "@cssMarginBox",
           "padding": "@cssBox"
+        }
+      },
+      "energyBadge": {
+        "keys": {
+          "type": "any",
+          "title": "text",
+          "collection_key": "@energyKey",
+          "visibility": "@visibility"
         }
       }
     },
