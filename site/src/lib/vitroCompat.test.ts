@@ -408,8 +408,10 @@ views:
     const card = { type: "vertical-stack", cards: [], card_mod: { class: "hero", style } };
     const warnings = () => auditDashboard(JSON.stringify({ views: [{ cards: [card] }] })).warnings;
     expect(warnings()).toEqual([]);
-    card.card_mod.style = ":host(.hero) { background: red }";
-    expect(warnings().join()).toContain("background");
+    card.card_mod.style = ":host(.hero) { display: block; background: red; border: 1px solid blue }";
+    expect(warnings()).toEqual([]);
+    card.card_mod.style = ":host(.hero) { box-shadow: 0 1px 2px red }";
+    expect(warnings().join()).toContain("box-shadow");
   });
 
   it("checks the geometry of the matching placement rule with highest specificity", () => {

@@ -317,6 +317,13 @@
     "iframe"
   ],
   "stackProperties": [
+    "background",
+    "background-color",
+    "border",
+    "border-width",
+    "border-color",
+    "border-radius",
+    "display",
     "padding",
     "padding-top",
     "padding-right",

@@ -674,8 +674,8 @@ object CardCompat {
                 continue
             }
             if (!checkable) continue
-            val problem = if (asCard) checkCardValue(name, value, pinned, position, shown, notes)
-            else if (asCascade) checkCascadeValue(sheet, name, value, position, shown, notes)
+            val problem = if (asCard || asStack && name != "display") checkCardValue(name, value, pinned, position, shown, notes)
+            else if (asCascade || asStack) checkCascadeValue(sheet, name, value, position, shown, notes)
             else null
             problem?.let { reasons += "card_mod `$key` ${shown()} $it" }
         }

@@ -2112,7 +2112,7 @@ function checkDeclarations(
       continue;
     }
     if (!checkable) continue;
-    const problem = asCard ? checkCardValue(name, value, pinned, position, shown, notes) : asCascade ? checkCascadeValue(sheet, name, value, position, shown, notes) : null;
+    const problem = asCard || (asStack && name !== "display") ? checkCardValue(name, value, pinned, position, shown, notes) : asCascade || asStack ? checkCascadeValue(sheet, name, value, position, shown, notes) : null;
     if (problem) reasons.add(`card_mod \`${key}\` ${shown()} ${problem}`);
   }
 }

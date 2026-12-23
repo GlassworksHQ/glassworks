@@ -360,6 +360,7 @@ object VitroSupport {
 
     /** A stack's `:host { }`: what Vitro applies around its children. */
     val STACK_PROPERTIES: Set<String> = setOf(
+        "background", "background-color", "border", "border-width", "border-color", "border-radius", "display",
         "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
         "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
         "transition",

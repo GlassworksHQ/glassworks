@@ -103,6 +103,20 @@ internal fun buildSeamlessSurface(
 }
 
 /**
+ * A stack's own box from its card_mod `:host { }`: its padding, and a fill, a border and corners where it sets them. A stack
+ * has none of its own, whatever the theme gives a card.
+ */
+internal fun applyStackBox(v: android.view.View, mod: CardModStyle, ctx: VitroCardContext) {
+    val border = CardSurface.borderPx(mod.borderWidthDp ?: 0f, ctx.dp)
+    if (mod.backgroundColor != null || mod.backgroundLayers != null || border > 0) {
+        val own = mod.copy(backgroundColor = mod.backgroundColor ?: Color.TRANSPARENT, borderRadiusDp = mod.borderRadiusDp ?: 0f, borderWidthDp = mod.borderWidthDp ?: 0f, borderSides = null)
+        v.background = buildCardModSurface(own, ctx.theme, ctx.dp, cardModSurfaceOnly = false, stripRadius = false).background
+    }
+    val p = mod.paddingInsets
+    if (p != null || border > 0) v.setPadding(border + ctx.px(p?.left ?: 0f), border + ctx.px(p?.top ?: 0f), border + ctx.px(p?.right ?: 0f), border + ctx.px(p?.bottom ?: 0f))
+}
+
+/**
  * Builds a restyled card surface from `card_mod` ([mod]) over [theme]. When [stripRadius] is true (`stack-in-card`
  * with `keep.background == true, keep.border_radius == false`), corners stay squared at `0px`.
  */
