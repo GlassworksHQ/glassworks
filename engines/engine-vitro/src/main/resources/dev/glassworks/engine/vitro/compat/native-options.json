@@ -1909,8 +1909,47 @@
       "pattern": "^\\s*(?:[+-]?0(?:\\.0+)?|[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))(?:\\s+(?:[+-]?0(?:\\.0+)?|[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))){0,3}\\s*$",
       "why": "Vitro reads CSS margin shorthands in px, em, rem, % and 0 (including negative lengths)"
     },
+    "layoutCardShow": {
+      "anyOf": ["text", {"keys": {
+        "sidebar": "text",
+        "mediaquery": {
+          "pattern": "^\\s*(?:(?:screen|all)\\s+and\\s+)?\\(\\s*(?:min|max)-width\\s*:\\s*\\d+(?:\\.\\d+)?px\\s*\\)(?:\\s+and\\s+\\(\\s*(?:min|max)-width\\s*:\\s*\\d+(?:\\.\\d+)?px\\s*\\))*\\s*$",
+          "why": "a screen query of min-width and max-width in px"
+        }
+      }}]
+    },
+    "layoutCardCells": {
+      "list": {
+        "keys": {
+          "view_layout": {
+            "keys": {
+              "show": "@layoutCardShow",
+              "grid-column": {
+                "anyOf": [
+                  {"range": [1, null], "integer": true, "why": "a column's number"},
+                  {"pattern": "^\\s*(?:span\\s+[1-9]\\d*|[1-9]\\d*(?:\\s*/\\s*(?:-?[1-9]\\d*|span\\s+[1-9]\\d*))?)\\s*$", "why": "a column, a span, or a column to another"}
+                ]
+              },
+              "grid-column-start": {"gap": "a place in the grid Vitro doesn't draw"},
+              "grid-column-end": {"gap": "a place in the grid Vitro doesn't draw"},
+              "grid-row": {"gap": "a place in the grid Vitro doesn't draw"},
+              "grid-row-start": {"gap": "a place in the grid Vitro doesn't draw"},
+              "grid-row-end": {"gap": "a place in the grid Vitro doesn't draw"},
+              "grid-area": {"gap": "a place in the grid Vitro doesn't draw"},
+              "place-self": {"gap": "a place in the grid Vitro doesn't draw"}
+            },
+            "others": "any"
+          }
+        },
+        "others": "any"
+      }
+    },
+    "layoutCardShown": {
+      "list": {"keys": {"view_layout": {"keys": {"show": "@layoutCardShow"}, "others": "any"}}, "others": "any"}
+    },
     "layoutCardGrid": {
       "keys": {
+        "grid_columns": "any", "grid_rows": "any", "grid_min_columns": "any", "grid_max_columns": "any", "grid_min_rows": "any", "grid_max_rows": "any",
         "grid-template-columns": {
           "pattern": "^\\s*(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\))(?:\\s+(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\)))*\\s*$",
           "why": "tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat()",
@@ -1927,6 +1966,7 @@
     "columnCount": {"range": [1, 2147483647], "integer": true, "numberOnly": true, "why": "the column count must be a positive whole number"},
     "layoutCardColumns": {
       "keys": {
+        "grid_columns": "any", "grid_rows": "any", "grid_min_columns": "any", "grid_max_columns": "any", "grid_min_rows": "any", "grid_max_rows": "any",
         "width": {"range": [1, null]},
         "max_width": {"range": [1, null]},
         "max_cols": {
@@ -3125,22 +3165,22 @@
       "why": "a layout Vitro doesn't draw",
       "cases": {
         "(unset)": {"keys": {"cards": "any", "layout": "any", "layout_options": "any", "column_width": "any"}},
-        "grid-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardGrid"}},
-        "custom:grid-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardGrid"}},
-        "grid": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardGrid"}},
-        "custom:grid": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardGrid"}},
-        "masonry-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
-        "custom:masonry-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
-        "masonry": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
-        "custom:masonry": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
-        "horizontal-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
-        "custom:horizontal-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
-        "horizontal": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
-        "custom:horizontal": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
-        "vertical-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
-        "custom:vertical-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
-        "vertical": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
-        "custom:vertical": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}}
+        "grid-layout": {"keys": {"layout_type": "any", "cards": "@layoutCardCells", "layout": "@layoutCardGrid", "layout_options": "@layoutCardGrid"}},
+        "custom:grid-layout": {"keys": {"layout_type": "any", "cards": "@layoutCardCells", "layout": "@layoutCardGrid", "layout_options": "@layoutCardGrid"}},
+        "grid": {"keys": {"layout_type": "any", "cards": "@layoutCardCells", "layout": "@layoutCardGrid", "layout_options": "@layoutCardGrid"}},
+        "custom:grid": {"keys": {"layout_type": "any", "cards": "@layoutCardCells", "layout": "@layoutCardGrid", "layout_options": "@layoutCardGrid"}},
+        "masonry-layout": {"keys": {"layout_type": "any", "cards": "@layoutCardShown", "layout": "@layoutCardColumns", "layout_options": "@layoutCardColumns"}},
+        "custom:masonry-layout": {"keys": {"layout_type": "any", "cards": "@layoutCardShown", "layout": "@layoutCardColumns", "layout_options": "@layoutCardColumns"}},
+        "masonry": {"keys": {"layout_type": "any", "cards": "@layoutCardShown", "layout": "@layoutCardColumns", "layout_options": "@layoutCardColumns"}},
+        "custom:masonry": {"keys": {"layout_type": "any", "cards": "@layoutCardShown", "layout": "@layoutCardColumns", "layout_options": "@layoutCardColumns"}},
+        "horizontal-layout": {"keys": {"layout_type": "any", "cards": "@layoutCardShown", "layout": "@layoutCardColumns", "layout_options": "@layoutCardColumns"}},
+        "custom:horizontal-layout": {"keys": {"layout_type": "any", "cards": "@layoutCardShown", "layout": "@layoutCardColumns", "layout_options": "@layoutCardColumns"}},
+        "horizontal": {"keys": {"layout_type": "any", "cards": "@layoutCardShown", "layout": "@layoutCardColumns", "layout_options": "@layoutCardColumns"}},
+        "custom:horizontal": {"keys": {"layout_type": "any", "cards": "@layoutCardShown", "layout": "@layoutCardColumns", "layout_options": "@layoutCardColumns"}},
+        "vertical-layout": {"keys": {"layout_type": "any", "cards": "@layoutCardShown", "layout": "@layoutCardColumns", "layout_options": "@layoutCardColumns"}},
+        "custom:vertical-layout": {"keys": {"layout_type": "any", "cards": "@layoutCardShown", "layout": "@layoutCardColumns", "layout_options": "@layoutCardColumns"}},
+        "vertical": {"keys": {"layout_type": "any", "cards": "@layoutCardShown", "layout": "@layoutCardColumns", "layout_options": "@layoutCardColumns"}},
+        "custom:vertical": {"keys": {"layout_type": "any", "cards": "@layoutCardShown", "layout": "@layoutCardColumns", "layout_options": "@layoutCardColumns"}}
       },
       "note": "with no layout_type, layout-card uses HA's own hui-masonry-view, which reads no layout (nor layout-card 1's column_width). HA 2026.11 and later draw that card blank (layout-card gives the view no path); Vitro draws HA 2026.10's columns"
     },
