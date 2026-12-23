@@ -197,6 +197,31 @@ class CardExactHeightsTest {
         assertEquals(emptyList<String>(), off)
     }
 
+    /**
+     * A titled stack of buttons is 287.75 px. 0.4 px down, its title's bottom rounds up and its row stays 185 whole px: 289.
+     * What's under it still starts where GeckoView has it.
+     */
+    @Test fun aTitledStackThatRoundsAPxTallerStillTellsItsHeight() {
+        for ((down, tall) in listOf(0f to 288, 0.2f to 288, 0.4f to 289, 0.45f to 289)) {
+            val stack = drawnCase("horizontal-stack-title")
+            (stack.parent as? ViewGroup)?.removeView(stack)
+            fun block(exact: Float) = object : View(stack.context), ExactHeight {
+                override val exactHeightPx = exact
+                override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), exact.toInt())
+            }
+            val under = block(60f)
+            val grid = HaGridLayout(stack.context, 1, 0, 0, false).apply { for (v in listOf(block(100f + down), stack, under)) addView(v, HaGridLayout.LayoutParams(1)) }
+            repeat(4) {
+                ShadowLooper.idleMainLooper()
+                grid.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            }
+            assertEquals("$down px down", tall, stack.measuredHeight)
+            assertEquals("$down px down", 287.75, exact(stack), 0.01)
+            assertEquals("$down px down, what's under it", Math.floor(100.0 + down + 287.75 + 0.5).toInt(), under.top)
+        }
+    }
+
     @Test fun aButtonInAGridRowOfItsOwnHeightIsAsTallAsTheRow() {
         // The row is 48.5 CSS px, the icon cell in it 48.2: 72.75 px and the 2 of border, not 74.3.
         val card = dev.glassworks.engine.vitro.cards.CustomButtonCardView(context(screen()), config("""{"type":"custom:button-card","icon":"mdi:home","show_name":false,
