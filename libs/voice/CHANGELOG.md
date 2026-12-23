@@ -13,6 +13,8 @@ publish the matching section below as the release notes.
   `progress`, `problem` and `onChanged` report where it is and why a try failed. The model's SHA-256 is taken at the download
   and the engine loads the file only while it matches. Pass it as `VoiceConfig.customWords`: `VoiceEngine` offers the word
   after the official ones (`WakeWord.Custom`, `WakeWords.parse(id, custom)`).
+- **`AddressDownload`: one file from an address a person typed**, under the same rules as a custom word's (no passwords or
+  exposed tokens, redirects checked, a size limit), with the same `CustomFailure` when it fails.
 
 ### Changed
 - **The licence texts moved to a folder of their own.** The AAR's Apache-2.0 and BSD-3-Clause texts and its NOTICE
