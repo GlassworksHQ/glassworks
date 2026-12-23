@@ -56,7 +56,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   main.dispatchEvent = (event) => events.push(event);
   // What else home-assistant's shadow root holds, by selector (its dialogs).
   const haHolds = { "home-assistant-main": main };
-  const haElement = { wrappedJSObject: { hass }, shadowRoot: { querySelector: (sel) => haHolds[sel] ?? null } };
+  const haElement = { wrappedJSObject: { hass }, dispatchEvent: (e) => events.push(e), shadowRoot: { querySelector: (sel) => haHolds[sel] ?? null } };
 
   const window = {
     wrappedJSObject: { externalBus: (m) => toPage.push(m), history: { state: null } },
@@ -70,7 +70,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     addEventListener: (type, fn) => { (domListeners[type] ||= []).push(fn); },
     getElementById: (id) => (id === "ha-launch-screen" ? launch : null),
     // <home-assistant> with the frontend's hass object, when the test gives one.
-    querySelector: (sel) => (sel !== "home-assistant" ? null : hui || haPanel ? haElement : hass ? { wrappedJSObject: { hass } } : null),
+    querySelector: (sel) => (sel !== "home-assistant" ? null : hui || haPanel ? haElement : hass ? { wrappedJSObject: { hass }, dispatchEvent: (e) => events.push(e) } : null),
     createElement: (tag) => ({ tag, removed: false, remove() { this.removed = true; } }),
     head: null, // document_start: no <head> yet
     documentElement: { appendChild: (el) => appended.push(el) },
@@ -1352,4 +1352,27 @@ test("the sidebar hold waits for ha-sidebar to render, and a frame never sends i
   frame.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
   frame.advance(500);
   assert.deepEqual(actions, ["hold"]);
+});
+
+test("moreInfo opens the entity's dialog with Home Assistant's own event", () => {
+  const p = page({ hui: true });
+  p.send({ type: "moreInfo", entityId: "sensor.washer_state" });
+  const e = p.events.find((x) => x.type === "hass-more-info");
+  assert.ok(e, "the event Home Assistant's more-info mixin listens for");
+  assert.deepEqual({ ...e.detail }, { entityId: "sensor.washer_state" });
+  assert.equal(e.bubbles, true);
+  assert.equal(e.composed, true);
+});
+
+test("moreInfo does nothing before Home Assistant is on the page, in a frame, or without an entity", () => {
+  const early = page();
+  early.send({ type: "moreInfo", entityId: "sensor.washer_state" });
+  assert.deepEqual(early.events.filter((x) => x.type === "hass-more-info"), []);
+  const inFrame = page({ hui: true, frame: true });
+  inFrame.send({ type: "moreInfo", entityId: "sensor.washer_state" });
+  assert.deepEqual(inFrame.events.filter((x) => x.type === "hass-more-info"), []);
+  const none = page({ hui: true });
+  none.send({ type: "moreInfo" });
+  none.send({ type: "moreInfo", entityId: "" });
+  assert.deepEqual(none.events.filter((x) => x.type === "hass-more-info"), []);
 });

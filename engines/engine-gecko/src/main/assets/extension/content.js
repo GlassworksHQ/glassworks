@@ -674,6 +674,19 @@
     }
   });
 
+  // ---- Notifications: More Info of an entity (a live activity's badge or card) ---------------------
+  // Home Assistant's own `hass-more-info` event, which its more-info mixin listens for on <home-assistant>: the dialog
+  // opens over whatever shows. An address with ?more-info-entity-id= opens it too, but needs the page's path and
+  // leaves one more step in the history for Back (measured on the 2026.11 and 2026.12 frontends).
+  portListeners.push((m) => {
+    if (!m || m.type !== "moreInfo" || window !== window.top || typeof m.entityId !== "string" || !m.entityId) return;
+    const ha = document.querySelector("home-assistant");
+    if (!ha) return;
+    try {
+      ha.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: cloneInto({ entityId: m.entityId }, window) }));
+    } catch (e) { /* not fatal */ }
+  });
+
   // ---- Lovelace dashboards for the panel's ESPHome "Dashboard" select ------------------------------
   // Asked through the page's own HA connection (`hass.callWS`), so it works with the cookie session
   // and with external auth alike. Sent fire-and-forget on the port as a JSON string (no GeckoBundle

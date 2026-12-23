@@ -1279,7 +1279,7 @@ class VitroEngine(
 
         override fun post(message: JSONObject) {
             handleFromHost(message)
-            fallbackPage?.post(message)
+            if (message.optString("type") != "moreInfo" || fallbackInFront()) fallbackPage?.post(message) // a hidden page opens no dialog
         }
 
         // The native dashboard stays drawn through a page change (a view switch, another dashboard loading): only the
@@ -1297,10 +1297,10 @@ class VitroEngine(
                     val cfg = m.optJSONObject("config") ?: return
                     main.post { vitroView.applyKiosk(cfg) }
                 }
-                "navigate" -> {
-                    val u = m.optString("url", "").ifEmpty { return }
+                "navigate" -> m.optString("url").takeIf { it.isNotEmpty() }?.let { u ->
                     main.post { loadPage(u, if (m.optBoolean("replace", false)) PageVisit.REPLACE else PageVisit.PUSH) }
                 }
+                "moreInfo" -> if (!fallbackInFront()) main.post { m.optString("entityId").takeIf { it.isNotEmpty() }?.let(vitroView::openMoreInfo) }
             }
         }
 
