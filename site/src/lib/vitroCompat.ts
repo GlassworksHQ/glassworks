@@ -593,6 +593,21 @@ function generatedParam(card: Obj): string | undefined {
 function producedCards(card: Obj, perEntity: boolean): [number, Obj][] {
   const type = cardType(card);
   const out = builtChildren(card, type);
+  if (type === "entity-filter") {
+    const inner: Obj = isObj(card.card) ? { ...card.card } : {};
+    if (!("type" in inner)) inner.type = "entities";
+    if (Array.isArray(card.entities)) {
+      inner.entities = card.entities.map((e) => {
+        if (!isObj(e) || (!("state_filter" in e) && !("conditions" in e))) return e;
+        const copy: Obj = { ...e };
+        delete copy.state_filter;
+        delete copy.conditions;
+        return copy;
+      });
+    }
+    out.push([out.length, inner]);
+    return out;
+  }
   if (type !== "custom:auto-entities") return out;
   // Only top-level fields change, so a shallow copy keeps the config as written.
   const inner: Obj = isObj(card.card) ? { ...card.card } : {};
@@ -1905,7 +1920,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.warnings.push(`${loc}: ${MATCHED_ROWS_NOTE}`);
   }
   for (const [i, child] of children) {
-    const where = type === "custom:auto-entities" ? `${loc}.card` : `${loc}.${type}[${i}]`;
+    const where = type === "custom:auto-entities" || type === "entity-filter" ? `${loc}.card` : `${loc}.${type}[${i}]`;
     walkCard(child, where, view, explicit);
   }
 }

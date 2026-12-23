@@ -226,7 +226,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         mg.entities.forEachIndexed { i, e ->
             if (!e.showGraph) return@forEachIndexed
             val seq = ++historyRequest[i]
-            ctx.fetchHistory(listOf(e.entity), mg.hours.toInt()) { map ->
+            val read = { map: Map<String, List<HistoryPoint>> ->
                 val pts = map[e.entity].orEmpty()
                 ctx.main.post {
                     if (gen != historyGeneration || seq <= historyApplied[i]) return@post
@@ -234,13 +234,21 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
                     history[i] = pts
                     applyHistory()
                 }
+                Unit
             }
+            // A graph up to now reads a minute past it, so a panel whose clock is behind Home Assistant's still gets the
+            // newest change; a day's or an hour's window ends where the card's does.
+            if (mg.groupBy == "date" || mg.groupBy == "hour") ctx.fetchHistoryUntil(listOf(e.entity), mg.hours.toInt(), windowEnd(), read)
+            else ctx.fetchHistory(listOf(e.entity), mg.hours.toInt(), read)
         }
     }
 
+    /** Where the graph's window ends: now, or the next midnight or hour in the browser's zone. */
+    private fun windowEnd(): Long = MiniGraphData.windowEnd(mg.groupBy, ctx.now(), HaLocale.deviceTimeZone().toZoneId())
+
     /** `updateData` (`main.js:772-823`) once the histories are in: the graphs, the bounds, the paths and the extrema. */
     private fun applyHistory() {
-        val end = ctx.now().toDouble()
+        val end = windowEnd().toDouble()
         mg.entities.forEachIndexed { i, e -> history[i]?.let { MiniGraphData.update(graphs[i], e, it, end) } }
         // `renderGraph` waits for every graphed entity's history (`main.js:330-334`).
         if (mg.entities.indices.any { mg.entities[it].showGraph && !graphs[it].hasHistory }) return
@@ -253,6 +261,11 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
             val b = if (e.secondary) boundSecondary else bound
             g.min = b[0]
             g.max = b[1]
+            if (mg.bars) {
+                val bars = g.bars(series.size, visible.size, mg.barSpacing)
+                series += MiniGraphChart.Series(null, null, null, colors.color(states[i]?.state, i), null, null, bars, IntArray(bars.size) { colors.color(bars.v[it].toString(), i) })
+                return@forEachIndexed
+            }
             val coords = g.drawnCoords()
             val line = g.path(coords)
             val gradient = if (mg.thresholds.isNotEmpty() && e.color == null) colors.gradient(g.min, g.max) else null
@@ -270,14 +283,14 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // `renderLabels` draws an axis' labels only when a visible entity is on it (main.js:602-620).
         if (visible.any { !mg.entities[it].secondary }) labels.set(formatState(bound[1].toString()), formatState(bound[0].toString()))
         if (visible.any { mg.entities[it].secondary }) labelsSecondary.set(formatState(boundSecondary[1].toString()), formatState(boundSecondary[0].toString()))
-        updateExtrema()
+        updateExtrema(history[0].orEmpty())
         render()
     }
 
-    /** `updateExtrema` (`main.js:1021-1037`): entity 0's lowest, mean and highest state over the window, with times. */
-    private fun updateExtrema() {
+    /** `updateExtrema` (`main.js:1021-1037`): entity 0's lowest, mean and highest state over the [window], with times. */
+    private fun updateExtrema(window: List<HistoryPoint>) {
         if (!mg.showExtrema && !mg.showAverage) return
-        val ex = MiniGraphData.extrema(history[0].orEmpty()) ?: return
+        val ex = MiniGraphData.extrema(window) ?: return
         val lo = ex.min
         val hi = ex.max
         val avg = ex.avg

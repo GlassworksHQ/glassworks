@@ -1,5 +1,5 @@
 {
- "title": "card:picture-elements: image = {\"media_content_id\": \"/static/icons/favicon-192x192.png\"} (branch sweep)",
+ "title": "card:picture-elements: image = {\"media_content_id\": \"/local/vitro-harness-fixtures/images/album.png\"} (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -7,14 +7,13 @@
  "branches": [
   {
    "field": "image",
-   "arm": "media-content-id-static-icons-favicon-19"
+   "arm": "media-content-id-local-vitro-harness-fix"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "picture-elements",
   "image": {
-   "media_content_id": "/static/icons/favicon-192x192.png"
+   "media_content_id": "/local/vitro-harness-fixtures/images/album.png"
   },
   "elements": [
    {

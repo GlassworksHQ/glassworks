@@ -94,8 +94,12 @@ open class StackInCardView(
             )
             return
         }
-        // auto-entities replaces its inner card when its matches change: the replacement shares the surface too.
+        // auto-entities and entity-filter replace their inner card when matches change: the replacement shares the surface too.
         if (v is AutoEntitiesCardView) {
+            v.onInnerBuilt = { inner -> strip(inner) }
+            return
+        }
+        if (v is EntityFilterCardView) {
             v.onInnerBuilt = { inner -> strip(inner) }
             return
         }

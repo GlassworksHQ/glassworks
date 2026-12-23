@@ -591,6 +591,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                     // hui-tile-card renders hui-warning instead of itself while its entity doesn't exist, and its
                     // features anew once it does ([featureResets]).
                     if (showEntityNotFound(missing)) {
+                        featureBinders.forEach { it(null) }
                         featureResets.forEach { it() }
                         return@observe
                     }

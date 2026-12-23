@@ -929,6 +929,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     openMoreInfo = {},
                     // HA's REST history, as mini-graph-card read it in HA's page (`rest/history/period` in the reference).
                     fetchHistory = { ids, hours, done -> ws.restHistory(ids, hours, clock ?: System.currentTimeMillis()) { main.post { done(it) } } },
+                    fetchHistoryUntil = { ids, hours, endMs, done -> ws.restHistory(ids, hours, endMs) { main.post { done(it) } } },
                     callWs = { msg, done ->
                         when {
                             // A service a card calls over the socket (a to-do item's checkbox): what the disabled-control

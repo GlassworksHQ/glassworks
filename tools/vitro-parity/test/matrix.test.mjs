@@ -59,12 +59,12 @@ test('viewport-heavy cases are sized by screens', () => {
   assert.ok(matrix.sizes.length >= 6);
 });
 
-test('each real narrow view costs a second view screen in the CI plan (#2227)', () => {
+test('each real narrow view costs a view screen for each viewport in the CI plan (#2227, #3567)', () => {
   const corpus = fileURLToPath(new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url));
-  for (const id of ['view-sidebar', 'view-masonry', 'sections-sidebar-tabs']) {
+  for (const [id, screens] of [['view-sidebar', 3], ['view-masonry', 3], ['sections-sidebar-tabs', 2]]) {
     const { sizes, seconds } = deviceMatrix(corpus, { mode: 'selected', cases: [id] });
-    assert.deepEqual(sizes, [2], id);
-    assert.deepEqual(seconds, [2 * 48], id);
+    assert.deepEqual(sizes, [screens], id);
+    assert.deepEqual(seconds, [screens * 48], id);
   }
   const view = { id: 'view', view_config: { type: 'sidebar' } };
   assert.equal(count(plan([view])), 1);

@@ -11,8 +11,8 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 
 internal object EntityFilterCardSpec : CardSpec(
     type = "entity-filter",
-    // HA wraps the passing entities in its inner card (an entities card by default): its title and toggle.
-    build = { EntitiesCardView(ctx, EntityFilterConfig.innerCard(card), card.raw) },
+    // HA wraps the passing entities in its inner card (`entities` by default, or any configured `card:`).
+    build = { EntityFilterCardView(ctx, card, childBuilder) },
     // hui-entity-filter-card's setConfig makes its card as `{type: "entities", entities: [], ...config.card}`, and
     // gives it the entities that pass the filter only once it's on the page: HA's layouts weigh it empty.
     masonry = MasonrySize.Live {

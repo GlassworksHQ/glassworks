@@ -142,6 +142,7 @@ object WebFallback {
             if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return Decision(it, type) }
         }
         if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return Decision(it, type) }
+        if (type == "entity-filter" && EntityFilterConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.nestedRegex"), type)
         return null
     }
 
@@ -168,8 +169,6 @@ object WebFallback {
                 cardDecision(child.value, learned, true)?.let { return it }
             }
         }
-        // HA builds the passing entities into the inner card; its options were checked with entity-filter's.
-        if (type == "entity-filter") cardDecision(EntityFilterConfig.innerCard(card), learned, false)?.let { return it }
         return null
     }
 
@@ -296,8 +295,7 @@ object WebFallback {
         if (haBase.isNullOrEmpty()) return null
         fun holds(card: CardConfig): Boolean =
             (card.type == "iframe" && sameOriginIframe(card.raw.truthyText("url"), haBase)) ||
-                CardRouter.producedCards(card).any { holds(it.value) } ||
-                (card.type == "entity-filter" && holds(EntityFilterConfig.innerCard(card)))
+                CardRouter.producedCards(card).any { holds(it.value) }
         return CardRouter.viewRoots(view).firstOrNull { holds(it.card) }
     }
 

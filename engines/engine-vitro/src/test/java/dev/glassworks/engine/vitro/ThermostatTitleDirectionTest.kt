@@ -83,6 +83,15 @@ class ThermostatTitleDirectionTest {
     }
 
     @Test
+    fun aCutNameKeepsNoSpaceThatDoesntFit() {
+        // 133 px for the title: "Humidifier", a space and the "…" need 133.6 with "f" and "i" apart, as GeckoView draws them.
+        // Joined, they're under 133, and the space stayed before the "…" (#3586).
+        assertEquals("cut at its start on a Hebrew page", "Humidifier…", title("Bedroom Humidifier", "he", humidifier = true).drawn)
+        assertEquals("cut at its end on an English one", "Humidifier…", title("Humidifier Bedroom", "en", humidifier = true).drawn)
+        assertEquals("a space that fits stays", "Hall …", title("Hall Thermostat of the upper floor", "en", css = 107).drawn)
+    }
+
+    @Test
     fun aNameThatFitsIsCenteredAsBefore() {
         for (language in listOf("he", "en")) for (name in listOf("Hall", "מסדרון")) {
             val t = title(name, language)

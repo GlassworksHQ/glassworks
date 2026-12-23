@@ -583,7 +583,7 @@ describe("auditDashboard and the cards built from a configuration", () => {
       JSON.stringify({ views: [{ cards: [{ type: "custom:layout-card", layout_type: "custom:my-layout", cards: [{ type: "tile", entity: "light.a" }] }] }] }),
     );
     expect(builtIn.triggers.map((t) => t.reasons)).toEqual([
-      ["Home Assistant's frontend draws this view: `custom:layout-card` `layout_type: custom:my-layout` isn't drawn natively: a layout Vitro doesn't draw (without a layout_type, layout-card uses HA's own masonry view)"],
+      ["Home Assistant's frontend draws this view: `custom:layout-card` `layout_type: custom:my-layout` isn't drawn natively: a layout Vitro doesn't draw"],
     ]);
     const custom = auditDashboard(
       JSON.stringify({ views: [{ cards: [{ type: "custom:layout-card", layout_type: "my-layout", cards: [{ type: "custom:mushroom-entity-card", entity: "light.a" }] }] }] }),

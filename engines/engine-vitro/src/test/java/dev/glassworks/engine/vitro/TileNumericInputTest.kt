@@ -5,6 +5,7 @@ import android.app.Application
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
@@ -62,6 +63,44 @@ class TileNumericInputTest {
     }
 
     private inline fun <reified T : View> shown(v: View) = all(v).filterIsInstance<T>().filter { it.isShown }
+
+    @Test
+    fun aWideRangesSliderKeepsTheNumberItself() {
+        // The track's place is a float: rebuilt from it, 16417 of 0-65535 read 16416.999 and Right sent 16417.999.
+        val slider = shown<HaHorizontalSliderView>(tile("16417", "", "slider", "min" to 0, "max" to 65535, "step" to 1)).single()
+        fun says() = slider.createAccessibilityNodeInfo().stateDescription.toString().filter { it.isDigit() || it == '.' }
+        fun key(code: Int) = listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { slider.dispatchKeyEvent(KeyEvent(it, code)); idle() }
+        fun sent() = calls.map { JSONObject(it.substringAfter(' ')).get("value").toString() }.also { calls.clear() }
+        assertEquals("16417", says())
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("16418"), sent())
+        assertEquals("16418", says())
+        repeat(3) { key(KeyEvent.KEYCODE_DPAD_LEFT) }
+        assertEquals(listOf("16417", "16416", "16415"), sent())
+        assertTrue(slider.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+        idle()
+        assertEquals(listOf("16416"), sent())
+        // Held while HA reports another one: the key's own value goes out. Dropped: back to HA's.
+        slider.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        report("50001")
+        assertEquals("16417", says())
+        slider.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT, 0, 0, 0, 0, KeyEvent.FLAG_CANCELED))
+        idle()
+        assertEquals(emptyList<String>(), sent())
+        assertEquals("50001", says())
+        // A finger's value is where it lifts, and keys go on from the number that was sent.
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(0, 0, action, slider.width / 4f, slider.height / 2f, 0).let { slider.dispatchTouchEvent(it); it.recycle() }
+        idle()
+        val dragged = sent().single().toInt()
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf("${dragged + 1}"), sent())
+    }
+
+    /** HA's own report of the wide range's number. */
+    private fun report(state: String) {
+        store.putLocal(EntityState("number.level", state, mapOf("min" to 0, "max" to 65535, "step" to 1, "unit_of_measurement" to "")))
+        idle()
+    }
 
     @Test
     fun aRightToLeftPagePutsTheUnitLeftOfTheNumber() {

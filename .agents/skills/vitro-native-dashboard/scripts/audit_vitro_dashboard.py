@@ -1391,6 +1391,17 @@ def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, 
         out = [(f"{ctype}[{i}]", i, c) for i, c in kids]
     elif ctype in ("conditional", "custom:mod-card") and isinstance(card.get("card"), dict):
         out = [(f"{ctype}[0]", 0, card["card"])]
+    if ctype == "entity-filter":
+        inner = dict(card["card"]) if isinstance(card.get("card"), dict) else {}
+        inner.setdefault("type", "entities")
+        if isinstance(card.get("entities"), list):
+            inner["entities"] = [
+                {k: v for k, v in e.items() if k not in ("state_filter", "conditions")}
+                if isinstance(e, dict) and ("state_filter" in e or "conditions" in e) else e
+                for e in card["entities"]
+            ]
+        out.append(("card", len(out), inner))
+        return out
     if ctype != "custom:auto-entities":
         return out
     # Only top-level keys change, so a shallow copy keeps the config (and its YAML aliases) as written.

@@ -5,6 +5,7 @@
   "tablet"
  ],
  "device_viewports": [
+  "phone",
   "narrow"
  ],
  "view_config": {
