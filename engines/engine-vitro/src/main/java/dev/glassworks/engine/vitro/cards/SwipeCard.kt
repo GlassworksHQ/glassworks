@@ -417,8 +417,12 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         return if (pageRtl(this)) width - x else x
     }
 
-    /** Whether [y] is in the pagination's line, which goes across the whole pager. */
+    /**
+     * Whether [y] is in the pagination's line, which goes across the whole pager. A bullet alone is `display: none` and
+     * leaves the line no height; "1 / 1" still fills it.
+     */
     private fun onPagination(y: Float): Boolean {
+        if (pagination == "bullets" && pages() <= 1) return false
         val bottom = height - 10f * ctx.dp
         return pagination in DRAWN_PAGINATION && y <= bottom && y >= bottom - 1.6f * textPaint.textSize
     }

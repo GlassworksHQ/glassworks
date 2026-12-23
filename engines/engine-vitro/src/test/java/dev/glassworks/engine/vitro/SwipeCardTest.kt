@@ -364,6 +364,23 @@ class SwipeCardTest {
         assertEquals("no pagination", 1, taps)
     }
 
+    /** Measured in Home Assistant's page: with one page the bullets' line has no height, and "1 / 1" still takes the tap. */
+    @Test fun withOnePageTheBulletsLineIsTheCards() {
+        fun taps(cards: Int, parameters: String): Int {
+            var taps = 0
+            val v = pager(cards, parameters, button = true)
+            for (i in 0 until v.childCount) v.getChildAt(i).setOnClickListener { taps++ }
+            for (x in listOf(20, 150)) touch(v, DOWN, x, 80, 0, UP, x, 80, 50)
+            idle(100)
+            return taps
+        }
+        assertEquals("one card", 2, taps(1, """{"pagination":{"clickable":true}}"""))
+        assertEquals("one card in a loop", 2, taps(1, """{"pagination":{},"loop":true}"""))
+        assertEquals("all cards at once", 2, taps(3, """{"pagination":{},"slidesPerView":3}"""))
+        assertEquals("1 / 1", 0, taps(1, """{"pagination":{"type":"fraction"}}"""))
+        assertEquals("two pages", 0, taps(2, """{"pagination":{}}"""))
+    }
+
     /** `targetTouches.length > 1` moves nothing, and the first finger to lift ends the swipe. */
     @Test fun aSecondFingerMovesNothing() {
         for (button in listOf(true, false)) {
