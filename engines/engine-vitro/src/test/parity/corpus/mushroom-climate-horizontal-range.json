@@ -1,0 +1,53 @@
+{
+ "title": "custom:mushroom-climate-card, horizontal: a low and a high target (#3854)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-climate-card",
+  "entity": "climate.heat_pump",
+  "layout": "horizontal",
+  "show_temperature_control": true
+ },
+ "fixture": {
+  "states": {
+   "climate.heat_pump": {
+    "state": "heat_cool",
+    "last_changed": "-292m",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "auto",
+      "dry",
+      "fan_only"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "current_temperature": 19.5,
+     "hvac_action": "heating",
+     "friendly_name": "Heat Pump",
+     "supported_features": 2,
+     "target_temp_low": 19,
+     "target_temp_high": 24
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.heat_pump",
+    "pl": "demo",
+    "di": "dev-heat-pump",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-heat-pump",
+    "name": "Heat Pump"
+   }
+  ]
+ }
+}

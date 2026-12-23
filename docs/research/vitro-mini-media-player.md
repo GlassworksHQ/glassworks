@@ -9,8 +9,9 @@ evidence: verified
 natively: the icon or the art's thumbnail, the name and media line, the powerstrip (power, the idle view, the source
 menu, the controls when the card is collapsed), the volume slider or its buttons and level, the media controls,
 shuffle, repeat, jump and stop, the progress bar and its times, the `cover`, `full-cover` and `full-cover-fit` art,
-`group`, `scale` up to 1.25 and every `hide` flag but `sound_mode`. `artwork: material`, `adaptive_color`, `info: scroll`,
-`background`, `speaker_group`, `shortcuts`, `tts`, the sound menu, `icon_image` and `idle_view.after` still go to the
+`group`, `scale` and every `hide` flag but `sound_mode`. Since 2026-12-23 also `background`, a `speaker_group` that lists no
+speakers (its platform and count), and the card's theme variables. `artwork: material`, `adaptive_color`, `info: scroll`,
+speakers to group, `shortcuts`, `tts`, the sound menu, `icon_image` and `idle_view.after` still go to the
 card's island, option by option. The device run (how it looks on Android) has judged these cases at its four widths
 (runs 47921266114, 47935915945 and 47953829703; what each found and fixed is under What we tried). One w150 case is
 still open: mini-media-player-long-title, where GeckoView breaks "at" onto one line of the 12 px info and Vitro breaks
@@ -90,10 +91,17 @@ and the group list), so the honest route was a port of its stylesheet and its mo
 | `entity`, `name`, `icon`, `tap_action` (more-info, navigate, url, none) | yes |
 | `artwork`: `default`, `none`, `cover`, `full-cover`, `full-cover-fit` | yes; `material` falls back (its colors come from the art) |
 | `info`: `default`, `short` | yes; `scroll` falls back |
-| `group`, `scale` (1 to 1.25), `volume_stateless`, `volume_step`, `min_volume`, `max_volume`, `replace_mute`, `jump_amount`, `toggle_power`, `source` | yes |
+| `group`, `scale` (any above 0, #3371), `volume_stateless`, `volume_step`, `min_volume`, `max_volume`, `replace_mute`, `jump_amount`, `toggle_power`, `source` | yes |
 | `hide.*` | every flag, `sound_mode` only `true` |
 | `idle_view`: `when_idle`, `when_paused`, `when_standby` | yes; `after` falls back |
-| `adaptive_color`, `background`, `speaker_group`, `shortcuts`, `tts`, `sound_mode`, `icon_image` | fall back |
+| `background` | a path or an `http(s)` address without spaces, quotes or parentheses: the card writes it into `url(…)` without quotes, so a browser drops the others |
+| `speaker_group` | without `entities`: `platform` says which attribute holds the group, `show_group_count` whether "+2" follows the name. With speakers, `expanded: true` or `sync_volume: true` it falls back |
+| `adaptive_color`, `shortcuts`, `tts`, `sound_mode`, `icon_image` | fall back |
+| a theme's `--mini-media-player-scale`, `-name-font-weight`, `-progress-height`, `-background-opacity`, `-artwork-opacity` and its colors | yes (`MmpTheme.kt`) |
+
+A theme's `--mini-media-player-progress-height` also moves the padding under the player, in two different ways
+(`style.ts` l. 424-435): with the bar alone it's `16px + (height - 6px)`, in a group `10px + (height - 6px)`, although a
+group's own bar is 4 px. With the times it's `32px + height`, in a group `28px + height`, and `+ 0px` when the theme sets none.
 
 Service calls follow `src/model.ts:245-367` (`MiniMediaPlayerCardTest`): power is `toggle` unless `toggle_power: false`,
 mute sends the opposite of `is_volume_muted`, the slider `volume_set` in its steps, stateless buttons `volume_up` /
@@ -108,4 +116,4 @@ mute sends the opposite of `is_volume_muted`, the slider `volume_set` in its ste
 
 - w150/mini-media-player-long-title: GeckoView keeps "at" on one line of the 12 px info where Android's measure says it
   doesn't fit; the media line breaks an over-wide word itself (`breakWordLines`), as Android's breaker already did.
-- `material` needs node-vibrant's colors from the art (`colorGenerator.js`); `speaker_group` needs the group list.
+- `material` needs node-vibrant's colors from the art (`colorGenerator.js`); speakers to group need the group list.
