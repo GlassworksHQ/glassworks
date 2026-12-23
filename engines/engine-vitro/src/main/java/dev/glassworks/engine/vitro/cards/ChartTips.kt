@@ -32,6 +32,26 @@ internal class ChartTip(val parts: List<Part>) {
         val end: String get() = if (value == null) "" else ": $value"
     }
 
+    /**
+     * This in [lines] lines: the longest list gives its last rows up first, for a "…", and the titles and the totals stay. HA's
+     * runs off a screen that's too short for it.
+     */
+    fun within(lines: Int): ChartTip {
+        val fixed = parts.sumOf { listOfNotNull(it.title, it.under, it.total).size } + parts.size - 1
+        val kept = parts.map { it.rows.size }.toMutableList()
+        fun shown(i: Int) = if (kept[i] == parts[i].rows.size) kept[i] else kept[i] + 1
+        while (fixed + kept.indices.sumOf(::shown) > lines) {
+            val i = kept.indices.maxByOrNull { kept[it] } ?: break
+            if (kept[i] == 0) break
+            // The first row to go takes one more with it: the "…" has a line too.
+            kept[i] -= if (kept[i] == parts[i].rows.size && kept[i] > 1) 2 else 1
+        }
+        if (kept.indices.all { kept[it] == parts[it].rows.size }) return this
+        return ChartTip(parts.mapIndexed { i, p ->
+            if (kept[i] == p.rows.size) p else Part(p.title, p.rows.take(kept[i]) + Row(null, "\u2026", null), p.total, p.under)
+        })
+    }
+
     /** Read by TalkBack as it's shown. */
     val words: String get() = parts.joinToString("\n") { p -> (listOfNotNull(p.title, p.under) + p.rows.map { listOfNotNull(it.name, it.area).joinToString(" · ") + it.end } + listOfNotNull(p.total)).joinToString("\n") }
 }
@@ -65,7 +85,7 @@ internal object ChartTips {
 
     fun show(ctx: VitroCardContext, chart: ChartView, tip: ChartTip, x: Float, y: Float, over: ChartScene? = null) {
         close()
-        val box = Box(ctx, tip, chart.rootView.width / ctx.dp - 2 * MARGIN)
+        val box = Box(ctx, tip, chart.rootView.width / ctx.dp - 2 * MARGIN, chart.rootView.height / ctx.dp - 2 * MARGIN)
         val root = chart.rootView
         val at = IntArray(2).also { chart.getLocationInWindow(it) }
         val dp = ctx.dp
@@ -117,10 +137,11 @@ internal object ChartTips {
 
     /** The box itself, CSS px. */
     @SuppressLint("ViewConstructor")
-    internal class Box(private val ctx: VitroCardContext, private val tip: ChartTip, mostCss: Float) : View(ctx.context) {
+    internal class Box(private val ctx: VitroCardContext, whole: ChartTip, mostCss: Float, tallestCss: Float = Float.MAX_VALUE) : View(ctx.context) {
         private val line = CardSurface.borderPx(1f, ctx.dp) / ctx.dp
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private fun Paint.words(bold: Boolean, color: Int) = apply { textSize = SIZE; cssTypeface = VitroFonts.system(if (bold) 700 else 400); this.color = color; textAlign = Paint.Align.LEFT }
+        private val tip = whole.within(((tallestCss - 2 * (PAD + line)) / LINE).toInt())
         private fun start(r: ChartTip.Row) = if (r.color == null) 0f else DOT + DOT_GAP
         private fun name(r: ChartTip.Row) = (if (r.color == null) "" else " ") + r.name + (if (r.area == null) "" else " · ")
         private fun wide(r: ChartTip.Row) = start(r) + ChartView.width(name(r) + r.area.orEmpty() + r.end)
@@ -168,7 +189,7 @@ internal object ChartTips {
                 setStroke(CardSurface.borderPx(1f, ctx.dp), ctx.theme.dividerColor)
             }
             outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            contentDescription = tip.words
+            contentDescription = whole.words
         }
 
         override fun onDraw(canvas: Canvas) {

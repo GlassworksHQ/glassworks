@@ -70,20 +70,19 @@ class HaPageStorageTest {
 
     /** What a card outside the page kept outlives the page's next report, per origin, and goes with a reset. */
     @Test
-    fun whatACardKeptStaysBesideThePagesCopyUntilTheReset() {
+    fun whatAnEarlierVersionKeptForACardIsHandedOverOnce() {
         val s = HaPageStorage.of(app)
         s.put(ha, """{"period":"this_month"}""")
-        s.keep("$ha/lovelace/0", "period", "yesterday")
-        s.keep(ha, "my_token", "x")
-        s.put(ha, """{"period":"this_year"}""")
-        assertEquals("yesterday", s.kept(ha, "period"))
-        assertEquals("the page's own item is as the page has it", "this_year", s.items(ha)!!.getString("period"))
-        assertNull(s.kept("http://192.0.2.10:8123", "period"))
-        assertNull("a credential is never kept", s.kept(ha, "my_token"))
-        assertTrue(s.clear())
-        assertNull(s.kept(ha, "period"))
-        s.keep(ha, "period", "today")
-        assertNull("nothing after a reset", s.kept(ha, "period"))
+        app.getSharedPreferences("ha_page_storage", Context.MODE_PRIVATE).edit().putString("kept:$ha/period", "yesterday").commit()
+        val got = ArrayList<String>()
+        s.moveKept("http://192.0.2.10:8123", "period") { got += it; true }
+        assertEquals("another Home Assistant's", emptyList<String>(), got)
+        s.moveKept(ha, "period") { got += it; false }
+        runCatching { s.moveKept(ha, "period") { got += it; error("the app went in the middle") } }
+        assertEquals("not saved: it stays for the next time", listOf("yesterday", "yesterday"), got)
+        repeat(2) { s.moveKept("$ha/lovelace/0", "period") { got += it; true } }
+        assertEquals("saved: handed over once", 3, got.size)
+        assertEquals("the page's own item is as the page has it", "this_month", s.items(ha)!!.getString("period"))
     }
 
     @Test

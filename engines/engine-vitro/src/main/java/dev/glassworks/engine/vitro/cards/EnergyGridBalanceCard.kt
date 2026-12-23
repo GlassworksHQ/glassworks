@@ -90,7 +90,7 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
 
     override fun stop() {
         super.stop()
-        EnergyTip.close()
+        EnergyTip.closeFrom(this)
     }
 
     override fun show(d: EnergyData) {

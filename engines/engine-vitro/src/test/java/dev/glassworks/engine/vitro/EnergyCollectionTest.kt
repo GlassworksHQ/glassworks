@@ -187,6 +187,26 @@ class EnergyCollectionTest {
         }
     }
 
+    /** A gas chart that joins a page waits for its own fetch, also when a choice hands the old data out again (#3678). */
+    @Test fun aCardThatAskedForMoreGetsNoDataWithoutIt() {
+        grids = listOf("sensor.grid_in", "sensor.grid_night")
+        val c = collection()
+        val plain = ArrayList<EnergyData>()
+        c.subscribe { plain += it }
+        runDue()
+        hold = true
+        val gas = ArrayList<EnergyData>()
+        c.subscribe(setOf(EnergyPart.GAS)) { gas += it }
+        c.setCombineSources(true)
+        assertEquals("the page's other cards have it at once", true, plain.last().combineSources)
+        assertEquals("nothing yet", 0, gas.size)
+        hold = false
+        release()
+        runDue()
+        assertTrue("then with its part, and the choice", gas.isNotEmpty() && gas.all { EnergyPart.GAS in it.parts } && gas.last().combineSources == true)
+        tasks.clear()
+    }
+
     @Test fun aCollectionStartsFromTheSavedPreset() {
         fun period(preset: String?) = collection(preset).let { it.start to it.end }
         fun days(first: String, last: String) = ms("${first}T23:00:00Z") to ms("${last}T22:59:59.999Z")
