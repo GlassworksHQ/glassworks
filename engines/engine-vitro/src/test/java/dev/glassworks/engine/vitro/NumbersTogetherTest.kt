@@ -38,7 +38,7 @@ class NumbersTogetherTest {
     private val store = EntityStore()
 
     private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) =
-        store.putLocal(EntityState(id, state, mapOf("friendly_name" to id.substringAfter('.'), *attrs)))
+        store.putLocal(EntityState(id, state, mapOf("friendly_name" to id.substringAfter('.')) + attrs.toMap()))
 
     private fun watts(id: String, state: String) = put(id, state, "unit_of_measurement" to "W", "device_class" to "power")
     private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
@@ -185,6 +185,24 @@ class NumbersTogetherTest {
             watts("sensor.power", "${700 + n}")
             idle()
             assertTrue(act.first, shows(vv, "${700 + n}"))
+        }
+    }
+
+    @Test
+    fun aCountdownShowsEachSecondAtOnce() {
+        put("sensor.oven", "30", "unit_of_measurement" to "s", "device_class" to "duration")
+        put("sensor.attempts_left", "3")
+        val vv = dashboard("""{"type": "tile", "entity": "sensor.oven"}""", """{"type": "entities", "entities": ["sensor.attempts_left"]}""")
+        for ((id, attrs) in mapOf("sensor.oven" to mapOf("unit_of_measurement" to "s", "device_class" to "duration"), "sensor.attempts_left" to emptyMap())) {
+            val card = all(vv).filterIsInstance<CardSurface>().single { shows(it, id.substringAfter('.')) }
+            for (left in listOf("2", "1", "0")) {
+                anotherNumberCame()
+                val renders = card.rendersRun
+                store.putLocal(EntityState(id, left, mapOf("friendly_name" to id.substringAfter('.')) + attrs))
+                idle()
+                assertEquals("$id at $left", renders + 1, card.rendersRun)
+                pass(1_000)
+            }
         }
     }
 

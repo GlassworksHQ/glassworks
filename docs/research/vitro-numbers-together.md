@@ -76,7 +76,8 @@ of one core.
 |---|---|
 | A sensor's new number on a tile, an entities row, a glance cell, or an entity or sensor card | Any other state: a light, a lock, an alarm, a door, a text |
 | The same sensor's attributes, with the number unchanged | `unavailable` and `unknown`, in either direction |
-| | A battery's number, a card with `card_mod`, and rows an `entity-filter` may hide |
+| | A duration, a point in time or a battery's number, and a number without a unit (a countdown, attempts left) |
+| | A card with `card_mod`, and rows an `entity-filter` may hide |
 | | Every other card: gauge, bar-card, mini-graph, button-card, Mushroom, Bubble |
 | | Conditions, `visibility`, templates, history and More Info, which hear every state from the store |
 | | Anything for 5 s after a touch, a key or a service call, or while a finger is down |

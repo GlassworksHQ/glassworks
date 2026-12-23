@@ -46,8 +46,8 @@ class StateDrawsTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun sensor(state: String, id: String = "sensor.power", vararg attrs: Pair<String, Any?> = arrayOf("unit_of_measurement" to "W")) =
-        EntityState(id, state, mapOf(*attrs))
+    private fun sensor(state: String, id: String = "sensor.power", attrs: Map<String, Any?> = mapOf("unit_of_measurement" to "W")) =
+        EntityState(id, state, attrs)
 
     @Test
     fun aNumberAfterAQuietWindowIsDrawnAtOnce() {
@@ -216,9 +216,14 @@ class StateDrawsTest {
             "new" to (null to sensor("21.5")), "removed" to (sensor("21.5") to null), "from blank" to (sensor("") to sensor("1")),
             "a text" to (sensor("running") to sensor("done")), "a date" to (sensor("2026-12-23") to sensor("2026-12-24")),
             "a version" to (sensor("1.2.3") to sensor("1.2.4")),
-            "a code, not a quantity" to (sensor("1", attrs = emptyArray()) to sensor("2", attrs = emptyArray())),
-            "a battery" to (sensor("21", attrs = arrayOf("unit_of_measurement" to "%", "device_class" to "battery")) to
-                sensor("20", attrs = arrayOf("unit_of_measurement" to "%", "device_class" to "battery"))),
+            "a code, not a quantity" to (sensor("1", attrs = emptyMap()) to sensor("2", attrs = emptyMap())),
+            "a countdown in seconds" to (sensor("30", attrs = mapOf("unit_of_measurement" to "s", "device_class" to "duration")) to
+                sensor("29", attrs = mapOf("unit_of_measurement" to "s", "device_class" to "duration"))),
+            "a point in time" to (sensor("1766476800", attrs = mapOf("device_class" to "timestamp")) to
+                sensor("1766476801", attrs = mapOf("device_class" to "timestamp"))),
+            "a door code's attempts left" to (sensor("3", "sensor.door_attempts_left", emptyMap()) to sensor("2", "sensor.door_attempts_left", emptyMap())),
+            "a battery" to (sensor("21", attrs = mapOf("unit_of_measurement" to "%", "device_class" to "battery")) to
+                sensor("20", attrs = mapOf("unit_of_measurement" to "%", "device_class" to "battery"))),
         )
         for ((what, states) in atOnce) assertFalse(what, StateDraws.mayWait(states.first, states.second))
         for (d in listOf("light", "switch", "lock", "alarm_control_panel", "binary_sensor", "timer", "number", "input_number", "climate", "cover", "valve", "siren", "person")) {

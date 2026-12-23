@@ -21,7 +21,8 @@ import dev.glassworks.engine.vitro.model.CardConfig
  * **What never waits**
  * - Any other state: what switches, opens, locks, arms or warns, a text, and a number that comes from or goes to
  *   `unavailable`, `unknown` or nothing. It draws at once and takes what waits along.
- * - A battery's number, whose icon and color say when it runs low, and a card with `card_mod`, whose style may turn on it.
+ * - A duration or a point in time ([AT_ONCE_CLASSES]): someone may be waiting for a countdown to end. A battery's number,
+ *   whose icon and color say when it runs low. A number without a unit, which may count something down. And a card with `card_mod`, whose style may turn on it.
  *   On the other cards a number and the icon and color it decides are one render, so neither is ever ahead of the other.
  * - Cards this isn't sure about: every one that doesn't ask. What isn't a card's drawing doesn't come through here at all:
  *   the store holds each state as it arrives, and conditions, `visibility`, templates, history and More Info hear every one.
@@ -135,9 +136,12 @@ internal class StateDraws(private val main: Handler, private val clock: () -> Lo
         /** Whether [card] only shows numbers: no `card_mod`, whose style may change with one. */
         fun mayWait(card: CardConfig): Boolean = !card.raw.has("card_mod")
 
-        /** A sensor's number as Home Assistant formats one, but for a battery's. Strict: anything else is a text, and doesn't wait. */
+        /** Device classes whose number someone may act on as it changes: a countdown, a battery running low. */
+        private val AT_ONCE_CLASSES = setOf("duration", "timestamp", "date", "battery")
+
+        /** A sensor's number as Home Assistant formats one, but for [AT_ONCE_CLASSES]. Strict: anything else is a text, and doesn't wait. */
         private fun isNumber(s: EntityState?): Boolean =
-            s != null && s.domain == "sensor" && s.numericDisplay && s.deviceClass != "battery" && plainNumber(s.state)
+            s != null && s.domain == "sensor" && s.numericDisplay && s.deviceClass !in AT_ONCE_CLASSES && plainNumber(s.state)
 
         private fun plainNumber(s: String): Boolean {
             var digits = 0
