@@ -233,7 +233,8 @@ class LovelaceModelTest {
     fun actionConfigParsesBothServiceSpellings() {
         assertEquals("more-info", ActionConfig.parse(null).action)
         assertEquals("toggle", ActionConfig.parse(null, "toggle").action)
-        assertEquals("more-info", ActionConfig.parse(JSONObject("""{"action": ""}""")).action)
+        // handleAction has no case for it: it runs nothing, and doesn't take the default (#3680).
+        assertEquals("", ActionConfig.parse(JSONObject("""{"action": ""}""")).action)
 
         val performAction = ActionConfig.parse(
             JSONObject("""{"action": "perform-action", "perform_action": "light.turn_on", "data": {"brightness": 200}, "target": {"entity_id": "light.lounge_lamp"}}"""),

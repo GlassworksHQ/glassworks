@@ -68,8 +68,7 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
         paintIcon("mdi:power", color ?: ctx.theme.stateInactiveColor, withDisc = true)
         val turnOn = on.isEmpty()
         iconFrame.contentDescription = when {
-            title != null -> if (turnOn) haUi("ui.components.entity.entity-toggle.turn_on", "Turn {name} on", "name" to title)
-                else haUi("ui.components.entity.entity-toggle.turn_off", "Turn {name} off", "name" to title)
+            title != null -> EntityRowSupport.turnLabel(title, turnOn)
             else -> if (turnOn) haUi("ui.card.toggle-group.turn_all_on", "Turn all on") else haUi("ui.card.toggle-group.turn_all_off", "Turn all off")
         }
     }
@@ -77,20 +76,8 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
     private fun toggle() {
         val first = entities.firstOrNull() ?: return
         val domain = first.substringBefore('.')
-        val service = toggleAction(domain, onEntities().isEmpty())
+        val service = ToggleCommands.toggleAction(domain, onEntities().isEmpty())
         ctx.callService(domain, service, JSONObject().put("entity_id", JSONArray(entities)), null)
-    }
-
-    companion object {
-        /** HA's `getToggleAction`: the domain's own on and off services, else `turn_on` / `turn_off`. */
-        fun toggleAction(domain: String, on: Boolean): String {
-            val special = mapOf(
-                "button" to ("press" to null), "input_button" to ("press" to null), "scene" to ("turn_on" to null),
-                "cover" to ("open_cover" to "close_cover"), "lock" to ("unlock" to "lock"),
-                "valve" to ("open_valve" to "close_valve"),
-            )[domain]
-            return if (special != null) (if (on) special.first else special.second ?: special.first) else if (on) "turn_on" else "turn_off"
-        }
     }
 }
 

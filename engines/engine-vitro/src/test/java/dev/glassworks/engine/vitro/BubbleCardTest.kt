@@ -362,7 +362,7 @@ class BubbleCardTest {
         val b = bubble(st, """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk"}""")
         assertTrue(b.buttonTarget!!.performClick())
         assertEquals("light.desk", calls.single().entityId)
-        assertTrue(calls.single().service, calls.single().service.endsWith(".toggle") || calls.single().service.endsWith(".turn_off"))
+        assertEquals("light.turn_off", calls.single().service)
         assertTrue(b.iconTarget!!.performClick())
         assertEquals(listOf("more-info:light.desk"), actions)
         // The background's hold opens More Info (Bubble's default for a switch).

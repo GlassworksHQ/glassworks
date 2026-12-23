@@ -62,6 +62,7 @@ class MushroomClimateUnitTest {
         assertTrue(texts(card).toString(), "Heat \u2E31 72 °F" in texts(card))
         assertTrue("a whole step shows whole degrees: ${texts(card)}", "70" in texts(card))
         all(card).single { it.contentDescription?.toString() == "Increase" }.performClick()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(listOf("""climate.set_temperature {"entity_id":"climate.hall","temperature":71}"""), calls)
     }
 
@@ -70,12 +71,14 @@ class MushroomClimateUnitTest {
         val card = card("°C", "min_temp" to 7, "max_temp" to 35, "current_temperature" to 19.5, "temperature" to 21)
         assertTrue(texts(card).toString(), "Heat \u2E31 19.5 °C" in texts(card))
         all(card).single { it.contentDescription?.toString() == "Increase" }.performClick()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(listOf("""climate.set_temperature {"entity_id":"climate.hall","temperature":21.5}"""), calls)
     }
 
     @Test
     fun theThermostatsOwnStepWinsInEitherUnit() {
         all(card("°F", "target_temp_step" to 0.5)).single { it.contentDescription?.toString() == "Increase" }.performClick()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(listOf("""climate.set_temperature {"entity_id":"climate.hall","temperature":70.5}"""), calls)
     }
 

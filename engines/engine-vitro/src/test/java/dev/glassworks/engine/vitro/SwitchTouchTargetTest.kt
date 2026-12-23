@@ -102,13 +102,13 @@ class SwitchTouchTargetTest {
         // The switch keeps HA's 38 × 20: nothing about it is drawn bigger.
         assertEquals((38 * dp).toInt() to (20 * dp).toInt(), sw.width to sw.height)
         tapNear(sw, 0f, -15f) // 5 px above the track, inside the 40 px target
-        assertEquals(listOf("switch.toggle switch.kettle"), calls)
+        assertEquals(listOf("switch.turn_on switch.kettle"), calls)
         assertTrue("no More Info: $moreInfo", moreInfo.isEmpty())
         calls.clear()
         store.putLocal(EntityState("switch.kettle", "off", mapOf("friendly_name" to "Kettle")))
         idle()
         tapNear(sw, 19.5f, 15f) // its bottom-right corner, 1 px past the track's end
-        assertEquals(listOf("switch.toggle switch.kettle"), calls)
+        assertEquals(listOf("switch.turn_on switch.kettle"), calls)
         assertTrue(moreInfo.isEmpty())
     }
 
@@ -139,7 +139,7 @@ class SwitchTouchTargetTest {
         val sw = switches(card("""{"type": "entities", "entities": ["switch.kettle"]}""")).single()
         assertTrue("a row of views", sw.parent !is EntityRowView)
         tapNear(sw, 0f, 15f)
-        assertEquals(listOf("switch.toggle switch.kettle"), calls)
+        assertEquals(listOf("switch.turn_on switch.kettle"), calls)
         assertTrue(moreInfo.isEmpty())
     }
 

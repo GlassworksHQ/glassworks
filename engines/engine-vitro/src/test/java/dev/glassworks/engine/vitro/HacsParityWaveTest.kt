@@ -307,6 +307,7 @@ class HacsParityWaveTest {
         idle()
         assertTrue(card.texts().toString(), "Heat \u2E31 19.5\u00A0°C" in card.texts() && "22.0" in card.texts())
         card.click("Increase")
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals("climate.set_temperature", calls.last().service)
         assertEquals(22.5, calls.last().data.getDouble("temperature"), 0.0)
         // The other control's button: the modes the entity has and the card lists, in HA's order (no auto).
