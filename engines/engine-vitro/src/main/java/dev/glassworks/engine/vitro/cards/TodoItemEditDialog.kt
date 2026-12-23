@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.endsPress
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -580,7 +581,7 @@ internal class TodoItemEditDialog(
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode != KeyEvent.KEYCODE_BACK && event.keyCode != KeyEvent.KEYCODE_ESCAPE) return super.dispatchKeyEvent(event)
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+            if (endsPress(event)) {
                 timeField?.commitPending()
                 if (!isDirty) close()
             }

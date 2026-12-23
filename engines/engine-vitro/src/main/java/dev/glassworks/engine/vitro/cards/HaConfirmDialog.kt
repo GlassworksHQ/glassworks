@@ -75,16 +75,20 @@ internal object HaConfirmDialog {
     /** When the ask in progress began looking its words up ([SystemClock.elapsedRealtime]); -1 once it shows or ends. */
     private var lookupSince = -1L
 
+    /** Where it was asked ([OpenWindows.spot]). */
+    private var lookupOver: Any? = null
+
     /**
      * Whether a confirmation is being asked: its dialog is on screen, or its words are being looked up (for at most
-     * [LOOKUP_GRACE_MS], so a lookup that never answers can't keep every later confirmation away).
+     * [LOOKUP_GRACE_MS], so a lookup that never answers can't keep every later confirmation away). One whose view or dashboard
+     * is gone since opens nothing any more, and holds nothing up.
      */
     private fun busy(): Boolean {
         val owner = asking?.get() ?: return false
         // A page that went without closing its confirmation holds nothing up.
         if (OpenWindows.activityOf(owner)?.let { it.isFinishing || it.isDestroyed } == true) return false
         if (shown?.get()?.isShowing == true && shownGeneration == generation) return true
-        return lookupSince >= 0 && android.os.SystemClock.elapsedRealtime() - lookupSince < LOOKUP_GRACE_MS
+        return lookupSince >= 0 && lookupOver == OpenWindows.spot(owner) && android.os.SystemClock.elapsedRealtime() - lookupSince < LOOKUP_GRACE_MS
     }
 
     /** The ask [shown] belongs to. */
@@ -121,6 +125,7 @@ internal object HaConfirmDialog {
         val gen = ++generation
         lookupSince = android.os.SystemClock.elapsedRealtime()
         val over = OpenWindows.spot(ctx.context)
+        lookupOver = over
         actionName(ctx, action) { name -> show(ctx, gen, words(confirmation, name), onConfirm, over = over) }
     }
 

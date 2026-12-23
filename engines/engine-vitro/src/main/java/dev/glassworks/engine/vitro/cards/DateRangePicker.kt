@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.endsPress
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import java.time.LocalDate
@@ -339,7 +340,7 @@ internal class DateRangePicker(
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode != KeyEvent.KEYCODE_BACK && event.keyCode != KeyEvent.KEYCODE_ESCAPE) return super.dispatchKeyEvent(event)
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) close()
+            if (endsPress(event)) close()
             return true
         }
 

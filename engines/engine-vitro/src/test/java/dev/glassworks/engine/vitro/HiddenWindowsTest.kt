@@ -8,17 +8,20 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.Application
 import android.app.Dialog
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CameraSnapshotMenu
 import dev.glassworks.engine.vitro.cards.DatePickerDialog
+import dev.glassworks.engine.vitro.cards.DateRangePicker
 import dev.glassworks.engine.vitro.cards.DateTimeFields
 import dev.glassworks.engine.vitro.cards.EnergyTip
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
+import dev.glassworks.engine.vitro.cards.PickerPlacement
 import dev.glassworks.engine.vitro.cards.StateTimesTip
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.TodoItem
@@ -27,6 +30,7 @@ import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.showLightColorInput
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.energy.DateRangeSelection
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.OpenWindows
@@ -37,6 +41,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -301,6 +306,43 @@ class HiddenWindowsTest {
                 one<DateTimeFields>().dialog?.close(); one<TodoListCardView>().editDialog?.close(); idle(600)
             }
         }
+    }
+
+    /** The press began under the black: only its release is left when the dialog is back. The next one closes it. */
+    @Test fun theBackThatWokeThePanelClosesNothing() {
+        val opens = listOf(::date, { todo(null) }, {
+            val (from, to) = listOf(20, 24).map { LocalDate.of(2026, 12, it) }
+            val days = DateRangeSelection(from, to, java.time.DayOfWeek.MONDAY, to)
+            assertTrue(DateRangePicker(ctx, one<TileCardView>(), PickerPlacement(), emptyList(), days, {}, { _, _ -> did += "range" }, {}).show()); idle(600)
+            ShadowDialog.getLatestDialog().let { Open(it, it.window!!.decorView) }
+        })
+        for ((i, open) in opens.withIndex()) for (key in listOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE)) {
+            val what = "${listOf("date", "to-do", "date range")[i]}, ${KeyEvent.keyCodeToString(key)}"
+            val w = open()
+            vv.cover.setDark(true); vv.cover.setDark(false); idle(600)
+            fun send(action: Int) { w.dialog!!.window!!.decorView.dispatchKeyEvent(KeyEvent(action, key)); idle(600) }
+            send(KeyEvent.ACTION_UP)
+            assertTrue("$what: back with the light, and still there", w.showing())
+            send(KeyEvent.ACTION_DOWN); send(KeyEvent.ACTION_UP)
+            assertFalse("$what: a press of its own closes it", w.showing())
+        }
+    }
+
+    /** One that still looks up its words on the dashboard before must not keep the next dashboard's away. */
+    @Test fun aLookupLeftBehindHoldsNoOtherConfirmationUp() {
+        val answers = ArrayList<() -> Unit>()
+        val slow = testContext(activity, store, session = testSession(store, callWs = { _, done -> answers += { done(true, JSONObject(), null) } }))
+        val action = ActionConfig.parse(JSONObject("""{"action": "perform-action", "perform_action": "light.turn_on", "confirmation": true}"""), "none")
+        val said = ActionConfig.parse(JSONObject("""{"action": "toggle", "confirmation": {"text": "Sure?"}}"""), "none")
+        HaConfirmDialog.ask(slow, action, action.confirmation!!) { did += "the old one" }
+        HaConfirmDialog.ask(ctx, said, said.confirmation!!) { did += "too soon" }
+        assertNull("one at a time on one dashboard", HaConfirmDialog.lastShown)
+        OpenWindows.leave(vv)
+        HaConfirmDialog.ask(ctx, said, said.confirmation!!) { did += "the new one" }; idle(600)
+        assertTrue(HaConfirmDialog.lastShown?.isShowing == true)
+        while (answers.isNotEmpty()) { answers.removeAt(0)(); idle(600) }
+        HaConfirmDialog.lastView!!.confirmButton.performClick(); idle(600)
+        assertEquals(listOf("the new one"), did)
     }
 
     /** The date dialog a to-do's editor opened, both hidden, and then another page. */
