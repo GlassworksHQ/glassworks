@@ -71,6 +71,23 @@
       "card": { "type": "picture-entity", "entity": "light.entry", "show_name": 0, "show_state": "true" } },
     { "what": "trend graph accepts explicit high detail", "route": "native",
       "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph", "detail": "true" }] } },
+    { "what": "tile cover tilt, tilt position, and favorite features", "route": "native",
+      "card": { "type": "tile", "entity": "cover.blinds", "features": [
+        { "type": "cover-tilt" },
+        { "type": "cover-tilt-position" },
+        { "type": "cover-position-favorite" },
+        { "type": "cover-tilt-favorite" }
+      ] } },
+    { "what": "tile valve open/close, position, and position favorite features", "route": "native",
+      "card": { "type": "tile", "entity": "valve.main", "features": [
+        { "type": "valve-open-close" },
+        { "type": "valve-position" },
+        { "type": "valve-position-favorite" }
+      ] } },
+    { "what": "tile cover-tilt rejects unknown option", "route": "frontend",
+      "card": { "type": "tile", "entity": "cover.blinds", "features": [{ "type": "cover-tilt", "style": "slider" }] } },
+    { "what": "tile valve-open-close rejects unknown option", "route": "frontend",
+      "card": { "type": "tile", "entity": "valve.main", "features": [{ "type": "valve-open-close", "style": "buttons" }] } },
     { "what": "a heading reads a quoted true and an empty state flag", "route": "native",
       "card": { "type": "heading", "heading": "Office", "badges": [{ "type": "entity", "entity": "sensor.room", "show_icon": "true", "show_state": "" }] } },
     { "what": "a shortcut with a quoted vertical flag", "route": "native",
