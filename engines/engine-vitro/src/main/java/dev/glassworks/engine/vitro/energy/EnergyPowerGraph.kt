@@ -62,7 +62,8 @@ object EnergyPowerGraph {
             val w = watts(id) ?: continue
             if (source.type == "home") home = (home ?: 0.0) + w
             val type = Type.of(source.type) ?: continue
-            out.merge(if (type in split) type.key + "-" + id else type.key, w, Double::plus)
+            val key = if (type in split) type.key + "-" + id else type.key
+            out[key] = (out[key] ?: 0.0) + w
         }
         if (out.isEmpty() && home == null) return emptyMap()
         return out + (USAGE to maxOf(0.0, home ?: out.values.fold(0.0, Double::plus)))
@@ -81,7 +82,8 @@ object EnergyPowerGraph {
         for (source in prefs.sources) {
             if (source.type == "home") home = rate(source)
             val type = Type.of(source.type) ?: continue
-            val idx = counts.merge(type, 1, Int::plus)!! - 1
+            val idx = counts[type] ?: 0
+            counts[type] = idx + 1
             val id = rate(source) ?: continue
             val of = groups.getValue(type)
             if (type in split) of += one(input, type, source, id, idx)
@@ -137,7 +139,10 @@ object EnergyPowerGraph {
     /** `processData`: what several sources' statistics add up to at each period's middle. */
     private fun sum(stats: List<List<StatisticValue>>): Map<Long, Double> {
         val out = LinkedHashMap<Long, Double>()
-        for (set in stats) for (p in set) out.merge((p.start + p.end) / 2, p.mean ?: continue, Double::plus)
+        for (set in stats) for (p in set) {
+            val middle = (p.start + p.end) / 2
+            out[middle] = (out[middle] ?: 0.0) + (p.mean ?: continue)
+        }
         return out
     }
 

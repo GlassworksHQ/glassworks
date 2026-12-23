@@ -99,7 +99,8 @@ object EnergyMeterGraph {
             if (at < input.start || until != null && at > until) continue
             val day = wall.local(at).let { if (period == "month") it.withDayOfMonth(1) else it }
             val floor = if (period == "month" || period == "day") day.toLocalDate().atStartOfDay() else day.withMinute(0).withSecond(0).withNano(0)
-            sums.merge(wall.at(floor), wh, Double::plus)
+            val from = wall.at(floor)
+            sums[from] = (sums[from] ?: 0.0) + wh
         }
         if (sums.isEmpty()) return null
         val offset = input.dates.midpointOffset(period, sums.keys.toList())

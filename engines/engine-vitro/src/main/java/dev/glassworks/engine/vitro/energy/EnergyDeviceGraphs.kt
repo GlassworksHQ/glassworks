@@ -125,7 +125,8 @@ object EnergyDeviceGraphs {
                 before = p.start
             }
             val series = EnergySeries((if (compare) "compare-" else "") + "$id-$place", name(id), if (compare) "devicesCompare" else "devices", EnergyColor(graph = idx), compare, points)
-            byId.putIfAbsent(statistic(series.id), series)
+            val statistic = statistic(series.id)
+            if (statistic !in byId) byId[statistic] = series
         }
         return order.mapNotNull { byId[it] }
     }
@@ -133,7 +134,7 @@ object EnergyDeviceGraphs {
     /** `processUntracked`: what no device took by period, and what they took beyond the home's own use, below zero. */
     private fun untracked(input: EnergyGraphInput, devices: List<EnergySeries>, used: EnergyConsumptionData, compare: Boolean): Pair<EnergySeries, EnergySeries> {
         val taken = HashMap<Long, Double>()
-        for (d in devices) for (p in d.points) taken.merge(p.start!!, p.y, Double::plus)
+        for (d in devices) for (p in d.points) taken[p.start!!] = (taken[p.start] ?: 0.0) + p.y
         val total = used.series.getValue(EnergyConsumptionData.USED_TOTAL)
         val times = total.keys.sorted()
         val offset = input.dates.midpointOffset(input.period, times)

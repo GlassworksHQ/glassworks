@@ -196,7 +196,10 @@ object EnergyUsageGraph {
         for (id in ids) {
             val summed = sources.measured[flow]?.get(id)
             if (summed != null) put(id, EnergyMeterGraph.sum(stats, summed))
-            else for (v in stats[id].orEmpty()) v.change?.let { sets.getValue(id).putIfAbsent(v.start, it) }
+            else {
+                val set = sets.getValue(id)
+                for (v in stats[id].orEmpty()) if (v.start !in set) set[v.start] = v.change ?: continue
+            }
         }
         return sets
     }
