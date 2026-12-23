@@ -176,10 +176,10 @@ class LayoutCardColumnsTest {
     @Test
     fun autoEntitiesWeighsWhatItShows() {
         for (i in 1..8) ctx.store.putLocal(EntityState("light.l$i", "on", emptyMap()))
-        val auto = """{"type": "custom:auto-entities", "title": "A", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}"""
+        val auto = """{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}"""
         val plain = listOf("B", "C", "D").map { """{"type": "entities", "title": "$it", "entities": ["light.a"]}""" }
         val config = LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card", "layout_type": "custom:masonry-layout", "layout": {"width": 200}, "cards": [$auto, ${plain.joinToString()}]}"""))
-        val view = LayoutCardView(ctx, config, { Block(ctx.context, it.raw.optString("title")) }, widthDp = 480).also { layOut(it, 480) }
+        val view = LayoutCardView(ctx, config, { Block(ctx.context, if (it.type == "custom:auto-entities") "A" else it.title) }, widthDp = 480).also { layOut(it, 480) }
         assertEquals("eight rows fill the first column", listOf("A", "BCD"), names(view))
     }
 }
