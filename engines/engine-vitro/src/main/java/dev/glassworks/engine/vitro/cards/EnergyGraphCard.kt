@@ -130,6 +130,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     override fun stop() {
         super.stop()
         ChartTips.close()
+        EnergyTip.closeFrom(chips)
         live = emptySet()
         asked++
     }
@@ -255,6 +256,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     }
 
     private fun showChips(g: EnergyGraph, d: EnergyData) {
+        EnergyTip.closeFrom(chips)
         chips.removeAllViews()
         val total = g.total?.takeIf { it != 0.0 }
         val locale = HaLocale.current

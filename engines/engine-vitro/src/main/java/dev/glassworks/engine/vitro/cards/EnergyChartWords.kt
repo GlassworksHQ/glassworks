@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
@@ -44,8 +45,14 @@ internal class EnergyChartWords(
     /** `formatNumber`, with a third decimal for less than a tenth. */
     private fun options(v: Double) = if (v < 0.1) HaFormat.NumberOptions(maximumFractionDigits = 3) else null
 
+    /**
+     * Whether [v] reads as 0. Home Assistant compares what it writes with "0" (energy-chart-options.ts:303), which keeps every
+     * empty series in a language with digits of its own, as Bengali's: here it's what English would write.
+     */
+    private fun zero(v: Double) = HaFormat.formatNumber(v, ENGLISH, options(v)) == "0"
+
     private fun part(all: List<At>): ChartTip.Part? {
-        val shown = all.filter { HaFormat.formatNumber(it.point.y, locale, options(it.point.y)) != "0" }
+        val shown = all.filter { !zero(it.point.y) }
         if (shown.isEmpty()) return null
         val bars = shown.filter { it.series.line == null && it.point.y > 0 }
         val at = all.firstNotNullOfOrNull { it.point.start } ?: all[0].point.x
@@ -88,6 +95,7 @@ internal class EnergyChartWords(
     private fun area(series: String): String? = areaName(EnergyDeviceGraphs.statistic(series))
 
     companion object {
+        private val ENGLISH = FrontendLocale()
         private const val MOST = 10
 
         /** `computeEnergyStatisticArea`: the area of a statistic's entity. */

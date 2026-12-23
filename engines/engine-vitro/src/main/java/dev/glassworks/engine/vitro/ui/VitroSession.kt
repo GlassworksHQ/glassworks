@@ -245,10 +245,10 @@ class VitroSession(
     /**
      * The energy collection [key], made on first use: every card that reads it shares its fetches, as HA's do. Its
      * dates follow the user's `time_zone` setting, Home Assistant's zone (`get_config`) and the panel's. [savedPreset]
-     * gives the period a new one starts from, today without one, and [savedCombine] whether it combines its sources. Main
-     * thread.
+     * gives the period a new one starts from, today without one, and [savedCombine] whether it combines its sources: one that
+     * a card without them made (the home summary) takes that choice from the first that knows it. Main thread.
      */
-    fun energyCollection(key: String, savedPreset: () -> String? = { null }, savedCombine: () -> Boolean? = { null }): EnergyCollection = energyCollections.getOrPut(key) {
+    fun energyCollection(key: String, savedPreset: () -> String? = { null }, savedCombine: () -> Boolean? = { null }): EnergyCollection = energyCollections[key]?.also { made -> if (made.combineSources == null) savedCombine()?.let(made::setDefaultCombineSources) } ?:
         EnergyCollection(
             key, callWs, watchConnection,
             zones = {
@@ -272,8 +272,7 @@ class VitroSession(
             firstWeekday = { java.time.DayOfWeek.of((HaFormat.firstWeekdayIndex() + 6) % 7 + 1) },
             savedPreset = savedPreset(),
             savedCombine = savedCombine(),
-        )
-    }
+        ).also { energyCollections[key] = it }
 
     /**
      * Runs [then] on the main thread once the store has each of [ids]' states or Home Assistant has said it has none:

@@ -16,6 +16,14 @@ export function loadCases(corpus) {
 }
 
 /**
+ * Why a case can't be captured from a real Home Assistant ([fake] is false), or null. Its `storage` is set in the fake one's
+ * page only: without it the reference would show something else than the case says, and nobody would know.
+ */
+export function onlyFake(c, fake) {
+  return !fake && c.storage ? `\`storage\` (${Object.keys(c.storage).join(', ')}) is only set on the fake Home Assistant: capture ${c.id} there` : null;
+}
+
+/**
  * A host reference of case [id] in [corpus], from any panel the host harness captures it at: only its card's height
  * and slot count are read, to plan screens (the device run draws HA's frontend itself). Null when there's none.
  */

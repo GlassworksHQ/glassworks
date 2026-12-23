@@ -54,7 +54,7 @@ internal object ChartTips {
 
     fun show(ctx: VitroCardContext, chart: ChartView, tip: ChartTip, x: Float, y: Float, over: ChartScene? = null) {
         close()
-        val box = Box(ctx, tip)
+        val box = Box(ctx, tip, chart.rootView.width / ctx.dp - 2 * MARGIN)
         val root = chart.rootView
         val at = IntArray(2).also { chart.getLocationInWindow(it) }
         val dp = ctx.dp
@@ -105,15 +105,43 @@ internal object ChartTips {
 
     /** The box itself, CSS px. */
     @SuppressLint("ViewConstructor")
-    internal class Box(private val ctx: VitroCardContext, private val tip: ChartTip) : View(ctx.context) {
+    internal class Box(private val ctx: VitroCardContext, private val tip: ChartTip, mostCss: Float) : View(ctx.context) {
         private val line = CardSurface.borderPx(1f, ctx.dp) / ctx.dp
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private fun Paint.words(bold: Boolean, color: Int) = apply { textSize = SIZE; cssTypeface = VitroFonts.system(if (bold) 700 else 400); this.color = color; textAlign = Paint.Align.LEFT }
         private fun name(r: ChartTip.Row) = " " + r.name + (if (r.area == null) "" else " · ")
         private fun wide(r: ChartTip.Row) = DOT + DOT_GAP + ChartView.width(name(r) + r.area.orEmpty() + ": " + r.value)
-        private val inner = tip.parts.maxOf { p ->
+        private val inner = min(mostCss - 2 * (PAD + line), tip.parts.maxOf { p ->
             maxOf(ChartView.width(p.title, SIZE, true), ChartView.width(p.under.orEmpty()), p.rows.maxOfOrNull(::wide) ?: 0f, ChartView.width(p.total.orEmpty(), SIZE, true))
+        })
+
+        /** A row's words as they're drawn: its name, its area and its value. */
+        private class Words(val name: String, val area: String?, val value: String)
+
+        /** The same words, with a name (and the area after it) cut where its value would be past the box. */
+        private fun words(r: ChartTip.Row): Words {
+            val value = ": " + r.value
+            val room = inner - DOT - DOT_GAP - ChartView.width(value)
+            val name = name(r)
+            val area = r.area ?: return Words(cut(name, room), null, value)
+            if (ChartView.width(name + area) <= room) return Words(name, area, value)
+            val left = room - ChartView.width(name)
+            // An area that would be cut to a letter or two is left out, with the dot before it.
+            return if (left >= LEAST_AREA) Words(name, cut(area, left), value) else Words(cut(" " + r.name, room), null, value)
         }
+
+        /** [text] in [room], with "…" for what doesn't fit. */
+        private fun cut(text: String, room: Float): String {
+            if (ChartView.width(text) <= room + ROUNDING) return text
+            var end = text.length
+            while (end > 1 && ChartView.width(text.take(end).trimEnd() + "\u2026") > room) end -= if (Character.isLowSurrogate(text[end - 1])) 2 else 1
+            return text.take(end).trimEnd() + "\u2026"
+        }
+
+        private val rows = tip.parts.map { p -> p.rows.map(::words) }
+
+        /** Each row as it's drawn (tests). */
+        val drawnRows: List<String> get() = rows.flatten().map { (it.name + it.area.orEmpty() + it.value).trim() }
         private fun lines(p: ChartTip.Part) = 1 + p.rows.size + listOfNotNull(p.under, p.total).size
         val widthCss = inner + 2 * (PAD + line)
 
@@ -150,12 +178,13 @@ internal object ChartTips {
                 if (i > 0) y += LINE
                 middle(p.title, true, main)
                 p.under?.let { middle(it, false, ctx.theme.secondaryTextColor) }
-                for (r in p.rows) {
+                for ((n, r) in p.rows.withIndex()) {
+                    val words = rows[i][n]
                     paint.color = r.color
                     canvas.drawCircle(from(0f, DOT) + DOT / 2, y + LINE / 2 + 0.33f, DOT / 2, paint)
                     var x = DOT + DOT_GAP
-                    val area = r.area
-                    for ((text, color) in listOf(name(r) + (if (area == null) ": " + r.value else "") to main) + if (area == null) emptyList() else listOf(area to ctx.theme.secondaryTextColor, ": " + r.value to main)) {
+                    val area = words.area
+                    for ((text, color) in listOf(words.name + (if (area == null) words.value else "") to main) + if (area == null) emptyList() else listOf(area to ctx.theme.secondaryTextColor, words.value to main)) {
                         val width = ChartView.width(text)
                         put(text, from(x, width), false, color)
                         x += width
@@ -173,6 +202,8 @@ internal object ChartTips {
             const val PAD = 10f
             const val DOT = 10f
             const val DOT_GAP = 4f
+            const val LEAST_AREA = 40f
+            const val ROUNDING = 0.01f
         }
     }
 }

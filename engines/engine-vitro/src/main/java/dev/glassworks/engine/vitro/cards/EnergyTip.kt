@@ -27,9 +27,21 @@ import kotlin.math.min
 internal object EnergyTip {
     private var shown: PopupWindow? = null
 
+    /** What the words on screen were asked for from. */
+    private var from: View? = null
+
+    /** Whether there are words on screen (tests). */
+    val showing: Boolean get() = shown?.isShowing == true
+
     fun close() {
         shown?.let { runCatching { it.dismiss() } }
         shown = null
+        from = null
+    }
+
+    /** Closes the words asked for from something in [parent], which is about to go; another card's stay. */
+    fun closeFrom(parent: View) {
+        if (generateSequence(from) { it.parent as? View }.any { it === parent }) close()
     }
 
     /**
@@ -65,7 +77,7 @@ internal object EnergyTip {
         val window = PopupWindow(text, WRAP_CONTENT, WRAP_CONTENT, true).apply {
             isOutsideTouchable = true
             elevation = 4f * ctx.dp
-            setOnDismissListener { shown = null }
+            setOnDismissListener { shown = null; this@EnergyTip.from = null }
         }
         val at = IntArray(2).also { from.getLocationInWindow(it) }
         val root = from.rootView
@@ -77,6 +89,7 @@ internal object EnergyTip {
         runCatching {
             window.showAtLocation(from, Gravity.TOP or Gravity.LEFT, x, max(0, min(y, root.height - text.measuredHeight)))
             shown = window
+            this.from = from
         }
     }
 }

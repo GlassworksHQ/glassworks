@@ -523,6 +523,45 @@ class EnergyDateSelectionTest {
         assertEquals(false, EnergyPresets(ctx).combine("energy_d"))
     }
 
+    /** The home summary makes the energy collection first and knows of no choice: a picker's saved one counts all the same (#3625 review). */
+    @Test
+    fun aSavedChoiceCountsForACollectionMadeWithoutIt() {
+        grids = listOf("sensor.in", "sensor.night")
+        EnergyPresets(ctx).putCombine("energy_c", true)
+        EnergyPresets(ctx).putCombine("energy_d", true)
+        val got = ArrayList<Boolean?>()
+        ctx.session.energyCollection("energy_c").subscribe { got += it.combineSources }
+        idle()
+        show(picker(",show_combine_sources:true,collection_key:'energy_c'"))
+        assertEquals(true, got.last())
+        // One that was chosen since on this page stays.
+        val chosen = ctx.session.energyCollection("energy_d")
+        chosen.setCombineSources(false)
+        chosen.subscribe { got += it.combineSources }
+        show(picker(",show_combine_sources:true,collection_key:'energy_d'"))
+        assertEquals(false, got.last())
+    }
+
+    /**
+     * Shown again with no energy data to be had, a graph asks for the period it had, as Home Assistant's does: its card keeps
+     * `_energyStart` and `_energyEnd` and asks with them as it's connected (hui-statistics-graph-card.ts:140-147 and 424-431).
+     */
+    @Test
+    fun aGraphShownAgainWithoutEnergyDataKeepsThePeriodItHad() = withGraphWork {
+        val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'statistics-graph',entities:['sensor.in'],energy_date_selection:true}")))
+        show(card)
+        val had = graphs.last().toString()
+        val parent = card.parent as View
+        parent.visibility = View.INVISIBLE
+        idle()
+        prefsRefused = true
+        ctx.session.energyCollection("energy_lovelace").refresh()
+        idle()
+        parent.visibility = View.VISIBLE
+        shadowOf(Looper.getMainLooper()).idleFor(6, TimeUnit.SECONDS)
+        assertEquals(had, graphs.last().toString())
+    }
+
     @Test
     fun aStatisticsGraphIsOverThePickedPeriodByWhatSuitsIt() = withGraphWork {
         fun graph(more: String) = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'statistics-graph',entities:['sensor.in']$more}")))

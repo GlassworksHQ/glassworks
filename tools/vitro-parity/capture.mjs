@@ -61,6 +61,7 @@ import { interBytes } from './lib/inter.mjs';
 import { checkCaptureEnv, launchForCapture, newCaptureContext, openCaptureDocument } from './lib/browser.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { slotTexts } from './lib/texts.mjs';
+import { onlyFake } from './lib/corpus.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DEFAULT_CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'parity');
@@ -1283,6 +1284,8 @@ async function capture() {
           // A panel case opens its own URL on HA (`/history?entity_id=…&start_date=…&end_date=…`).
           const path = c.panel ?? (c.card || c.view_config ? `/${HARNESS}/${c.id}` : `/${c.dashboard}/${c.view}`);
           const resources = fixtureResources(c);
+          const refused = onlyFake(c, fakeMode);
+          if (refused) throw new Error(refused);
           // The fake HA serves this case's fixture from now on; its page loads afresh (new states, new registries).
           const selected = fakeMode ? await fakeCase(c, themes.themes) : null;
           if (fakeMode) await loadRegistries();

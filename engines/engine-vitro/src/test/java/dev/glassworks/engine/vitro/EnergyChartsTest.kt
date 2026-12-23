@@ -25,8 +25,11 @@ import dev.glassworks.engine.vitro.cards.DevicePie
 import dev.glassworks.engine.vitro.cards.DeviceSlice
 import dev.glassworks.engine.vitro.cards.EnergyDevicesGraphCardView
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
+import dev.glassworks.engine.vitro.cards.EnergyTip
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.energy.CompareMode
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -126,6 +129,8 @@ class EnergyChartsTest {
     @After
     fun home() {
         ChartTips.close()
+        EnergyTip.close()
+        HaLocale.set(FrontendLocale(), notify = false)
         java.util.TimeZone.setDefault(zone)
         HaLocale.deviceZoneChanged(null)
     }
@@ -197,11 +202,74 @@ class EnergyChartsTest {
         assertEquals("Nov 12: 7:00 AM – 8:00 AM\nProduction Roof: 3 kWh\nNov 11: 7:00 AM – 8:00 AM\nProduction Roof: 1.5 kWh", at(c, 1))
     }
 
+    /** Home Assistant leaves out what formats as "0", which no number does in a language with digits of its own (#3625 review). */
+    @Test
+    fun whatIsZeroIsLeftOutInEveryLanguagesDigits() {
+        HaLocale.set(FrontendLocale(language = "bn"), notify = false)
+        growth = mapOf("sensor.in" to listOf(0.0, 1.0, 0.0), "sensor.out" to listOf(0.0, 0.0, 0.0), "sensor.sun" to listOf(2.0, 0.0004, 0.0))
+        val c = show(card("energy-usage-graph"))
+        val zero = HaFormat.formatNumber(0.0)
+        assertTrue("Bengali has its own: $zero", zero != "0")
+        val rows = generateSequence(0f) { it + 4f }.takeWhile { it < chart(c).width / ctx.dp }.mapNotNull { x -> tap(c, x, 60f); ChartTips.showing }.flatMap { t -> t.parts.flatMap { p -> p.rows } }.map { it.name to it.value }.toSet()
+        assertEquals("one source an hour: $rows", 2, rows.size)
+        assertTrue("$rows", rows.none { it.second.startsWith("$zero ") || it.second.startsWith("$zero\u00A0") })
+        val told = chart(c)
+        ChartTips.close()
+        told.performClick()
+        idle()
+        assertTrue("TalkBack's is the last hour with something in it", ChartTips.showing != null)
+    }
+
+    /** A box with a total in it goes with its chart, and with the total (#3625 review); another card's stays. */
+    @Test
+    fun aTotalsBoxGoesWithItsTotal() {
+        val c = card("energy-usage-graph", ",title:'Usage'")
+        val other = card("energy-solar-graph", ",title:'Solar'")
+        activity.setContentView(LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; for (v in listOf(c, other)) addView(v, LinearLayout.LayoutParams(ctx.px(480f), LinearLayout.LayoutParams.WRAP_CONTENT)) })
+        idle()
+        fun chip(v: View) = all(v).filterIsInstance<TextView>().first { it.isShown && it.hasOnClickListeners() && "kWh" in it.text }
+        fun open(v: View) { chip(v).performClick(); idle(); assertTrue(EnergyTip.showing) }
+        open(c)
+        growth = growth + ("sensor.in" to listOf(4.0, 1.0))
+        ctx.session.energyCollection("energy_lovelace").refresh()
+        idle()
+        assertFalse("new data, new totals", EnergyTip.showing)
+        open(c)
+        (c.parent as ViewGroup).removeView(c)
+        idle()
+        assertFalse("no chart", EnergyTip.showing)
+        show(c)
+        activity.setContentView(LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; (c.parent as ViewGroup).removeView(c); for (v in listOf(c, other)) { (v.parent as? ViewGroup)?.removeView(v); addView(v, LinearLayout.LayoutParams(ctx.px(480f), LinearLayout.LayoutParams.WRAP_CONTENT)) } })
+        idle()
+        open(other)
+        (c.parent as ViewGroup).removeView(c)
+        idle()
+        assertTrue("another card's", EnergyTip.showing)
+        EnergyTip.close()
+    }
+
+    /** A long name is cut so that the box fits a small screen with its value in it (#3625 review). */
+    @Test
+    fun aLongNameLeavesItsValueInTheWindow() {
+        val long = "The dehumidifier in the laundry room behind the kitchen"
+        fun box(name: String, area: String? = null, most: Float) = ChartTips.Box(ctx, ChartTip(listOf(ChartTip.Part("6:00 AM – 7:00 AM", listOf(ChartTip.Row(0, name, "12.34 kWh", area), ChartTip.Row(0, "Car", "2 kWh"))))), most)
+        assertTrue("wider than an S1 without that", box(long, "Laundry room", 2_000f).widthCss > 320f)
+        for (area in listOf(null, "Laundry room", "The laundry room behind the kitchen on the ground floor")) {
+            val b = box(long, area, 304f)
+            assertTrue("$area: ${b.widthCss}", b.widthCss <= 304f)
+            val row = b.drawnRows.first()
+            assertTrue("$area: $row", row.endsWith(": 12.34 kWh") && "\u2026" in row && row.startsWith("The dehumidifier"))
+            assertEquals("one that fits stays", "Car: 2 kWh", b.drawnRows[1])
+        }
+        assertEquals("nothing's cut where there's room", "$long · Laundry room: 12.34 kWh", box(long, "Laundry room", 2_000f).drawnRows.first())
+        assertTrue("TalkBack reads it whole", long in box(long, null, 304f).contentDescription)
+    }
+
     @Test
     fun theBoxIsAsLargeAsHomeAssistants() {
         // Measured in Firefox: the usage, solar and power charts' boxes and the donut's.
         fun size(vararg rows: String, title: String, total: String? = null): Pair<Float, Float> {
-            val box = ChartTips.Box(ctx, ChartTip(listOf(ChartTip.Part(title, rows.map { ChartTip.Row(0, it.substringBefore(": "), it.substringAfter(": ")) }, total))))
+            val box = ChartTips.Box(ctx, ChartTip(listOf(ChartTip.Part(title, rows.map { ChartTip.Row(0, it.substringBefore(": "), it.substringAfter(": ")) }, total))), 1_000f)
             return box.widthCss to box.heightCss
         }
         fun same(w: Float, h: Float, got: Pair<Float, Float>) {
