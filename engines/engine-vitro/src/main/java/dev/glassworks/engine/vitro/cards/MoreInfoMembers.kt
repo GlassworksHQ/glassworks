@@ -7,7 +7,9 @@ package dev.glassworks.engine.vitro.cards
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -49,7 +51,7 @@ internal object MoreInfoMembers {
      * device when the members' devices differ, and the entity when their names differ or they share one device; it
      * shows the area beside the state when their areas differ.
      */
-    fun tiles(ids: List<String>, mainControl: String, store: EntityStore): List<JSONObject> {
+    fun tiles(ids: List<String>, mainControl: String, store: EntityStore, memberColor: Boolean = true): List<JSONObject> {
         class Info(val id: String, val name: String?, val area: String?, val device: String?)
         val infos = ids.mapNotNull { id ->
             if (HaDisplay.registry[id]?.hidden == true) return@mapNotNull null
@@ -66,20 +68,21 @@ internal object MoreInfoMembers {
         if (!sameArea) stateContent.put("area_name")
         return infos.map { info ->
             val features = JSONArray()
-            feature(store[info.id], mainControl)?.let { features.put(JSONObject().put("type", it)) }
+            feature(store[info.id], mainControl, memberColor)?.let { features.put(JSONObject().put("type", it)) }
             JSONObject().put("type", "tile").put("entity", info.id).put("name", name).put("state_content", stateContent)
                 .put("features_position", "inline").put("features", features)
                 .put("grid_options", JSONObject().put("columns", 12))
         }
     }
 
-    /** The feature HA gives a member's tile for the dialog's current control. */
-    fun feature(s: EntityState?, mainControl: String): String? {
+    /** The feature HA gives a member's tile for the dialog's current control. Without [memberColor], a light has none in color mode. */
+    fun feature(s: EntityState?, mainControl: String, memberColor: Boolean = true): String? {
         s ?: return null
         val modes = colorModes(s)
         return when {
             s.domain == "cover" && s.supports(COVER_SET_POSITION) -> "cover-position"
             s.domain != "light" -> null
+            mainControl == COLOR && !memberColor -> null
             mainControl == COLOR && modes.any { it in LIGHT_COLOR_MODES } -> "light-color"
             mainControl == COLOR_TEMP && "color_temp" in modes -> "light-color-temp"
             modes.any { it in BRIGHTNESS_MODES } -> "light-brightness"
@@ -111,10 +114,11 @@ internal fun withMembersSection(
     ctx: VitroCardContext,
     body: LinearLayout,
     entityId: String,
+    follows: MoreInfoFollows,
     mounted: MoreInfoBinding,
     showing: (MoreInfoMembersView?) -> Unit,
 ): MoreInfoBinding {
-    val section = MoreInfoMembersView(ctx, entityId)
+    val section = MoreInfoMembersView(ctx, entityId, follows)
     showing(section)
     body.addView(section, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
         topMargin = ctx.px(16f)
@@ -145,7 +149,9 @@ internal fun withMembersSection(
  * config on the member list and the light's main control. Each tile follows its own member's state; the section also
  * follows the listed members (a member whose state arrives, or whose features change), until it leaves the window.
  */
-internal class MoreInfoMembersView(private val ctx: VitroCardContext, private val entityId: String) : LinearLayout(ctx.context) {
+internal class MoreInfoMembersView(
+    private val ctx: VitroCardContext, private val entityId: String, private val follows: MoreInfoFollows,
+) : LinearLayout(ctx.context) {
     private var shown: String? = null
 
     /** The listed members' subscriptions, by entity id. */
@@ -167,7 +173,7 @@ internal class MoreInfoMembersView(private val ctx: VitroCardContext, private va
     fun bind(s: EntityState?) {
         val ids = MoreInfoMembers.memberIds(entityId, s).orEmpty()
         follow(ids)
-        val tiles = MoreInfoMembers.tiles(ids, mainControl, ctx.store)
+        val tiles = MoreInfoMembers.tiles(ids, mainControl, ctx.store, HaRelease.has(HaChange.LIGHT_GROUP_MEMBER_COLOR, ctx.haConfig()))
         val key = tiles.joinToString("\n")
         if (key == shown) return
         shown = key
@@ -184,17 +190,34 @@ internal class MoreInfoMembersView(private val ctx: VitroCardContext, private va
         }
     }
 
-    /** Follows [ids]' states (the store calls from any thread): each change binds the section again on the main thread. */
+    /** A bind is on its way: a large group's states come together, and draw once. */
+    private var binding = false
+
+    /**
+     * Follows [ids]' states: [MoreInfoFollows.members] asks for the ones the dashboard doesn't have, all at once, and the
+     * store tells of each change (from any thread), which binds the section again on the main thread. A
+     * member that is a group is a tile like any other; its own members wait until it's opened.
+     */
     private fun follow(ids: List<String>) {
         val wanted = ids.toSet()
+        follows.members(wanted)
         subs.keys.filter { it !in wanted }.forEach { subs.remove(it)?.invoke() }
         for (id in wanted) {
             if (id in subs) continue
-            subs[id] = ctx.store.subscribe(id) { _ -> ctx.main.post { if (subs.containsKey(id)) bind(ctx.store[entityId]) } }
+            subs[id] = ctx.store.subscribe(id) { _ -> ctx.main.post(::changed) }
         }
     }
 
-    /** Stops following the members (the section is removed, or the sheet draws its body again). */
+    private fun changed() {
+        if (binding || subs.isEmpty()) return
+        binding = true
+        ctx.main.post {
+            binding = false
+            if (subs.isNotEmpty()) bind(ctx.store[entityId])
+        }
+    }
+
+    /** Stops drawing the members (the section is removed, or the sheet draws its body again); the dialog still follows them. */
     fun release() {
         subs.values.forEach { it() }
         subs.clear()

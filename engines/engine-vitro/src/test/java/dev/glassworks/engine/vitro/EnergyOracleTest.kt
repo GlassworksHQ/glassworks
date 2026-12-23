@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.energy.EnergyStatIds
 import dev.glassworks.engine.vitro.energy.FlowRates
 import dev.glassworks.engine.vitro.energy.EnergySumData
 import dev.glassworks.engine.vitro.energy.EnergySums
+import dev.glassworks.engine.vitro.energy.EnergyTotals
 import dev.glassworks.engine.vitro.energy.EnergyUsageGraph
 import dev.glassworks.engine.vitro.energy.EnergyZones
 import dev.glassworks.engine.vitro.energy.Sankey
@@ -340,6 +341,23 @@ class EnergyOracleTest {
         }
     }
 
+    /** `badges-*.json`: what each energy badge says of a home, its label and its number. */
+    private fun badges(fx: JSONObject): Any = fx.getJSONArray("homes").let { homes ->
+        (0 until homes.length()).map { i ->
+            val home = homes.getJSONObject(i)
+            val prefs = EnergyPrefs.parse(home.getJSONObject("prefs"))
+            val locale = locale(home.optJSONObject("locale") ?: fx.getJSONObject("locale"))
+            val states = home.getJSONObject("states")
+            val read = { id: String -> states.optJSONObject(id)?.let { EnergyTotals.Reading(it.getString("state"), it.getJSONObject("attributes").opt("unit_of_measurement") as? String) } }
+            fun label(own: String) = home.optJSONObject("config")?.optString("title")?.ifEmpty { null } ?: own
+            mapOf(
+                "power" to listOf(label("power_total_title"), EnergyTotals.powerText(EnergyTotals.power(prefs, read), locale)),
+                "gas" to listOf(label("gas_total_title"), EnergyTotals.flowText(EnergyTotals.flow(prefs, EnergyTotals.GAS, read), locale)),
+                "water" to listOf(label("water_total_title"), EnergyTotals.flowText(EnergyTotals.flow(prefs, EnergyTotals.WATER, read), locale)),
+            )
+        }
+    }
+
     /** Where [expected] and [actual] first differ, by its path. */
     private fun difference(expected: Any?, actual: Any?, at: String = ""): String? = when {
         expected is Map<*, *> && actual is Map<*, *> ->
@@ -366,7 +384,8 @@ class EnergyOracleTest {
                 "ranges" -> ranges(fx)
                 "graph" -> graph(fx)
                 "sankey" -> sankey(fx)
-                else -> error("${f.name}: a fixture's name starts with sums-, format-, period-, ranges-, graph- or sankey-")
+                "badges" -> badges(fx)
+                else -> error("${f.name}: a fixture's name starts with sums-, format-, period-, ranges-, graph-, sankey- or badges-")
             }
             difference(canon(fx.get("expected")), canon(actual))?.let { throw AssertionError("${f.name}$it") }
             assertEquals(f.name, canon(fx.get("expected")), canon(actual))

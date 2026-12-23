@@ -241,7 +241,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `custom:mini-graph-card` — `aggregate_func: avg | median | max | min | first | last | sum | delta | diff`, `animate: true | false`, `bar_spacing`, `cache`, `color_thresholds`, `color_thresholds_transition: smooth | hard`, `compress`, `decimals: 0 | 1 | 2 | 3 | 4 | 5 | 6`, `double_tap_action`, `entities`, `entity`, `font_size`, `font_size_header`, `group_by: interval | date | hour`, `height`, `hold_action`, `hour24: true | false`, `hours_to_show`, `icon`, `line_color`, `line_width`, `lower_bound`, `lower_bound_secondary`, `min_bound_range`, `min_bound_range_secondary`, `name`, `points_per_hour`, `show`, `smoothing: true | false`, `state_map`, `tap_action`, `title`, `unit`, `upper_bound`, `upper_bound_secondary`
 - `custom:mini-media-player` — `artwork: default | none | cover | full-cover | full-cover-fit`, `artwork_border`, `entity`, `group: true | false`, `hide`, `icon`, `idle_view`, `info: default | short`, `jump_amount`, `max_volume`, `min_volume`, `name`, `replace_mute: play | play_pause | stop | play_stop | next`, `scale`, `show_progress`, `show_source`, `source: default | icon | full`, `tap_action`, `toggle_power: true | false`, `volume_stateless: true | false`, `volume_step`
 - `custom:mod-card` — `card`, `report_size`
-- `custom:modern-circular-gauge` — `decimals`, `double_tap_action`, `entity`, `gauge_type: standard`, `header_position: bottom`, `hold_action`, `icon`, `max`, `min`, `name`, `needle: false`, `segments`, `show_header: true | false`, `show_icon: true | false`, `show_state: true | false`, `show_unit: true | false`, `smooth_segments: false`, `start_from_zero: true | false`, `tap_action`, `unit`
+- `custom:modern-circular-gauge` — `decimals`, `double_tap_action`, `entity`, `gauge_type: standard | half | full`, `header_position: bottom`, `hold_action`, `icon`, `max`, `min`, `name`, `needle: false`, `rotate_gauge: true | false`, `segments`, `show_header: true | false`, `show_icon: true | false`, `show_seconds: true | false`, `show_state: true | false`, `show_unit: true | false`, `smooth_segments: false`, `start_from_zero: true | false`, `tap_action`, `time_format: digital | compact | minutes`, `unit`
 - `custom:mushroom-alarm-control-panel-card` — `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `states`, `tap_action`
 - `custom:mushroom-chips-card` — `alignment`, `chips`
 - `custom:mushroom-climate-card` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `hvac_modes`, `icon`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `show_temperature_control: true | false`, `tap_action`
@@ -450,7 +450,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.mushroomChipInner.cases.menu.why` | menu-chip.ts binds its own tap and reads no action from the config |
 | `defs.mushroomChipCardMod.keys.style.why` | a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro) |
 | `defs.autoEntitiesIncludeEntry.why` | a pass-through row in filter.include Vitro doesn't draw natively |
-| `defs.mcgName.anyOf[0].why` | modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here |
+| `defs.mcgName.anyOf[0].why` | modern-circular-gauge runs a [[[ ]]] name as JavaScript |
 | `defs.barCardColor.why` | bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme |
 | `defs.barCardHeight.why` | a bar's height as a number or in px |
 | `defs.barCardEntity.anyOf[1].keys.severity.why` | bar-card calls severity.forEach: a single range isn't a list |
@@ -507,10 +507,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:mini-graph-card.keys.show.keys.graph.why` | Vitro draws a line or bars; `false` leaves the graph out |
 | `cards.custom:clock-weather-card.keys.time_zone.why` | an IANA time zone |
 | `cards.custom:clock-weather-card.keys.locale.why` | a BCP 47 language tag |
-| `cards.custom:modern-circular-gauge.keys.entity.why` | modern-circular-gauge counts down a timer, a button or a scene, and Vitro draws only a number |
-| `cards.custom:modern-circular-gauge.keys.min.why` | a number, not a template |
-| `cards.custom:modern-circular-gauge.keys.max.why` | a number, not a template |
-| `cards.custom:modern-circular-gauge.keys.gauge_type.why` | Vitro draws the standard 270° gauge only |
+| `cards.custom:modern-circular-gauge.keys.min.why` | a number or a template, not JavaScript |
+| `cards.custom:modern-circular-gauge.keys.max.why` | a number or a template, not JavaScript |
 | `cards.custom:bar-card.keys.severity.why` | bar-card calls severity.forEach: a single range isn't a list |
 | `cards.custom:bar-card.keys.entities.why` | bar-card loops over entities: a single entity there isn't a list |
 | `cards.custom:bar-card.keys.columns.why` | a whole number of bars per row |

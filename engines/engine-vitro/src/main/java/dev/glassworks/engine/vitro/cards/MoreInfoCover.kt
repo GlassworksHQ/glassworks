@@ -435,6 +435,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     init {
         // The drop shadows are blurred masks, which only a software canvas draws.
         setLayerType(LAYER_TYPE_SOFTWARE, null)
+        SliderAccess.lockSheet(this)
     }
 
     /**

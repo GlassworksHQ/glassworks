@@ -7,8 +7,6 @@ package dev.glassworks.engine.vitro.cards
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -31,12 +29,8 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.ui.Inter
 import org.json.JSONObject
-import kotlin.math.roundToInt
 
 /**
  * The update's dialog ([MoreInfoUpdateView]): its state row and notes in the body, Skip and Update in the sheet's
@@ -427,13 +421,12 @@ internal class MoreInfoUpdateView(
 }
 
 /**
- * The dialog's `state-card-content` row for a plain entity (`state-info` and its state): the 40 px `state-badge` (the
- * entity's picture in a circle, else its icon in its state color), the name over when it last changed, and the state
+ * The dialog's `state-card-content` row for a plain entity (`state-info` and its state): the 40 px `state-badge` ([MoreInfoBadge]:
+ * the entity's picture, else its icon in its state color), the name over when it last changed, and the state
  * at the end. Its sides are the dialog's 24 px.
  */
 internal class MoreInfoStateRow(private val ctx: VitroCardContext, private val entityId: String) : LinearLayout(ctx.context) {
-    private val icon = MdiIconView(ctx.context)
-    private val picture = CirclePicture(ctx)
+    private val badge = MoreInfoBadge(ctx, entityId)
     private val name = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -445,19 +438,16 @@ internal class MoreInfoStateRow(private val ctx: VitroCardContext, private val e
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
     }
+    private val times = StateTimesTip(ctx, time)
     private val value = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
         maxLines = 1
         gravity = Gravity.CENTER_VERTICAL or Gravity.END
     }
-    private var pictureUrl: String? = null
 
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(24f), 0, ctx.px(24f), 0)
-        val badge = FrameLayout(ctx.context)
-        badge.addView(icon, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-        badge.addView(picture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(badge, LayoutParams(ctx.px(40f), ctx.px(40f)))
         val labels = LinearLayout(ctx.context).apply { orientation = VERTICAL }
         labels.addView(name, LayoutParams(MATCH_PARENT, Math.round(16.8f * ctx.dp)))
@@ -468,47 +458,12 @@ internal class MoreInfoStateRow(private val ctx: VitroCardContext, private val e
 
     /** Shows [s] with [state] at the end. */
     fun bind(s: EntityState?, state: String) {
-        val url = s?.entityPicture
-        if (url != pictureUrl) {
-            pictureUrl = url
-            picture.setBitmap(null)
-            if (url != null) ctx.loadImage(url, owner = picture) { bmp -> if (pictureUrl == url) picture.setBitmap(bmp) }
-        }
-        picture.visibility = if (url != null) VISIBLE else GONE
-        icon.visibility = if (url != null) INVISIBLE else VISIBLE
-        // state-badge: the state's color where HA colors it (an update available is orange), else the icon color. Its
-        // `--state-inactive-color: initial` keeps an inactive state (a skipped update is off) in the icon color.
-        icon.setIcon(MdiIcons.resolveIconName(null, s), s?.let { HaStateColor.of(ctx, it, inactiveDefault = false) } ?: ctx.theme.stateIconColor)
+        badge.bind(s)
         val parts = HaDisplay.nameParts(entityId, s?.friendlyName ?: entityId)
         name.text = parts.entity ?: parts.device ?: s?.friendlyName ?: entityId
         time.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
+        times.bind(s)
         value.text = state
-    }
-
-    /** `state-badge`'s picture: `background-size: cover` in a circle. */
-    private class CirclePicture(ctx: VitroCardContext) : View(ctx.context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        private var bitmap: Bitmap? = null
-
-        fun setBitmap(b: Bitmap?) {
-            bitmap = b
-            paint.shader = null
-            invalidate()
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val b = bitmap ?: return
-            if (paint.shader == null || width == 0) {
-                val shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-                val scale = maxOf(width / b.width.toFloat(), height / b.height.toFloat())
-                shader.setLocalMatrix(android.graphics.Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate((width - b.width * scale) / 2f, (height - b.height * scale) / 2f)
-                })
-                paint.shader = shader
-            }
-            canvas.drawCircle(width / 2f, height / 2f, minOf(width, height) / 2f, paint)
-        }
     }
 }
 

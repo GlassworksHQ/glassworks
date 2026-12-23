@@ -313,7 +313,8 @@ class LogbookCardFeedTest {
             row(60).put("context_state", "on").put("context_entity_id", "binary_sensor.door"),
             JSONObject().put("name", "Night").put("domain", "automation").put("entity_id", "automation.night").put("message", "triggered by state of sensor.sun")
                 .put("source", "state of sensor.sun").put("when", now / 1000.0 - 30), first = true)
-        assertEquals("in the rows only, and no word that's just like an id", setOf("light.far", "binary_sensor.door", "sensor.sun", "automation.night"), watched)
+        // The row's own light has a state already: asked for all the same, as a dialog may have brought it.
+        assertEquals("in the rows only, and no word that's just like an id", setOf("light.far", "binary_sensor.door", "sensor.sun", "automation.night", "light.accent"), watched)
         assertTrue(texts(c).toString(), "turned off light.far at 10.30" in texts(c))
         val icons = all(c).filterIsInstance<MdiIconView>().size
         // Home Assistant answers, once for all of them.

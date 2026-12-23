@@ -88,6 +88,9 @@ internal interface MoreInfoHost {
 
     val ctx: VitroCardContext
 
+    /** What the dialog follows until it closes, whichever of its views shows. */
+    val follows: MoreInfoFollows
+
     /** The 45vh controls, limited to 200–320 CSS pixels, in device pixels. */
     val controlHeightPx: Int
 

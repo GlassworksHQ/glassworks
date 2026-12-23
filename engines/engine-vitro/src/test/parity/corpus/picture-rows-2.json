@@ -1,0 +1,30 @@
+{
+  "title": "Picture in 2 fixed grid rows: held to the rows, the picture at its own shape from the top (#3724)",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "picture",
+    "image": "/local/vitro-harness-fixtures/images/album.png",
+    "grid_options": {
+      "rows": 2,
+      "columns": 6
+    }
+  },
+  "fixture": {
+    "states": {
+      "light.porch": {
+        "state": "on",
+        "last_changed": "-20m",
+        "attributes": {
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": "onoff",
+          "friendly_name": "Porch",
+          "supported_features": 0
+        }
+      }
+    }
+  }
+}

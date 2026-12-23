@@ -1,0 +1,21 @@
+{
+ "title": "modern-circular-gauge: a paused timer: its time, and that it is paused (#3366)",
+ "card": {
+  "type": "custom:modern-circular-gauge",
+  "entity": "timer.tea"
+ },
+ "fixture": {
+  "states": {
+   "timer.tea": {
+    "state": "paused",
+    "last_changed": "-2m",
+    "attributes": {
+     "duration": "0:10:00",
+     "editable": true,
+     "friendly_name": "Tea",
+     "remaining": "0:04:05"
+    }
+   }
+  }
+ }
+}

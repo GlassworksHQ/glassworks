@@ -179,8 +179,11 @@ internal class LogbookTimeline(
         return f
     }
 
-    /** Asks for the state of an entity a row shows or names that Home Assistant hasn't told about yet, and draws the rows in view again once it has. */
+    /** Follows an entity a row shows or names. When Home Assistant hasn't told about it yet, the rows in view are drawn again once it has. */
     private fun follow(entityId: String) {
+        // The dashboard may not watch it. Asked for the entities scrolled into view only; and even for one with a state: a
+        // dialog may have brought it, and takes it along when it closes.
+        ctx.watchEntity(entityId)
         if (ctx.store.isAnswered(entityId)) return
         if (snapshot == null) snapshot = ctx.store.subscribeSnapshot {
             ctx.main.post {
@@ -189,8 +192,6 @@ internal class LogbookTimeline(
                 adapter.notifyDataSetChanged()
             }
         }
-        // The dashboard may not watch it. Asked for the entities scrolled into view only.
-        ctx.watchEntity(entityId)
     }
 
     /** Like lit-virtualizer, each visible item owns its day's header if it starts the day. */
