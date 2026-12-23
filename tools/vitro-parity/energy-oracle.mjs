@@ -11,7 +11,7 @@
 //     `getSuggestedPeriod` and `shiftToServerTimeZone`, in a fixture's time zones;
 //   - `graph-*.json`: what each of HA's energy charts draws of a home's statistics: its series, their colors and bars with
 //     the ends they round off, the legend and the totals;
-//   - `sankey-*.json`: what HA's energy and power flow cards make of a home, its nodes and links, and where HA's layout of
+//   - `sankey-*.json`: what HA's flow cards make of a home, its nodes and links, and where HA's layout of
 //     them puts each in a box.
 //
 // HA's TypeScript is transpiled as it loads (it has `const enum`s, which node's type stripping refuses), with
@@ -136,7 +136,7 @@ export async function load(url, ctx, next) {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, useDefineForClassFields: false },
     });
     // A card's own file is run for what it works out, never drawn: what it draws with stands in as one empty function.
-    const card = /\\/cards\\/energy\\/|\\/ha-sankey-chart/.test(url);
+    const card = /\\/cards\\/(energy|water-gas)\\/|\\/ha-sankey-chart/.test(url);
     const source = !card ? out.outputText : out.outputText
       .replace(/^import (?:type )?\\{([^}]*)\\} from "([^"]*)";/gm, (whole, names, from) => UI.test(from)
         ? "const {" + names.replace(/ as /g, ": ") + "} = globalThis.__vitroUi;" : whole)
@@ -399,6 +399,8 @@ async function sankey() {
   const at = (p) => import(pathToFileURL(path.join(SRC, "src", p)).href);
   await at("panels/lovelace/cards/energy/hui-energy-sankey-card.ts");
   await at("panels/lovelace/cards/energy/hui-power-sankey-card.ts");
+  await at("panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts");
+  await at("panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts");
   const { HaSankeyChart } = await at("components/chart/ha-sankey-chart.ts");
   const { default: layout } = await at("resources/echarts/components/sankey/sankey-layout.ts");
   const words = "ui.panel.lovelace.cards.energy.";
@@ -444,7 +446,9 @@ async function sankey() {
       wide: place(data, false, fx.boxes[0]), tall: place(data, true, fx.boxes[1]),
     };
   };
-  return fx.configs.map((config) => ({ energy: draw(globalThis.__vitroCards["hui-energy-sankey-card"], config), power: draw(globalThis.__vitroCards["hui-power-sankey-card"], config) }));
+  // A home's fixture has its energy and power, or its water and gas (`meters`).
+  const kinds = fx.meters ? ["water", "gas", "water-flow", "gas-flow"] : ["energy", "power"];
+  return fx.configs.map((config) => Object.fromEntries(kinds.map((kind) => [kind, draw(globalThis.__vitroCards[`hui-${kind}-sankey-card`], config)])));
 }
 
 const kind = one.split("-")[0];

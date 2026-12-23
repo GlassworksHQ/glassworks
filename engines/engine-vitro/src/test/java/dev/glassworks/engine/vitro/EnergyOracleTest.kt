@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.energy.EnergyRanges
 import dev.glassworks.engine.vitro.energy.EnergySankey
 import dev.glassworks.engine.vitro.energy.EnergySeries
 import dev.glassworks.engine.vitro.energy.EnergyStatIds
+import dev.glassworks.engine.vitro.energy.FlowRates
 import dev.glassworks.engine.vitro.energy.EnergySumData
 import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.energy.EnergyUsageGraph
@@ -55,7 +56,7 @@ import org.junit.Test
  *  - `format-*`: `formatConsumptionShort`;
  *  - `period-*`: the energy collection's day period, `getSuggestedPeriod` and `shiftToServerTimeZone`;
  *  - `graph-*`: what each of HA's energy charts draws ([dev.glassworks.engine.vitro.energy.EnergyGraph]);
- *  - `sankey-*`: the energy and power flow cards' nodes and links, and where HA's layout puts them.
+ *  - `sankey-*`: the flow cards' nodes and links, and where HA's layout puts them.
  */
 class EnergyOracleTest {
     private val dir = File("src/test/resources/dev/glassworks/engine/vitro/energy")
@@ -326,9 +327,13 @@ class EnergyOracleTest {
         return fx.getJSONArray("configs").let { a -> List(a.length()) { a.getJSONObject(it) } }.map { config ->
             val input = SankeyInput(
                 prefs, say, names, place, states::has, { states.optJSONObject(it)?.getJSONObject("attributes")?.getString("friendly_name") }, "Home",
-                config.optBoolean("combine_sources", true), config.optBoolean("group_by_floor", true), config.optBoolean("group_by_area", true), config.optDouble("max_devices", EnergySankey.MOST_DEVICES.toDouble()),
+                config.optBoolean("combine_sources", !fx.optBoolean("meters")), config.optBoolean("group_by_floor", true), config.optBoolean("group_by_area", true), config.optDouble("max_devices", EnergySankey.MOST_DEVICES.toDouble()),
             )
-            mapOf(
+            fun flow(type: String, unit: String?) = drawn(EnergySankey(input).flowing(type) { id -> states.optJSONObject(id)?.let { FlowRates.rate(it.getString("state"), it.getJSONObject("attributes").opt("unit_of_measurement") as? String, unit) } })
+            if (fx.optBoolean("meters")) mapOf(
+                "water" to drawn(EnergySankey(input).metered("water", data)), "gas" to drawn(EnergySankey(input).metered("gas", data)),
+                "water-flow" to flow("water", null), "gas-flow" to flow("gas", fx.optString("gas_unit").ifEmpty { null }),
+            ) else mapOf(
                 "energy" to drawn(EnergySankey(input).energy(data)),
                 "power" to drawn(EnergySankey(input).power { id -> states.optJSONObject(id)?.let { EnergyPowerGraph.watts(it.getString("state"), it.getJSONObject("attributes").getString("unit_of_measurement")) } }),
             )
