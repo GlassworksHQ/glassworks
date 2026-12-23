@@ -126,6 +126,13 @@ class PictureFillTest {
         grid.measure(View.MeasureSpec.makeMeasureSpec(608, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
         for (c in cards) assertEquals(inner(c), image(c).height)
+        // Another card's picture loads, say: the grid measures again, these cards from Android's measure cache.
+        repeat(2) {
+            grid.requestLayout()
+            grid.measure(View.MeasureSpec.makeMeasureSpec(608, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            for (c in cards) assertEquals("laid out again", inner(c), image(c).height)
+        }
     }
 
     @Test

@@ -539,7 +539,10 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             return maxOf(picture + paddingTop + paddingBottom, minHeightCss * ctx.dp)
         }
 
-    /** Its `min-height` made the card taller than its picture, which covers it at a definite height ([measureCard]). */
+    /**
+     * The card's `min-height` is taller than its picture, which then covers it only at a definite height ([measureCard]).
+     * Of the card and its picture alone, not of its last measure: Android may replay an earlier one before a layout.
+     */
     override var changesInDefiniteHeight = false
         private set
 
@@ -573,7 +576,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             covers || height == naturalHeight -> MATCH_PARENT
             else -> slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: content
         }
-        changesInDefiniteHeight = loaded && box != MATCH_PARENT && config.type != "picture" && slotAspect == null
+        changesInDefiniteHeight = loaded && naturalHeight < ctx.px(minHeightCss) && slotAspect == null && ctx.cardLayout != "grid"
         for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
