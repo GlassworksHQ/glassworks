@@ -1516,6 +1516,19 @@ class ScreenPolicyTest {
         screen.stop()
     }
 
+    /** A device's float minimum counts only beside a float maximum and default, as Android itself reads them. */
+    @Test fun theDevicesMinimumIsReadAsAndroidReadsIt() {
+        fun least(min: Float?, max: Float?, default: Float?, integer: Int? = 10) = ScreenPolicy.minWindowBrightness(min, max, default, integer)
+        val fromInteger = 9 / 254f + 0.0005f
+        assertEquals("none set, as on the Shelly XL", fromInteger, least(-2f, -2f, -2f), 1e-6f)
+        assertEquals("all set", 0.0125f, least(0.012f, 1f, 0.4f), 1e-6f)
+        assertEquals("only the minimum: not taken", fromInteger, least(0.012f, -2f, -2f), 1e-6f)
+        assertEquals("one missing", fromInteger, least(0.012f, 1f, null), 1e-6f)
+        assertEquals("the default not set", fromInteger, least(0.012f, 1f, -2f), 1e-6f)
+        assertEquals("a device that says nothing", 0f, least(null, null, null, integer = null), 0f)
+        assertEquals("1 of 255 is all the way down", 0.0005f, least(-2f, -2f, -2f, integer = 1), 1e-6f)
+    }
+
     /** Older versions raise a low value themselves, and "follow the system" stays that. */
     @Config(sdk = [29])
     @Test fun lockFramesHaveNoFloor() {
