@@ -16,12 +16,14 @@ import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.HaControlSwitchView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -212,6 +214,7 @@ class VitroSignInTest {
         val store = p.javaClass.getDeclaredField("store").apply { isAccessible = true }.get(p) as EntityStore
         assertNotNull("the old user's states", store["light.lounge_lamp"])
         assertNotNull("the old user's dashboard", vitroView(p).dashboard)
+        HaDisplay.applyAreas(JSONArray("""[{"area_id": "hall", "name": "Hall"}]"""))
         // The new sign-in's connection can't reach HA yet: nothing of the new user arrives meanwhile, so whatever the
         // page still holds is the old user's.
         server.refuseConnections = true
@@ -221,6 +224,8 @@ class VitroSignInTest {
         assertNotNull("a new client, connecting as the new sign-in", client(p))
         assertNull("no state of the old user's stays", store["light.lounge_lamp"])
         assertNull("no view built from them stays", vitroView(p).dashboard)
+        assertFalse("no area card says an area is missing before the new sign-in's areas are in", HaDisplay.areasIn)
+        assertTrue("the old user's areas go", HaDisplay.areas.isEmpty())
     }
 
     /** A question still open belongs to the Home Assistant it was asked for: its OK could unlock the next one's door. */

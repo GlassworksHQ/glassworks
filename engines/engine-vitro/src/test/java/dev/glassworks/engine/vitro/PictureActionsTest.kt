@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -89,6 +90,23 @@ class PictureActionsTest {
         eDown.recycle()
         eUp.recycle()
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun aGlanceWithOnlyACameraNeverTogglesIt() {
+        // #3741: handle-action.ts toggles the card's `entity` alone.
+        fun tap(extra: String) {
+            services.clear()
+            val card = PictureCardView(makeCtx(), LovelaceParser.parseCard(JSONObject(
+                """{"type": "picture-glance", "camera_image": "camera.porch", "entities": [], "tap_action": {"action": "toggle"}$extra}""")))
+            layout(card)
+            card.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        tap("")
+        assertEquals(emptyList<String>(), services)
+        tap(", \"entity\": \"light.porch\"")
+        assertEquals(1, services.size)
     }
 
     @Test
