@@ -11,6 +11,46 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Added
+
+- **Vitro opens Bubble Card's pop-ups itself.** A dashboard with pop-ups now stays in Vitro, and a tap on their link
+  slides them up over the view. (#3594)
+- **Vitro draws the thermostat and humidifier cards' features natively.** Mode buttons, dropdowns and target controls
+  under the dial no longer send the view to Home Assistant's frontend. (#3497)
+- **Vitro draws mini-graph-card's bar graphs, and graphs grouped by day or hour.** These cards no longer need a web
+  view. (#3588)
+- **Vitro draws more of layout-card's options.** A layout-card without a `layout_type` shows its cards in columns, and
+  grids with separate row and column gaps no longer need a web view. (#3588)
+- **Vitro draws more badges.** Badges show a thermostat's temperature, a valve's position, a timer's countdown and an
+  update's status, take any color, and headings can show them by time, weekday or user. (#3563)
+- **Glance cards show pictures and dates in Vitro.** People, media players, cameras and updates show their picture,
+  and buttons can show a scene's or a doorbell's last time. (#3563)
+
+### Fixed
+
+- **Tapping a text or time field in Vitro no longer sends its old value back.** If Home Assistant changed the value
+  while the field was open, leaving it without typing overwrote the change. A number, text or time you had just typed
+  could also be lost, and is now sent. (#3497)
+- **Vitro no longer sends a half-typed number.** Leaving the page while typing in a number row used to send what was
+  there. (#3563)
+- **Pages that reload themselves while opening stay covered until they're ready.** Dashboards made mostly of invisible
+  helper cards also open without a 5 second wait. (#3575)
+- **A custom card's Assist action opens Assist.** In Vitro, a tap, hold or double tap set to `assist` did nothing on
+  custom cards that run as web cards. (#3575)
+- **Vitro's sliders and text fields handle more edge cases like Home Assistant.** Arrow keys step evenly from any
+  value, a value you're choosing survives a change of limits, and text that breaks a field's pattern stays marked in
+  red. (#3588)
+- **Cards on narrow screens keep their side margins in Vitro.** In masonry and sidebar views on screens up to 500 px
+  wide, cards were 8 px too wide. (#3588)
+- **Vitro's tile feature icons and units sit where Home Assistant puts them.** This includes units in right-to-left
+  languages, and number sliders now read their value to TalkBack. (#3497)
+- **Entities rows line up with Home Assistant in narrow cards.** A long name next to a time field shows its "…" again,
+  and a media player's buttons are no longer a few pixels off. (#3563)
+- **Pictures in Vitro's entities rows look as they do in Home Assistant.** Album covers have the right corners, wide
+  pictures show their left side, and update icons use their dark version on a dark theme. (#3563)
+- **An icon name that doesn't exist no longer shows a house.** Vitro leaves the space empty, as Home Assistant does.
+  (#3599)
+
 ## [1.2.0] - 2026-12-22
 
 **Use Glassworks in eight more languages (drafts), pick Vitro (beta) during setup, open Vitro dashboards faster and add your own wake word. Android 8 and later also get the Photos and Intercom shards (beta).**
