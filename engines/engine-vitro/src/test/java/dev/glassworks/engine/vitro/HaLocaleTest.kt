@@ -74,6 +74,31 @@ class HaLocaleTest {
         assertEquals(TimeZone.getDefault().id, HaLocale.deviceTimeZone().id)
     }
 
+    /** `TimeZone.getTimeZone` copies the zone every time, and every date and time shown asks (#3889). */
+    @Test fun homeAssistantsZoneIsReadOnceAndReplacedWhenItChanges() {
+        val local = locale(zone = "local")
+        val server = locale(zone = "server")
+        // Not known yet: the panel's.
+        org.junit.Assert.assertSame(utc, HaLocale.timeZone(server))
+
+        HaLocale.applyConfig(JSONObject().put("time_zone", "America/New_York"))
+        val newYork = HaLocale.timeZone(server)
+        assertEquals("America/New_York", newYork.id)
+        org.junit.Assert.assertSame(newYork, HaLocale.timeZone(server))
+        // What the panel's own zone writes isn't Home Assistant's, however often either is asked.
+        org.junit.Assert.assertSame(utc, HaLocale.timeZone(local))
+        assertEquals("21:07 16:07", listOf(local, server).joinToString(" ") { HaFormat.formatTime24h(evening, it) })
+
+        // Home Assistant's settings name another one: the next date is written in it.
+        HaLocale.applyConfig(JSONObject().put("time_zone", "Asia/Tokyo"))
+        assertEquals("Asia/Tokyo", HaLocale.timeZone(server).id)
+        assertEquals("6:07", HaFormat.formatTime24h(evening, server))
+
+        // Another connection: nothing of the last one's.
+        HaLocale.reset()
+        org.junit.Assert.assertSame(utc, HaLocale.timeZone(server))
+    }
+
     private fun locale(language: String = "en", number: String = "language", time: String = "language", date: String = "language", zone: String = "local", week: String = "language") =
         FrontendLocale(language, number, time, date, week, zone)
 

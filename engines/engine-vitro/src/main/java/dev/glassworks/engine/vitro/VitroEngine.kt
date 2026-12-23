@@ -623,7 +623,7 @@ class VitroEngine(
         private val follows = EntityFollows(main)
 
         /** What the page's session asks of the current client. */
-        private val requests = ClientRequests { client }
+        private val requests = ClientRequests({ vitroView.session?.stateDraws?.acted() }) { client }
 
         /** The islands' registry feed, on the current client ([IslandRegistryFeed]). */
         private val registryFeed = IslandRegistryFeed(main, { disposed }, { client })
@@ -1355,6 +1355,7 @@ class VitroEngine(
             callServiceWithError(domain, service, data, target) { outcome, _ -> done(outcome) }
 
         private fun callServiceWithError(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome, JSONObject?) -> Unit) {
+            vitroView.session?.stateDraws?.acted() // TalkBack and a web card act without a touch: what comes next may be the answer
             client?.let { return it.callServiceWithError(domain, service, data, target, done) }
             done(ServiceCallOutcome.REFUSED, null)
             if (!disposed) vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(ServiceCallFailure.message(domain, service, null, null), durationMs = ServiceCallFailure.TOAST_MS))

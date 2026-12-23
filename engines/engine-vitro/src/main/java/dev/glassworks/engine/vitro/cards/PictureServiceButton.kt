@@ -106,19 +106,17 @@ internal class PictureServiceButton(private val ctx: VitroCardContext, raw: JSON
         progress = true
         render()
         ctx.callServiceThen(call[0], call[1], data, target) { ok ->
-            ctx.main.post {
-                progress = false
-                result = ok
+            progress = false
+            result = ok
+            render()
+            // HA's `_setResult` leaves the previous timer running, which cuts a second result short; Vitro gives
+            // each result its whole 2 s.
+            clearResult?.let { removeCallbacks(it) }
+            clearResult = guardedRunnable("tick") {
+                clearResult = null
+                result = null
                 render()
-                // HA's `_setResult` leaves the previous timer running, which cuts a second result short; Vitro gives
-                // each result its whole 2 s.
-                clearResult?.let { removeCallbacks(it) }
-                clearResult = guardedRunnable("tick") {
-                    clearResult = null
-                    result = null
-                    render()
-                }.also { postDelayed(it, RESULT_MS) }
-            }
+            }.also { postDelayed(it, RESULT_MS) }
         }
     }
 

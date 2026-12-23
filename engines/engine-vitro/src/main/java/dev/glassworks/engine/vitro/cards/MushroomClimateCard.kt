@@ -9,7 +9,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -20,7 +19,6 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
-import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -109,8 +107,8 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
     private val row = controlRow()
     private var activeControl: String? = null
     private val tempValue = mushroomLabel(ctx, 14f, ctx.theme.primaryTextColor, 700).apply { gravity = Gravity.CENTER }
-    /** mushroom-input-number: − value + on one 42 px pill. */
-    private val tempControl = inputNumber(tempValue, null, "Decrease", "Increase") { step(it) }
+    /** mushroom-input-number: − value + on one pill, [controlHeight] high. */
+    private val tempControl = inputGroup(inputNumber(tempValue, null, "Decrease", "Increase") { step(it) })
 
     /**
      * A heat/cool range: Mushroom's two input numbers side by side, the low end washed in the heat color and the high
@@ -118,16 +116,20 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
      */
     private val lowValue = mushroomLabel(ctx, 14f, HEAT, 700).apply { gravity = Gravity.CENTER }
     private val highValue = mushroomLabel(ctx, 14f, COOL, 700).apply { gravity = Gravity.CENTER }
-    // mushroom-button-group (`fill`): the two inputs are `width: 0; flex: 1 1 126px`, so they share the row equally
-    // however narrow it is (their minimum width is 0, so the row never scrolls), each cutting what it can't hold.
-    private val rangeControl = MirrorLinearLayout(ctx.context).apply {
+    private val rangeControl = inputGroup(
+        inputNumber(lowValue, HEAT, "Decrease lower target temperature", "Increase lower target temperature") { stepRange(ClimateHandle.LOW, it) },
+        inputNumber(highValue, COOL, "Decrease upper target temperature", "Increase upper target temperature") { stepRange(ClimateHandle.HIGH, it) },
+    )
+
+    /**
+     * mushroom-button-group around [inputs]. Under the info (`fill`) they share the row equally however narrow it is
+     * (`width: 0; flex: 1 1 …`: no minimum width, so the row never scrolls), each cutting what it can't hold. Beside it
+     * each is as wide as three buttons, at the row's end, and narrower only where they don't fit ([addCell], #3854).
+     */
+    private fun inputGroup(vararg inputs: View) = GapRow(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
-        addView(inputNumber(lowValue, HEAT, "Decrease lower target temperature", "Increase lower target temperature") {
-            stepRange(ClimateHandle.LOW, it)
-        }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        addView(inputNumber(highValue, COOL, "Decrease upper target temperature", "Increase upper target temperature") {
-            stepRange(ClimateHandle.HIGH, it)
-        }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginStart = ctx.px(10f) })
+        gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        for (input in inputs) addCell(this, input, 3f)
     }
 
     /**
@@ -237,16 +239,14 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
     }
 
     init {
-        row.addView(tempControl, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
-        row.addView(rangeControl, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
-        row.addView(modeRow, LinearLayout.LayoutParams(0, ctx.px(controlHeight), 1f))
+        for (control in arrayOf(tempControl, rangeControl, modeRow)) row.addView(control, LinearLayout.LayoutParams(0, ctx.px(controlHeight), 1f))
         CONTROL_ICONS.forEach { (c, icon) ->
             val b = mushroomButton(icon, if (c == "temperature_control") "Temperature" else "HVAC modes") {
                 activeControl = c
                 eid?.let { render(ctx.store[it]) }
             }
             switchButtons[c] = b
-            row.addView(b, LinearLayout.LayoutParams(ctx.px(42f), ctx.px(42f)).apply { marginStart = ctx.px(12f) })
+            row.addView(b, LinearLayout.LayoutParams(ctx.px(controlHeight), ctx.px(controlHeight)).apply { marginStart = ctx.px(controlGap) })
         }
         start()
     }

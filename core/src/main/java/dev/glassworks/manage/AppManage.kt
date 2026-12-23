@@ -97,7 +97,7 @@ open class AppManage(
     )
     private val app = context.applicationContext
     private val dir = File(app.filesDir, "manage")
-    val log = ManageLog(File(dir, "log"))
+    override val log = ManageLog(File(dir, "log"))
     private val tail = LogcatTail(log, { tag -> own.logSource(tag) ?: logSource(tag) }, onError = { Log.w(TAG, it) })
 
     private val host = Host()
@@ -143,6 +143,11 @@ open class AppManage(
         }
     }
 
+    /** The Security page's computers. Without its log reader the card could see no computer asking, so it shows only with both. */
+    private val computers: UsbComputers? = adb?.takeIf { adbRequests != null } ?: rootAdb
+
+    private val shards = runtime.extensions?.manage(app) { host.actions.restartApp() }
+
     /** The panes' Blueprints cards; the Manage page links them in a new tab. */
     private val blueprints = PanelBlueprints.forPanel(app, runtime, prefs)
 
@@ -159,9 +164,8 @@ open class AppManage(
         ownHosts = ::ownHosts,
         event = ::event,
         scripts = { name -> runCatching { app.assets.open("manage/$name").use { it.readBytes() } }.getOrNull() },
-        // Without its log reader the card could see no computer asking, so it shows only with both.
-        usb = (adb?.takeIf { adbRequests != null } ?: rootAdb)?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
-        shards = runtime.extensions?.manage(app) { host.actions.restartApp() },
+        usb = computers?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
+        shards = shards,
     )
 
     /**
@@ -193,7 +197,7 @@ open class AppManage(
 
     /**
      * A USB debugging line, for the Manage page's Log only: it ties a computer's fingerprint and name to the administrator
-     * who let it in. Only browsers signed in to Manage read that Log, and its diagnostics file drops the fingerprint.
+     * who let it in. Browsers signed in to Manage read that Log whole; the panel's own Log page and the diagnostics file drop the fingerprint.
      * Android's own log, which other tools and privileged apps read, doesn't get it.
      */
     private fun adbEvent(msg: String) {
@@ -215,6 +219,12 @@ open class AppManage(
     fun diagnostics(): String = host.diagnostics()
 
     override val actions: PanelActions get() = host.actions
+
+    override fun onlyHere(): List<OnlyOnManage> = onlyOnManage(
+        adb = computers != null, networkAdb = computers?.networkAdb != null,
+        // The Google Play version has the page and takes no packages.
+        installs = shards?.actions?.isNotEmpty() == true, reboot = actions.canReboot,
+    )
 
     override fun signOutAll(): Boolean = server.signOutAll()
 

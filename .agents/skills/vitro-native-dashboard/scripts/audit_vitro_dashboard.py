@@ -153,6 +153,13 @@ _JS_TEXT_NUMBER = re.compile(r"^\s*[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9
 _SVG_TAG = re.compile(r"""<(/?)([A-Za-z][A-Za-z0-9:_.-]*)((?:[ \t\r\n]+[^ \t\r\n=/>]+[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'))*)[ \t\r\n]*(/?)>""")
 _SVG_ATTR = re.compile(r"""([^ \t\r\n=/>]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')""")
 _SVG_PROLOG = re.compile(r"""<\?xml(?:[ \t\r\n]+[A-Za-z]+[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'))*[ \t\r\n]*\?>""")
+# ButtonCardCompat.kt's UNREAD_REF: a tag, or a character reference a browser reads and Vitro doesn't, by its spelling.
+_HTML = re.compile(
+    r"<[a-zA-Z/!]|&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|"
+    r"[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|"
+    r"AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|"
+    r"laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)"
+)
 _SVG_ENTITY = re.compile(r"&(?:amp|lt|gt|quot|apos|#[0-9]{1,7}|#x[0-9a-fA-F]{1,6});")
 _SVG_SAFE = re.compile(r"^[A-Za-z0-9_:-]{1,32}$")
 _SVG_BLANK = re.compile(r"^[ \t\r\n]*$")
@@ -896,16 +903,15 @@ def expand_button_card(card: dict, templates: dict, depth: int = 0):
 def _is_html(s: str) -> bool:
     """HTML the browser would parse: a tag, or a character reference the engine doesn't decode (ButtonCardCompat.isHtml)."""
     def decodes(ref: str) -> bool:
-        if not ref.startswith("#"):
-            return ref in ("amp", "lt", "gt", "quot", "apos", "nbsp", "deg")
-        digits = (ref[2:] if ref.startswith("#x") else ref[1:]).lstrip("0")
+        hexadecimal = ref[1] in "xX"
+        digits = ref[2 if hexadecimal else 1:].lstrip("0")
         # No character's number is longer, and Python won't read one of thousands of digits.
         if len(digits) > 7:
             return False
-        code = int(digits or "0", 16 if ref.startswith("#x") else 10)
+        code = int(digits or "0", 16 if hexadecimal else 10)
         return 1 <= code <= 0xD7FF or 0xE000 <= code <= 0x10FFFF
 
-    return bool(re.search(r"<[a-zA-Z/!]", s)) or any(not decodes(m) for m in re.findall(r"&(#[0-9]+|#x[0-9a-fA-F]+|[a-zA-Z]+);", s))
+    return bool(_HTML.search(s)) or any(not decodes(m) for m in re.findall(r"&(#[0-9]+|#[xX][0-9a-fA-F]+);", s))
 
 
 def button_card_reason(card: dict, templates: dict) -> str | None:
