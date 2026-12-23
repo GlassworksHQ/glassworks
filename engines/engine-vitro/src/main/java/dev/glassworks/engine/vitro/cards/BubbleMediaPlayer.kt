@@ -85,7 +85,7 @@ internal class BubbleMediaPlayer(
     private val power = Button(36f, { mediaControlLabel(media.powerService) }) { send(media.powerService) }
     private val previous = Button(36f, { mediaControlLabel("media_previous_track") }) { send("media_previous_track") }
     private val next = Button(36f, { mediaControlLabel("media_next_track") }) { send("media_next_track") }
-    private val volume = Button(36f, { HaText.ui("ui.card.media_player.volume") }) { slider.open() }
+    private val volume = Button(36f, { HaText.ui("ui.card.media_player.volume") }) { openSlider() }
     private val play = Button(if (large) 42f else 36f, { mediaControlLabel(media.play.service.let { if (it != "media_play_pause") it else if (media.play.icon == "mdi:play") "media_play" else "media_pause" }) }) { send(media.play.service) }
         .apply { paint(palette.accentColor()) }
 
@@ -94,7 +94,17 @@ internal class BubbleMediaPlayer(
 
     /** What an open slider hides beside the buttons: the icon and the name, and the sub-buttons at the end. */
     private var rest: () -> List<View> = { emptyList() }
-    internal val slider: VolumeSlider = VolumeSlider()
+
+    /** The volume slider, made when it's first opened: most never are. */
+    internal var slider: VolumeSlider? = null
+        private set
+    private var row: Row? = null
+    private var state: EntityState? = null
+
+    private fun openSlider() {
+        val s = slider ?: VolumeSlider().also { slider = it; row?.addView(it); it.render(state) }
+        s.open()
+    }
 
     /** The width the buttons take at the card's end, CSS px: 8 px between them and after them, 0 with none. */
     fun taken(): Float = shown().let { b -> if (b.isEmpty()) 0f else b.sumOf { it.size.toDouble() }.toFloat() + 8f * b.size }
@@ -103,14 +113,13 @@ internal class BubbleMediaPlayer(
     /** Everything but the background: [inner] (the icon, the name and the sub-buttons, which leave [taken] free) with the buttons over its end. */
     fun around(inner: View, rest: () -> List<View>): ViewGroup {
         this.rest = rest
-        return Row(inner)
+        return Row(inner).also { row = it }
     }
 
     private inner class Row(private val inner: View) : ViewGroup(ctx.context) {
         init {
             addView(inner)
             buttons.values.forEach(::addView)
-            addView(slider)
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -119,7 +128,7 @@ internal class BubbleMediaPlayer(
             setMeasuredDimension(w, h)
             inner.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
             for (b in shown()) dpx(b.size).let { b.measure(MeasureSpec.makeMeasureSpec(it, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(it, MeasureSpec.EXACTLY)) }
-            slider.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            slider?.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -134,7 +143,7 @@ internal class BubbleMediaPlayer(
                 place(button, dpx(x), dpx(top + (42f - button.size) / 2))
                 x += button.size + 8f
             }
-            place(slider, 0, 0)
+            slider?.let { place(it, 0, 0) }
         }
 
         override fun shouldDelayChildPressedState(): Boolean = false
@@ -249,6 +258,7 @@ internal class BubbleMediaPlayer(
 
     /** Renders [s]. [name]: the column with the card's name and state, which makes way for the title. */
     fun render(s: EntityState?, name: View) {
+        state = s
         media = BubbleMedia(raw, s)
         title.setLine(media.title)
         artist.setLine(media.description)
@@ -271,7 +281,7 @@ internal class BubbleMediaPlayer(
         next.icon.setIcon("mdi:skip-next", text)
         volume.icon.setIcon("mdi:volume-high", text)
         play.icon.setIcon(media.play.icon, text)
-        slider.render(s)
+        slider?.render(s)
         cover?.render(s, media)
     }
 

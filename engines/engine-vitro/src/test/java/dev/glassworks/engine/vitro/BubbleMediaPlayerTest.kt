@@ -139,7 +139,7 @@ class BubbleMediaPlayerTest {
         put("playing")
         val v = build()
         v.press("volume"); lay(v)
-        val slider = v.media!!.slider
+        val slider = v.media!!.slider!!
         assertTrue(slider.isOpen)
         assertEquals("the rest is see-through", 0f, v.media!!.buttons.getValue("play").alpha, 0f)
         assertEquals("40 %", slider.track.number.text.replace("%", " %").replace("  ", " "))
@@ -167,7 +167,7 @@ class BubbleMediaPlayerTest {
     /** Where Home Assistant's page has them (Chromium, frontend 20261125.5, 484 px wide), and what an open slider hides. */
     @Test fun theOpenSliderStandsWhereBubblePutsIt() {
         put("playing"); store.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
-        fun boxes(v: BubbleCardView) = v.media!!.slider.let { s -> (0 until 3).map { i -> s.getChildAt(i).let { listOf(it.left, it.top, it.width, it.height) } } }
+        fun boxes(v: BubbleCardView) = v.media!!.slider!!.let { s -> (0 until 3).map { i -> s.getChildAt(i).let { listOf(it.left, it.top, it.width, it.height) } } }
         val rows = build(""", "card_layout": "large", "rows": 2, "sub_button": {"main": [{"entity": "switch.fan", "icon": "mdi:fan"}], "bottom": [{"entity": "switch.fan", "show_name": true}]}""", width = 484)
         assertEquals(120, rows.height)
         val layer = rows.subLayer!!
@@ -186,7 +186,7 @@ class BubbleMediaPlayerTest {
         put("playing")
         val v = build()
         v.press("volume"); lay(v)
-        val mute = v.media!!.slider.getChildAt(0)
+        val mute = v.media!!.slider!!.getChildAt(0)
         val (x, y) = at(v, mute)
         touch(v, x, y, up = false)
         assertEquals("nothing as the finger comes down", emptyList<String>(), took())
@@ -202,7 +202,9 @@ class BubbleMediaPlayerTest {
     @Test fun theSliderClosesOnItsCrossAndOnATouchElsewhere() {
         put("playing")
         val v = build()
-        val slider = v.media!!.slider
+        assertNull("none until it's asked for", v.media!!.slider)
+        v.press("volume"); v.press("volume")
+        val slider = v.media!!.slider!!
         for (close in listOf<() -> Unit>({ slider.getChildAt(2).performClick() }, { touch(v, 800f, 500f) }, { touch(v, 3f, 3f) }, { put("off"); lay(v) })) {
             put("playing"); lay(v)
             v.press("volume"); lay(v)

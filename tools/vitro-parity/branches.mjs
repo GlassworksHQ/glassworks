@@ -178,9 +178,9 @@ export const UNTYPED_FIELDS = {
   "feature:climate-hvac-modes": ["style"],
   "feature:select-options": ["style"],
 };
-/** A pure-JS card's files whose config reads are its fields: Bubble Card's pop-up, drawn natively (#3362). */
+/** A pure-JS card's files whose config reads are its fields: Bubble Card's pop-up and media player, drawn natively (#3362). */
 const JS_CARD_FILES = {
-  "custom:bubble-card": /^src\/(cards\/pop-up|components\/slider)\//,
+  "custom:bubble-card": /^src\/(cards\/(pop-up|media-player)|components\/slider)\//,
 };
 /** Cards whose file doesn't follow hui-<type>-card.ts. */
 const CARD_FILES = {

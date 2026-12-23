@@ -31,6 +31,9 @@ internal class BubbleColors(
      */
     private val page: BubbleColors = if (own.isEmpty()) this else BubbleColors(ctx, type = type)
 
+    /** The card type's own variable for [part]. */
+    private fun mine(part: String): String = "bubble-" + type + "-" + part
+
     private fun v(name: String): String? = (own[name] ?: ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
     private fun color(name: String): Int? = ThemeResolver.parseColor(v(name))
     private fun firstColor(vararg names: String): Int? = names.firstNotNullOfOrNull { color(it) }
@@ -40,12 +43,12 @@ internal class BubbleColors(
     private val textLight: Boolean get() = luminance(primaryText) > 0.5
 
     /** `--bubble-button-main-background-color`, `--bubble-main-background-color`, `--background-color-2`, `--secondary-background-color`. */
-    fun mainBackground(): Int = firstColor("bubble-$type-main-background-color", "bubble-main-background-color", "background-color-2")
+    fun mainBackground(): Int = firstColor(mine("main-background-color"), "bubble-main-background-color", "background-color-2")
         ?: ctx.theme.secondaryBackgroundColor
 
     /** `--bubble-button-icon-background-color` … `--card-background-color`, `--ha-card-background`. */
     fun iconBackground(): Int = firstColor(
-        "bubble-$type-icon-background-color", "bubble-icon-background-color", "bubble-secondary-background-color",
+        mine("icon-background-color"), "bubble-icon-background-color", "bubble-secondary-background-color",
         "card-background-color", "ha-card-background",
     ) ?: ctx.theme.cardBackgroundColor
 
@@ -65,10 +68,10 @@ internal class BubbleColors(
     /** The separator's line: `--bubble-line-background-color`, `--ha-card-background-color`, `--secondary-background-color`. */
     fun lineColor(): Int = firstColor("bubble-line-background-color", "ha-card-background-color") ?: ctx.theme.secondaryBackgroundColor
 
-    fun buttonRadius(rowHeight: Float): Float = px("bubble-$type-border-radius") ?: px("bubble-border-radius") ?: rowHeight / 2f
+    fun buttonRadius(rowHeight: Float): Float = px(mine("border-radius")) ?: px("bubble-border-radius") ?: rowHeight / 2f
 
     /** The icon container's corners in px, or null for Bubble's default 50% (a circle). */
-    fun iconRadius(): Float? = px("bubble-$type-icon-border-radius") ?: px("bubble-icon-border-radius") ?: px("bubble-border-radius")
+    fun iconRadius(): Float? = px(mine("icon-border-radius")) ?: px("bubble-icon-border-radius") ?: px("bubble-border-radius")
 
     /** `var(--bubble-accent-color, var(--bubble-default-color))` (with the button's own first on its background). */
     private fun accent(button: Boolean): Int =

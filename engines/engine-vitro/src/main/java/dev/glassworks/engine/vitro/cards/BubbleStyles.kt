@@ -312,9 +312,9 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
         if (separator) {
             if (!given(BubbleStyles.LINE)) add(listOf("bubble-line-background-color"))
         } else {
-            val type = if (media) "media-player" else "button"
-            if (media || !given(BubbleStyles.CONTAINER)) add(listOf("bubble-$type-main-background-color", "bubble-main-background-color"))
-            if (icon && !given(BubbleStyles.CIRCLE)) add(listOf("bubble-$type-icon-background-color") + CIRCLE)
+            val type = "bubble-" + if (media) "media-player" else "button"
+            if (media || !given(BubbleStyles.CONTAINER)) add(listOf(type + "-main-background-color", "bubble-main-background-color"))
+            if (icon && !given(BubbleStyles.CIRCLE)) add(listOf(type + "-icon-background-color") + CIRCLE)
             // Its volume slider lies on the same color.
             if (media) add(CIRCLE)
         }
