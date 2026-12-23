@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -39,6 +40,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 
 /**
@@ -100,11 +102,18 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
         /** The least the table takes: its bullets, 100 px of a name, and its numbers. */
         private var least = 0
 
+        /** The bullets' width where there's room for it, and the least they take. */
+        private var bullets = 0
+        private var fewest = 0
+
         init { orientation = VERTICAL }
 
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = super.onMeasure(
-            if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) widthMeasureSpec else MeasureSpec.makeMeasureSpec(least, MeasureSpec.EXACTLY), heightMeasureSpec,
-        )
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else least
+            val first = (fewest + width - least).coerceIn(fewest, bullets)
+            for (i in 0 until childCount) (getChildAt(i) as ViewGroup).getChildAt(0).layoutParams.width = first
+            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
+        }
 
         fun show(table: EnergySourcesTable) {
             removeAllViews()
@@ -119,9 +128,12 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
                 val all = body.maxOfOrNull { (row, cells) -> max(text(cells[i].text, SIZE, row.total, BODY).measure(), cells[i].compared?.let { text(it, SMALL, row.total, BODY).measure() } ?: 0) } ?: 0
                 maxOf(text(h.text, SIZE, true, HEAD).measure(), words, all) + 2 * ctx.px(SIDE)
             }
-            // A bullet's cell is as wide as the bullet and its side; without any it's the 48 px it asks for.
-            val bullets = ctx.px(if (table.rows.any { it.color != null }) SIDE + BULLET + 2 * line / ctx.dp else 48f)
-            least = bullets + ctx.px(100f) + widths.sum()
+            // A bullet's cell is as wide as the bullet and its side; without any it's the 48 px it asks for, or as little as its
+            // side in a card too narrow for that.
+            val any = table.rows.any { it.color != null }
+            bullets = ctx.px(if (any) SIDE + BULLET + 2 * line / ctx.dp else 48f)
+            fewest = if (any) bullets else ctx.px(SIDE)
+            least = fewest + ctx.px(100f) + widths.sum()
             addView(row(null, word("source"), head, widths, bullets, last = false, first = true))
             body.forEachIndexed { i, (r, cells) -> addView(row(r, r.label, cells, widths, bullets, last = i == body.size - 1, first = false)) }
             // The table stands on a line of text, which reaches under a table of its header alone.
@@ -194,6 +206,18 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, if (over) line else 0, 0, if (under) line else 0)
+        }
+
+        /** In the row's middle, or half a px under it, as GeckoView's rounding has it, and a number from where its width puts it. */
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            for (i in 0 until childCount) getChildAt(i).let { v ->
+                val room = height - paddingTop - paddingBottom - v.height
+                val at = v as? ViewGroup
+                if (room % 2 == 1) v.offsetTopAndBottom(1)
+                else if (i == 0 && at != null && at.childCount == 1) at.getChildAt(0).let { it.translationY = (v.height - it.height) % 2f }
+                if (i > 1 && at != null && !pageRtl(this)) for (k in 0 until at.childCount) (at.getChildAt(k) as TextView).let { it.translationX = floor(CssFlex.width(it)) - CssFlex.width(it) }
+            }
         }
 
         override fun dispatchDraw(canvas: Canvas) {

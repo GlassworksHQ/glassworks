@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
@@ -248,7 +249,9 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
             }
             val w = 2f * ctx.dp
             paint.color = ctx.theme.primaryTextColor
-            canvas.drawRect((width - w) / 2, 0f, (width + w) / 2, height.toFloat(), paint)
+            // On whole px, half a one to the right, as GeckoView snaps its box.
+            val left = ExactOrigin.roundHalfUp((width - w) / 2.0).toFloat()
+            canvas.drawRect(left, 0f, left + Math.round(w), height.toFloat(), paint)
         }
     }
 

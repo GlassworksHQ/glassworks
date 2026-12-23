@@ -87,7 +87,7 @@ internal class SankeyChart(
             // The paint's own alpha counts too: opaque.
             s.fill(ChartScene.Fill(path, -0x1000000, null, shade))
         }
-        for ((n, r) in boxes) s.fill(ChartScene.Fill(Path().apply { addRect(r, Path.Direction.CW) }, colors.getValue(n.id), null))
+        for ((n, r) in boxes) s.rect(ChartScene.Rect(r, colors.getValue(n.id)))
         for ((n, r) in boxes) name(s, ctx, n, r)
         // The names alone don't say how much each is.
         s.said = boxes.joinToString(", ") { (n, _) -> (n.label + " " + written(n.value)).trim() }.ifEmpty { null }

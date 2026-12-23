@@ -215,6 +215,32 @@ class EnergyFlowsTest {
         assertTrue("the costs are to the side", scroll(300).canScrollHorizontally(1))
     }
 
+    /** A table of its header alone has no bullets: in a narrow card their cell gives way down to its side's 16 px, as on the emulator at 150 px. */
+    @Test
+    fun aTableWithoutBulletsGivesTheirRoomToTheNumbers() {
+        fun nameAt(width: Int, options: String): Int {
+            val c = show(card("energy-sources-table", options), width)
+            var x = 0
+            var v: View = all(c).filterIsInstance<TextView>().first { it.text.toString() == "Source" }.also { x += it.paddingLeft }
+            while (v !== c) { x += v.left; v = v.parent as View }
+            return Math.round(x / ctx.dp)
+        }
+        assertEquals("the card's border, 48 and 16 px, where there's room", 1 + 48 + 16, nameAt(900, ",types:[]"))
+        assertEquals("its border, 16 and 16 px", 1 + 16 + 16, nameAt(225, ",types:[]"))
+        assertEquals("a bullet keeps its 32", nameAt(900, ""), nameAt(225, ""))
+    }
+
+    /** The marks browsers write in Hebrew put the space on the number's left; Android's older data had it before the "$". */
+    @Test
+    fun hebrewMoneyIsWrittenAsBrowsersDo() {
+        val he = dev.glassworks.engine.vitro.data.FrontendLocale(language = "he")
+        fun money(v: Double, currency: String = "USD") = dev.glassworks.engine.vitro.data.HaFormat.formatCurrency(v, currency, he)
+        assertEquals("\u200F0.67\u00A0\u200F$", money(0.67))
+        assertEquals("\u200F\u200E-1,234.50\u00A0\u200F$", money(-1234.5))
+        assertEquals("\u200F\u200E-0.00\u00A0\u200F$", money(-0.0))
+        assertEquals("\u200F3.41\u00A0\u200F\u20AA", money(3.41, "ILS"))
+    }
+
     @Test
     fun twoKindsThatCostHaveATotal() {
         sources.put(source("gas", "stat_energy_from" to "sensor.gas", "stat_cost" to "sensor.gas_cost"))
