@@ -1438,6 +1438,7 @@
           "icon": "@icon",
           "secondary_info": "@rowSecondaryInfo",
           "time_format": "@rowTimeFormat",
+          "format": "@rowTimeFormat",
           "action_name": "text",
           "confirmation": "@confirmation",
           "tap_action": "@haAction",
@@ -1509,6 +1510,7 @@
               "icon": "@icon",
               "secondary_info": "@rowSecondaryInfo",
               "time_format": "@rowTimeFormat",
+              "format": "@rowTimeFormat",
               "tap_action": "@haAction",
               "hold_action": "@haAction",
               "double_tap_action": "@haAction",
@@ -1533,6 +1535,7 @@
               "icon": "@icon",
               "secondary_info": "@rowSecondaryInfo",
               "time_format": "@rowTimeFormat",
+              "format": "@rowTimeFormat",
               "tap_action": "@haAction",
               "hold_action": "@haAction",
               "double_tap_action": "@haAction",
@@ -1877,6 +1880,7 @@
                 ]
               },
               "time_format": "@timeFormat",
+              "format": "@timeFormat",
               "state_color": {
                 "values": [
                   true,
