@@ -304,6 +304,9 @@ class EntityStore {
      */
     private val arrival = HashMap<String, Long>()
     private var arrivals = 0L
+    @Volatile var orderVersion = 0L
+        private set
+    private var cachedOrder: List<String>? = null
     private val orderLock = OrderedLock(OrderedLock.LEAF, "EntityStore.orderLock", leaf = true)
     private val listeners = ConcurrentHashMap<String, CopyOnWriteArrayList<(EntityState?) -> Unit>>()
     private val anyListeners = CopyOnWriteArrayList<(Set<String>) -> Unit>()
@@ -341,10 +344,12 @@ class EntityStore {
     /** The state HA last delivered for [entityId], whatever is shown in front of it ([putLocal]); null if none. */
     internal fun delivered(entityId: String): EntityState? = delivered[entityId]
 
+    private fun invalidateOrder() { cachedOrder = null; orderVersion++ }
+
     /** Stores HA's [entity] as [id]'s state, shown and delivered (the same reference). Returns the shown one before. */
     private fun putDelivered(id: String, entity: EntityState): EntityState? = orderLock.locked {
         val prev = states.put(id, entity)
-        if (prev == null) arrival[id] = ++arrivals
+        if (prev == null) { arrival[id] = ++arrivals; invalidateOrder() }
         delivered[id] = entity
         prev
     }
@@ -352,7 +357,7 @@ class EntityStore {
     /** Forgets [id], shown and delivered, as HA removed it. Returns the shown state it had. */
     private fun removeDelivered(id: String): EntityState? = orderLock.locked {
         delivered.remove(id)
-        states.remove(id)?.also { arrival.remove(id) }
+        states.remove(id)?.also { arrival.remove(id); invalidateOrder() }
     }
 
     /**
@@ -368,8 +373,7 @@ class EntityStore {
             if (back != null) {
                 states[id] = back
             } else {
-                states.remove(id)
-                arrival.remove(id)
+                states.remove(id); arrival.remove(id); invalidateOrder()
             }
             true
         }
@@ -379,25 +383,26 @@ class EntityStore {
     fun size(): Int = states.size
     fun all(): Map<String, EntityState> = states
 
-    /**
-     * Every entity in the order HA's frontend holds them in `hass.states`: the order they arrived in, renumbered by
-     * each every-entity snapshot ([applyCompressedEvent]). Any thread: each entity's number is copied under
-     * [orderLock] and the copy sorted, so the socket thread writing meanwhile can't change a key under the sort.
-     */
+    /** Entity ids in `hass.states` order, cached until an entity is added, removed, renumbered or cleared. */
+    fun orderedIds(): List<String> = orderLock.locked {
+        cachedOrder ?: arrival.entries.sortedWith(compareBy({ it.value }, { it.key })).map { it.key }.also { cachedOrder = it }
+    }
+
+    /** Every entity in `hass.states` arrival order (renumbered by every-entity snapshots). */
     fun ordered(): List<EntityState> {
-        val keyed = orderLock.locked { states.values.map { it to (arrival[it.entityId] ?: Long.MAX_VALUE) } }
-        return keyed.sortedWith(compareBy({ it.second }, { it.first.entityId })).map { it.first }
+        val ids = orderedIds()
+        return ArrayList<EntityState>(ids.size).apply { for (i in 0 until ids.size) states[ids[i]]?.let(::add) }
     }
 
     /** Stores [entity] as [id]'s state, noting when an entity new to the store arrived ([ordered]). */
     private fun put(id: String, entity: EntityState): EntityState? = orderLock.locked {
         val prev = states.put(id, entity)
-        if (prev == null) arrival[id] = ++arrivals
+        if (prev == null) { arrival[id] = ++arrivals; invalidateOrder() }
         prev
     }
 
     /** Forgets [id]'s state, and when it arrived: back again, it goes last. */
-    private fun remove(id: String): EntityState? = orderLock.locked { states.remove(id)?.also { arrival.remove(id) } }
+    private fun remove(id: String): EntityState? = orderLock.locked { states.remove(id)?.also { arrival.remove(id); invalidateOrder() } }
 
     /**
      * Numbers [ids] afresh, in their order, after every entity numbered before ([ordered]). HA's frontend takes its
@@ -406,6 +411,7 @@ class EntityStore {
      */
     private fun renumber(ids: Iterator<String>) = orderLock.locked {
         for (id in ids) if (states.containsKey(id)) arrival[id] = ++arrivals
+        invalidateOrder()
     }
 
     /** How many listeners follow [entityId] now ([subscribe]). Tests. */
@@ -657,6 +663,7 @@ class EntityStore {
         orderLock.locked {
             states.clear()
             arrival.clear()
+            invalidateOrder()
         }
         if (gone.isNotEmpty()) dispatch(gone)
     }

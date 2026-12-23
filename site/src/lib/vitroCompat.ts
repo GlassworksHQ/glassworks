@@ -850,6 +850,8 @@ function verdict(card: Obj): Verdict {
       ...options,
       ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []),
       ...(type === "entity-filter" && hasUnsafeEntityFilterRegex(card) ? ["an entity-filter regex with nested quantifiers"] : []),
+      ...(type === "custom:auto-entities" && hasUnsafeAutoEntitiesRegex(card) ? ["an auto-entities regex with nested quantifiers"] : []),
+      ...(type === "custom:auto-entities" && hasAutoEntitiesDynamicOptions(card) ? ["auto-entities options with this.entity_id or eval_js"] : []),
       ...modCardReasons,
     ];
     if (frontend.length > 0) return { native: false, frontend: true, reasons: frontend, notes: [] };
@@ -933,6 +935,63 @@ function hasUnsafeEntityFilterRegex(card: Obj): boolean {
     if (isObj(e) && hasIn(e.state_filter)) return true;
   }
   return false;
+}
+
+function autoEntitiesRegexBody(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const pat = v.startsWith("$$") ? v.slice(2) : v;
+  if (pat.startsWith("/") && pat.endsWith("/")) return pat.length <= 2 ? "" : pat.slice(1, -1);
+  if (pat.includes("*")) return pat.startsWith("/") ? (pat.length <= 2 ? "" : pat.slice(1, -1)) : `^${pat.replace(/\*/g, ".*")}$`;
+  return null;
+}
+
+/** True when an `auto-entities` card has a `/regex/` or `*` glob with nested quantifiers in any filter rule. */
+function hasUnsafeAutoEntitiesRegex(card: Obj): boolean {
+  const checkPat = (v: unknown): boolean => {
+    const body = autoEntitiesRegexBody(v);
+    return body !== null && hasNestedQuantifier(body);
+  };
+  const checkRule = (rule: unknown, depth: number): boolean => {
+    if (!isObj(rule) || depth > 32) return false;
+    for (const k of ["domain", "entity_id", "state", "name"]) if (checkPat(rule[k])) return true;
+    if (isObj(rule.attributes)) {
+      for (const v of Object.values(rule.attributes)) if (checkPat(v)) return true;
+    }
+    if (checkRule(rule.not, depth + 1)) return true;
+    for (const comb of ["or", "and"]) {
+      const arr = rule[comb];
+      if (Array.isArray(arr) && arr.some((item) => checkRule(item, depth + 1))) return true;
+    }
+    return false;
+  };
+  const filter = isObj(card.filter) ? card.filter : null;
+  if (!filter) return false;
+  for (const key of ["include", "exclude"]) {
+    const arr = filter[key];
+    if (!Array.isArray(arr)) continue;
+    for (const r of arr) {
+      if (!isObj(r)) continue;
+      if (key === "include" && "type" in r && r.type !== null && r.type !== undefined) continue;
+      if (checkRule(r, 0)) return true;
+    }
+  }
+  return false;
+}
+
+/** True when an `auto-entities` card uses `this.entity_id` substitution or `eval_js: true` in options (#3616). */
+function hasAutoEntitiesDynamicOptions(card: Obj): boolean {
+  const hasThisId = (v: unknown, depth: number): boolean => {
+    if (depth > 32) return false;
+    if (typeof v === "string") return v.includes("this.entity_id");
+    if (Array.isArray(v)) return v.some((x) => hasThisId(x, depth + 1));
+    if (isObj(v)) return Object.entries(v).some(([k, val]) => k.includes("this.entity_id") || hasThisId(val, depth + 1));
+    return false;
+  };
+  const isDyn = (o: unknown): boolean => isObj(o) && (o.eval_js === true || hasThisId(o, 0));
+  if (card.eval_js === true) return true;
+  if (Array.isArray(card.entities) && card.entities.some((e) => isDyn(e))) return true;
+  const include = isObj(card.filter) && Array.isArray(card.filter.include) ? card.filter.include : null;
+  return include ? include.some((r) => isObj(r) && isDyn(r.options)) : false;
 }
 
 /**
@@ -1048,6 +1107,10 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
     // weather-card's script shows an error without an entity; the island draws that error as HA does.
     case "custom:weather-card":
       if (!optString(card, "entity", "")) reasons.add("weather-card needs an `entity` (HA shows an error)");
+      break;
+    case "custom:auto-entities":
+      if (hasUnsafeAutoEntitiesRegex(card)) reasons.add("an auto-entities regex with nested quantifiers");
+      if (hasAutoEntitiesDynamicOptions(card)) reasons.add("auto-entities options with this.entity_id or eval_js");
       break;
     // MiniMediaPlayerCardSpec.optionCheck: backwards volume range or quoted jump_amount ("30" + "5" seeks to 305).
     case "custom:mini-media-player": {
@@ -1192,9 +1255,20 @@ function parseCss4Num(tok: string): boolean {
 function parseCss4Hue(tok: string, allowNone: boolean): boolean {
   if (allowNone && tok === "none") return true;
   let num = tok;
-  if (tok.endsWith("grad") || tok.endsWith("turn")) num = tok.slice(0, -4);
-  else if (tok.endsWith("deg") || tok.endsWith("rad")) num = tok.slice(0, -3);
-  return parseCss4Num(num);
+  let mult = 1;
+  if (tok.endsWith("grad")) {
+    num = tok.slice(0, -4);
+    mult = 0.9;
+  } else if (tok.endsWith("turn")) {
+    num = tok.slice(0, -4);
+    mult = 360;
+  } else if (tok.endsWith("deg")) {
+    num = tok.slice(0, -3);
+  } else if (tok.endsWith("rad")) {
+    num = tok.slice(0, -3);
+    mult = 180 / Math.PI;
+  }
+  return parseCss4Num(num) && Number.isFinite(Number(num) * mult);
 }
 
 function parseCss4PctOrNum(tok: string, requirePct: boolean, allowNone: boolean): boolean {

@@ -408,7 +408,7 @@ class HacsParityWaveTest {
         assertEquals(listOf("light.attic", "light.bedroom", "light.kitchen"), view.matchedEntities)
 
         for (id in listOf("light.attic", "light.bedroom", "light.kitchen")) st.putLocal(entity(id, "off"))
-        idle()
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals(emptyList<String>(), view.matchedEntities)
         assertEquals(View.GONE, view.visibility)
     }
@@ -560,13 +560,13 @@ class HacsParityWaveTest {
 
         st.putLocal(entity("light.desk", "off"))
         st.putLocal(entity("light.hall", "off"))
-        idle()
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertTrue(always.matchedEntities.isEmpty())
         assertSame(rows, always.getChildAt(0))
         assertEquals(View.GONE, conditional.visibility)
 
         st.putLocal(entity("light.hall", "on"))
-        idle()
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertSame(rows, always.getChildAt(0))
         assertEquals(listOf("light.hall"), conditional.matchedEntities)
         assertEquals(View.VISIBLE, conditional.visibility)
@@ -601,11 +601,14 @@ class HacsParityWaveTest {
         assertEquals(listOf("sensor.b_temp", "sensor.c_temp"), matches.map { it.entityId })
         assertTrue(AutoEntitiesFilter.matchValue("/^sensor\\.[ab]_/", "sensor.a_temp"))
         assertTrue(AutoEntitiesFilter.matchValue("!= off", "on"))
-        assertTrue(AutoEntitiesFilter.matchValue(true, "on"))
-        // An attribute holding JSON true reads "true": the same boolean pattern matches it.
-        assertTrue(AutoEntitiesFilter.matchValue(true, "true"))
-        assertTrue(AutoEntitiesFilter.matchValue(false, "false"))
-        assertFalse(AutoEntitiesFilter.matchValue(true, "false"))
+        // auto-entities 1.16.1 (`match.ts:86`) uses strict `===` for non-string patterns: boolean rules match booleans,
+        // never string states like `"on"` or `"true"`.
+        assertTrue(AutoEntitiesFilter.matchValue(true, true))
+        assertTrue(AutoEntitiesFilter.matchValue(false, false))
+        assertFalse(AutoEntitiesFilter.matchValue(true, "on"))
+        assertFalse(AutoEntitiesFilter.matchValue(true, "true"))
+        assertFalse(AutoEntitiesFilter.matchValue(false, "false"))
+        assertFalse(AutoEntitiesFilter.matchValue(true, false))
         assertFalse(AutoEntitiesFilter.matchValue("<= 5", "unavailable"))
         // A key Vitro can't evaluate (here `area`) never widens an include to everything.
         assertTrue(AutoEntitiesFilter.evaluate(JSONObject("""{"filter": {"include": [{"area": "kitchen"}]}}"""), st.all().values, st::get).isEmpty())

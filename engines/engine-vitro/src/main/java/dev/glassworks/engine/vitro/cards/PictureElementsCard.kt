@@ -123,13 +123,13 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 if (mediaImageEntity != null) {
                     observe(mediaImageEntity) { s ->
                         val target = MediaSourceResolver.imageEntityUrl(mediaImageEntity, s)
-                            ?: if (s == null && !ctx.store.isMissing(mediaImageEntity) && shownUrl == null && loadingUrl == null) {
-                                image
-                            } else {
-                                clearImage()
-                                return@observe
-                            }
-                        load(target)
+                        if (target != null) {
+                            load(target)
+                        } else if (s == null && !ctx.store.isMissing(mediaImageEntity)) {
+                            if (shownUrl == null && loadingUrl == null) load(image)
+                        } else {
+                            clearImage()
+                        }
                     }
                 } else {
                     load(image)

@@ -1,0 +1,110 @@
+{
+ "title": "auto-entities: ago rules with null timestamp and JS date formats",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:auto-entities",
+  "card": {
+   "type": "entities",
+   "title": "Stale items",
+   "show_header_toggle": false
+  },
+  "filter": {
+   "include": [
+    {
+     "domain": "automation",
+     "attributes": {
+      "last_triggered": "> 1 d ago"
+     }
+    },
+    {
+     "domain": "sensor",
+     "attributes": {
+      "last_cleaned": "> 1 d ago"
+     }
+    }
+   ]
+  },
+  "sort": {
+   "method": "entity_id"
+  }
+ },
+ "fixture": {
+  "states": {
+   "automation.never_run": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Never run",
+     "last_triggered": null
+    }
+   },
+   "automation.missing_attr": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Missing attr"
+    }
+   },
+   "automation.recent": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Recent",
+     "last_triggered": "@-5m"
+    }
+   },
+   "sensor.filter_date": {
+    "state": "ok",
+    "attributes": {
+     "friendly_name": "Filter date",
+     "last_cleaned": "2026-11-01"
+    }
+   },
+   "sensor.filter_space": {
+    "state": "ok",
+    "attributes": {
+     "friendly_name": "Filter space",
+     "last_cleaned": "2026-11-01 10:00:00+00:00"
+    }
+   },
+   "sensor.filter_fresh": {
+    "state": "ok",
+    "attributes": {
+     "friendly_name": "Filter fresh",
+     "last_cleaned": "@-1h"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "automation.never_run",
+    "pl": "automation",
+    "en": "Never run"
+   },
+   {
+    "ei": "automation.missing_attr",
+    "pl": "automation",
+    "en": "Missing attr"
+   },
+   {
+    "ei": "automation.recent",
+    "pl": "automation",
+    "en": "Recent"
+   },
+   {
+    "ei": "sensor.filter_date",
+    "pl": "template",
+    "en": "Filter date"
+   },
+   {
+    "ei": "sensor.filter_space",
+    "pl": "template",
+    "en": "Filter space"
+   },
+   {
+    "ei": "sensor.filter_fresh",
+    "pl": "template",
+    "en": "Filter fresh"
+   }
+  ]
+ }
+}

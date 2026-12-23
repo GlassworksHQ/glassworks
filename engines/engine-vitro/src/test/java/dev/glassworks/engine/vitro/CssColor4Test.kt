@@ -138,6 +138,21 @@ class CssColor4Test {
     }
 
     @Test
+    fun theme2hexUsesThemeCssColor4OverrideInsteadOfStockFallback() {
+        val c = ctx(
+            dark = true,
+            vars = mapOf(
+                "red-color" to "hwb(0 20% 40%)",
+                "blue-color" to "rgb(200 100 50 / 80%)",
+                "green-color" to "transparent",
+            ),
+        )
+        assertEquals(argb(0xFF993333), HaStateColor.theme2hex(c, "red"))
+        assertEquals(Color.rgb(200, 100, 50), HaStateColor.theme2hex(c, "blue"))
+        assertNull(HaStateColor.theme2hex(c, "green"))
+    }
+
+    @Test
     fun gaugeSegmentColorFollowsHomeAssistantRelease() {
         val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"gauge","entity":"sensor.temp","segments":[{"from":0,"color":"red"},{"from":40,"color":"var(--error-color)"},{"from":60,"color":"rgb(255 120 0 / 80%)"},{"from":80,"color":"amber"}]}"""))
         val v12 = GaugeCardView(ctx(haVersion = "2026.12.0"), cfg)

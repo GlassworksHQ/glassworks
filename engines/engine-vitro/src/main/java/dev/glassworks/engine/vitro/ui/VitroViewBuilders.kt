@@ -661,7 +661,8 @@ internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
  */
 internal fun VitroView.cardColumn(ctx: VitroCardContext): CardColumn {
     val m = cardMargin(ctx)
-    return CardColumn(context, px(m[0]), px(maxOf(0f, m[0] - m[2])))
+    val collapsed = dev.glassworks.engine.vitro.theme.CssLength.collapsedMargin(m[2], m[0])
+    return CardColumn(context, px(m[0]), px(collapsed) - px(m[2]))
 }
 
 /**
