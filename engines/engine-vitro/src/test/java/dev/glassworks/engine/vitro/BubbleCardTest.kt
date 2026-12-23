@@ -678,7 +678,7 @@ class BubbleCardTest {
             it.layout(0, 0, it.measuredWidth, it.measuredHeight)
         }
     }
-    private fun BubbleCardView.lines() = dev.glassworks.engine.vitro.parity.ParityViews.all(this).filterIsInstance<dev.glassworks.engine.vitro.cards.BubbleTextLine>().filter { it.isShown || it.visibility == View.VISIBLE }
+    private fun BubbleCardView.lines() = dev.glassworks.engine.vitro.parity.ParityViews.all(this).filterIsInstance<dev.glassworks.engine.vitro.cards.BubbleTextLine>().filter { it.visibility == View.VISIBLE }.toList()
     private fun BubbleCardView.says() = lines().map { it.wholeText.toString() }
     private fun BubbleCardView.rect(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }
 
