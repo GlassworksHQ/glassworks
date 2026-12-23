@@ -34,7 +34,45 @@
     "pl": "zwave_js",
     "en": "Hallway humidity"
    }
-  ]
+  ],
+  "history": {
+   "sensor.hallway_humidity": {
+    "steps": [
+     [
+      "-26h",
+      "48"
+     ],
+     [
+      "-22h",
+      "51"
+     ],
+     [
+      "-18h",
+      "55"
+     ],
+     [
+      "-14h",
+      "53"
+     ],
+     [
+      "-10h",
+      "49"
+     ],
+     [
+      "-7h",
+      "46"
+     ],
+     [
+      "-4h",
+      "50"
+     ],
+     [
+      "-2h",
+      "unavailable"
+     ]
+    ]
+   }
+  }
  },
  "device_viewports": [
   "narrow",

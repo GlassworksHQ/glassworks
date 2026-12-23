@@ -2,7 +2,7 @@
  "case": "more-info-sensor-restored",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "fa68e9d21d2cdb0049b9d33bd1f4804d239f16ce02e9c561f06ae5b9de135e9f",
+ "pngSha256": "199b9f9a13312ad5fc0314cb808bc158ca9a2da5df133328040d162b5e91285b",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -260,6 +260,34 @@
     {
      "states": {
       "sensor.hallway_humidity": [
+       {
+        "s": "48",
+        "lu": 1794413280
+       },
+       {
+        "s": "51",
+        "lu": 1794420480
+       },
+       {
+        "s": "55",
+        "lu": 1794434880
+       },
+       {
+        "s": "53",
+        "lu": 1794449280
+       },
+       {
+        "s": "49",
+        "lu": 1794463680
+       },
+       {
+        "s": "46",
+        "lu": 1794474480
+       },
+       {
+        "s": "50",
+        "lu": 1794485280
+       },
        {
         "s": "unavailable",
         "lu": 1794492480
