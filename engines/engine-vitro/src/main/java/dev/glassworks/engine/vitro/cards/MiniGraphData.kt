@@ -18,7 +18,8 @@ internal object MiniGraphData {
     fun graphs(mg: MiniGraphConfig): List<MiniGraphGraph> = mg.entities.map { e ->
         MiniGraphGraph(
             mg.hours, mg.pointsPerHour, e.aggregate ?: mg.aggregate,
-            e.smoothing ?: mg.smoothing ?: !e.entity.startsWith("binary_sensor."),
+            // `!binary_sensor` comes third there, but the config's own default is true already (buildConfig.js:128).
+            e.smoothing ?: mg.smoothing ?: true,
             if (mg.showFill) 0.0 else mg.lineWidth, mg.lineWidth, mg.height,
         )
     }
@@ -41,7 +42,7 @@ internal object MiniGraphData {
     fun update(graph: MiniGraphGraph, entity: MiniGraphConfig.Entity, history: List<HistoryPoint>, endMs: Double) {
         if (history.isEmpty()) return
         val pts = if (entity.fixedValue) listOf(history.last(), history.last()) else history
-        graph.update(DoubleArray(pts.size) { pts[it].epochSec * 1000 }, DoubleArray(pts.size) { pts[it].value }, endMs)
+        graph.update(DoubleArray(pts.size) { pts[it].epochSec * 1000 }, DoubleArray(pts.size) { MiniGraphStates.plain(pts[it].value) }, endMs)
     }
 
     /**
@@ -66,9 +67,10 @@ internal object MiniGraphData {
         var hi = history[0]
         var sum = 0.0
         for (p in history) {
-            if (p.value < lo.value) lo = p
-            if (p.value > hi.value) hi = p
-            sum += p.value
+            val v = MiniGraphStates.plain(p.value)
+            if (v < MiniGraphStates.plain(lo.value)) lo = p
+            if (v > MiniGraphStates.plain(hi.value)) hi = p
+            sum += v
         }
         return Extrema(lo, sum / history.size, hi)
     }

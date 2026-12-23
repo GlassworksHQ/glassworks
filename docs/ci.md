@@ -102,7 +102,7 @@ Android PR in a shared pool (see above).
 | Job | What | Runs |
 |---|---|---|
 | `conformance (API 23, 26, 29, 34)` | The core's conformance test (`core/src/androidTest`), and on API 23 and 34 the [engine contract](engine-contract.md) (`engines/conformance`) on the same emulator | push to `main` when Android code changes, nightly at 03:17 UTC (`pr.yml`'s time), by hand |
-| `libs-api23` | `esphome-api-android` and `improv` androidTest on Android 6 | the same |
+| `libs-api23` | `esphome-api-android`, `improv` and `ha-webrtc` androidTest on Android 6 | the same |
 | `legacy-verify` | The generic app's legacy APK (the Mirror's) installed on Android 6: fails when its verifier rejects a Glassworks class (`tools/legacy/verify-api23.sh`, #435). Before a Mirror flash, run the script on the build you flash | the same |
 | `Vitro cameras on API 23, 29` (`vitro-camera`) | Vitro's camera end-to-end test ([tools/vitro-camera-e2e](../tools/vitro-camera-e2e/README.md)): a live camera card over each transport Vitro plays, against Clarity's fake Home Assistant on the runner, checked on screen | the same |
 | `report` | Opens, updates or closes the red-main issue | after the jobs above, on `main` only |
@@ -276,16 +276,18 @@ The jobs that package the app (`app-apk`, `size`, `size-generic`, `vitro-parity-
 log each JVM's garbage collections. After a failure, `tools/ci/gradle-failure-facts.sh` prints the free disk and memory,
 the heap of each daemon still running, what the daemons' logs say about memory or disk, and the last collections.
 
-**`packageRelease` failing at `IncrementalSplitterRunnable`** (#3623) is an `OutOfMemoryError: Java heap space` in the
-Gradle daemon. It hit about 1 release build in 160, a second or two after lint. The base builds in `size` and
-`size-generic` failed the same way without turning their job red. About a second after the first one with a stack trace
-(2026-12-23), the daemon used 370 MB of its 3 GB. The likely reason is JDK 21: packaging compresses many files at once in
-native code, which holds off the garbage collector, and an allocation gives up after two tries
-([JDK-8308507](https://bugs.openjdk.org/browse/JDK-8308507)). So `gradle.properties` has it try 100 times.
+**`packageRelease` failing at `IncrementalSplitterRunnable`** (#3623) was an `OutOfMemoryError: Java heap space` in the
+Gradle daemon, a second or two after lint, with most of the heap garbage. Lint leaves gigabytes of old garbage there.
+Packaging then compresses files on several threads in native code, and JDK 21's G1 can't start a full collection while
+one of them does ([JDK-8308507](https://bugs.openjdk.org/browse/JDK-8308507)). It only runs young collections, which
+never free old garbage: 22 in a row at 3,053 of 3,072 MB. Having the JVM retry 100 times instead of 2 (#3874) didn't
+help, since a try takes 5 ms. So every APK packaging task now starts with a full collection
+(`glassworks.android.gradle.kts`): about half a second, before any native code runs. It can go once Gradle runs on JDK 22
+or newer, whose G1 doesn't wait for native code (JEP 423).
 
-If it happens again, the collection log decides. "Retried waiting for GCLocker too often" means this reason, and 100
-tries weren't enough. A `Pause Full` that leaves the heap nearly full means it's too small. #3257 was that second kind:
-its build had only 512 MB.
+If it happens again, read the end of the collection log. `GCLocker Initiated GC` lines that free nothing mean the heap
+filled up again while packaging. A `Pause Full` that leaves the heap nearly full means it's too small, as in #3257, whose
+build had only 512 MB.
 
 ## Reruns
 

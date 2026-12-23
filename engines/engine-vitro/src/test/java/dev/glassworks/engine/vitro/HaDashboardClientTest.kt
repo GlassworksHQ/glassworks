@@ -1327,8 +1327,9 @@ class HaDashboardClientTest {
     @Test
     fun aReconnectAsksAgainWhoTheUserIsBeforeHandingOnAConfig() {
         // An administrator first: the admin-only dashboard is drawn.
-        started("admin-only")
+        val c = started("admin-only")
         awaitCondition("config") { listener.configs.isNotEmpty() }
+        assertEquals(c.currentUser.getString("id"), c.knownUserId)
         // The user loses the role in HA; the connection drops. The new one's config may answer before the user does.
         server.currentUser = wallUser
         server.holdCurrentUser = true
@@ -1337,10 +1338,22 @@ class HaDashboardClientTest {
             server.commands("auth/current_user").size == 2 && server.commands("subscribe_entities").size == 2
         }
         assertEquals("nothing handed on with the last connection's user", 1, listener.configs.size)
+        assertNull("nobody is exempt from a confirmation by the last connection's user", c.knownUserId)
         val id = server.commands("auth/current_user").last().getInt("id")
         server.sockets.last().push(JSONObject().put("id", id).put("type", "result").put("success", true).put("result", wallUser))
         awaitCondition("refused") { listener.refused.isNotEmpty() }
         assertEquals(1, listener.configs.size)
+        assertEquals("wall-user", c.knownUserId)
+    }
+
+    @Test
+    fun nobodyIsKnownOnceTheConnectionEnds() {
+        val c = started("wall-test")
+        awaitCondition("the user") { c.knownUserId != null }
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitCondition("nobody known while it's down") { c.knownUserId == null }
+        assertTrue("the last record stays, for what may show it", c.currentUser.has("id"))
     }
 
     @Test

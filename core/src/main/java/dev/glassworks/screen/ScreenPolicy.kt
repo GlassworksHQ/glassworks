@@ -17,6 +17,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import dev.glassworks.frame.SleepMode
+import dev.glassworks.platform.WindowBrightness
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.log10
@@ -212,7 +213,15 @@ class ScreenPolicy(
      * or [BLACKOUT_BRIGHTNESS] in a [blackout].
      */
     private val windowBrightness: Float get() =
-        if (blackout) BLACKOUT_BRIGHTNESS else awakeBrightness(brightness, if (visibleFloor != null) systemBrightness() else null, visibleFloor)
+        if (blackout) BLACKOUT_BRIGHTNESS
+        else awakeBrightness(brightness, if (visibleFloor != null) systemBrightness() else null, visibleFloor).let { b ->
+            if (b >= 0f && ::ctx.isInitialized) maxOf(b, leastBrightness) else b
+        }
+
+    /** [WindowBrightness.least], read once: a device's own configuration doesn't change while the app runs. */
+    private val leastBrightness: Float by lazy {
+        WindowBrightness.least(ctx).also { Log.i(logTag, "least window brightness $it") }
+    }
 
     /** [VISIBLE_FLOOR] on a [SleepMode.BACKLIGHT_OFF] frame, where 0 is the backlight off; none elsewhere. */
     private val visibleFloor: Float? = if (sleepMode == SleepMode.BACKLIGHT_OFF) VISIBLE_FLOOR else null
@@ -725,6 +734,10 @@ class ScreenPolicy(
             screenOn = !blackout
             lastActivity = SystemClock.elapsedRealtime()
             setKeepOn(true)
+            // Android drops the window's brightness while the screen is off, and takes it back only with the window's
+            // next layout: on an S1 a still page could stay at the system's setting, bright in a dark room, until the
+            // light changed (#3912). Asked again, whatever it is by now, so it never undoes a newer value.
+            sendBrightness()
             notifyChanged()
         }
     }

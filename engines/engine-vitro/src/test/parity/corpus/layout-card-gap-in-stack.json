@@ -1,0 +1,41 @@
+{
+ "title": "layout-card's gap-card (20 px, then its default 50) and a layout-break on their own in a stack",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Above",
+    "icon": "mdi:sofa"
+   },
+   {
+    "type": "custom:gap-card",
+    "height": 20
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Middle",
+    "icon": "mdi:sofa"
+   },
+   {
+    "type": "custom:layout-break"
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "After the break",
+    "icon": "mdi:sofa"
+   },
+   {
+    "type": "custom:gap-card"
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Below",
+    "icon": "mdi:sofa"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}
