@@ -91,11 +91,11 @@ class CompatCheckerTest {
     @Test
     fun anInteractionStateInsideNotStillMatchesAtRest() {
         // `:not(:hover)` matches the card at rest: the rule isn't harmless, even if every alternative mentions :hover.
-        val css = "ha-card:is(:hover, :not(:hover)) .x { opacity: .2 }"
+        val css = "ha-card:is(:hover, :not(:hover)) .content { opacity: .2 }"
         val v = verdict("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style(css)}}}""")
         assertTrue(v.reasons.toString(), v.reasons.isNotEmpty())
         // `:is(:hover, :focus)` still only matches while touched.
-        assertNative("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card:is(:hover, :focus) .x { opacity: .2 }")}}}""")
+        assertNative("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card:is(:hover, :focus) .content { opacity: .2 }")}}}""")
     }
 
     @Test
@@ -689,7 +689,7 @@ class CompatCheckerTest {
         assertFalse(ThemeResolver.isHostSelector("ha-card.active>div"))
         assertFalse(ThemeResolver.isHostSelector("ha-card#x + ha-card"))
         assertIsland(
-            """{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card.big .content { font-size: 20px }")}}}""",
+            """{"type": "custom:mushroom-template-card", "card_mod": {"class": "big", "style": ${style("ha-card.big .content { font-size: 20px }")}}}""",
             "reaches inside the card",
         )
     }
@@ -698,10 +698,10 @@ class CompatCheckerTest {
     fun anInteractionStateInsideNotMatchesAtRest() {
         // `:not(:hover)` is true at rest, so its rule applies; a plain `:hover` rule never does on a touch panel.
         assertIsland(
-            """{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card:not(:hover) .shape { opacity: 0.5 }")}}}""",
+            """{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card:not(:hover) .content { opacity: 0.5 }")}}}""",
             "reaches inside the card",
         )
-        assertNative("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card:hover .shape { opacity: 0.5 }")}}}""")
+        assertNative("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card:hover .content { opacity: 0.5 }")}}}""")
     }
 
     @Test
@@ -919,7 +919,7 @@ class CompatCheckerTest {
         assertTrue(ThemeResolver.isHostSelector("ha-card.warning"))
         assertEquals(null, ThemeResolver.parseCardMod("ha-card.warning::before { opacity: 0 }").opacity)
         assertIsland(
-            """{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card.warning::before { opacity: 0 }")}}}""",
+            """{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card::before { opacity: 0 }")}}}""",
             "pseudo-element `::before`",
         )
     }
@@ -1029,7 +1029,7 @@ class CompatCheckerTest {
         val mushroom = "/hacsfiles/lovelace-mushroom/mushroom.js?hacstag=1"
         val cardMod = "/hacsfiles/lovelace-card-mod/card-mod.js?hacstag=1"
         // A native Mushroom card with an unsupported selector: the island needs Mushroom's script.
-        val styled = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card .shape { color: red }")}}}""")
+        val styled = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card .content { color: red }")}}}""")
         assertTrue("a card_mod selector is a card_mod reason", styled.compat.cardModOnly)
         assertTrue(styled.compat.inIsland(res(mushroom, cardMod)))
         assertFalse(styled.compat.inIsland(res(cardMod)))
@@ -1051,7 +1051,7 @@ class CompatCheckerTest {
         // A plain style too, though the island page could apply it itself (cardModFallback): HA wouldn't show it, and
         // an island costs a browser page per card (the census's Mushroom title card restyled inside).
         assertFalse(styled.compat.inIsland(res(mushroom)))
-        val title = card("""{"type": "custom:mushroom-title-card", "title": "Today", "card_mod": {"style": ${style(".header { padding: 0 !important; } .title { font-size: clamp(30px, 6vw, 44px) !important; }")}}}""")
+        val title = card("""{"type": "custom:mushroom-title-card", "title": "Today", "card_mod": {"style": ${style(".header { padding: 0 !important; } .title { text-transform: uppercase; }")}}}""")
         assertTrue(title.compat.cardModOnly)
         assertFalse(title.compat.inIsland(res(mushroom)))
         assertTrue(title.compat.inIsland(res(mushroom, cardMod)))

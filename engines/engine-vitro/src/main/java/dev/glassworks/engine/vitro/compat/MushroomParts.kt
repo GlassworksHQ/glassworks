@@ -57,7 +57,7 @@ internal object MushroomParts {
     /** The classes of [cardMod]'s own `class:`. */
     fun ownClasses(cardMod: JSONObject?): Set<String> = when (val c = cardMod?.opt("class")) {
         is String -> c.split(' ').toSet()
-        is JSONArray -> (0 until c.length()).map { c.optString(it) }.toSet()
+        is JSONArray -> (0 until c.length()).mapNotNull { c.opt(it) as? String }.toSet()
         else -> emptySet()
     }
 }

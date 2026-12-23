@@ -66,7 +66,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
     private fun showLines(pad: FloatArray, css: String?) {
         bounds.filter { it.line }.forEach { end(it); bounds -= it }
         removeAllViews()
-        val style = MushroomTitleStyle(ctx, ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css))
+        val style = MushroomTitleStyle(ctx, css)
         val vars = ctx.theme.vars
         val inner = style.padding(pad)
         setPadding(ctx.px(inner[3]), ctx.px(inner[0]), ctx.px(inner[1]), ctx.px(inner[2]))
