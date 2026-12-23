@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowControls
 import dev.glassworks.engine.vitro.cards.HaRowSlider
+import dev.glassworks.engine.vitro.cards.entityRowFlexShrink
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -890,16 +891,16 @@ class EntityRowControlsTest {
         // 79.3 px button (label 54 + 25.33 of sides), its end margin -6.83. It would shrink to 42 px, so it stops at its
         // widest word, "Cancel" (43.3 + 25.33 = 68.6 px), and wraps there.
         val d = 1.5f
-        val cancel = EntityRowControls.flexShrink(d, 118f * d, listOf(79.3f * d), listOf(68.6f * d), -6.83f * d)
+        val cancel = entityRowFlexShrink(d, 118f * d, listOf(79.3f * d), listOf(68.6f * d), -6.83f * d)
         assertEquals(68.6f * d, cancel.single(), 0.01f)
         // A one-word button can't wrap: it keeps its width however tight the row is.
-        val run = EntityRowControls.flexShrink(d, 118f * d, listOf(50.3f * d), listOf(50.3f * d), -6.83f * d)
+        val run = entityRowFlexShrink(d, 118f * d, listOf(50.3f * d), listOf(50.3f * d), -6.83f * d)
         assertEquals(50.3f * d, run.single(), 0.01f)
         // Room for it: no shrink.
-        val wide = EntityRowControls.flexShrink(d, 500f * d, listOf(79.3f * d), listOf(68.6f * d), -6.83f * d)
+        val wide = entityRowFlexShrink(d, 500f * d, listOf(79.3f * d), listOf(68.6f * d), -6.83f * d)
         assertEquals(79.3f * d, wide.single(), 0.01f)
         // Two buttons that share the overflow by their widths while both stay over their least.
-        val both = EntityRowControls.flexShrink(d, 300f * d, listOf(120f * d, 80f * d), listOf(10f * d, 10f * d), 0f)
+        val both = entityRowFlexShrink(d, 300f * d, listOf(120f * d, 80f * d), listOf(10f * d, 10f * d), 0f)
         val over = 40f * d + 24f * d + 0.3f * 300f * d + 200f * d - 300f * d
         val share = over / (0.3f * 300f * d + 200f * d)
         assertEquals(120f * d * (1 - share), both[0], 0.01f)

@@ -84,6 +84,16 @@ test("texts: a one-line name an ellipsis cuts records where (#3013)", { skip }, 
   assert.equal(bare.cut, undefined);
 });
 
+test('texts: a word wider than a line that may wrap records its ellipsis too (#3013)', { skip }, async () => {
+  // A state badge's title: `overflow: hidden; text-overflow: ellipsis` and no `nowrap`. Its one word can't break.
+  const title = (words) => `<ha-card style="position:absolute;left:0;top:0;width:188px;height:56px"><div style="position:absolute;left:10px;top:12px;width:60px;font:500 14px sans-serif;overflow:hidden;text-overflow:ellipsis">${words}</div></ha-card>`;
+  const [[word]] = await texts(title('Temperatures'), [A]);
+  assert.equal(word.clipped, true);
+  assert.ok(word.cut > 0 && word.cut < 12, `cut ${word.cut}`);
+  const [[fits]] = await texts(title('Door'), [A]);
+  assert.deepEqual([fits.clipped, Object.hasOwn(fits, 'cut')], [false, false]);
+});
+
 test('texts: a name whose own element overflows visibly records no cut, though it asks for an ellipsis (#3013)', { skip }, async () => {
   // `text-overflow: ellipsis` with `overflow: visible`: the card clips the name, but Chromium draws no ellipsis, as
   // text-overflow isn't inherited by the card that clips. Nothing records where an ellipsis takes over.

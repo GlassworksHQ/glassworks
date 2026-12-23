@@ -124,7 +124,7 @@ internal class BubbleSliderFrame(
         percentage = to
         val from = track.at
         val target = slider.visual(to).toFloat()
-        if (!animate || !isAttachedToWindow || from == target) { track.at = target; return }
+        if (!animate || !isAttachedToWindow || HaMotion.settling || from == target) { track.at = target; return }
         // `.bubble-range-fill { transition: all .5s ease-in-out }`
         motion = ValueAnimator.ofFloat(from, target).apply {
             duration = 500

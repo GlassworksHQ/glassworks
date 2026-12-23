@@ -34,7 +34,7 @@ internal class MasonryLayoutCard(
     private val screenDp: Int = (ctx.context.resources.displayMetrics.widthPixels / ctx.dp).toInt(),
 ) : FrameLayout(ctx.context), SpillsPastEdges {
     // hui-masonry-view puts them straight in its columns, with no hui-card of its own, in every release Vitro supports.
-    private val cards = config.childCards.map { it to build(it) }
+    private val cards = config.childCards.filter { it.type != "custom:layout-break" }.map { it to build(it) }
 
     /** `#columns { margin: 0 4px }` under the view's 4 px; a column is at most 500 px wide, 600 on a screen under 600. */
     private val row = MasonryColumnsLayout(ctx.context, ctx.px(if (screenDp < 600) 600f else 500f)).apply {

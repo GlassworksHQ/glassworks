@@ -16,6 +16,7 @@ import android.view.ViewParent
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.subscribeCardModTemplate
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -1015,7 +1016,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             viewHidden = hidden
             if (hidden) emptyList() else subscriptions.filter { it.stale }.onEach { it.stale = false }
         }
-        for (s in due) if (s.handle != null) s.catchUp?.invoke()
+        if (due.isNotEmpty()) HaMotion.settled { for (s in due) if (s.handle != null) s.catchUp?.invoke() }
         if (!hidden) TimestampText.resume(this)
         if (hidden) waitedOutOfSight = !hiddenByView
         onPausedChanged(hidden)

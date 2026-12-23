@@ -112,11 +112,9 @@ object StatisticsChartData {
         fun spec(heightCss: Float): LineChartSpec {
             // ha-chart-base: differenceInMinutes(axis.max || new Date(), axis.min); a max is only set over a picked period.
             val minutes = floor(((input.picked?.end ?: input.nowMs) - minX) / 60000.0)
-            val dayDiff = minutes / 60 / 24
             val monthPeriod = input.period == "month"
-            val minInterval = if (monthPeriod || dayDiff >= 89) 28 * ECharts.DAY else if (dayDiff > 2) ECharts.DAY else null
             return LineChartSpec(lines, minX, maxX, input.unit, heightCss, true, input.minYAxis, input.maxYAxis,
-                minInterval = minInterval, labelMinutes = minutes, fitYData = input.fitYData,
+                minInterval = if (monthPeriod) 28 * ECharts.DAY else null, labelMinutes = minutes, fitYData = input.fitYData,
                 timeAxisPeriod = if (monthPeriod) "month" else null)
         }
     }

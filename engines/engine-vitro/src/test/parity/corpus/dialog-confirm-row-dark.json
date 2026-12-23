@@ -1,0 +1,31 @@
+{
+ "title": "Confirmation asked by an entities row's own button, its words from HA (#3886)",
+ "frames": [],
+ "dark": true,
+ "dialog": "confirm",
+ "device_viewports": [
+  "narrow"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "entity": "script.goodnight",
+    "confirmation": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "script.goodnight": {
+    "state": "off",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Goodnight",
+     "mode": "single",
+     "current": 0
+    }
+   }
+  }
+ }
+}

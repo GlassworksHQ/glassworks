@@ -273,6 +273,34 @@ class LogbookTargetCardTest {
         assertFalse(all(c).filterIsInstance<HaAlert>().single().isShown)
     }
 
+    @Test fun aDeviceSplitLaterIsAskedForAgain() {
+        fun asked() = calls.count { it == "config/device_registry/list_composite_splits" }
+        fun devices(vararg ids: String) {
+            HaDisplay.applyDevices(JSONArray(ids.map { JSONObject().put("id", it).put("name", it) }))
+            store.renotifyAll()
+            later()
+        }
+        home()
+        splits = JSONObject()
+        val c = shown(""""target": {"device_id": ["plug", "gone"]}""")
+        fun warned() = all(c).filterIsInstance<HaAlert>().single().isShown
+        assertEquals(1, asked())
+        // Home Assistant splits the plug in two.
+        registry(listOf(entity("switch.d", device = "part1"), entity("light.a", device = "part2")))
+        splits = JSONObject("""{"plug": {"split_ids": ["part1", "part2"]}}""")
+        devices("part1", "part2")
+        assertEquals(2, asked())
+        assertEquals(setOf("switch.d", "light.a"), open.single().ids.toSet())
+        assertTrue("the other one is still gone", warned())
+        devices("part1", "part2", "another")
+        assertEquals("nothing new is missing", 2, asked())
+        devices("part1", "part2", "gone")
+        assertFalse(warned())
+        devices("part1", "part2")
+        assertEquals("missing again", 3, asked())
+        assertTrue(warned())
+    }
+
     @Test fun theCardsEntitiesComeBeforeItsTarget() {
         home()
         shown(""""entities": ["light.c"], "target": {"area_id": "kitchen"}""")

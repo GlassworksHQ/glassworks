@@ -18,8 +18,9 @@ import livekit.org.webrtc.VideoTrack
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * A [WebRtcPeer] on libwebrtc: one `PeerConnection` with recvonly video and optional audio (audio
- * first when asked, then video), its frames drawn by [view]. A frame counts ([WebRtcPeer.Events.onFrame]) when [view]
+ * A [WebRtcPeer] on libwebrtc: one `PeerConnection` that offers audio, then video, both recvonly, then the data channel
+ * the camera names, as HA's frontend does whether or not it's muted. Some cameras (Google's Nest) refuse an offer without
+ * all three in that order (#3910). [audio] says only whether the sound is played ([Playout]). Its frames are drawn by [view]. A frame counts ([WebRtcPeer.Events.onFrame]) when [view]
  * shows it, not when it is decoded: the renderer drops frames while it has no surface to draw on.
  */
 internal class LibWebRtcPeer(
@@ -37,6 +38,10 @@ internal class LibWebRtcPeer(
     private val dataChannel: DataChannel?
     private val video: VideoTrack?
     private var audioChannel: RtpTransceiver? = null
+
+    /** This player's sound is to be heard: asked for, or the other side of a talk. */
+    private val heard = audio || sendAudio
+    private var joined = false
     private var recorder: WebRtcRuntime.Recorder? = null
 
     private val frames = object : VideoSink {
@@ -67,12 +72,18 @@ internal class LibWebRtcPeer(
         var channel: DataChannel? = null
         try {
             channel = config.dataChannel?.let { pc.createDataChannel(it, DataChannel.Init()) }
+            WebRtcRuntime.playout.join(heard, pc::setAudioPlayout)
+            joined = true
             val recvonly = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY)
             if (sendAudio) {
                 val both = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
                 audioChannel = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, both)
                 check(replaceMicrophone(true)) { "Cannot attach microphone" }
-            } else if (audio) pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvonly)
+            } else {
+                val sound = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvonly).receiver.track()
+                // Silent even while another player on the screen is heard.
+                if (!heard) sound?.setEnabled(false)
+            }
             val transceiver = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, recvonly)
             video = transceiver.receiver.track() as? VideoTrack
             video?.addSink(frames)
@@ -173,6 +184,8 @@ internal class LibWebRtcPeer(
 
     private fun disposeConnection() {
         try {
+            if (joined) WebRtcRuntime.playout.leave(heard, pc::setAudioPlayout)
+            joined = false
             recording.dispose(recorder != null, pc::dispose)
         } finally {
             recorder?.release()
