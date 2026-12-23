@@ -280,6 +280,95 @@ class MiniGraphTouchTest {
         settle(card)
         assertTrue("${texts(card)}", texts(card).containsAll(listOf("62", "Current")))
         assertEquals("Bath, 62, Current", card.contentDescription)
+        // TalkBack activates it without a touch: it goes away by itself all the same.
+        ShadowLooper.idleMainLooper(61, TimeUnit.SECONDS)
+        assertFalse("${texts(card)}", "Current" in texts(card))
+    }
+
+    @Test
+    fun aTapOnTheRestOfTheCardEndsTheValueAndKeepsTheHover() {
+        state("sensor.a", "31.5", "friendly_name" to "Hall")
+        climb("sensor.a", 20.0, 0.5)
+        val card = card(""""entities": ["sensor.a"], "tap_action": {"action": "none"}""")
+        fun middle(text: String): Pair<Float, Float> {
+            val tv = all(card).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == text }
+            var x = tv.width / 2f
+            var y = tv.height / 2f
+            var v: View = tv
+            while (v !== card) { x += v.left; y += v.top; v = v.parent as View }
+            return x to y
+        }
+        for (part in listOf("Hall", "22.75")) {
+            tapGraph(card, 113.6, 71.8)
+            assertTrue("${texts(card)}", texts(card).any { " - " in it })
+            middle(part).let { (x, y) -> touch(card, x, y) }
+            assertTrue("$part: ${texts(card)}", texts(card).none { " - " in it } && "31.5" in texts(card))
+            assertTrue("$part: still hovered", labels(card).filter { l -> l.childCount > 0 }.all { it.isShown })
+        }
+    }
+
+    @Test
+    fun extremaBelongToAGraphedFirstEntity() {
+        state("sensor.a", "31.5", "friendly_name" to "Hall")
+        state("sensor.b", "62", "friendly_name" to "Bath")
+        climb("sensor.a", 20.0, 0.5)
+        climb("sensor.b", 40.0, 1.0)
+        val hidden = """{"entity": "sensor.a", "show_graph": false}"""
+        fun height(entities: String, show: String) = card(""""entities": [$entities], "show": {"legend": false$show}""").measuredHeight
+        val plain = height("""$hidden, "sensor.b"""", "")
+        assertEquals("updateEntity reads nothing for it, so there are no extrema", plain, height("""$hidden, "sensor.b"""", """, "extrema": true, "average": true"""))
+        val again = card(""""entities": [$hidden, "sensor.a"], "show": {"extrema": true}""")
+        assertTrue("another entry graphs the same entity: ${texts(again)}", texts(again).containsAll(listOf("Min", "20", "Max", "31.5")))
+    }
+
+    @Test
+    fun aNumberThatIsNoMappedStateStaysANumberInTheExtrema() {
+        state("sensor.a", "1")
+        // `Number.isInteger("1")` is false for the state as it came, where a mapped one is its place in the map (main.js:727-730).
+        history["sensor.a"] = listOf(5.0 to "0", 3.0 to "1").map { (h, s) -> NOW / 1000.0 - h * 3600 to s }
+        val numbers = texts(card(""""entities": ["sensor.a"], "state_map": ["off", "on"], "show": {"extrema": true}"""))
+        assertEquals("$numbers", listOf("0", "1"), listOf("Min", "Max").map { numbers[numbers.indexOf(it) + 1] })
+        history["sensor.a"] = listOf(5.0 to "off", 3.0 to "on").map { (h, s) -> NOW / 1000.0 - h * 3600 to s }
+        val states = texts(card(""""entities": ["sensor.a"], "state_map": ["off", "on"], "show": {"extrema": true}"""))
+        assertEquals("$states", listOf("off", "on"), listOf("Min", "Max").map { states[states.indexOf(it) + 1] })
+    }
+
+    @Test
+    fun aCardHiddenDuringItsFirstBuildDrawsOnceItsBack() = withGraphWork {
+        state("sensor.a", "31.5")
+        climb("sensor.a", 20.0, 0.5)
+        val answers = ArrayList<() -> Unit>()
+        held = answers
+        val card = card(""""entities": [{"entity": "sensor.a", "color": "#ff0000"}], "points_per_hour": 30, "show": {"labels": true}""")
+        answers[0]()
+        ShadowLooper.shadowMainLooper().runOneTask()
+        // The answer is in and its graph on the way when another view is shown; the card comes back scrolled out of the band.
+        card.visibility = View.INVISIBLE
+        card.setCulled(true)
+        settle(card)
+        card.visibility = View.VISIBLE
+        card.setCulled(false)
+        settle(card)
+        settle(card)
+        assertTrue("its graph", 0xFF0000 in drawn(card))
+        assertEquals("from the history it had", 1, answers.size)
+    }
+
+    @Test
+    fun aCardHiddenBeforeItsFirstAnswerReadsAgainOnceItsBack() = withGraphWork {
+        state("sensor.a", "31.5")
+        climb("sensor.a", 20.0, 0.5)
+        val answers = ArrayList<() -> Unit>()
+        held = answers
+        val card = card(""""entities": [{"entity": "sensor.a", "color": "#ff0000"}]""")
+        card.visibility = View.INVISIBLE
+        answers[0]()
+        card.setCulled(true)
+        settle(card)
+        card.visibility = View.VISIBLE
+        card.setCulled(false)
+        settle(card)
+        assertEquals("the answer it dropped is asked for again", 2, answers.size)
     }
 
     private val door = """"entities": ["binary_sensor.door"], "state_map": [{"value": "off", "label": "Closed"}, {"value": "on", "label": "Open"}]"""

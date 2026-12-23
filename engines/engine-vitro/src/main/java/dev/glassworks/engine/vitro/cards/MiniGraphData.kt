@@ -42,7 +42,7 @@ internal object MiniGraphData {
     fun update(graph: MiniGraphGraph, entity: MiniGraphConfig.Entity, history: List<HistoryPoint>, endMs: Double) {
         if (history.isEmpty()) return
         val pts = if (entity.fixedValue) listOf(history.last(), history.last()) else history
-        graph.update(DoubleArray(pts.size) { pts[it].epochSec * 1000 }, DoubleArray(pts.size) { pts[it].value }, endMs)
+        graph.update(DoubleArray(pts.size) { pts[it].epochSec * 1000 }, DoubleArray(pts.size) { MiniGraphStates.plain(pts[it].value) }, endMs)
     }
 
     /**
@@ -67,9 +67,10 @@ internal object MiniGraphData {
         var hi = history[0]
         var sum = 0.0
         for (p in history) {
-            if (p.value < lo.value) lo = p
-            if (p.value > hi.value) hi = p
-            sum += p.value
+            val v = MiniGraphStates.plain(p.value)
+            if (v < MiniGraphStates.plain(lo.value)) lo = p
+            if (v > MiniGraphStates.plain(hi.value)) hi = p
+            sum += v
         }
         return Extrema(lo, sum / history.size, hi)
     }

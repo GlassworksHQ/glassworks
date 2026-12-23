@@ -25,15 +25,19 @@ internal class MiniGraphColors(
      * `computeColor(state, i)` (`main.js:670-693`): the entity's own `color`, else its threshold color for [state] (the
      * threshold below it, blended toward the one above), else its `line_color`.
      */
-    fun color(state: String?, i: Int): Int {
-        config.entities.getOrNull(i)?.color?.let { c -> resolve(c)?.let { return it } }
-        thresholdColor(jsNumber(state))?.let { return it }
-        val lc = config.lineColors
-        return (lc.getOrNull(i)?.let(resolve) ?: lc.firstOrNull()?.let(resolve)) ?: 0xFF000000.toInt()
-    }
+    fun color(state: String?, i: Int): Int = color(jsNumber(state), i)
 
     /** [color] for a value on the graph. */
-    fun color(value: Double, i: Int): Int = color(value.toString(), i)
+    fun color(value: Double, i: Int): Int = own.getOrNull(i) ?: thresholdColor(value) ?: line.getOrNull(i) ?: 0xFF000000.toInt()
+
+    // Each color is resolved once, on whichever thread asks first: a graph asks for one a point.
+    private val own: List<Int?> by lazy { config.entities.map { it.color?.let(resolve) } }
+    private val line: List<Int?> by lazy {
+        val first = config.lineColors.firstOrNull()?.let(resolve)
+        config.entities.indices.map { config.lineColors.getOrNull(it)?.let(resolve) ?: first }
+    }
+    private val stops: List<Int?> by lazy { config.thresholds.map { resolve(it.color) } }
+    private val stopRgba: List<DoubleArray> by lazy { stops.map(::rgba) }
 
     /** The threshold part of `computeColor` for a numeric state (`Number(inState) || 0`). */
     fun thresholdColor(value: Double): Int? {
@@ -45,10 +49,10 @@ internal class MiniGraphColors(
         val c2 = if (index >= 1) th[index - 1] else null
         return if (c1 != null && c2 != null) {
             val factor = (c2.value - state) / (c2.value - c1.value)
-            interpolateRgb(rgba(c2.color), rgba(c1.color), factor)
+            interpolateRgb(stopRgba[index - 1], stopRgba[index], factor)
         } else {
             // `index ? last : first`: -1 (no threshold below the state) is truthy too.
-            resolve(if (index != 0) th.last().color else th[0].color)
+            if (index != 0) stops.last() else stops[0]
         }
     }
 
@@ -68,19 +72,19 @@ internal class MiniGraphColors(
             val prev = th.getOrNull(index - 1)
             if (stop.value > max && next != null) {
                 val factor = (max - next.value) / (stop.value - next.value)
-                color = interpolateRgb(rgba(next.color), rgba(stop.color), factor)
+                color = interpolateRgb(stopRgba[index + 1], stopRgba[index], factor)
             } else if (stop.value < min && prev != null) {
                 val factor = (prev.value - min) / (prev.value - stop.value)
-                color = interpolateRgb(rgba(prev.color), rgba(stop.color), factor)
+                color = interpolateRgb(stopRgba[index - 1], stopRgba[index], factor)
             }
             val offset = if (scale <= 0) 0.0 else (max - stop.value) * (100 / scale)
-            GradientStop(color ?: resolve(stop.color) ?: 0xFF000000.toInt(), offset)
+            GradientStop(color ?: stops[index] ?: 0xFF000000.toInt(), offset)
         }
     }
 
     /** d3-color's parse of a threshold color as its four channels (0–255, opacity 0–1); NaN where d3 has none. */
-    private fun rgba(css: String): DoubleArray {
-        val c = resolve(css) ?: return doubleArrayOf(Double.NaN, Double.NaN, Double.NaN, Double.NaN)
+    private fun rgba(color: Int?): DoubleArray {
+        val c = color ?: return doubleArrayOf(Double.NaN, Double.NaN, Double.NaN, Double.NaN)
         return doubleArrayOf(((c shr 16) and 0xFF).toDouble(), ((c shr 8) and 0xFF).toDouble(), (c and 0xFF).toDouble(), ((c ushr 24) and 0xFF) / 255.0)
     }
 

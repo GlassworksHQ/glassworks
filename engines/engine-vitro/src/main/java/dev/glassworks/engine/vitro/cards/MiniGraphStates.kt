@@ -13,12 +13,14 @@ import dev.glassworks.engine.vitro.data.EntityState
 internal class MiniGraphStates(private val mg: MiniGraphConfig) {
     /**
      * A history's state as a number, or null for one the graph leaves out: its place in the `state_map` (`_convertState`),
-     * else the number it is. Any thread.
+     * else the number it is. Any thread. One that could be taken for a place is the next double up ([plain] gives it back):
+     * the extrema's text is the state's, a number there and not that place's label.
      */
     fun number(state: String): Double? {
         val i = mg.stateMap.indexOfFirst { it.value == state }
         if (i >= 0) return i.toDouble()
-        return if (state.isBlank()) null else MiniGraphColors.jsNumber(state).takeUnless { it.isNaN() }
+        val n = if (state.isBlank()) Double.NaN else MiniGraphColors.jsNumber(state)
+        return if (n.isNaN()) null else if (isPlace(n)) Math.nextUp(n) else n
     }
 
     /** `computeState` of an entity's state: its label, else its number, "NaN" when it's none. */
@@ -28,10 +30,15 @@ internal class MiniGraphStates(private val mg: MiniGraphConfig) {
 
     /** `computeState` of a value on the graph: a whole one is a place in the `state_map`. */
     fun text(value: Double, language: String): String =
-        value.takeIf { it == Math.rint(it) && it >= 0 && it < mg.stateMap.size }?.let { mg.stateMap[it.toInt()].label }
+        value.takeIf(::isPlace)?.let { mg.stateMap[it.toInt()].label }
             ?: MiniGraphColors.formatState(value, mg.decimals, language)
 
+    private fun isPlace(value: Double) = value == Math.rint(value) && value >= 0 && value < mg.stateMap.size
+
     companion object {
+        /** The number a history's value stands for ([number]). */
+        fun plain(value: Double): Double = Math.rint(value).let { if (it != value && Math.nextUp(it) == value) it else value }
+
         /** `computeIcon(entity)` (`main.js:701-708`): the card's own, the entity's, else custom-card-helpers 1.6.6's `stateIcon`. */
         fun icon(configured: String?, s: EntityState?): String =
             (configured ?: s?.icon ?: s?.let(::stateIcon) ?: "hass:bookmark").replaceFirst("hass:", "mdi:")

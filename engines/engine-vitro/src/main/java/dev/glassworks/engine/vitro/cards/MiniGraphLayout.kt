@@ -175,6 +175,12 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         for (l in listOfNotNull(labels, labelsSecondary)) if (l.parent === this) l.layout(l.left, l.top, l.right, l.bottom + extra)
     }
 
+    /** Whether ([x], [y]), px in the card, is on the graph or a legend's name. */
+    fun showsByTouch(x: Float, y: Float): Boolean {
+        fun on(v: View) = v.visibility == VISIBLE && x >= left + v.left && x < left + v.right && y >= top + v.top && y < top + v.bottom
+        return on(chart) || legend.any { on(it.text) }
+    }
+
     /** Everything over the graph, CSS px, as the last measure placed it. */
     private var rowsCss = 0f
 

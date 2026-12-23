@@ -140,6 +140,12 @@ internal class MiniGraphConfig(raw: JSONObject) {
     /** `tap_action` (default `more-info`, `buildConfig.js:132-134`), which handleClick.js runs. */
     val tapAction: JSONObject = raw.optJSONObject("tap_action") ?: JSONObject().put("action", "more-info")
 
+    /**
+     * The entry whose history the extrema are of, -1 for none: the first graphed one of the first entity's id, as `updateEntity`
+     * reads no other (`main.js:908`, `996-998`).
+     */
+    val extremaEntity: Int = if (showExtrema || showAverage) entities.indexOfFirst { it.showGraph && it.entity == entities[0].entity } else -1
+
     val visibleEntities: List<Int> get() = entities.indices.filter { entities[it].showGraph }
 
     companion object {

@@ -100,6 +100,9 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     /** A graph is being worked out, and a history that came meanwhile wants another. */
     private var building = false
     private var buildAgain = false
+
+    /** A history came and its graph isn't drawn yet: a card hidden meanwhile draws it when it's back. */
+    private var undrawn = false
     private val historyRefresh = Runnable { loadHistory() }
     private var lastStateRead = 0L
 
@@ -122,7 +125,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         layout.addAll()
         showLabels()
         // The extrema's lines keep their room until their states are read, so the card doesn't grow then.
-        if (mg.showExtrema || mg.showAverage) showExtrema(null)
+        if (mg.extremaEntity >= 0) showExtrema(null)
         addView(layout, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         buildLegend()
 
@@ -167,6 +170,8 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
             val item = layout.legendItem(fs, text)
             val id = mg.entities[i].entity
             item.text.setGuardedClickListener {
+                // TalkBack activates it with no touch on the card: the time it shows for starts here as well.
+                hover()
                 // Its own state while it's touched (`mouseenter`, main.js:386), under what the tap opens.
                 show(MiniGraphTip(i, -1, Double.NaN, states[i]?.state, "Current"))
                 tap(id)
@@ -270,7 +275,11 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
             }
             MotionEvent.ACTION_UP -> {
                 val slop = ViewConfiguration.get(context).scaledTouchSlop
-                if (abs(ev.x - touchX) <= slop && abs(ev.y - touchY) <= slop) runGuarded("touch") { hover() }
+                if (abs(ev.x - touchX) <= slop && abs(ev.y - touchY) <= slop) runGuarded("touch") {
+                    hover()
+                    // `mouseout`: the graph and a legend's name say themselves what a tap on them shows.
+                    if (!layout.showsByTouch(ev.x, ev.y)) show(null)
+                }
             }
         }
         return super.dispatchTouchEvent(ev)
@@ -371,7 +380,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val graphed = mg.visibleEntities
         if (graphed.any { history[it] == null }) return
         if (graphed.any { history[it]!!.isEmpty() }) {
-            if (history[0].isNullOrEmpty()) layout.info = emptyList()
+            if (history.getOrNull(mg.extremaEntity).isNullOrEmpty()) layout.info = emptyList()
             if (layout.spinner == null) layout.spinner = HaSpinner(ctx, MiniGraphLayout.SPINNER).apply { restsWhenAway = true }
             return
         }
@@ -384,6 +393,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     /** `updateData` (`main.js:772-823`): on the main thread for a light graph, else on the graphs' own ([GraphWork]). */
     private fun buildGraph() {
+        undrawn = true
         if (building) { buildAgain = true; return }
         val read = history.copyOf()
         val end = windowEnd().toDouble()
@@ -405,6 +415,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     private fun draw(r: MiniGraphBuild.Result) {
+        undrawn = false
         chart.setGraph(r.series, mg.height, mg.lineWidth, mg.showFill, mg.fade)
         // `renderLabels` draws an axis' labels only when a visible entity is on it (main.js:602-620).
         val visible = mg.visibleEntities
@@ -438,6 +449,12 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         }
     }
 
+    /** No answer still on its way counts any more: with one, the card reads again as soon as it's back. */
+    private fun dropReads() {
+        historyGeneration++
+        if (historyRequest.indices.any { historyRequest[it] != historyApplied[it] }) lastReadAt = 0
+    }
+
     private var historyShown = false
     private var attachedBefore = false
 
@@ -451,7 +468,9 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         if (paused) clearTouch()
         if (paused || !isAttachedToWindow || !isShown) return
         val wait = lastReadAt + HISTORY_REFRESH_MS - ctx.now()
-        if (wait <= 0) loadHistory() else ctx.main.postDelayed(historyRefresh, wait)
+        if (wait <= 0) return loadHistory()
+        ctx.main.postDelayed(historyRefresh, wait)
+        if (undrawn) buildGraph()
     }
 
     override fun onAttachedToWindow() {
@@ -470,7 +489,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     override fun onDetachedFromWindow() {
         ctx.main.removeCallbacks(historyRefresh)
         clearTouch()
-        historyGeneration++
+        dropReads()
         super.onDetachedFromWindow()
     }
 
@@ -483,7 +502,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         if (!shown) {
             ctx.main.removeCallbacks(historyRefresh)
             clearTouch()
-            historyGeneration++
+            dropReads()
         } else if (!paused) {
             loadHistory()
         }

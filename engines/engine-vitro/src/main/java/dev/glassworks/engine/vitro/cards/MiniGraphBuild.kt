@@ -39,7 +39,7 @@ internal class MiniGraphBuild(private val mg: MiniGraphConfig, private val color
             g.max = b[1]
             series += if (mg.bars) bars(g, i, series.size, visible) else line(g, i, e)
         }
-        return Result(series, bound, boundSecondary, if (mg.showExtrema || mg.showAverage) history[0]?.let(MiniGraphData::extrema) else null)
+        return Result(series, bound, boundSecondary, history.getOrNull(mg.extremaEntity)?.let(MiniGraphData::extrema))
     }
 
     private fun bars(g: MiniGraphGraph, i: Int, position: Int, total: Int): MiniGraphChart.Series {
