@@ -93,6 +93,7 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private val numeralViews = ArrayList<Pair<Float, TextView>>()
+    private val numLinePx: Float
     private val gradientBg: CssBackgroundDrawable? =
         spec.faceBackground?.takeIf { it.layers.isNotEmpty() }?.let { CssBackgroundDrawable(it, spec.dp, spec.faceRadiusPx) }
 
@@ -101,14 +102,14 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
         clipChildren = false
         clipToPadding = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        val numFontCss = when (spec.sizeKey) {
+            "small" -> 12f
+            "large" -> 16f
+            else -> 14f
+        }
+        numLinePx = numFontCss * spec.fontScale * 1.2f * spec.dp
 
         if ((spec.isNumbers || spec.isRoman) && spec.ticksMode != "none") {
-            val numFontCss = when (spec.sizeKey) {
-                "small" -> 12f
-                "large" -> 16f
-                else -> 14f
-            }
-            val numLinePx = numFontCss * spec.fontScale * 1.2f * spec.dp
             val entries: List<Pair<Float, Int>> = when (spec.ticksMode) {
                 "quarter" -> listOf(0f to 12, 90f to 3, 180f to 6, 270f to 9)
                 else -> List(12) { i -> (i * 30f) to ((i + 11) % 12 + 1) }
@@ -153,14 +154,19 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
             val tw = tv.measuredWidth
             val th = tv.measuredHeight
             // `.tick .number { top: 0%; left: 50%; transform: translate(-50%, 35%) }` inside `.line`:
-            // center sits at inset + 0.85 * th from the top of the dial's padding box.
+            // center sits at inset + 0.85 * lineHeight from the top of the dial's padding box; keep fractional
+            // placement via translationX/Y to match GeckoView's rotated-transform sub-pixel positioning.
             val rad = deg * PI / 180.0
-            val radius = (cy - inset) - 0.85f * th
+            val radius = (cy - inset) - 0.85f * numLinePx
             val nx = cx + (radius * sin(rad)).toFloat()
             val ny = cy - (radius * cos(rad)).toFloat()
-            val left = (nx - tw / 2f).roundToInt()
-            val top = (ny - th / 2f).roundToInt()
+            val exactLeft = nx - tw / 2f
+            val exactTop = ny - th / 2f
+            val left = exactLeft.roundToInt()
+            val top = exactTop.roundToInt()
             tv.layout(left, top, left + tw, top + th)
+            tv.translationX = exactLeft - left
+            tv.translationY = exactTop - top
             tv.pivotX = tw / 2f
             tv.pivotY = th / 2f
             tv.rotation = if (spec.isUpright) 0f else deg
@@ -207,11 +213,34 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
             val tw = if (isHour) hourW else minW
             val th = if (isHour) hourH else minH
             paint.color = if (isHour) hourColor else minColor
-            canvas.save()
-            canvas.rotate(deg, cx, cy)
-            rect.set(cx - tw / 2f, topY, cx + tw / 2f, topY + th)
-            canvas.drawRoundRect(rect, tickRad, tickRad, paint)
-            canvas.restore()
+            // Axis-aligned cardinal ticks snap their 4 edges to integer device px in dial space, matching GeckoView.
+            when (deg) {
+                0f -> {
+                    rect.set((cx - tw / 2f).roundToInt().toFloat(), topY.roundToInt().toFloat(), (cx + tw / 2f).roundToInt().toFloat(), (topY + th).roundToInt().toFloat())
+                    canvas.drawRoundRect(rect, tickRad, tickRad, paint)
+                }
+                90f -> {
+                    val right = width - topY
+                    rect.set((right - th).roundToInt().toFloat(), (cy - tw / 2f).roundToInt().toFloat(), right.roundToInt().toFloat(), (cy + tw / 2f).roundToInt().toFloat())
+                    canvas.drawRoundRect(rect, tickRad, tickRad, paint)
+                }
+                180f -> {
+                    val bottom = height - topY
+                    rect.set((cx - tw / 2f).roundToInt().toFloat(), (bottom - th).roundToInt().toFloat(), (cx + tw / 2f).roundToInt().toFloat(), bottom.roundToInt().toFloat())
+                    canvas.drawRoundRect(rect, tickRad, tickRad, paint)
+                }
+                270f -> {
+                    rect.set(topY.roundToInt().toFloat(), (cy - tw / 2f).roundToInt().toFloat(), (topY + th).roundToInt().toFloat(), (cy + tw / 2f).roundToInt().toFloat())
+                    canvas.drawRoundRect(rect, tickRad, tickRad, paint)
+                }
+                else -> {
+                    canvas.save()
+                    canvas.rotate(deg, cx, cy)
+                    rect.set(cx - tw / 2f, topY, cx + tw / 2f, topY + th)
+                    canvas.drawRoundRect(rect, tickRad, tickRad, paint)
+                    canvas.restore()
+                }
+            }
         }
 
         when (spec.ticksMode) {
@@ -545,6 +574,8 @@ internal open class HandView(context: Context, private val spec: AnalogHandSpec)
         protected set
 
     private var cached: Bitmap? = null
+    private var cachedCx = Float.NaN
+    private var cachedCy = Float.NaN
     private var pivotXInBmp = 0f
     private var pivotYInBmp = 0f
     private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -563,15 +594,24 @@ internal open class HandView(context: Context, private val spec: AnalogHandSpec)
         invalidate()
     }
 
-    private fun ensureBitmap(): Bitmap? {
-        cached?.let { if (!it.isRecycled) return it }
+    private fun ensureBitmap(cx: Float, cy: Float): Bitmap? {
+        cached?.let { if (!it.isRecycled && cachedCx == cx && cachedCy == cy) return it }
+        cached?.recycle()
         val blurR = if (spec.shadowBlurPx > 0f) MeteoconView.blurRadius(spec.shadowBlurPx) else 0f
         val pad = ceil(max(spec.shadowBlurPx * 3f, blurR * 1.5f)).coerceAtLeast(1f)
-        val bw = ceil(spec.handWidthPx + 2f * pad).toInt().coerceAtLeast(1)
-        val bh = ceil(spec.handHeightPx + 2f * pad).toInt().coerceAtLeast(1)
+        // Snap the upright hand rect to integer device px at (cx, cy), matching GeckoView's axis-aligned snapping
+        // without fractional FILTER_BITMAP_FLAG blur when the hand is upright (0 deg).
+        val leftPx = (cx - spec.handWidthPx / 2f).roundToInt()
+        val rightPx = (cx + spec.handWidthPx / 2f).roundToInt()
+        val topPx = (cy - spec.handHeightPx).roundToInt()
+        val bottomPx = cy.roundToInt()
+        val snappedW = (rightPx - leftPx).coerceAtLeast(1).toFloat()
+        val snappedH = (bottomPx - topPx).coerceAtLeast(1).toFloat()
+        val bw = ceil(snappedW + 2f * pad).toInt().coerceAtLeast(1)
+        val bh = ceil(snappedH + 2f * pad).toInt().coerceAtLeast(1)
         val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val rect = RectF(pad, pad, pad + spec.handWidthPx, pad + spec.handHeightPx)
+        val rect = RectF(pad, pad, pad + snappedW, pad + snappedH)
         if (blurR > 0f) {
             val shadowAlpha = (0x33 * spec.handOpacity).roundToInt().coerceIn(0, 255)
             val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -586,8 +626,10 @@ internal open class HandView(context: Context, private val spec: AnalogHandSpec)
             color = analogWithAlpha(spec.handColor, spec.handOpacity)
         }
         c.drawRoundRect(rect, spec.cornerRadiusPx, spec.cornerRadiusPx, fp)
-        pivotXInBmp = pad + spec.handWidthPx / 2f
-        pivotYInBmp = pad + spec.handHeightPx
+        pivotXInBmp = pad + (cx - leftPx)
+        pivotYInBmp = pad + (cy - topPx)
+        cachedCx = cx
+        cachedCy = cy
         cached = bmp
         return bmp
     }
@@ -602,7 +644,7 @@ internal open class HandView(context: Context, private val spec: AnalogHandSpec)
         val cx = width / 2f
         val cy = height / 2f
         if (spec.centerDotPx > 0f) canvas.drawCircle(cx, cy, spec.centerDotPx / 2f, dotPaint)
-        val bmp = ensureBitmap() ?: return
+        val bmp = ensureBitmap(cx, cy) ?: return
         canvas.save()
         canvas.rotate(angleDeg, cx, cy)
         canvas.drawBitmap(bmp, cx - pivotXInBmp, cy - pivotYInBmp, bmpPaint)

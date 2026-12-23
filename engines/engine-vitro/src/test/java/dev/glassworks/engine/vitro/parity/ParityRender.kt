@@ -303,13 +303,11 @@ class VitroRender(
             maxR = maxOf(maxR, layout.getLineRight(i))
         }
         if (!minL.isFinite() || !maxR.isFinite()) return false
-        val minT = minOf(vt.originY + layout.getLineTop(0), vt.originY + layout.getLineBaseline(0) + vt.paint.ascent())
-        val maxB = maxOf(
-            vt.originY + layout.getLineBottom(layout.lineCount - 1),
-            vt.originY + layout.getLineBaseline(layout.lineCount - 1) + vt.paint.descent(),
-        )
-        if (minT < ownTop || maxB > ownBottom) return false
-        if (vt.originX + minL < 0f || vt.originX + maxR > v.width.toFloat()) return false
+        val minT = vt.originY + layout.getLineTop(0)
+        val maxB = vt.originY + layout.getLineBottom(layout.lineCount - 1)
+        if (minT < ownTop - 0.5f || maxB > ownBottom + 0.5f) return false
+        if (layout.height > v.height - v.compoundPaddingTop - v.compoundPaddingBottom) return false
+        if (vt.originX + minL < -0.5f || vt.originX + maxR > v.width.toFloat() + 0.5f) return false
         var anc = v.parent as? View
         while (anc != null && anc !== root) {
             if (anc.rotation % 90f != 0f || anc.rotationX != 0f || anc.rotationY != 0f) return false

@@ -579,7 +579,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
                 val x = when (absAlign) {
                     Gravity.LEFT -> paddingLeft
                     Gravity.RIGHT -> w - paddingRight - cw
-                    else -> if (c is FrameLayout) (w - cw) / 2 else paddingLeft + (inner - cw) / 2
+                    else -> if (c is FrameLayout) ((w - cw) / 2f).roundToInt() else paddingLeft + (inner - cw) / 2
                 }
                 c.layout(x, y, x + cw, y + c.measuredHeight)
                 y += c.measuredHeight + gap
