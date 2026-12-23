@@ -136,7 +136,8 @@ const MUSHROOM_CARDS = [
 const TILE_FEATURES = [
   "alarm-modes", "area-controls", "climate-fan-modes", "climate-hvac-modes", "climate-preset-modes", "climate-swing-horizontal-modes",
   "climate-swing-modes", "cover-open-close", "cover-position", "cover-position-favorite", "cover-tilt",
-  "cover-tilt-favorite", "cover-tilt-position", "fan-speed", "humidifier-modes", "humidifier-toggle",
+  "cover-tilt-favorite", "cover-tilt-position", "fan-direction", "fan-oscillate", "fan-preset-modes", "fan-speed",
+  "humidifier-modes", "humidifier-toggle",
   "light-brightness", "light-color", "light-color-temp", "lock-commands", "media-player-playback",
   "media-player-sound-mode", "media-player-source", "media-player-volume-buttons",
   "media-player-volume-slider", "numeric-input", "select-options", "target-humidity", "target-temperature",
@@ -146,7 +147,10 @@ const TILE_FEATURES = [
  * Tile features drawn by HuiModeSelectCardFeatureBase (hui-mode-select-card-feature-base.ts), whose render path
  * reads their `style`: its file is theirs too, so configReads derives the field.
  */
-const MODE_SELECT_FEATURES = new Set(["climate-fan-modes", "climate-preset-modes", "climate-swing-modes", "climate-swing-horizontal-modes", "humidifier-modes"]);
+const MODE_SELECT_FEATURES = new Set([
+  "climate-fan-modes", "climate-preset-modes", "climate-swing-modes", "climate-swing-horizontal-modes",
+  "fan-direction", "fan-preset-modes", "humidifier-modes",
+]);
 /** Mushroom chips extracted from piitaya/lovelace-mushroom. */
 const MUSHROOM_CHIPS = ["action", "alarm-control-panel", "back", "entity", "light", "menu", "spacer", "template", "weather"];
 /**

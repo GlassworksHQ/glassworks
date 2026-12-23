@@ -81,6 +81,17 @@
       "card": { "type": "picture-entity", "entity": "light.entry", "show_name": 0, "show_state": "true" } },
     { "what": "trend graph accepts explicit high detail", "route": "native",
       "card": { "type": "tile", "entity": "sensor.lounge_temperature", "features": [{ "type": "trend-graph", "detail": "true" }] } },
+    { "what": "tile fan direction, oscillate, and preset modes features", "route": "native",
+      "card": { "type": "tile", "entity": "fan.bedroom", "features": [
+        { "type": "fan-direction" },
+        { "type": "fan-oscillate" },
+        { "type": "fan-preset-modes", "style": "dropdown", "preset_modes": ["auto", "sleep"] },
+        { "type": "fan-preset-modes", "style": "icons" }
+      ] } },
+    { "what": "tile fan-preset-modes rejects non-array preset_modes", "route": "frontend",
+      "card": { "type": "tile", "entity": "fan.bedroom", "features": [{ "type": "fan-preset-modes", "preset_modes": "auto" }] } },
+    { "what": "tile fan-oscillate rejects unknown option", "route": "frontend",
+      "card": { "type": "tile", "entity": "fan.bedroom", "features": [{ "type": "fan-oscillate", "style": "dropdown" }] } },
     { "what": "tile cover tilt, tilt position, and favorite features", "route": "native",
       "card": { "type": "tile", "entity": "cover.blinds", "features": [
         { "type": "cover-tilt" },
