@@ -277,7 +277,7 @@ object ParityCompare {
             // centre is then its first [RefText.shown] lines', a glyph height and a line height each after, as [haLines]
             // counts them (#2987).
             val haLh = t.lh
-            val haMid = if (t.shown != null && haLh != null && ParityViews.elided(vt, start, endOffset + 1)) {
+            val haMid = if (t.shown != null && haLh != null && (vt.endOf(idx, needle) < idx + needle.length || ParityViews.elided(vt, start, endOffset + 1))) {
                 t.box.y + (contentHeight(references, t) + (t.shown - 1) * haLh) / 2
             } else t.box.y + t.box.h / 2
             val anchor = if (fieldDx == null && rawDx != null) {
@@ -408,7 +408,12 @@ object ParityCompare {
             k - idx
         } else if (ha != null && idx == 0 && vt.normalized.endsWith('…')) {
             vt.normalized.length - 1
-        } else null
+        } else ownCut(vt, layout)?.let { at ->
+            // A GeckoCutText that places the "…" itself: its layout has it as text, and no ellipsis of Android's.
+            var k = idx
+            while (k < end && vt.offsets[k] < at) k++
+            (k - idx).takeIf { it < needle.length }
+        }
         if (vitro == ha || (vitro != null && ha != null && abs(vitro - ha) <= CUT_TOLERANCE)) return null
         // A reference written wrong: a cut past its text fails the case with that, never the run.
         if (ha != null && (ha < 0 || ha > needle.length)) return "“${needle.take(40)}”: an ellipsis at $ha is past its ${needle.length} characters"
@@ -419,6 +424,13 @@ object ParityCompare {
             else -> "${follows(ha)} in HA, ${follows(vitro)} in Vitro"
         }
         return "“${needle.take(40)}”: line $shown's ellipsis follows $side"
+    }
+
+    /** How many of [vt]'s chars its [layout] shows before a "…" that isn't in the text, on one line; null with none. */
+    private fun ownCut(vt: VitroText, layout: android.text.Layout): Int? {
+        val shown = layout.text.toString().trimStart('\u200e', '\u200f')
+        val at = shown.length - 1
+        return at.takeIf { layout.lineCount == 1 && shown.endsWith('…') && it < vt.text.length && vt.text.startsWith(shown.substring(0, it)) }
     }
 
     /**

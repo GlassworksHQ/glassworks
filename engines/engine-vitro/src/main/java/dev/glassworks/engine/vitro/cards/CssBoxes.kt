@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.startLinesAt
 import kotlin.math.abs
 
 /**
@@ -29,9 +30,29 @@ internal class CssLinesColumn(context: Context) : LinearLayout(context) {
         cssGravity = gravity
     }
 
-    /** [v]'s CSS line box, [px] device px tall. */
+    /** [v]'s CSS line box, [px] device px tall, or each of its lines' where it has several. */
     fun line(v: View, px: Float) {
         lineHeights[v] = px
+    }
+
+    /**
+     * Where the first line box's top is in the page, px from where this view is drawn: its texts' baselines then go to the
+     * px nearest their exact places ([startLinesAt]). Null leaves each text on whole px of its own.
+     */
+    var originPx: (() -> Float)? = null
+
+    private fun height(v: View): Float? = lineHeights[v]?.let { px -> px * ((v as? TextView)?.lineCount?.coerceAtLeast(1) ?: 1) }
+
+    /** Before the measure: a text above another is one line. */
+    private fun startLines() {
+        val origin = originPx?.invoke() ?: return
+        var top = 0f
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            (c as? TextView)?.startLinesAt(origin + top - Math.round(top))
+            top += lineHeights[c] ?: return
+        }
     }
 
     /** The visible children and their line heights, or null when one isn't a single line box of it. */
@@ -41,15 +62,16 @@ internal class CssLinesColumn(context: Context) : LinearLayout(context) {
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
-            val lh = lineHeights[c] ?: return null
+            val lh = height(c) ?: return null
             val lp = c.layoutParams as MarginLayoutParams
-            if (lp.topMargin != 0 || lp.bottomMargin != 0 || kotlin.math.abs(c.measuredHeight - lh) >= 1f) return null
+            if (lp.topMargin != 0 || lp.bottomMargin != 0 || kotlin.math.abs(c.measuredHeight - lh) >= if (originPx == null) 1f else 1.5f) return null
             out += c to lh
         }
         return out
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        startLines()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
         val ls = lines() ?: return

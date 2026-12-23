@@ -22,7 +22,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.entityNotFoundWarning
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
-import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -68,13 +67,14 @@ internal class SliderRowView(
     private var state: EntityState? = null
     private var off = false
 
-    // ---- `renderToggle`: a switch, a cover's three buttons or a player's mute button
+    // ---- `renderToggle`: a switch or the two buttons of an uncertain state, a cover's three buttons or a player's mute button
 
     private val switch = if (model.toggles && entityId.substringBefore('.') !in OWN_TOGGLES) HaSwitchView(ctx) else null
     private val mute = if (model.toggles && entityId.startsWith("media_player.")) MediaPlayerRow.RoundButton(ctx) else null
     private val coverHost = if (model.toggles && entityId.startsWith("cover.")) LinearLayout(ctx.context) else null
     private val cover = coverHost?.let { CoverRowButtons(ctx, entityId, it, text.space, overhang = 0f, tilts = false) }
-    internal val end: View? = switch ?: mute ?: coverHost
+    private val toggle = switch?.let { RowToggle(ctx, entityId, this, it) }
+    internal val end: View? get() = toggle?.shown ?: mute ?: coverHost
 
     init {
         clipChildren = false
@@ -84,10 +84,6 @@ internal class SliderRowView(
         addView(text)
         end?.let(::addView)
         slider.gradient = model.gradient
-        switch?.apply {
-            isClickable = true
-            setGuardedClickListener { EntityRowSupport.toggleRowEntity(ctx, entityId, ctx.store[entityId]) }
-        }
     }
 
     private fun degrees() = ctx.haConfig().optJSONObject("unit_system")?.optString("temperature").orEmpty()
@@ -118,11 +114,7 @@ internal class SliderRowView(
         if (r != null && s != null && slides) {
             slider.show(r.min, r.max, r.step, r.value, name()) { v -> model.said(s, v, degrees()) }
         }
-        switch?.apply {
-            contentDescription = EntityRowSupport.toggleLabel(name())
-            setOn(EntityRowSupport.isToggleChecked(s))
-            isEnabled = s?.state != "unavailable"
-        }
+        if (toggle?.bind(s, shown = true, name()) == true) requestLayout()
         cover?.update(s)
         mute?.let { m ->
             val muted = s?.attributes?.get("is_volume_muted") == true
@@ -170,7 +162,7 @@ internal class SliderRowView(
         text.visibility = if (says) VISIBLE else GONE
         val last = when {
             says -> Part(text.natural / ctx.dp, STATE, max = max(STATE, text.natural / ctx.dp))
-            switch != null -> Part(SWITCH, SWITCH, SWITCH, margin = 8f)
+            toggle != null -> (if (toggle.shown === switch) SWITCH else PAIR).let { Part(it, it, it, margin = 8f) }
             end != null -> endWidth().let { Part(it, it, it) }
             else -> null
         }
@@ -202,7 +194,7 @@ internal class SliderRowView(
         fun put(v: View, right: Int) = v.layout(right - v.measuredWidth, (h - v.measuredHeight) / 2, right, (h - v.measuredHeight) / 2 + v.measuredHeight)
         if (text.visibility == VISIBLE) put(text, w - text.boxPx + text.measuredWidth)
         // The toggle's 8 px are `margin-left`: outside it on a page that runs from the right.
-        end?.let { put(it, if (switch != null && pageRtl(this)) w - ctx.px(8f) else w) }
+        end?.let { put(it, if (toggle != null && pageRtl(this)) w - ctx.px(8f) else w) }
         // The slider's view reaches 8 px past its track at both ends.
         if (slider.visibility == VISIBLE) put(slider, w - (endCss * ctx.dp).roundToInt() + ctx.px(8f))
         mirrorChildren(this)
@@ -210,7 +202,7 @@ internal class SliderRowView(
 
     override fun snapIn(row: View, topAu: Int, boxAu: Int) {
         if (text.visibility == VISIBLE) text.snap(topAu, boxAu, GeckoSnap.topIn(text, row))
-        switch?.let { it.offsetTopAndBottom(GeckoSnap.centeredTop(topAu, boxAu, it.height, ctx.dp) - GeckoSnap.topIn(it, row)) }
+        toggle?.shown?.let { it.offsetTopAndBottom(GeckoSnap.centeredTop(topAu, boxAu, it.height, ctx.dp) - GeckoSnap.topIn(it, row)) }
     }
 
     override fun shouldDelayChildPressedState(): Boolean = false
@@ -222,6 +214,7 @@ internal class SliderRowView(
         const val SLIDER = 100f
         const val WIDEST = 200f
         const val SWITCH = 38f
+        const val PAIR = 80f
         const val BUTTON = 48f
         val OWN_TOGGLES = setOf("cover", "media_player")
     }

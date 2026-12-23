@@ -1,0 +1,17 @@
+{
+ "title": "Mushroom template card with a secondary of three lines: 10 px above and below",
+ "card": {
+  "type": "custom:mushroom-template-card",
+  "primary": "Bins",
+  "secondary": "Paper on Monday\nGlass on Tuesday\nGarden on Friday",
+  "icon": "mdi:trash-can",
+  "multiline_secondary": true,
+  "grid_options": {
+   "columns": 6,
+   "rows": "auto"
+  }
+ },
+ "fixture": {
+  "states": {}
+ }
+}

@@ -10,6 +10,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.EntityTogglePair
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.HaRowSlider
 import dev.glassworks.engine.vitro.cards.HaSwitchView
@@ -50,10 +51,18 @@ class SliderEntityRowTest {
         store.putLocal(EntityState(id, state, mapOf<String, Any?>("friendly_name" to "Desk") + attrs, lastChanged = now / 1000.0))
     private fun light(level: Int?) = put("light.desk", if (level == null) "off" else "on", "brightness" to level, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")
 
+    private fun say(domain: String, service: String, data: JSONObject?) {
+        sent += "$domain.$service ${data?.let { d -> d.keys().asSequence().filter { it != "entity_id" }.sorted().joinToString { "$it=${d.get(it)}" } }}".trim()
+    }
+
+    /** What waits for Home Assistant's answer to its call. */
+    private val answers = ArrayList<(Boolean) -> Unit>()
+
     private fun ctx() = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, now = { now },
-        callService = { domain, service, data, _ -> sent += "$domain.$service ${data?.let { d -> d.keys().asSequence().filter { it != "entity_id" }.sorted().joinToString { "$it=${d.get(it)}" } }}".trim() },
+        callService = { domain, service, data, _ -> say(domain, service, data) },
+        callServiceThen = { domain, service, data, _, done -> say(domain, service, data); answers += done },
         navigate = {}, openMoreInfo = { sent += "info $it" }, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
 
@@ -178,6 +187,53 @@ class SliderEntityRowTest {
         light(102)
         ShadowLooper.idleMainLooper()
         assertEquals(40, (hidden.view.parent as View).height)
+    }
+
+    /** `ha-entity-toggle` with an assumed or unknown state: an off and an on button, each with its own command (#3879). */
+    @Test fun anUncertainStateHasAButtonForOffAndOneForOn() {
+        fun toggles(r: Shown) = ParityViews.all(r.view).filter { it.isShown && (it is HaSwitchView || it is EntityTogglePair) }.map { it.javaClass.simpleName }.toList()
+        light(102)
+        val r = desk(""", "toggle": true""")
+        assertEquals(listOf("HaSwitchView"), toggles(r))
+        val wide = r.slider.width
+        for ((state, assumed) in listOf("on" to true, "off" to true, "unknown" to false)) {
+            put("light.desk", state, "brightness" to 102, "supported_color_modes" to listOf("brightness"), "assumed_state" to assumed)
+            ShadowLooper.idleMainLooper()
+            assertEquals(state, listOf("EntityTogglePair"), toggles(r))
+            val pair = r.view.end as EntityTogglePair
+            assertEquals("$state: two of 40 px at the row's end", listOf(80, r.view.width, 80), listOf(pair.width, pair.right, pair.getChildAt(0).width + pair.getChildAt(1).width))
+            assertEquals("and centered", (r.view.height - pair.height) / 2, pair.top)
+            sent.clear()
+            pair.getChildAt(0).performClick(); pair.getChildAt(1).performClick(); ShadowLooper.idleMainLooper()
+            assertEquals(state, listOf("light.turn_off", "light.turn_on"), sent)
+        }
+        light(102); ShadowLooper.idleMainLooper()
+        assertEquals("known again", listOf("HaSwitchView"), toggles(r))
+        assertEquals(wide, r.slider.width)
+        // What a narrow row has left goes to the slider, down to its 100 px.
+        put("light.desk", "unknown", "supported_color_modes" to listOf("brightness"))
+        assertEquals(100 + 16, desk(""", "toggle": true""", width = 300).slider.width)
+    }
+
+    /** `_isOn = turnOn`: the switch moves with the tap, and goes back 2 s after an answer that changed nothing (#3880). */
+    @Test fun theSwitchMovesWithTheTap() {
+        fun hall(state: String) = put("climate.hall", state, "temperature" to 21, "min_temp" to 7, "max_temp" to 35)
+        hall("heat")
+        val switch = Shown(""""entity": "climate.hall", "toggle": true""").view.end as HaSwitchView
+        assertTrue(switch.isOn)
+        switch.performClick(); ShadowLooper.idleMainLooper()
+        assertFalse("before any new state", switch.isOn)
+        switch.performClick(); ShadowLooper.idleMainLooper()
+        assertTrue(switch.isOn)
+        assertEquals("a second tap sends the other command", listOf("climate.turn_off", "climate.turn_on"), sent)
+        switch.performClick(); ShadowLooper.idleMainLooper()
+        answers.forEach { it(true) }
+        ShadowLooper.idleMainLooper(1_900, TimeUnit.MILLISECONDS)
+        assertFalse("not yet", switch.isOn)
+        ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
+        assertTrue("nothing changed", switch.isOn)
+        hall("off"); ShadowLooper.idleMainLooper()
+        assertFalse("a new state has the last word", switch.isOn)
     }
 
     /** `state-badge` gives way down to its icon's 24 px, and the rest runs out of the row's start (150 px, slider-row-covers). */

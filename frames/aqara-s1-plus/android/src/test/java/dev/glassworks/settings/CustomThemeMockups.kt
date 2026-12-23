@@ -97,7 +97,7 @@ class CustomThemeMockups {
         }
         val s = CoreSettings(
             KioskPrefs(app), "1.0.0", status = { "" }, deviceSettings = null,
-            licences = dev.glassworks.pane.SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {}, hardware = MenuFixture.S1_HARDWARE,
+            licences = dev.glassworks.pane.SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, hardware = MenuFixture.S1_HARDWARE,
         ).sections().getValue(SettingsPlace.APPEARANCE)
         val f = ManageFixture()
         f.statusFn = { f.status.copy(sections = listOf(s)) }

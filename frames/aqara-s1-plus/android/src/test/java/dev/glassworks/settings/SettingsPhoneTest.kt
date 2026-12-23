@@ -135,7 +135,7 @@ class SettingsPhoneTest {
         checkTarget("Done")
         val heading = views(o).filterIsInstance<android.widget.TextView>().single { it.isShown && it.text == CoreSettings.DASHBOARD_TITLE }
         assertTrue((0 until heading.lineCount).all { heading.layout.getEllipsisCount(it) == 0 })
-        for (name in listOf("Home Assistant", "Secure hosts")) {
+        for (name in listOf("Home Assistant", "Trusted HTTP addresses")) {
             val label = Mockup.label(o, name)
             assertTrue("$name has room to wrap", label.width >= (label.parent as View).width * 0.4f)
             assertTrue("$name fits", label.lineCount in 1..2)

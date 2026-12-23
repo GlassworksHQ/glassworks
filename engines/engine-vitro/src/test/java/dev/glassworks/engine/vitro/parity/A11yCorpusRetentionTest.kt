@@ -130,6 +130,22 @@ class A11yCorpusRetentionTest {
     }
 
     @Test
+    fun aSheetsPictureIsAskedOfItsOwnCasesServer() {
+        // #3936: the update entity's sheet asked the case's closed server for its picture, whose port was another test
+        // process's by then. The corpus doesn't have the picture, so the case's own server says it was asked.
+        val (root, shared, frame) = A11yWalk.setUp()
+        val case = A11yWalk.corpus(root, frame, selected = false).first { it.id == "heading-badges-options" }
+        val locale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            RuntimeEnvironment.setQualifiers(frame.qualifiers)
+            assertTrue("/static/images/logo_dark.png" in A11yWalk.case(root, frame, shared, case).picturesMissing)
+        } finally {
+            Locale.setDefault(locale)
+        }
+    }
+
+    @Test
     fun aDrainWithoutARenderWaitsForItsOwnLoadsNotAnEarlierTestsLostOnes() {
         // #2199, CI run 50015989377: earlier tests in the JVM left 11 loads counted for good (Robolectric dropped their
         // deliveries with those tests' loopers). A drain on a renderer that never rendered, as the test below does,

@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HistoryPoint
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
@@ -67,6 +68,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit,
         fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
             { ids, hours, _, done -> fetchHistory(ids, hours, done) },
+        fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit =
+            { _, _, _, _, _ -> },
         subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
         islandServer: VitroIslandServer? = null,
         openIslandPage: ((url: String) -> Page?)? = null,
@@ -125,6 +128,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             openMoreInfo = openMoreInfo,
             fetchHistory = fetchHistory,
             fetchHistoryUntil = fetchHistoryUntil,
+            fetchStateHistory = fetchStateHistory,
             subscribeTemplate = subscribeTemplate,
             islandServer = islandServer,
             openIslandPage = openIslandPage,
@@ -185,13 +189,25 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val accessToken: () -> String? get() = session.accessToken
     val haConfig: () -> JSONObject get() = session.haConfig
     val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit get() = session.callService
-    val callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit
-        get() = session.callServiceThen
+
+    /**
+     * [VitroSession.callServiceThen], whose answer comes on the socket's thread: [done] hears it on the main one, on a
+     * later turn. The card may be gone or have asked for something else by then, which is [done]'s to check.
+     */
+    fun callServiceThen(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) =
+        session.callServiceThen(domain, service, data, target) { ok -> main.post { done(ok) } }
+
+    /** [VitroSession.callServiceWithOutcome] the same way. */
+    internal fun callServiceWithOutcome(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
+        session.callServiceWithOutcome(domain, service, data, target) { outcome -> main.post { done(outcome) } }
+
+    /** Answers on the socket's thread, where a large answer is read: a card posts to [main] before it touches a view. */
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs
     val navigate: (path: String) -> Unit get() = session.navigate
     val openMoreInfo: (entityId: String) -> Unit get() = session.openMoreInfo
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistory
     val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistoryUntil
+    val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit get() = session.fetchStateHistory
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit get() = session.subscribeTemplate
     val islandServer: VitroIslandServer? get() = session.islandServer
     val openIslandPage: ((url: String) -> Page?)? get() = session.openIslandPage
@@ -328,7 +344,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         next: EntityState?, domain: String, service: String, data: JSONObject?, target: JSONObject? = null, answered: (Boolean) -> Unit = {},
     ) {
         if (next == null) {
-            callServiceThen(domain, service, data, target) { ok -> main.post { answered(ok) } }
+            callServiceThen(domain, service, data, target, answered)
             return
         }
         val id = next.entityId
@@ -346,27 +362,25 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
         store.putLocal(next)
         callServiceThen(domain, service, data, target) { ok ->
-            main.post {
-                val p = pending ?: return@post answered(ok)
-                p.noteDelivered(store[id])
-                if (p.latest === next && store[id] === next) {
-                    if (!ok) {
-                        // The newest write was refused and nothing newer replaced it: back to what HA delivered.
+            val p = pending ?: return@callServiceThen answered(ok)
+            p.noteDelivered(store[id])
+            if (p.latest === next && store[id] === next) {
+                if (!ok) {
+                    // The newest write was refused and nothing newer replaced it: back to what HA delivered.
+                    store.revertLocal(id, next, p.confirmed)
+                } else {
+                    // Accepted: HA's state for it should follow. If it doesn't, go back to what HA delivered.
+                    val settle = Runnable {
+                        p.settle = null
                         store.revertLocal(id, next, p.confirmed)
-                    } else {
-                        // Accepted: HA's state for it should follow. If it doesn't, go back to what HA delivered.
-                        val settle = Runnable {
-                            p.settle = null
-                            store.revertLocal(id, next, p.confirmed)
-                            if (p.outstanding == 0 && writes[id] === p) writes.remove(id)
-                        }
-                        p.settle = settle
-                        main.postDelayed(settle, OPTIMISTIC_SETTLE_MS)
+                        if (p.outstanding == 0 && writes[id] === p) writes.remove(id)
                     }
+                    p.settle = settle
+                    main.postDelayed(settle, OPTIMISTIC_SETTLE_MS)
                 }
-                if (--p.outstanding == 0 && p.settle == null && writes[id] === p) writes.remove(id)
-                answered(ok)
             }
+            if (--p.outstanding == 0 && p.settle == null && writes[id] === p) writes.remove(id)
+            answered(ok)
         }
     }
 
@@ -401,10 +415,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * A [public] image (one of HA's static assets) goes without the panel's token. A [fullColor] one is decoded as
      * ARGB_8888 instead: RGB_565 keeps 5 or 6 bits a channel, which bands a smooth gradient (an album cover's sky
      * the media control card scales up and draws big) into steps a browser's picture doesn't have. [dropped]: the
-     * [owner] left before it showed, so nothing was fetched and [done] never runs.
+     * [owner] left before it showed, so nothing was fetched and [done] never runs. [maxDim]: another cap on the long
+     * edge, for a picture drawn larger than half of [MAX_IMAGE_DIM].
      */
-    fun loadImage(rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, dropped: (() -> Unit)? = null, done: (Bitmap?) -> Unit) {
-        if (owner == null) fetchImage(rawUrl, public, fullColor, done) else whenShown(owner, dropped) { fetchImage(rawUrl, public, fullColor, done) }
+    fun loadImage(
+        rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, dropped: (() -> Unit)? = null, maxDim: Int = MAX_IMAGE_DIM,
+        done: (Bitmap?) -> Unit,
+    ) {
+        if (owner == null) fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim) else whenShown(owner, dropped) { fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim) }
     }
 
     /**
@@ -454,7 +472,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
         if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(this, trimmed, fullColor = fullColor, snapshot = snapshot, done = done)
-        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, done)
+        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, maxDim, done)
         // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
         val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(null) }; return }
         // An SVG this session found Vitro doesn't draw (#1804), by its full URL whatever spelling named it: its view is
@@ -464,8 +482,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             return
         }
         val cacheable = snapshot == null && !LIVE_PARAM.containsMatchIn(fullUrl)
-        // The same picture at the two depths is two cache entries.
-        val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
+        // The same picture at the two depths is two cache entries, and at another size one more.
+        val cacheKey = fullUrl + (if (fullColor) "#argb8888" else "") + (if (maxDim != MAX_IMAGE_DIM) "#$maxDim" else "")
         val load = ImageLoads.start("image", fullUrl)
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card; a critical memory trim keeps it out of the cache while delivering.
@@ -541,10 +559,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
-    private fun fetchDataImage(uri: String, fullColor: Boolean, done: (Bitmap?) -> Unit) {
+    private fun fetchDataImage(uri: String, fullColor: Boolean, maxDim: Int, done: (Bitmap?) -> Unit) {
         val load = ImageLoads.start("data image", uri)
         val generation = VitroImageCache.generation
-        DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context) { bmp ->
+        DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context, maxDim) { bmp ->
             try { done(bmp?.takeIf { generation == VitroImageCache.generation }) } finally { ImageLoads.end(load) }
         }
     }

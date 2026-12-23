@@ -74,6 +74,31 @@ class HaLocaleTest {
         assertEquals(TimeZone.getDefault().id, HaLocale.deviceTimeZone().id)
     }
 
+    /** `TimeZone.getTimeZone` copies the zone every time, and every date and time shown asks (#3889). */
+    @Test fun homeAssistantsZoneIsReadOnceAndReplacedWhenItChanges() {
+        val local = locale(zone = "local")
+        val server = locale(zone = "server")
+        // Not known yet: the panel's.
+        org.junit.Assert.assertSame(utc, HaLocale.timeZone(server))
+
+        HaLocale.applyConfig(JSONObject().put("time_zone", "America/New_York"))
+        val newYork = HaLocale.timeZone(server)
+        assertEquals("America/New_York", newYork.id)
+        org.junit.Assert.assertSame(newYork, HaLocale.timeZone(server))
+        // What the panel's own zone writes isn't Home Assistant's, however often either is asked.
+        org.junit.Assert.assertSame(utc, HaLocale.timeZone(local))
+        assertEquals("21:07 16:07", listOf(local, server).joinToString(" ") { HaFormat.formatTime24h(evening, it) })
+
+        // Home Assistant's settings name another one: the next date is written in it.
+        HaLocale.applyConfig(JSONObject().put("time_zone", "Asia/Tokyo"))
+        assertEquals("Asia/Tokyo", HaLocale.timeZone(server).id)
+        assertEquals("06:07", HaFormat.formatTime24h(evening, server))
+
+        // Another connection: nothing of the last one's.
+        HaLocale.reset()
+        org.junit.Assert.assertSame(utc, HaLocale.timeZone(server))
+    }
+
     private fun locale(language: String = "en", number: String = "language", time: String = "language", date: String = "language", zone: String = "local", week: String = "language") =
         FrontendLocale(language, number, time, date, week, zone)
 
@@ -139,6 +164,18 @@ class HaLocaleTest {
         HaLocale.applyConfig(JSONObject().put("time_zone", "America/New_York"))
         assertEquals("9:07 PM", HaFormat.formatTime(evening, locale()))
         assertEquals("4:07 PM", HaFormat.formatTime(evening, locale(zone = "server")))
+    }
+
+    @Test
+    fun aMorningTimeOnA24HourClockIsGeckoViews() {
+        // Read off Firefox 159, the GeckoView pin's version, with HA's formatTime options: Chromium 141 writes "9:07" for the
+        // first seven, and so did Vitro.
+        val morning = evening - 12 * 3_600_000L
+        fun at(ms: Long, vararg tags: String) = tags.map { HaFormat.formatTime(ms, locale(it, time = "24")) }.toSet()
+        assertEquals(setOf("09:07"), at(morning, "de", "fr", "it", "en-GB", "pt-BR", "ru", "nl"))
+        assertEquals(setOf("00:07"), at(morning - 9 * 3_600_000L, "de", "fr", "en"))
+        assertEquals("languages that write one digit in both", setOf("9:07"), at(morning, "es", "he", "cs"))
+        assertEquals(setOf("21:07"), at(evening, "de", "es", "he"))
     }
 
     // ---- numbers, one per number_format
