@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.SlowTicker
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.styleVars
+import org.json.JSONObject
 import java.util.Date
 import java.util.GregorianCalendar
 import java.util.TimeZone
@@ -590,3 +591,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
         const val SLOW_TICK_MS = 5_000L
     }
 }
+
+internal fun analogClockMoves(raw: JSONObject): Boolean =
+    raw.text("clock_style") == "analog" &&
+        (raw.optBoolean("show_seconds", false) || ClockDate.of(raw.opt("date_format"))?.isLong == true)
