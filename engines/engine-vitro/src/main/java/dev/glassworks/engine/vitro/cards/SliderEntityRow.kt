@@ -176,7 +176,7 @@ internal class SliderRowView(
         }
         val least = (if (slides) SLIDER else 0f) + (last?.margin ?: 0f) + if (says) max(STATE, text.widestWord / ctx.dp) else last?.min ?: 0f
         val row = widthCss()
-        val room = if (model.fullRow) row - if (model.showsIcon) BADGE else 0f else {
+        val room = if (model.fullRow) max(least, row - if (model.showsIcon) BADGE else 0f) else {
             // `.info { flex: 1 1 30% }` with its 24 px of padding, and `.wrapper { flex: 7 }`.
             val free = row - BADGE - (0.3f * row + 24f)
             if (free <= least) least else max(least, free * 7f / 8f)
@@ -189,8 +189,9 @@ internal class SliderRowView(
         if (says) text.lay(last!!.size * ctx.dp, HEIGHT * ctx.dp)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         if (mute != null) mute.measure(exactly(BUTTON * ctx.dp), exactly(BUTTON * ctx.dp)) else end?.measure(free, free)
-        val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else (room * ctx.dp).roundToInt()
-        setMeasuredDimension(width, (HEIGHT * ctx.dp).roundToInt())
+        // As wide as it needs, past what a row of its own has for it ([EntityRowLayout]).
+        val given = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else 0
+        setMeasuredDimension(max(given, (room * ctx.dp).roundToInt()), (HEIGHT * ctx.dp).roundToInt())
     }
 
     private var endCss = 0f
@@ -199,7 +200,7 @@ internal class SliderRowView(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val (w, h) = r - l to b - t
         fun put(v: View, right: Int) = v.layout(right - v.measuredWidth, (h - v.measuredHeight) / 2, right, (h - v.measuredHeight) / 2 + v.measuredHeight)
-        if (text.visibility == VISIBLE) put(text, w)
+        if (text.visibility == VISIBLE) put(text, w - text.boxPx + text.measuredWidth)
         // The toggle's 8 px are `margin-left`: outside it on a page that runs from the right.
         end?.let { put(it, if (switch != null && pageRtl(this)) w - ctx.px(8f) else w) }
         // The slider's view reaches 8 px past its track at both ends.
@@ -263,6 +264,7 @@ internal class SliderRowText(private val ctx: VitroCardContext) : View(ctx.conte
     private class Line(val layout: Layout, val wide: Float)
     private var lines: List<Line> = emptyList()
     private var box = 0f
+    val boxPx: Int get() = box.roundToInt()
     /** The page ran from the right as the lines were made. */
     private var rtl = false
     private fun direction() = if (rtl) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR
@@ -270,7 +272,9 @@ internal class SliderRowText(private val ctx: VitroCardContext) : View(ctx.conte
     /** Lays it out in a box [width] px wide. */
     fun lay(width: Float, height: Float) {
         if (width != box || lines.isEmpty()) { box = width; make() }
-        measure(MeasureSpec.makeMeasureSpec(width.roundToInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height.roundToInt(), MeasureSpec.EXACTLY))
+        // From the box's start to the end of the widest line, past the box's end where that's wider.
+        val wide = max(boxPx, ceil(lines.maxOfOrNull { it.wide } ?: 0f).toInt())
+        measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height.roundToInt(), MeasureSpec.EXACTLY))
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
@@ -301,7 +305,7 @@ internal class SliderRowText(private val ctx: VitroCardContext) : View(ctx.conte
     /** Line [i]'s layout and where it's drawn. */
     private fun place(i: Int): Pair<Float, Float> {
         val l = lines[i]
-        val left = if (l.wide <= box) (if (rtl) 0f else width - l.wide) else if (rtl) width - l.wide else 0f
+        val left = if (l.wide <= box) (if (rtl) (width - boxPx).toFloat() else boxPx - l.wide) else if (rtl) width - l.wide else 0f
         if (baselines?.size != lines.size) (row ?: Triple(0, GeckoSnap.au(height.toFloat(), ctx.dp), 0)).let { (at, box, top) -> snap(at, box, top) }
         return left - l.layout.getLineLeft(0) to (baselines!![i] - l.layout.getLineBaseline(0)).toFloat()
     }
@@ -329,10 +333,10 @@ internal class SliderRowText(private val ctx: VitroCardContext) : View(ctx.conte
         val one = lines[0].layout
         if (lines.size == 1) return listOf(EntityRowView.DrawnText(one.text, one, x.roundToInt(), y.roundToInt(), paint, one.width, one.height))
         val joined = lines.joinToString("\n") { it.layout.text }
-        val wide = max(width, ceil(lines.maxOf { it.wide }).toInt() + 1)
+        val wide = max(boxPx, ceil(lines.maxOf { it.wide }).toInt() + 1)
         val all = StaticLayout.Builder.obtain(joined, 0, joined.length, paint, wide).setTextDirection(direction()).setAlignment(Layout.Alignment.ALIGN_OPPOSITE).setIncludePad(false).build()
         val top = baselines!![0] - all.getLineBaseline(0)
         val shift = { i: Int -> (baselines!![i] - all.getLineBaseline(i) - top).toFloat() }
-        return listOf(EntityRowView.DrawnText(joined, all, if (rtl) 0 else width - wide, top, paint, wide, height, shift))
+        return listOf(EntityRowView.DrawnText(joined, all, if (rtl) width - boxPx else boxPx - wide, top, paint, wide, height, shift))
     }
 }

@@ -180,6 +180,29 @@ class SliderEntityRowTest {
         assertEquals(40, (hidden.view.parent as View).height)
     }
 
+    /** `state-badge` gives way down to its icon's 24 px, and the rest runs out of the row's start (150 px, slider-row-covers). */
+    @Test fun aVeryNarrowRowKeepsItsSliderAndMovesItsIcon() {
+        light(102)
+        val more = """, "full_row": true, "show_icon": true"""
+        fun places(width: Int): List<Int> {
+            val r = desk(more, width)
+            val row = r.view.parent as android.view.ViewGroup
+            return listOf(row.getChildAt(0).left - 16, r.view.left + r.slider.left + 8 - 16, r.slider.width - 16)
+        }
+        assertEquals("room for all", listOf(8, 40, 466 - 40 - 45), places(500))
+        assertEquals("the badge gives 10", listOf(3, 30, 100), places(130 + 34))
+        assertEquals("its icon runs out", listOf(-8, 16, 100), places(116 + 34))
+    }
+
+    /** A word wider than its box is drawn past the box's end, by a view as wide as it is. */
+    @Test fun aWideWordHasAViewOfItsWidth() {
+        put("input_select.mode", "Evening", "options" to listOf("Evening", "Night"))
+        val r = Shown(""""entity": "input_select.mode"""")
+        val text = r.view.text
+        assertTrue("${text.width}", text.width >= text.widestWord && text.width > 45)
+        assertEquals("from its 45 px box's start", r.view.width - 45, text.left)
+    }
+
     @Test fun aTimersSecondOnlyDraws() {
         put("timer.tea", "active", "remaining" to "0:04:30")
         val r = Shown(""""entity": "timer.tea"""")
