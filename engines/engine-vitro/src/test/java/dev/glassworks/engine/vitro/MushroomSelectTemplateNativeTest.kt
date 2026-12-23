@@ -357,10 +357,13 @@ class MushroomSelectTemplateNativeTest {
         assertEquals("more-info", cfg.getJSONObject("tap_action").getString("action"))
         assertEquals("toggle", cfg.getJSONObject("icon_tap_action").getString("action"))
         // A template it runs may name config.
-        for (t in listOf("{% include 'a.jinja' %}", "{% extends 'a.jinja' %}", "{% import 'a.jinja' as a with\n  context %}")) {
+        for (t in listOf("{% include 'a.jinja' %}", "{%- include 'a.jinja' %}", "{%extends 'a.jinja'%}", "{% import 'a.jinja' as a with\n  context %}", "{% from 'a.jinja' import b with context -%}")) {
             assertTrue(t, withTemplateCardVariables(t, null, null, null, cfg).startsWith("{% set config = "))
         }
-        assertEquals("{% import 'a.jinja' as a %}", withTemplateCardVariables("{% import 'a.jinja' as a %}", null, null, null, cfg))
+        // A macro gets no context unless it's asked for, whatever its file is called.
+        for (t in listOf("{% import 'a.jinja' as a %}", "{% import 'include.jinja' as a %}", "{% from 'extends.jinja' import b %}", "{% import 'with context.jinja' as a %}", "Please include 'milk'")) {
+            assertEquals(t, withTemplateCardVariables(t, null, null, null, cfg))
+        }
         val sent = withTemplateCardVariables("{{ config.entity }}", "light.desk", null, null, cfg)
         assertTrue(sent, sent.startsWith("{% set config = \"{") && sent.endsWith(" | from_json %}{% set entity = 'light.desk' %}{{ config.entity }}"))
 
