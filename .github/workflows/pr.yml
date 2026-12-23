@@ -219,6 +219,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      # CI TEST, never merged: this app test fails on the run's first two attempts and passes from the third.
+      - name: Fail on purpose on the first two attempts
+        if: github.run_attempt <= 2
+        run: exit 1
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
