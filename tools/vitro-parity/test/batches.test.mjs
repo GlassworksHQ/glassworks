@@ -180,8 +180,7 @@ test('a screen holds so much island work at most: Bubble Card and mini-media-pla
 });
 
 test('the corpus loses no case and draws none twice for its island work', () => {
-  const dir = new URL('../../../engines/engine-vitro/src/test/parity', import.meta.url).pathname;
-  const drawn = (o) => devicePlan(dir, loadCases(dir), o);
+  const drawn = (o) => devicePlan(corpusDir, loadCases(corpusDir), o);
   const key = ({ screens }) => screens.flatMap((b) => b.cases.map((id) => [id, b.viewport, b.onlyWidth?.css].join('|'))).sort();
   const now = drawn({});
   assert.deepEqual(key(now), key(drawn({ maxIslandLoad: Infinity })));
