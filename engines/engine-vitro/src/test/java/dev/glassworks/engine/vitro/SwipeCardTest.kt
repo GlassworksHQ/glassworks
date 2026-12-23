@@ -294,6 +294,30 @@ class SwipeCardTest {
         }
     }
 
+    /** Over a real card the same finger is no tap either: it moved too far. */
+    @Test fun aSwipeDownACardRunsNothing() {
+        val ran = ArrayList<String>()
+        val store = EntityStore().apply { putLocal(dev.glassworks.engine.vitro.data.EntityState("light.a", "on", emptyMap())) }
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+            callService = { domain, service, _, _ -> ran += "$domain.$service" }, navigate = {}, openMoreInfo = { ran += it }, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        for (type in listOf("button", "tile")) {
+            val config = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","cards":[{"type":"$type","entity":"light.a"},{"type":"$type","entity":"light.a"}]}"""))
+            val v = SwipeCardView(ctx, config) { if (type == "button") dev.glassworks.engine.vitro.cards.ButtonCardView(ctx, it) else dev.glassworks.engine.vitro.cards.TileCardView(ctx, it) }
+            activity.setContentView(v, ViewGroup.LayoutParams(300, 200))
+            idle(32)
+            ran.clear()
+            touch(v, DOWN, 200, 10, 0, MOVE, 195, 30, 100, MOVE, 190, 50, 200, UP, 190, 50, 200)
+            idle(1_000)
+            assertEquals(type, emptyList<String>(), ran)
+            touch(v, DOWN, 200, 20, 0, UP, 200, 20, 50)
+            idle(1_000)
+            assertEquals("$type: a tap", 1, ran.size)
+        }
+    }
+
     /** Once it's the pager's swipe, a page that scrolls can't take it over as the finger curves. */
     @Test fun aPageThatScrollsLeavesASwipeAlone() {
         for (button in listOf(true, false)) {
