@@ -78,7 +78,7 @@ class MushroomChipTypesTest {
         val chip = chip(""""type":"light","entity":"light.a"""")
         chip.performClick()
         chip.performLongClick()
-        assertEquals(listOf("light.toggle light.a", "more-info light.a"), events)
+        assertEquals(listOf("light.turn_off light.a", "more-info light.a"), events)
     }
 
     @Test fun aLightChipIsOrangeOnlyWhileTheLightIsOn() {

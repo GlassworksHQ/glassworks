@@ -38,6 +38,8 @@ Two cases need extra care.
 | `cover-open-close` | — | — |
 | `cover-position` | — | — |
 | `fan-speed` | `buttons`, `slider` | — |
+| `humidifier-modes` | `dropdown`, `icons` | `modes` |
+| `humidifier-toggle` | — | — |
 | `light-brightness` | — | — |
 | `light-color` | — | `controls` |
 | `light-color-temp` | — | — |
@@ -46,10 +48,12 @@ Two cases need extra care.
 | `media-player-volume-slider` | — | `show_mute_button` |
 | `numeric-input` | `buttons`, `slider` | — |
 | `select-options` | `buttons`, `dropdown` | `options` |
+| `target-humidity` | `buttons`, `slider` | — |
 | `target-temperature` | `buttons`, `slider` | — |
 | `toggle` | — | — |
 | `trend-graph` | — | `detail`, `hours_to_show` |
 | `vacuum-commands` | — | `commands` |
+| `water-heater-operation-modes` | `dropdown`, `icons` | `operation_modes` |
 
 ## Entities rows and picture elements
 
@@ -292,7 +296,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `history-graph` — `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hours_to_show`, `label_position: side | below`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `show_names: true | false`, `split_device_classes: false | true`, `title`
 - `home-summary` — `alert_entities`, `double_tap_action`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `horizontal-stack` — `cards`, `title`
-- `humidifier` — `entity`, `features`, `name`, `show_current_as_primary: false`
+- `humidifier` — `entity`, `features`, `name`, `show_current_as_primary: true | false`
 - `iframe` — `allow`, `allow_open_top_navigation: true | false`, `aspect_ratio`, `disable_sandbox: true | false`, `hide_background: true | false | "true" | "" | 0`, `title`, `url`
 - `light` — `double_tap_action`, `entity`, `hold_action`, `icon`, `name`, `tap_action`
 - `logbook` — `entities`, `hours_to_show`, `name_detail: auto`, `state_filter`, `target`, `title`
@@ -312,7 +316,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `starting` — no additional keys
 - `statistic` — `collection_key`, `energy_date_selection: true | false`, `entity`, `icon`, `name`, `period`, `stat_type: change | max | mean | min`, `unit`
 - `statistics-graph` — `chart_type: line`, `collection_key`, `days_to_show`, `energy_date_selection: true | false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | month | auto`, `stat_types`, `title`, `unit`
-- `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: false`
+- `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: true | false`
 - `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format`, `vertical: true | false`
 - `todo-list` — `display_order: none | alpha_asc | alpha_desc | duedate_asc | duedate_desc`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: edit | toggle`, `title`
 - `toggle-group` — `color`, `entities`, `title`, `vertical: true | false | "true" | "" | 0`
@@ -371,6 +375,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.tileFeature.cases.climate-preset-modes.keys.preset_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.climate-swing-modes.keys.swing_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.climate-swing-horizontal-modes.keys.swing_horizontal_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.humidifier-modes.keys.modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.water-heater-operation-modes.keys.operation_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.filterCondition.why` | only state, numeric_state and logical conditions are drawn in entity-filter |
 | `defs.stateFilter.anyOf[1].why` | only HA's evaluateStateFilter operators are drawn |
 | `defs.filterCard.why` | entity-filter passes an entities list to its inner card, which Vitro draws only for cards that take entities |

@@ -1,5 +1,5 @@
 {
- "title": "Markdown with unclaimed keys (`id`, `name`): stays strict (routes to HA's frontend because Markdown exposes `this._config` to Jinja templates and hass-action)",
+ "title": "Markdown with keys nothing reads (`id`, `name`): stays strict, because its text says `config` and HA gives its template the whole config",
  "route": "frontend",
  "frames": [
   "s1"

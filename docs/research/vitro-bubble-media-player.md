@@ -5,8 +5,9 @@ evidence: verified
 
 # Vitro: Bubble Card's media player, branch by branch
 
-**Status (2026-12-23): drawn natively (`cards/BubbleMediaPlayer.kt`), read from Bubble Card 3.4.3's source and compared with
-Home Assistant's page by the `bubble-media-*` cases.** For #3362. Not run on a panel yet.
+**Status (2026-12-23): drawn natively (`cards/BubbleMediaPlayer.kt`), read from Bubble Card 3.4.3's source, compared with
+Home Assistant's page by the `bubble-media-*` cases, and its covers measured on an S1 with made-up songs.** For #3362. Not tried
+with a real player on a panel yet, nor on the Shelly XL.
 
 The card has the icon, name and state line every Bubble card has (`components/base-card`, `BubbleCard.kt`). This is what
 `cards/media-player` adds. Tests are in `BubbleMediaTest` (the rules) and `BubbleMediaPlayerTest` (the views).
@@ -76,6 +77,21 @@ px, the slider at 58, 368 px wide, the cross at 434. A press at its middle moved
 `media_player.volume_set` with `0.75`, when it was let go.
 
 **The card shows no position.** Nothing in it ticks.
+
+## What a new cover costs
+
+Measured on the Aqara S1 Plus (2026-12-23, verified, at `07501d92b2`): three runs of 20 track changes with 640 px JPEG covers,
+medians per change over 3 s.
+
+| | Frames | Median frame | 95th percentile | Worst frame of each run | Main thread | Whole app |
+|---|---|---|---|---|---|---|
+| No cover | 1 | 6.5 ms | 6.5 ms | 20.9, 13.4 and 21.2 ms | 19 ms | 32 ms CPU |
+| Cover in the icon | 123 | 6.8 ms | 12.9 ms | 16.7, 21.1 and 19.9 ms | 217 ms | 887 ms CPU |
+| Icon and blurred background | 124 | 7.5 ms | 13.3 ms | 19.6, 19.2 and 20.2 ms | 234 ms | 938 ms CPU |
+
+Nearly all of it is the 2 s fade, which never took 33 ms for a frame. The blur adds about 50 ms of CPU per change. A card on
+which nothing changes draws no frames. The app's memory grew by 0.6 to 0.8 MB over the 20 changes with covers, and not at all
+without. Not measured: real album art, and PNG covers.
 
 ## Different on purpose
 
