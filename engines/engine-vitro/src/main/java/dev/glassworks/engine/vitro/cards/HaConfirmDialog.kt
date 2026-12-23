@@ -427,7 +427,7 @@ internal class ConfirmView(
         ctx,
         accent = true,
         variant = if (words.destructive) HaButton.Variant.DANGER else HaButton.Variant.BRAND,
-    ).apply { setFooterLabel(words.confirm) }
+    ).apply { setFooterLabel(words.confirm); ignoresEarlyTouches() }
 
     /** The dialog's header bar (`ha-dialog-header`), for device-parity chrome checks (#2212). */
     internal val headerChromeView: android.view.View
