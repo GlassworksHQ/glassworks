@@ -13,6 +13,7 @@ import { interBytes } from '../lib/inter.mjs';
 import { installCaptureFonts, ROBOTO_FACES } from '../lib/panel-fonts.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { markedCases, unneeded } from '../lib/panelwords.mjs';
 import { captureEnvProblems, checkCaptureEnv, launch, launchForCapture, measureCaptureEnv, newCaptureContext, openCaptureDocument } from '../lib/browser.mjs';
 
 const run = process.env.GW_VITRO_CAPTURE_ENV_E2E === '1';
@@ -284,5 +285,23 @@ test('revision 3 adds panel leading to normal Roboto lines under every panel nam
     }
   } finally {
     await browser.close();
+  }
+});
+
+test('every case with `panel_words` has a text this Chromium writes in another way than the panel', { skip }, async (t) => {
+  const parity = new URL('../../../engines/engine-vitro/src/', import.meta.url);
+  const read = (url) => readFileSync(url, 'utf8');
+  const marked = markedCases(fileURLToPath(new URL('test/parity/corpus', parity)));
+  assert.ok(marked.length > 0);
+  const browser = await launchForCapture();
+  t.after(() => browser.close());
+  const page = await (await newCaptureContext(browser)).newPage();
+  const module = (name) => read(new URL(`../lib/${name}`, import.meta.url)).replace(/^import .*$/gm, '').replace(/^export /gm, '');
+  await page.setContent('<!doctype html>');
+  await page.addScriptTag({ content: `${module('localecurrency.mjs')}\n${module('localecapture.mjs')}` });
+  for (const c of marked) {
+    const panel = JSON.parse(read(new URL(`main/resources/dev/glassworks/engine/vitro/locale/${c.language}.json`, parity)));
+    // eslint-disable-next-line no-undef -- the page's own, from the script above
+    assert.deepEqual(unneeded(c, panel, await page.evaluate((tag) => captureTable(tag), c.language)), []);
   }
 });

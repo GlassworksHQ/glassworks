@@ -245,6 +245,7 @@ data class ParityCase(
      * loads no card scripts, so Vitro would draw its native card there, not the island the panel shows.
      */
     val compareRouteOnly: Boolean = false,
+    val panelWords: PanelWords? = null,
     /**
      * `islands: true`: the case's island cards are drawn for real (ParityIslands): every pinned card's script is a
      * Lovelace resource, and Chromium draws each island page, laid over Vitro's render. Needs GW_VITRO_ISLAND_E2E=1
@@ -428,6 +429,7 @@ data class ParityCase(
                     }
                     else -> throw IllegalArgumentException("$id: `compare` is render or route, not $c")
                 },
+                panelWords = PanelWords.of(id, o),
                 islands = o.optBoolean("islands", false),
                 panel = o.optString("panel").ifBlank { null }?.also { p ->
                     require(p.startsWith("/")) { "$id: `panel` is a path on HA (`/history?…`), not $p" }

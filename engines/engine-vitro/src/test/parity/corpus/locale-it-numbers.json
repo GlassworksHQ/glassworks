@@ -1,0 +1,43 @@
+{
+ "title": "Entities rows in Italian: a number of four digits",
+ "frames": [
+  "s1"
+ ],
+ "panel_words": {
+  "issue": 3975,
+  "why": "Chromium 141 separates thousands from four digits on, GeckoView from five",
+  "differs": [
+   "number.minGrouping"
+  ],
+  "texts": [
+   "1234,5 W"
+  ]
+ },
+ "card": {
+  "type": "entities",
+  "entities": [
+   "sensor.a"
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "it",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "sensor.a": {
+    "state": "1234.5",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Power"
+    }
+   }
+  }
+ }
+}

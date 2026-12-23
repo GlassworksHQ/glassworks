@@ -175,7 +175,7 @@ function panelElement(c) {
 }
 
 function needsReference(c) {
-  return !(c.compare === 'route' || (c.route === 'frontend' && GENERATED_ONLY_ROUTED.includes(c.generated)));
+  return !(c.compare === 'route' || c.panel_words || (c.route === 'frontend' && GENERATED_ONLY_ROUTED.includes(c.generated)));
 }
 
 function loadCases() {

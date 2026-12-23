@@ -76,7 +76,7 @@ internal val HOME_USER_NAME: String by lazy { home.optJSONObject("user")?.optStr
 private val fixtureZone by lazy { ZoneId.of(home.getJSONObject("config").getString("time_zone")) }
 
 /** The instant fakehome.py uses for a fixture, in the home's time zone. */
-private val fixtureNowMs by lazy {
+internal val fixtureNowMs by lazy {
     java.time.LocalDateTime.parse(home.getString("now")).atZone(fixtureZone).toInstant().toEpochMilli()
 }
 
