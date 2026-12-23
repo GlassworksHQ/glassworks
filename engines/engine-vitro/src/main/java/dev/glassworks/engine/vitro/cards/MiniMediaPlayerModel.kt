@@ -66,7 +66,11 @@ internal class MmpConfig(private val raw: JSONObject) {
         }
     }
 
-    /** The tap as an HA action; handleClick.js reads a `url` action's `url` where HA's actions read `url_path`. */
+    /**
+     * The tap as an HA action (src/utils/handleClick.js): `more-info`, `navigate`, `call-service` (`service` +
+     * `service_data`), and `url` (`url`, plus `new_tab` which maps to the panel's navigation). Any other or missing
+     * action does nothing (`none`).
+     */
     fun tapActionJson(): JSONObject {
         val t = tapAction
         val none = JSONObject().put("action", "none")
@@ -75,11 +79,22 @@ internal class MmpConfig(private val raw: JSONObject) {
         // read is null-aware: Android's optString writes JSON null as "null" (#1659).
         val action = text(t.opt("action")) ?: return none
         return when (action) {
-            // handleClick.js:20 and 35: no path, no url, no action.
+            // handleClick.js:20, 27 and 35: missing path, service or url does nothing.
             "navigate" -> text(t.opt("navigation_path"))?.let { JSONObject().put("action", "navigate").put("navigation_path", it) } ?: none
+            "call-service" -> {
+                val rawSvc = text(t.opt("service")) ?: return none
+                val parts = rawSvc.split('.', limit = 3)
+                if (parts.size < 2 || parts[0].isEmpty() || parts[1].isEmpty()) return none
+                // handleClick.js:28-30: `const [domain, service] = actionConfig.service.split('.', 2);`
+                // `const serviceData = { ...actionConfig.service_data };`
+                val out = JSONObject().put("action", "call-service").put("service", "${parts[0]}.${parts[1]}")
+                val data = t.optJSONObject("service_data")
+                out.put("service_data", if (data != null) JSONObject(data.toString()) else JSONObject())
+            }
             "url" -> text(t.opt("url"))?.let { JSONObject().put("action", "url").put("url_path", it) } ?: none
             "more-info" -> JSONObject().put("action", "more-info").also { o -> text(t.opt("entity"))?.let { o.put("entity", it) } }
-            else -> t
+            // handleClick.js has no default branch: unknown actions (e.g. "none", "toggle") are no-ops.
+            else -> none
         }
     }
 

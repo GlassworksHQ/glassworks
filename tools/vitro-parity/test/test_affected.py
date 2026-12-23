@@ -249,7 +249,9 @@ class KotlinTest(unittest.TestCase):
                                                "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
                                                "TileCardModeFeatures.kt:buildAlarmModesFeature",
                                                "TileCardModeFeatures.kt:buildLockCommandsFeature", "VitroEngine.kt:VitroEngine"},
-        ("HaConfirmDialog.kt", "HaConfirmDialog"): {"VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
+        ("HaConfirmDialog.kt", "HaConfirmDialog"): {"TodoItemEditDialog.kt:TodoItemEditDialog",
+                                                     "TodoListCard.kt:TodoListCardView",
+                                                     "VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
     }
 
     def test_who_names_a_tap_only_declaration_is_pinned(self):

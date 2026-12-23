@@ -165,7 +165,7 @@ internal class CalendarFeed(private val ctx: VitroCardContext, private val calen
      */
     fun colorOf(id: String): Int = colors[id]?.let(::parse) ?: HaGraphColors.byIndex(ctx.theme, calendars.lastIndexOf(id).coerceAtLeast(0))
 
-    private fun parse(color: String): Int? = ThemeResolver.parseColor(ctx.theme.vars["$color-color"]) ?: MushroomColors.parse(color, ctx.theme)
+    private fun parse(color: String): Int? = HaStateColor.cssColor(ctx, color)
 
     private companion object {
         /** How long after a refusal it asks again, as the to-do list card does. */

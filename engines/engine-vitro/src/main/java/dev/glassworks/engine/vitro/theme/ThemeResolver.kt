@@ -368,10 +368,6 @@ data class ThemeCatalog(
  * CSS gradients, background URLs, and basic `card-mod-card` container rules) into [ResolvedTheme].
  */
 object ThemeResolver {
-    private val RGBA_PATTERN = Regex("""rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)""", RegexOption.IGNORE_CASE)
-    // Comma-separated CSS rgb() requires all three channels to use the same units.
-    private val RGB_PERCENT_PATTERN = Regex("""rgba?\(\s*([+-]?[\d.]+)%\s*,\s*([+-]?[\d.]+)%\s*,\s*([+-]?[\d.]+)%(?:\s*,\s*([\d.]+%?))?\s*\)""")
-    private val HSLA_PATTERN = Regex("""hsla?\(\s*([\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*[,/]\s*([\d.]+%?))?\s*\)""", RegexOption.IGNORE_CASE)
     private val LINEAR_GRADIENT_PATTERN = Regex("""linear-gradient\(\s*(?:([\d.]+)deg\s*,)?\s*(.+)\)""", RegexOption.IGNORE_CASE)
     private val RADIAL_GRADIENT_PATTERN = Regex("""radial-gradient\(\s*(.+)\)""", RegexOption.IGNORE_CASE)
     // HA's var(--primary-text-color, …) fallback on the root differs from the light theme's own color.
@@ -867,7 +863,7 @@ object ThemeResolver {
         return out.toString()
     }
 
-    /** Parses CSS colors (`#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, named) to Android ARGB. */
+    /** Parses CSS colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, named) to Android ARGB. */
     fun parseColor(raw: String?): Int? {
         val s = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
         NAMED_COLORS[s]?.let { return it }
@@ -898,25 +894,7 @@ object ThemeResolver {
                 else -> null
             }
         }
-        if (s.startsWith("rgb")) {
-            val numeric = RGBA_PATTERN.matchEntire(s)
-            val m = numeric ?: RGB_PERCENT_PATTERN.matchEntire(s) ?: return null
-            fun channel(index: Int): Int? {
-                val value = m.groupValues[index].toDoubleOrNull() ?: return null
-                val scaled = if (numeric == null) value * 255.0 / 100.0 else value
-                return scaled.roundToInt().coerceIn(0, 255)
-            }
-            return argb(parseAlpha(m.groupValues[4]), channel(1) ?: return null, channel(2) ?: return null, channel(3) ?: return null)
-        }
-        HSLA_PATTERN.matchEntire(s)?.let { m ->
-            // A hue too big for a double is no color: its NaN would reach roundToInt.
-            val h = ((m.groupValues[1].toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null) % 360.0 + 360.0) % 360.0
-            val sat = (m.groupValues[2].toDoubleOrNull() ?: return null) / 100.0
-            val light = (m.groupValues[3].toDoubleOrNull() ?: return null) / 100.0
-            val a = parseAlpha(m.groupValues.getOrNull(4))
-            return hslToArgb(a, h, sat.coerceIn(0.0, 1.0), light.coerceIn(0.0, 1.0))
-        }
-        return null
+        return CssColor4.parseFunction(s)
     }
 
     fun parseDimensionDp(raw: String?, defaultDp: Float): Float {
@@ -1206,18 +1184,21 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        val paddingInsets = parseEdgeInsets(
+        val fontSize = prop("font-size")?.let { parseDimensionDp(it, -1f) }?.takeIf { it > 0f }
+        val emFontDp = fontSize ?: CssLength.HA_ROOT_FONT_PX
+        val paddingInsets = CssLength.parseEdgeInsets(
             shorthand = prop("padding"),
             top = prop("padding-top"),
             right = prop("padding-right"),
             bottom = prop("padding-bottom"),
             left = prop("padding-left"),
+            emFontDp = emFontDp,
+            allowAuto = false,
         )
         val padding = paddingInsets?.top
         val gap = (prop("gap") ?: prop("grid-gap") ?: prop("row-gap"))
             ?.let { splitTopLevelSpaces(it).firstOrNull() }
             ?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
-        val fontSize = prop("font-size")?.let { parseDimensionDp(it, -1f) }?.takeIf { it > 0f }
         val fontWeight = prop("font-weight")?.let(::parseFontWeight)
         val fontFamily = prop("font-family")?.replace(Regex("\\s+"), " ")?.trim()
             ?.let { if (it.equals("initial", ignoreCase = true)) INITIAL_FONT_FAMILY else it }
@@ -1276,12 +1257,14 @@ object ThemeResolver {
             textColor = prop("color")?.let(CssColors::parse),
             textAlign = prop("text-align")?.lowercase(Locale.ROOT),
             customProperties = custom,
-            marginInsets = parseEdgeInsets(
+            marginInsets = CssLength.parseEdgeInsets(
                 shorthand = prop("margin"),
                 top = prop("margin-top"),
                 right = prop("margin-right"),
                 bottom = prop("margin-bottom"),
                 left = prop("margin-left"),
+                emFontDp = emFontDp,
+                allowAuto = true,
             ),
             elevationDp = prop("box-shadow")?.let(::parseBoxShadowElevationDp),
             boxShadow = prop("box-shadow"),
@@ -1578,41 +1561,6 @@ object ThemeResolver {
         return false
     }
 
-    private fun parseEdgeInsets(
-        shorthand: String?,
-        top: String?,
-        right: String?,
-        bottom: String?,
-        left: String?,
-    ): EdgeInsetsDp? {
-        val base = shorthand?.let { raw ->
-            // Positions name the sides, so one value Vitro can't take (a percentage, a negative length) rejects the
-            // whole shorthand instead of shifting the others; `auto` keeps its place as 0.
-            val vals = splitTopLevelSpaces(raw).map { tok ->
-                if (tok.trim().equals("auto", ignoreCase = true)) 0f
-                else parseDimensionDp(tok, -1f).takeIf { v -> v >= 0f } ?: return@let null
-            }
-            when (vals.size) {
-                0 -> null
-                1 -> EdgeInsetsDp(vals[0], vals[0], vals[0], vals[0])
-                2 -> EdgeInsetsDp(vals[1], vals[0], vals[1], vals[0])
-                3 -> EdgeInsetsDp(vals[1], vals[0], vals[1], vals[2])
-                else -> EdgeInsetsDp(vals[3], vals[0], vals[1], vals[2])
-            }
-        }
-        val t = top?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
-        val r = right?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
-        val b = bottom?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
-        val l = left?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
-        if (base == null && t == null && r == null && b == null && l == null) return null
-        return EdgeInsetsDp(
-            left = l ?: base?.left ?: 0f,
-            top = t ?: base?.top ?: 0f,
-            right = r ?: base?.right ?: 0f,
-            bottom = b ?: base?.bottom ?: 0f,
-        )
-    }
-
     internal fun parseFontWeight(raw: String): Int? = when (raw.trim().lowercase(Locale.ROOT)) {
         "thin" -> 100
         "light", "lighter" -> 300
@@ -1673,29 +1621,8 @@ object ThemeResolver {
         return out
     }
 
-    private fun parseAlpha(raw: String?): Int {
-        if (raw.isNullOrBlank()) return 255
-        val v = if (raw.endsWith("%")) (raw.dropLast(1).toDoubleOrNull() ?: 100.0) / 100.0 else raw.toDoubleOrNull() ?: 1.0
-        return (v.coerceIn(0.0, 1.0) * 255.0).roundToInt()
-    }
-
     private fun argb(a: Int, r: Int, g: Int, b: Int): Int =
         ((a and 0xFF) shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
-
-    private fun hslToArgb(a: Int, h: Double, s: Double, l: Double): Int {
-        val c = (1.0 - abs(2.0 * l - 1.0)) * s
-        val x = c * (1.0 - abs((h / 60.0) % 2.0 - 1.0))
-        val m = l - c / 2.0
-        val (r1, g1, b1) = when {
-            h < 60 -> Triple(c, x, 0.0)
-            h < 120 -> Triple(x, c, 0.0)
-            h < 180 -> Triple(0.0, c, x)
-            h < 240 -> Triple(0.0, x, c)
-            h < 300 -> Triple(x, 0.0, c)
-            else -> Triple(c, 0.0, x)
-        }
-        return argb(a, ((r1 + m) * 255).roundToInt(), ((g1 + m) * 255).roundToInt(), ((b1 + m) * 255).roundToInt())
-    }
 
     private fun splitTopLevelCommas(s: String): List<String> {
         val out = ArrayList<String>()
