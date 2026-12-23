@@ -263,8 +263,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 var loadingMediaUrl: String? = null
                 observe(mediaImageEntity) { s ->
                     val target = MediaSourceResolver.imageEntityUrl(mediaImageEntity, s)
-                        ?: if (s == null && !ctx.store.isMissing(mediaImageEntity) && shownMediaUrl == null && loadingMediaUrl == null) {
-                            staticImage
+                        ?: if (s == null && !ctx.store.isMissing(mediaImageEntity)) {
+                            if (shownMediaUrl == null && loadingMediaUrl == null) staticImage else return@observe
                         } else {
                             ++mediaGen
                             loadingMediaUrl = null

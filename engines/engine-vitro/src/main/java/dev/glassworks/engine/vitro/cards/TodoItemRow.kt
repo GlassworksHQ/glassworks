@@ -13,10 +13,10 @@ import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.jsDateMs
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
@@ -56,7 +56,7 @@ internal fun todoDueMs(raw: String?): Long? {
             set(Calendar.MILLISECOND, 999)
         }.timeInMillis
     } else {
-        (EntityStore.parseTimestamp(raw) * 1000).toLong().takeIf { it > 0 }
+        jsDateMs(raw)
     }
 }
 
