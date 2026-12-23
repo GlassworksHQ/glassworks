@@ -58,6 +58,9 @@ internal class IdleBlock(
     /** The reason last given, while nothing shows. */
     private var said: ViewProblem? = null
     private var unfollow: (() -> Unit)? = null
+
+    /** The entities of a new version that waits for its states: they take [unfollow]'s place once it's built. */
+    private var coming: (() -> Unit)? = null
     private val endings = ArrayList<() -> Unit>()
     private var closed = false
 
@@ -65,6 +68,9 @@ internal class IdleBlock(
     private var reading = 0
     private val readAgain = Runnable { read() }
     private val away = Runnable { gone(ViewProblem.OFFLINE) }
+
+    /** The connection is down, and [away] counts from the moment it went: each failed try to come back says so again. */
+    private var down = false
 
     fun open() {
         page.session?.let { session ->
@@ -82,9 +88,15 @@ internal class IdleBlock(
     }
 
     private fun connection(up: Boolean) {
-        page.mainHandler.removeCallbacks(away)
-        // What changed while it was down was never heard of.
-        if (up) soon() else if (shown != null) page.mainHandler.postDelayed(away, AWAY_MS)
+        if (up) {
+            down = false
+            page.mainHandler.removeCallbacks(away)
+            soon() // what changed while it was down was never heard of
+        } else if (!down) {
+            down = true
+            // Also while nothing shows yet: a view that waits for its states is built with the ones it has.
+            page.mainHandler.postDelayed(away, AWAY_MS)
+        }
     }
 
     /** One read for a burst of changes, after the page has heard of them too: it knows who may open what. */
@@ -117,7 +129,10 @@ internal class IdleBlock(
                     refused == "config_not_found" -> gone(if (block.dashboard == null) ViewProblem.GENERATED else ViewProblem.MISSING)
                     ok || refused == "unauthorized" -> gone(ViewProblem.MISSING)
                     // Home Assistant still starting, or gone, which [connection] tells.
-                    else -> if (shown == null) gone(ViewProblem.OFFLINE)
+                    else -> if (shown == null) gone(ViewProblem.OFFLINE) else {
+                        dropComing()
+                        page.mainHandler.postDelayed(readAgain, AGAIN_MS)
+                    }
                 }
             }
         }
@@ -132,8 +147,8 @@ internal class IdleBlock(
             if (block.view == null) it.visibleTo(page.currentUserId()) else it.path == block.view || block.view == index.toString()
         }?.let(::drawn) ?: return gone(ViewProblem.MISSING)
         problem(view)?.let { return gone(it) }
-        if (shown?.from == view.raw.toString()) return
-        follow(view)
+        // As it is already: a newer version that was still waiting was taken back.
+        if (shown?.from == view.raw.toString()) dropComing() else follow(view)
     }
 
     /** [view] with only what the block draws of it, so that what's checked and followed is what's built. */
@@ -155,9 +170,9 @@ internal class IdleBlock(
         val session = page.session ?: return gone(ViewProblem.OFFLINE)
         val mine = reading
         val ids = CardRouter.referencedEntities(view)
-        val before = unfollow
-        unfollow = session.followWhile(ids)
-        before?.invoke()
+        val follows = session.followWhile(ids)
+        dropComing()
+        coming = follows
         session.loadDisplay(ids)
         var waited = 0L
         fun check() {
@@ -169,11 +184,19 @@ internal class IdleBlock(
             }
             val last = shown
             val made = build(view) ?: return gone(ViewProblem.NEEDS_WEB)
+            unfollow?.invoke()
+            unfollow = coming
+            coming = null
             said = null
             done(made, null)
             last?.let(::release)
         }
         check()
+    }
+
+    private fun dropComing() {
+        coming?.invoke()
+        coming = null
     }
 
     private fun build(view: ViewConfig): View? {
@@ -238,6 +261,7 @@ internal class IdleBlock(
         reading++
         val last = shown
         shown = null
+        dropComing()
         unfollow?.invoke()
         unfollow = null
         if (last == null && said == problem) return
@@ -262,6 +286,7 @@ internal class IdleBlock(
         page.mainHandler.removeCallbacks(away)
         page.mainHandler.removeCallbacks(readAgain)
         endings.forEach { it() }
+        dropComing()
         unfollow?.invoke()
         shown?.let(::release)
         shown = null
@@ -276,6 +301,9 @@ internal class IdleBlock(
         /** How long Home Assistant may be away before what shows is too old to trust: a restart of the Wi-Fi is no reason to blink. */
         const val AWAY_MS = 15_000L
         private const val SOON_MS = 500L
+
+        /** How soon it asks again when Home Assistant couldn't say what a view that's up looks like now. */
+        private const val AGAIN_MS = 5_000L
 
         /** The default dashboard's name in Home Assistant's events: `lovelace` or none. */
         private fun named(path: String?): String = path?.takeIf { it.isNotEmpty() } ?: "lovelace"

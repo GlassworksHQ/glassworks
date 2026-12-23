@@ -53,6 +53,8 @@ internal class IdleView(private val prefs: KioskPrefs, private val page: PanelEx
                     shown = null
                     if (view != null) {
                         shown = view
+                        // TalkBack stops at the view too, and its double tap closes the screensaver there as anywhere.
+                        view.setOnClickListener { layer.performClick() }
                         // The block has room of its own round the cards.
                         val width = if (at == SaverView.At.FULL) -1 else ((block.widthDp + 2 * INSET_DP) * dp).toInt()
                         layer.addView(view, FrameLayout.LayoutParams(width, WRAP_CONTENT, at.gravity))

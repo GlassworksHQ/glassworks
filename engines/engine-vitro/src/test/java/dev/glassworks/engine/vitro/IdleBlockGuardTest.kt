@@ -206,6 +206,42 @@ class IdleBlockGuardTest {
         assertEquals(1, over.times)
     }
 
+    /** The connection goes while the view waits for its states: it's built with none, and must not stay. */
+    @Test
+    fun aConnectionLostWhileItWaitsIsTimedToo() {
+        server.holdEntitySnapshot = true
+        val said = ArrayList<Pair<View?, ViewProblem?>>()
+        page.openBlock(ViewBlock("idle", "idle", 360, true)) { v, p -> said += v to p }
+        wait("it follows its entities") { server.commands("subscribe_entities").any { "light.desk" in it.toString() } }
+        server.refuseConnections = true
+        server.dropConnection()
+        wait("it goes") { said.lastOrNull()?.second == ViewProblem.OFFLINE }
+        assertNull(said.last().first)
+        val times = said.size
+        later(60_000)
+        assertEquals("and nothing comes after it", times, said.size)
+    }
+
+    /** An edit taken back while its new version still waits for states: the view that's up keeps following its own. */
+    @Test
+    fun anUndoneEditLeavesTheViewLive() {
+        val over = Over()
+        val before = over.shown
+        server.holdEntitySnapshot = true
+        server.dashboardConfigs += "idle" to idle("""{"type": "entities", "entities": ["sensor.attic"]}""")
+        changed("lovelace_updated", JSONObject().put("url_path", "idle"))
+        wait("the new version waits") { server.commands("subscribe_entities").any { "sensor.attic" in it.toString() } }
+        server.dashboardConfigs += "idle" to idle(lamp, garden)
+        changed("lovelace_updated", JSONObject().put("url_path", "idle"))
+        later(700)
+        Thread.sleep(50)
+        later(5_000)
+        assertTrue("the same view", over.shown === before)
+        val store = ((page.view as ViewGroup).getChildAt(0) as dev.glassworks.engine.vitro.ui.VitroView).store
+        assertNotNull("its entities are still followed", store["sensor.garden"])
+        assertNotNull(store["light.desk"])
+    }
+
     /** Home Assistant says it changed something, to everyone who listens for that on the newest connection. */
     private fun changed(event: String, data: JSONObject = JSONObject()) {
         val s = server.sockets.last()
