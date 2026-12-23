@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -617,8 +618,8 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
                 c.layout(0, 0, w, h)
                 continue
             }
-            val cx = if (p.xPx.isNaN()) p.xFrac * w else p.xPx
-            val cy = if (p.yPx.isNaN()) p.yFrac * h else p.yPx
+            val cx = if (p.xPx.isNaN()) percentOf(w, p.xFrac, dp) else p.xPx
+            val cy = if (p.yPx.isNaN()) percentOf(h, p.yFrac, dp) else p.yPx
             val tr = p.transform
             if (tr == null) {
                 val l = (cx - c.measuredWidth / 2f).roundToInt()
@@ -636,6 +637,15 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
                 c.scaleY = r.scaleY
             }
         }
+    }
+
+    /**
+     * `left: 70%` of [px], cut down to an app unit as Gecko cuts it: 70% of 745 px is a hair under 521.5 (0.7 has no exact
+     * float), so a 36 px icon there starts at 503, not 504.
+     */
+    private fun percentOf(px: Int, fraction: Float, dp: Float): Float {
+        val per = GeckoTextCut.appUnitsPerDevPx(dp)
+        return (kotlin.math.floor(px.toDouble() * per * fraction) / per).toFloat()
     }
 
     /** Whose touch it is, for the elements HA routes ([PictureElementsTouch]). */

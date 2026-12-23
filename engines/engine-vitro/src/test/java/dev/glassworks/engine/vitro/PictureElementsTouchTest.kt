@@ -105,6 +105,20 @@ class PictureElementsTouchTest {
     }
 
     @Test
+    @Config(qualifiers = "hdpi")
+    fun aPercentageOnAHalfPixelRoundsAsGeckoDoes() {
+        // HA's own render of picture-elements-state-label, 498 CSS px wide: the floorplan is 745 px.
+        val card = card(listOf("70%", "30%", "50%").joinToString(",") {
+            """{"type": "state-label", "entity": "light.missing", "style": {"left": "$it", "top": "$it"}}"""
+        })
+        val floor = floor(card)
+        floor.measure(View.MeasureSpec.makeMeasureSpec(745, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(745, View.MeasureSpec.EXACTLY))
+        floor.layout(0, 0, 745, 745)
+        val icons = (0 until floor.childCount).map { floor.getChildAt(it) }.filter { it.width == 36 }
+        assertEquals(listOf(503 to 503, 206 to 206, 355 to 355), icons.map { it.left to it.top })
+    }
+
+    @Test
     fun aTapBetweenTwoIconsGoesToTheNearer() {
         val card = card(twoIcons)
         assertEquals(listOf("light.a"), touch(card, 122f, 60f))
