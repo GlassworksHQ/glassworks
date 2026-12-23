@@ -667,4 +667,97 @@ class BubbleCardTest {
     private companion object {
         const val NOW = 1_794_499_680_000L
     }
+
+    // ---- the audit of the merged cards (#3791 to #3796)
+
+    private fun laid(json: String, view: String? = "sections", width: Int = 300): BubbleCardView {
+        val st = store(entity("switch.fan", "on", "friendly_name" to "Fan", "power" to 5), entity("light.hall", "on", "friendly_name" to "Tom &amp; <i>Jerry</i>", "brightness" to 128), entity("sensor.long", "Waiting for the washing machine to finish its last rinse", "friendly_name" to "Philips Hue white and color ambiance downlight in the upstairs hallway"))
+        return BubbleCardView(context(st).apply { viewType = view }, card("""{"type": "custom:bubble-card", $json}""")).also {
+            ShadowLooper.idleMainLooper()
+            it.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            it.layout(0, 0, it.measuredWidth, it.measuredHeight)
+        }
+    }
+    private fun BubbleCardView.lines() = dev.glassworks.engine.vitro.parity.ParityViews.all(this).filterIsInstance<dev.glassworks.engine.vitro.cards.BubbleTextLine>().filter { it.isShown || it.visibility == View.VISIBLE }
+    private fun BubbleCardView.says() = lines().map { it.wholeText.toString() }
+    private fun BubbleCardView.rect(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }
+
+    /** A blank option is one that isn't there (`config.show_state ?? stateButton`). */
+    @Test
+    fun aBlankOptionIsNotSet() {
+        val button = """"card_type": "button", "entity": "switch.fan""""
+        assertEquals(listOf("Fan", "On"), laid("""$button, "button_type": "state", "show_state": null""").says())
+        assertEquals(listOf("Fan", "On"), laid("""$button, "button_type": "state", "show_attribute": null""").says())
+        assertEquals(listOf("Fan", "On • 5"), laid("""$button, "button_type": "state", "show_attribute": null, "attribute": "power"""").says())
+        assertEquals(listOf("Fan"), laid("""$button, "show_state": null""").says())
+        laid("""$button, "button_type": null""").buttonTarget!!.performClick()
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("a blank button_type is a switch", 1, calls.size)
+    }
+
+    /** `getIcon` has nothing for a button without an entity and an icon. */
+    @Test
+    fun aNameButtonWithoutAnIconHasAnEmptyCircle() {
+        fun icon(more: String) = (laid(""""card_type": "button", "button_type": "name", "name": "Hello"$more""").iconTargetOrCircle() as android.view.ViewGroup).getChildAt(0)
+        assertEquals(View.INVISIBLE, icon("").visibility)
+        assertEquals(View.VISIBLE, icon(""", "icon": "mdi:sofa"""").visibility)
+        assertEquals(View.VISIBLE, icon(""", "entity": "switch.fan"""").visibility)
+    }
+    private fun BubbleCardView.iconTargetOrCircle(): View = (lines().first().parent.parent as android.view.ViewGroup).getChildAt(0)
+
+    /** `setLayout`: sub-buttons along the bottom make a card large, but for a `card_layout` that is one of the others. */
+    @Test
+    @Config(qualifiers = "mdpi")
+    fun subButtonsAlongTheBottomMakeACardLarge() {
+        val bottom = """, "sub_button": {"bottom": [{"icon": "mdi:cog"}]}"""
+        for ((view, layout, high) in listOf(
+            Triple("masonry", "", 56), Triple(null, "", 56), Triple("masonry", """, "card_layout": "normal"""", 56), Triple("sections", """, "card_layout": "normal"""", 56),
+        )) {
+            assertEquals("$view $layout", high, laid(""""card_type": "button", "entity": "switch.fan"$layout$bottom""", view).height)
+        }
+        assertEquals("without any", 50, laid(""""card_type": "button", "entity": "switch.fan"""", "masonry").height)
+        assertEquals(50, laid(""""card_type": "button", "entity": "switch.fan", "card_layout": "normal", "sub_button": [{"icon": "mdi:cog"}]""").height)
+    }
+
+    /** `.fixed-top .bubble-content-container { overflow: hidden }`: the icon gives way to the sub-buttons, never the other way round. */
+    @Test
+    @Config(qualifiers = "mdpi")
+    fun onANarrowCardWithSubButtonsAlongTheBottomTheIconGivesWay() {
+        val one = """{"icon": "mdi:fan"}"""
+        val v = laid(""""card_type": "button", "entity": "switch.fan", "rows": 2, "sub_button": {"main": [$one, $one, $one], "bottom": [$one]}""", width = 156)
+        assertEquals(listOf(24, 68, 112), v.subLayer!!.atEnd.map { v.rect(it).left })
+        assertTrue("and is cut", (v.iconTargetOrCircle().parent as android.view.ViewGroup).clipToPadding)
+        val plain = laid(""""card_type": "button", "entity": "switch.fan", "sub_button": [$one, $one, $one]""", width = 156)
+        assertEquals("without any there, the icon stays", listOf(68, 112, 156), plain.subLayer!!.atEnd.map { plain.rect(it).left })
+        assertFalse((plain.iconTargetOrCircle().parent as android.view.ViewGroup).clipToPadding)
+    }
+
+    /** `.bubble-name-container { justify-content: center }`: what doesn't fit is cut at both ends alike. */
+    @Test
+    @Config(qualifiers = "mdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aNameAndAStateThatWrapStayInTheMiddle() {
+        val long = """"card_type": "button", "button_type": "state", "entity": "sensor.long", "scrolling_effect": false"""
+        for ((more, height) in listOf("" to 56, """, "card_layout": "normal"""" to 50)) {
+            val v = laid(long + more, width = 217)
+            val (name, state) = v.lines().map { v.rect(it) }
+            assertEquals("two lines of 18 px each", 36 to 36, name.height() to state.height())
+            assertEquals(height / 2 - 36, name.top)
+            assertEquals(height / 2 + 36, state.bottom)
+        }
+        // With sub-buttons along the bottom the row grows from the top, and the icon stays in its middle.
+        val pinned = laid("""$long, "rows": 2, "sub_button": {"bottom": [{"icon": "mdi:cog"}]}""", width = 217)
+        assertEquals(1, pinned.rect(pinned.lines().first()).top)
+        assertEquals(1 + 36, pinned.rect(pinned.iconTargetOrCircle()).centerY())
+    }
+
+    /** Bubble writes a name as HTML: what a character stands for shows as it, and a tag is a web card's (#3796). */
+    @Test
+    fun aNameSaysWhatItsCharactersStandFor() {
+        fun name(json: String) = laid(json).says().first()
+        assertEquals("Tom & Jerry <3", name(""""card_type": "button", "entity": "switch.fan", "name": "Tom &amp; Jerry &lt;3""""))
+        assertEquals("Tom & Jerry", name(""""card_type": "button", "entity": "switch.fan", "name": "Tom & Jerry""""))
+        assertEquals("Home Assistant's own is plain text", "Tom &amp; <i>Jerry</i>", name(""""card_type": "button", "entity": "light.hall""""))
+        assertEquals("A & B", (laid(""""card_type": "button", "entity": "switch.fan", "sub_button": [{"name": "A &amp; B", "show_name": true}]""").says()).last())
+    }
 }

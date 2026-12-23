@@ -89,6 +89,13 @@ class BubbleSliderTest {
         putLocal(EntityState("input_number.target", "13", mapOf("friendly_name" to "Target", "min" to 0, "max" to 70, "step" to 1)))
         putLocal(EntityState("sensor.battery", "40", mapOf("friendly_name" to "Battery", "unit_of_measurement" to "%")))
     }
+    /** What Home Assistant answers a call with, by its service; null: nothing yet. It comes on the socket's thread. */
+    private val waiting = ArrayList<Pair<String, (Boolean) -> Unit>>()
+    private fun answer(service: String, ok: Boolean) {
+        val (_, done) = waiting.single { it.first == service }.also(waiting::remove)
+        Thread { done(ok) }.apply { start(); join() }
+        ShadowLooper.idleMainLooper()
+    }
     private var scrolls = false
     private lateinit var scroller: ScrollView
 
@@ -96,6 +103,7 @@ class BubbleSliderTest {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> did += "$d.$s ${data?.apply { remove("entity_id") }}" },
+            callServiceThen = { d, s, data, _, done -> did += "$d.$s ${data?.apply { remove("entity_id") }}"; waiting += s to done },
             navigate = { did += "to $it" }, openMoreInfo = { did += "info $it" }, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
         val card = BubbleCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "$entity"$more}""")))
@@ -142,6 +150,60 @@ class BubbleSliderTest {
         s.send(MotionEvent.ACTION_DOWN, 300f); pass(60); s.send(MotionEvent.ACTION_UP, 300f); pass(500)
         assertEquals(1, did.size)
         assertTrue(did.toString(), "toggle" in did.single() || "turn_off" in did.single())
+    }
+
+    /** On purpose: Bubble leaves a slider where the finger did (#3799's PR). */
+    @Test fun aSliderGoesBackWhenHomeAssistantRefusesOrSaysNothing() {
+        for (more in listOf("", """, "tap_to_slide": true""")) {
+            val s = show(more)
+            s.slide(200f, 375f)
+            answer("turn_on", ok = false); pass(600)
+            assertEquals("refused$more", 50.2f, s.track.at, 0.1f)
+            s.slide(200f, 375f)
+            answer("turn_on", ok = true); pass(600)
+            assertEquals("taken, and its new state is on its way", 75f, s.track.at, 0.1f)
+            pass(5_000L); pass(600)
+            assertEquals("nothing changed", 50.2f, s.track.at, 0.1f)
+            // An earlier one's no doesn't count once another is on its way, nor while a finger is on it.
+            s.slide(200f, 375f); val first = waiting.removeAt(0)
+            s.slide(200f, 250f)
+            first.second(false); pass(600)
+            assertEquals(50f, s.track.at, 0.1f)
+            s.send(MotionEvent.ACTION_DOWN, 200f); for (x in listOf(240f, 300f, 400f)) { pass(16); s.send(MotionEvent.ACTION_MOVE, x) }
+            answer("turn_on", ok = false); pass(5_000L)
+            assertEquals(80f, s.track.at, 0.1f)
+            s.send(MotionEvent.ACTION_CANCEL, 400f); pass(600)
+            did.clear(); waiting.clear()
+        }
+        // A color slider's cursor too.
+        val s = show(""", "light_slider_type": "hue"""")
+        s.slide(100f, 250f); answer("turn_on", ok = false); pass(600)
+        assertEquals(0f, s.track.at, 0.1f)
+    }
+
+    /** `updateEntity`: a climate that is off gets its temperature once it's on (#3799). */
+    @Test fun aClimateThatIsOffIsTurnedOnFirst() {
+        store.putLocal(EntityState("climate.hall", "off", mapOf("friendly_name" to "Hall", "temperature" to 20, "min_temp" to 10, "max_temp" to 30)))
+        val s = show(entity = "climate.hall")
+        s.slide(200f, 250f)
+        assertEquals("one thing at a time", listOf("climate.turn_on {}"), did)
+        // Another slide before the answer: only the last value counts, and it isn't turned on twice.
+        s.slide(200f, 375f)
+        assertEquals(1, did.size)
+        answer("turn_on", ok = true)
+        assertEquals(listOf("climate.turn_on {}", """climate.set_temperature {"temperature":25}"""), did)
+        answer("set_temperature", ok = true)
+        did.clear()
+        // Refused: no temperature, and the slider goes back.
+        s.slide(200f, 250f); answer("turn_on", ok = false); pass(600)
+        assertEquals(listOf("climate.turn_on {}"), did)
+        assertEquals(0f, s.track.at, 0.1f)
+        did.clear()
+        // No answer in time is no yes, even when one comes later.
+        s.slide(200f, 250f); pass(5_000L + 600)
+        assertEquals(0f, s.track.at, 0.1f)
+        answer("turn_on", ok = true)
+        assertEquals(listOf("climate.turn_on {}"), did)
     }
 
     @Test fun aHeldPressSlidesAndShowsTheNumber() {

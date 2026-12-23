@@ -197,6 +197,31 @@ class PopUpHostTest {
         assertTrue("scrolled away from its top", vv.popUps.sheet != null)
     }
 
+    /** `handleTouchMove`: only a touch that starts downward is the sheet's, whatever it does after. */
+    @Test fun aTouchThatStartsSidewaysOrUpNeverMovesIt() {
+        show(dashboard(new(tile("Inside"))))
+        follow("#kitchen")
+        val s = sheet().shell
+        val x = s.left + 60f; val y = s.top + 60f
+        fun draw(vararg to: Triple<Float, Float, Long>): Float {
+            fun send(action: Int, dx: Float, dy: Float, at: Long) = MotionEvent.obtain(1_000, 1_000 + at, action, x + dx, y + dy, 0).let { vv.dispatchTouchEvent(it); it.recycle() }
+            send(MotionEvent.ACTION_DOWN, 0f, 0f, 0)
+            for ((dx, dy, at) in to) send(MotionEvent.ACTION_MOVE, dx, dy, at)
+            val moved = s.translationY
+            val (dx, dy, at) = to.last()
+            send(MotionEvent.ACTION_UP, dx, dy, at + 5)
+            settle()
+            return moved
+        }
+        assertEquals("sideways, and down a little on the way", 0f, draw(Triple(60f, 5f, 30), Triple(150f, 15f, 60), Triple(260f, 52f, 95)))
+        assertEquals("sideways, then well down", 0f, draw(Triple(40f, 10f, 30), Triple(60f, 120f, 60), Triple(60f, 250f, 95)))
+        assertEquals("up, then down", 0f, draw(Triple(0f, -20f, 30), Triple(0f, 90f, 60), Triple(0f, 200f, 95)))
+        assertTrue("still open", vv.popUps.sheet != null)
+        // A finger that trembles as it lands hasn't started anywhere yet.
+        assertTrue("down, and a little sideways", draw(Triple(2f, 0f, 10), Triple(12f, 40f, 30), Triple(30f, 200f, 95)) > 0f)
+        assertNull(vv.popUps.sheet)
+    }
+
     @Test fun anotherViewClosesItAndComingBackDoesNotOpenIt() {
         show(dashboard(new(tile("Inside"))))
         follow("#kitchen")
