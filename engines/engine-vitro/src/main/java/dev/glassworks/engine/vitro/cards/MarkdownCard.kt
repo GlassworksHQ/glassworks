@@ -12,10 +12,14 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.bindHaActions
+import dev.glassworks.engine.vitro.ui.hasConfiguredAction
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import kotlin.math.roundToInt
@@ -94,6 +98,20 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         host.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         column.addView(host, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        // hui-markdown-card: interactive whenever any action is configured and not `none` (#3354). Links inside the
+        // rendered text take gestures that start on a link ([MdLinkSpan.Touch]), so tapping, double-tapping, or
+        // long-pressing a link never triggers the card's own actions.
+        val interactive = hasConfiguredAction(config.raw, "tap_action") ||
+            hasConfiguredAction(config.raw, "hold_action") ||
+            hasConfiguredAction(config.raw, "double_tap_action")
+        if (interactive) {
+            bindHaActions(ctx, config.raw, config.entity, defaultTap = "none", defaultHold = "none")
+            isClickable = true
+            isFocusable = true
+            applyHaRipple(this, if (textOnly) 0f else ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+            VitroAccess.role(this, A11yRole.BUTTON)
+        }
 
         val cardMod = config.raw.optJSONObject("card_mod")
         ThemeResolver.cardStyle(config.raw, ctx.theme.vars)?.takeIf { !isTemplate(it) }?.let { css ->

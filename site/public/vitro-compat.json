@@ -1053,18 +1053,6 @@
           }
         }
       },
-      "noAction": {
-        "by": "action",
-        "default": "none",
-        "why": "Vitro doesn't run this action on this card",
-        "cases": {
-          "none": {
-            "keys": {
-              "action": "any"
-            }
-          }
-        }
-      },
       "miniGraphAction": {
         "by": "action",
         "default": "more-info",
@@ -1302,8 +1290,43 @@
         "list": "text",
         "note": "HA 2026.12 hui-generic-entity-row passes secondary_info straight to state-display after migrateSecondaryInfoConfig: legacy values, last_changed/last_updated/last_triggered, name parts (area_name, device_name, parent_device_name, floor_name), attribute names, empty string/list, and lists of them. device_class is the integration's translated name for the class (computeAttributeValueDisplay), as HaStateDisplay writes it."
       },
+      "timeFormat": {
+        "anyOf": [
+          {
+            "values": [
+              "relative",
+              "total",
+              "date",
+              "time",
+              "datetime"
+            ]
+          },
+          {
+            "keys": {
+              "type": {
+                "values": [
+                  "relative",
+                  "total",
+                  "date",
+                  "time",
+                  "datetime"
+                ]
+              },
+              "style": {
+                "values": [
+                  "short",
+                  "long"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        ],
+        "why": "a timestamp format Home Assistant doesn't have"
+      },
       "rowTimeFormat": {
-        "why": "a timestamp format Home Assistant doesn't have",
         "anyOf": [
           "@timeFormat",
           {
@@ -1311,7 +1334,8 @@
               ""
             ]
           }
-        ]
+        ],
+        "why": "a timestamp format Home Assistant doesn't have"
       },
       "plainRow": {
         "keys": {
@@ -1631,6 +1655,26 @@
           }
         ]
       },
+      "badgeColor": {
+        "anyOf": [
+          "@cssColor",
+          {
+            "values": [
+              "state",
+              "none",
+              "",
+              "light-grey",
+              "dark-grey",
+              "primary-text",
+              "secondary-text"
+            ]
+          },
+          {
+            "pattern": "^var\\(--(primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled)-color\\)$"
+          }
+        ],
+        "why": "a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default"
+      },
       "glanceEntity": {
         "anyOf": [
           "@stateEntity",
@@ -1811,6 +1855,180 @@
         "pattern": "^(?!(device_name|parent_device_name|floor_name)$)[\\s\\S]+$",
         "why": "Vitro doesn't show a device's or a floor's name as a state",
         "note": "HA's state-display (frontend 20261125.1): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), or any attribute formatted by formatEntityAttributeValue. The area's name (`area_name`: HaEntityName's area, the entity's own, else its device's, else its parent device's) is drawn, and device_class as the integration's name for the class; the other name contents aren't"
+      },
+      "humidifierFeature": {
+        "by": "type",
+        "why": "a card feature Vitro doesn't draw as HA does",
+        "note": "hui-card-features on the humidifier card (frontend 20261125.5): the types that draw something for a humidifier. Every other type goes to HA's frontend",
+        "cases": {
+          "humidifier-toggle": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "humidifier-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
+              }
+            }
+          },
+          "target-humidity": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "slider",
+                  "buttons"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "thermostatFeature": {
+        "by": "type",
+        "why": "a card feature Vitro doesn't draw as HA does",
+        "note": "hui-card-features on the thermostat card (frontend 20261125.5): the types that draw something for a climate or a water heater. Every other type goes to HA's frontend",
+        "cases": {
+          "climate-hvac-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "icons",
+                  "dropdown"
+                ]
+              },
+              "hvac_modes": {
+                "list": {
+                  "values": [
+                    "auto",
+                    "heat_cool",
+                    "heat",
+                    "cool",
+                    "dry",
+                    "fan_only",
+                    "off"
+                  ]
+                },
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
+              }
+            }
+          },
+          "climate-fan-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "fan_modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
+              }
+            }
+          },
+          "climate-preset-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "preset_modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
+              }
+            }
+          },
+          "climate-swing-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "swing_modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
+              }
+            }
+          },
+          "climate-swing-horizontal-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "swing_horizontal_modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
+              }
+            }
+          },
+          "water-heater-operation-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "icons",
+                  "dropdown"
+                ]
+              },
+              "operation_modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
+              }
+            }
+          },
+          "target-temperature": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "buttons",
+                  "slider"
+                ]
+              }
+            }
+          },
+          "target-humidity": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "slider",
+                  "buttons"
+                ]
+              }
+            }
+          }
+        }
       },
       "tileFeature": {
         "by": "type",
@@ -2096,39 +2314,48 @@
       },
       "filterEntity": {
         "anyOf": [
-          "@rowEntity",
-          "@plainRow"
-        ]
+          {
+            "entity": [
+              "*"
+            ]
+          },
+          {
+            "keys": {
+              "state_filter": {
+                "list": "@stateFilter"
+              },
+              "conditions": {
+                "list": "@filterCondition"
+              }
+            },
+            "others": "any"
+          }
+        ],
+        "note": "Each entity-filter entry's own state_filter / conditions are checked here; its remaining row keys are stripped of those two and validated against the inner card's own NativeOptions via CardRouter.producedCards"
       },
       "filterCondition": {
         "by": "condition",
         "default": "state",
-        "why": "only state and numeric_state conditions on the row's own entity are drawn",
-        "note": "hui-entity-filter-card aims each entity-less state or numeric_state condition at the row's entity (addEntityToCondition) and checks them with checkConditionsMet; EntitiesCardView's filter does the same. One that names another entity, or a value that names one, would need that entity's changes too",
+        "why": "only state, numeric_state and logical conditions are drawn in entity-filter",
+        "note": "hui-entity-filter-card aims each entity-less state or numeric_state condition at the row's entity (addEntityToCondition) and re-evaluates on changes to every entity referenced by the conditions (extractConditionEntityIds)",
         "cases": {
           "state": {
             "keys": {
               "condition": "any",
-              "state": "@filterConditionValue",
-              "state_not": "@filterConditionValue",
+              "entity": "any",
+              "entity_id": "any",
+              "state": "any",
+              "state_not": "any",
               "attribute": "text"
             }
           },
           "numeric_state": {
             "keys": {
               "condition": "any",
-              "above": {
-                "range": [
-                  null,
-                  null
-                ]
-              },
-              "below": {
-                "range": [
-                  null,
-                  null
-                ]
-              },
+              "entity": "any",
+              "entity_id": "any",
+              "above": "any",
+              "below": "any",
               "attribute": "text"
             }
           },
@@ -2158,30 +2385,75 @@
           }
         }
       },
-      "filterConditionValue": {
-        "list": {
-          "pattern": "^(?!\\w+\\.\\w+$)",
-          "why": "a value that is an entity id also matches that entity's state"
-        }
-      },
       "stateFilter": {
         "anyOf": [
-          {
-            "pattern": "^(?!\\s*[-+]?(\\.?\\d|Infinity))",
-            "why": "a number compares as a number in HA; Vitro compares the text"
-          },
+          "text",
           {
             "by": "operator",
             "default": "(unset)",
-            "why": "Vitro compares the state with the value only: other operators and attributes aren't evaluated",
+            "why": "only HA's evaluateStateFilter operators are drawn",
             "cases": {
               "==": {
                 "keys": {
                   "operator": "any",
-                  "value": {
-                    "pattern": "^(?!\\s*[-+]?(\\.?\\d|Infinity))",
-                    "why": "a number compares as a number in HA"
-                  }
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "!=": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "<=": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "<": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              ">=": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              ">": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "in": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "not in": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "regex": {
+                "keys": {
+                  "operator": "any",
+                  "value": "text",
+                  "attribute": "text"
                 }
               }
             }
@@ -2191,28 +2463,60 @@
       "filterCard": {
         "by": "type",
         "default": "entities",
-        "why": "Vitro draws the filtered entities as an entities card only",
+        "why": "entity-filter passes an entities list to its inner card, which Vitro draws only for cards that take entities",
+        "note": "Each listed card type accepts `entities`; its own options and stripped entities are validated via CardRouter.producedCards. Stacks and grids (which take `cards`, and in a panel view receive layout forwarding) stay on HA's frontend",
         "cases": {
           "entities": {
-            "keys": {
-              "type": "any",
-              "title": "text",
-              "show_header_toggle": {
-                "values": [
-                  false
-                ]
-              },
-              "state_color": {
-                "values": [
-                  true
-                ]
-              },
-              "color": {
-                "values": [
-                  "state"
-                ]
-              }
-            }
+            "keys": {},
+            "others": "any"
+          },
+          "glance": {
+            "keys": {},
+            "others": "any"
+          },
+          "picture-glance": {
+            "keys": {},
+            "others": "any"
+          },
+          "history-graph": {
+            "keys": {},
+            "others": "any"
+          },
+          "statistics-graph": {
+            "keys": {},
+            "others": "any"
+          },
+          "logbook": {
+            "keys": {},
+            "others": "any"
+          },
+          "calendar": {
+            "keys": {},
+            "others": "any"
+          },
+          "heading": {
+            "keys": {},
+            "others": "any"
+          },
+          "toggle-group": {
+            "keys": {},
+            "others": "any"
+          },
+          "entity-filter": {
+            "keys": {},
+            "others": "any"
+          },
+          "custom:mini-graph-card": {
+            "keys": {},
+            "others": "any"
+          },
+          "custom:bar-card": {
+            "keys": {},
+            "others": "any"
+          },
+          "custom:auto-entities": {
+            "keys": {},
+            "others": "any"
           }
         }
       },
@@ -2609,18 +2913,18 @@
             }
           },
           "otherwise": {
-            "pattern": "^(?![\\x00-\\x20]|[/\\\\][\\t\\n\\r]*[/\\\\]|media-source://|data:)[^\\x00-\\x20]",
-            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\\\host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804)"
+            "pattern": "^(?![\\x00-\\x20]*(?:media-source://|data:))[\\x00-\\x20]*[^\\x00-\\x20]",
+            "why": "only URLs resolved by ImageBody.resolve (paths, http(s), protocol-relative //host, leading whitespace) are drawn here; media-source:// images require a card or view with HA's media resolver, and unsupported data: URIs stay on HA's frontend. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804, #3353)"
           }
         },
         "why": "Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly",
         "note": "MdSvg (cards/MarkdownSvg.kt) draws the svg subset; DataImagesTest holds this list to it. HA's generated person initials (generate-lovelace-config.ts) are such an SVG."
       },
-      "viewBackgroundImage": {
+      "mediaImageUrl": {
         "anyOf": [
           "@imageUrl",
           {
-            "pattern": "^media-source://\\S+$"
+            "pattern": "^[\\x00-\\x20]*media-source://\\S+[\\x00-\\x20]*$"
           },
           {
             "keys": {
@@ -2628,7 +2932,7 @@
                 "anyOf": [
                   "@imageUrl",
                   {
-                    "pattern": "^media-source://\\S+$"
+                    "pattern": "^[\\x00-\\x20]*media-source://\\S+[\\x00-\\x20]*$"
                   }
                 ]
               },
@@ -2640,7 +2944,7 @@
             ]
           }
         ],
-        "why": "a view background image must be a URL, supported data: image, or media-source:// id"
+        "why": "Vitro draws URLs, supported data: images, and media-source:// images (string or { media_content_id } object)"
       },
       "aspectRatio": {
         "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$",
@@ -2745,18 +3049,6 @@
         },
         "why": "Vitro reads only a state label's left, top, width, height, opacity, font-size, color and 2D transform"
       },
-      "unboundAction": {
-        "by": "action",
-        "default": "none",
-        "why": "the picture card binds no actions natively (it has no entity to bind them to)",
-        "cases": {
-          "none": {
-            "keys": {
-              "action": "any"
-            }
-          }
-        }
-      },
       "pictureGlanceEntity": {
         "anyOf": [
           {
@@ -2775,9 +3067,9 @@
               "icon": "any",
               "show_state": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "Vitro draws no state under the icons"
+                ]
               },
               "attribute": "text",
               "prefix": "text",
@@ -2916,8 +3208,8 @@
                       "*"
                     ]
                   },
-                  "image": "@imageUrl",
-                  "dark_mode_image": "@imageUrl",
+                  "image": "@mediaImageUrl",
+                  "dark_mode_image": "@mediaImageUrl",
                   "image_entity": {
                     "entity": [
                       "image"
@@ -2925,7 +3217,7 @@
                   },
                   "state_image": {
                     "keys": {},
-                    "others": "@imageUrl"
+                    "others": "@mediaImageUrl"
                   },
                   "camera_image": {
                     "entity": [
@@ -2959,8 +3251,8 @@
                       "*"
                     ]
                   },
-                  "image": "@imageUrl",
-                  "dark_mode_image": "@imageUrl",
+                  "image": "@mediaImageUrl",
+                  "dark_mode_image": "@mediaImageUrl",
                   "image_entity": {
                     "entity": [
                       "image"
@@ -2968,7 +3260,7 @@
                   },
                   "state_image": {
                     "keys": {},
-                    "others": "@imageUrl"
+                    "others": "@mediaImageUrl"
                   },
                   "camera_image": {
                     "entity": [
@@ -3016,6 +3308,63 @@
             ]
           }
         }
+      },
+      "stateEntity": {
+        "entity": [
+          "alarm_control_panel",
+          "alert",
+          "automation",
+          "binary_sensor",
+          "button",
+          "calendar",
+          "camera",
+          "climate",
+          "counter",
+          "cover",
+          "date",
+          "datetime",
+          "device_tracker",
+          "event",
+          "fan",
+          "group",
+          "humidifier",
+          "image",
+          "input_boolean",
+          "input_button",
+          "input_datetime",
+          "input_number",
+          "input_select",
+          "input_text",
+          "lawn_mower",
+          "light",
+          "lock",
+          "media_player",
+          "notify",
+          "number",
+          "person",
+          "plant",
+          "remote",
+          "scene",
+          "schedule",
+          "script",
+          "select",
+          "sensor",
+          "siren",
+          "sun",
+          "switch",
+          "text",
+          "time",
+          "timer",
+          "todo",
+          "update",
+          "vacuum",
+          "valve",
+          "water_heater",
+          "weather",
+          "zone"
+        ],
+        "why": "a domain whose state HA may show differently",
+        "note": "Where HA writes an entity's state: a view's and a heading's badges through state-display (a light's brightness, a fan's speed, a cover's and a valve's state and position, a climate's state and temperature, a humidifier's state and humidity, a timer's countdown, an update's status, a timestamp domain's relative time), a glance (a timestamp domain's relative time, else formatEntityState) and a button card's show_state (formatEntityState: a timestamp domain's date and time). Compared in view-badges-domains, heading-badges, heading-badges-options, heading-badges-domains, heading-badges-times, heading-badges-dates, glance-timestamp-domains, glance-dates, glance-pictures and button-state-times"
       },
       "entityBadge": {
         "keys": {
@@ -3957,7 +4306,7 @@
             "pattern": "^[a-z0-9_.*-]+$"
           }
         ],
-        "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 \u00b0C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation"
+        "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 °C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation"
       },
       "autoEntitiesRule": {
         "keys": {
@@ -4705,7 +5054,7 @@
           "grid-template-columns": {
             "pattern": "^\\s*(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\))(?:\\s+(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\)))*\\s*$",
             "why": "tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat()",
-            "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, \u2026). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
+            "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, …). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
           },
           "grid-gap": {
             "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)(?:\\s+(?:0|\\d+(?:\\.\\d+)?px))?\\s*$",
@@ -4757,293 +5106,6 @@
           "card_margin": "@cssBox",
           "margin": "@cssBox",
           "padding": "@cssBox"
-        }
-      },
-      "timeFormat": {
-        "anyOf": [
-          {
-            "values": [
-              "relative",
-              "total",
-              "date",
-              "time",
-              "datetime"
-            ]
-          },
-          {
-            "keys": {
-              "type": {
-                "values": [
-                  "relative",
-                  "total",
-                  "date",
-                  "time",
-                  "datetime"
-                ]
-              },
-              "style": {
-                "values": [
-                  "short",
-                  "long"
-                ]
-              }
-            },
-            "required": [
-              "type"
-            ]
-          }
-        ],
-        "why": "a timestamp format Home Assistant doesn't have"
-      },
-      "badgeColor": {
-        "anyOf": [
-          "@cssColor",
-          {
-            "values": [
-              "state",
-              "none",
-              "",
-              "light-grey",
-              "dark-grey",
-              "primary-text",
-              "secondary-text"
-            ]
-          },
-          {
-            "pattern": "^var\\(--(primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled)-color\\)$"
-          }
-        ],
-        "why": "a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default"
-      },
-      "stateEntity": {
-        "entity": [
-          "alarm_control_panel",
-          "alert",
-          "automation",
-          "binary_sensor",
-          "button",
-          "calendar",
-          "camera",
-          "climate",
-          "counter",
-          "cover",
-          "date",
-          "datetime",
-          "device_tracker",
-          "event",
-          "fan",
-          "group",
-          "humidifier",
-          "image",
-          "input_boolean",
-          "input_button",
-          "input_datetime",
-          "input_number",
-          "input_select",
-          "input_text",
-          "lawn_mower",
-          "light",
-          "lock",
-          "media_player",
-          "notify",
-          "number",
-          "person",
-          "plant",
-          "remote",
-          "scene",
-          "schedule",
-          "script",
-          "select",
-          "sensor",
-          "siren",
-          "sun",
-          "switch",
-          "text",
-          "time",
-          "timer",
-          "todo",
-          "update",
-          "vacuum",
-          "valve",
-          "water_heater",
-          "weather",
-          "zone"
-        ],
-        "why": "a domain whose state HA may show differently",
-        "note": "Where HA writes an entity's state: a view's and a heading's badges through state-display (a light's brightness, a fan's speed, a cover's and a valve's state and position, a climate's state and temperature, a humidifier's state and humidity, a timer's countdown, an update's status, a timestamp domain's relative time), a glance (a timestamp domain's relative time, else formatEntityState) and a button card's show_state (formatEntityState: a timestamp domain's date and time). Compared in view-badges-domains, heading-badges, heading-badges-options, heading-badges-domains, heading-badges-times, heading-badges-dates, glance-timestamp-domains, glance-dates, glance-pictures and button-state-times"
-      },
-      "humidifierFeature": {
-        "by": "type",
-        "why": "a card feature Vitro doesn't draw as HA does",
-        "note": "hui-card-features on the humidifier card (frontend 20261125.5): the types that draw something for a humidifier. Every other type goes to HA's frontend",
-        "cases": {
-          "humidifier-toggle": {
-            "keys": {
-              "type": "any"
-            }
-          },
-          "humidifier-modes": {
-            "keys": {
-              "type": "any",
-              "style": {
-                "values": [
-                  "dropdown",
-                  "icons"
-                ]
-              },
-              "modes": {
-                "list": "text",
-                "array": true,
-                "why": "HA's filterModes throws on modes that aren't a list"
-              }
-            }
-          },
-          "target-humidity": {
-            "keys": {
-              "type": "any",
-              "style": {
-                "values": [
-                  "slider",
-                  "buttons"
-                ]
-              }
-            }
-          }
-        }
-      },
-      "thermostatFeature": {
-        "by": "type",
-        "why": "a card feature Vitro doesn't draw as HA does",
-        "note": "hui-card-features on the thermostat card (frontend 20261125.5): the types that draw something for a climate or a water heater. Every other type goes to HA's frontend",
-        "cases": {
-          "climate-hvac-modes": {
-            "keys": {
-              "type": "any",
-              "style": {
-                "values": [
-                  "icons",
-                  "dropdown"
-                ]
-              },
-              "hvac_modes": {
-                "list": {
-                  "values": [
-                    "auto",
-                    "heat_cool",
-                    "heat",
-                    "cool",
-                    "dry",
-                    "fan_only",
-                    "off"
-                  ]
-                },
-                "array": true,
-                "why": "HA's filterModes throws on modes that aren't a list"
-              }
-            }
-          },
-          "climate-fan-modes": {
-            "keys": {
-              "type": "any",
-              "style": {
-                "values": [
-                  "dropdown",
-                  "icons"
-                ]
-              },
-              "fan_modes": {
-                "list": "text",
-                "array": true,
-                "why": "HA's filterModes throws on modes that aren't a list"
-              }
-            }
-          },
-          "climate-preset-modes": {
-            "keys": {
-              "type": "any",
-              "style": {
-                "values": [
-                  "dropdown",
-                  "icons"
-                ]
-              },
-              "preset_modes": {
-                "list": "text",
-                "array": true,
-                "why": "HA's filterModes throws on modes that aren't a list"
-              }
-            }
-          },
-          "climate-swing-modes": {
-            "keys": {
-              "type": "any",
-              "style": {
-                "values": [
-                  "dropdown",
-                  "icons"
-                ]
-              },
-              "swing_modes": {
-                "list": "text",
-                "array": true,
-                "why": "HA's filterModes throws on modes that aren't a list"
-              }
-            }
-          },
-          "climate-swing-horizontal-modes": {
-            "keys": {
-              "type": "any",
-              "style": {
-                "values": [
-                  "dropdown",
-                  "icons"
-                ]
-              },
-              "swing_horizontal_modes": {
-                "list": "text",
-                "array": true,
-                "why": "HA's filterModes throws on modes that aren't a list"
-              }
-            }
-          },
-          "water-heater-operation-modes": {
-            "keys": {
-              "type": "any",
-              "style": {
-                "values": [
-                  "icons",
-                  "dropdown"
-                ]
-              },
-              "operation_modes": {
-                "list": "text",
-                "array": true,
-                "why": "HA's filterModes throws on modes that aren't a list"
-              }
-            }
-          },
-          "target-temperature": {
-            "keys": {
-              "type": "any",
-              "style": {
-                "values": [
-                  "buttons",
-                  "slider"
-                ]
-              }
-            }
-          },
-          "target-humidity": {
-            "keys": {
-              "type": "any",
-              "style": {
-                "values": [
-                  "slider",
-                  "buttons"
-                ]
-              }
-            }
-          }
         }
       }
     },
@@ -5227,9 +5289,9 @@
           "card": "@filterCard",
           "show_empty": {
             "values": [
-              true
-            ],
-            "why": "Vitro shows the card when no entity passes"
+              true,
+              false
+            ]
           }
         }
       },
@@ -5439,9 +5501,9 @@
               "hour",
               "day",
               "week",
+              "month",
               "auto"
-            ],
-            "why": "the month axis isn't drawn"
+            ]
           },
           "stat_types": {
             "list": {
@@ -5829,9 +5891,9 @@
           },
           "entity_id": "any",
           "entity_ids": "any",
-          "tap_action": "@noAction",
-          "hold_action": "@noAction",
-          "double_tap_action": "@noAction"
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action"
         }
       },
       "todo-list": "@todoOptions",
@@ -5987,16 +6049,16 @@
       },
       "picture": {
         "keys": {
-          "image": "@imageUrl",
+          "image": "@mediaImageUrl",
           "image_entity": {
             "entity": [
               "*"
             ]
           },
           "alt_text": "text",
-          "tap_action": "@unboundAction",
-          "hold_action": "@unboundAction",
-          "double_tap_action": "@unboundAction"
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action"
         }
       },
       "picture-entity": {
@@ -6007,7 +6069,7 @@
             ]
           },
           "name": "@name",
-          "image": "@imageUrl",
+          "image": "@mediaImageUrl",
           "camera_image": {
             "entity": [
               "camera"
@@ -6023,9 +6085,10 @@
           "aspect_ratio": "@aspectRatio",
           "fit_mode": {
             "values": [
-              "cover"
-            ],
-            "why": "stills are always cropped to cover"
+              "cover",
+              "contain",
+              "fill"
+            ]
           },
           "show_name": "@displayFlag",
           "show_state": "@displayFlag",
@@ -6045,7 +6108,7 @@
           "entities": {
             "list": "@pictureGlanceEntity"
           },
-          "image": "@imageUrl",
+          "image": "@mediaImageUrl",
           "camera_image": {
             "entity": [
               "camera"
@@ -6066,15 +6129,16 @@
           "aspect_ratio": "@aspectRatio",
           "fit_mode": {
             "values": [
-              "cover"
-            ],
-            "why": "stills are always cropped to cover"
+              "cover",
+              "contain",
+              "fill"
+            ]
           },
           "show_state": {
             "values": [
+              true,
               false
-            ],
-            "why": "Vitro draws no state under the icons"
+            ]
           },
           "force_dialog": "@displayFlag",
           "tap_action": "@action",
@@ -6084,7 +6148,7 @@
       },
       "picture-elements": {
         "keys": {
-          "image": "@imageUrl",
+          "image": "@mediaImageUrl",
           "aspect_ratio": "@aspectRatio",
           "elements": {
             "list": "@pictureElement"
@@ -7783,7 +7847,7 @@
         }
       },
       "custom:clock-weather-card": {
-        "note": "clock-weather-card 3.1.0 (ClockWeatherCardView, cards/ClockWeatherCard.kt and cards/ClockWeatherCardModel.kt, ported from its source at the v3.1.0 tag): the header with its default rows (the weather icon, the temperature and condition, the clock and the date), the forecast strip with the precipitation chance and sunrise and sunset, and the forecast list's temperature bars, in the card's still Meteocons. Parity cases clock-weather-card*. Animated icons, custom header rows and segments, `additional_sensors`, the strip's other attributes, time patterns and font sizes, and the list's row height, bar thickness and other attributes go to the island. The v2 keys 3.x ignores (`forecast_rows`, `time_format`, \u2026) are allowed",
+        "note": "clock-weather-card 3.1.0 (ClockWeatherCardView, cards/ClockWeatherCard.kt and cards/ClockWeatherCardModel.kt, ported from its source at the v3.1.0 tag): the header with its default rows (the weather icon, the temperature and condition, the clock and the date), the forecast strip with the precipitation chance and sunrise and sunset, and the forecast list's temperature bars, in the card's still Meteocons. Parity cases clock-weather-card*. Animated icons, custom header rows and segments, `additional_sensors`, the strip's other attributes, time patterns and font sizes, and the list's row height, bar thickness and other attributes go to the island. The v2 keys 3.x ignores (`forecast_rows`, `time_format`, …) are allowed",
         "required": [
           "entity"
         ],
@@ -7846,7 +7910,7 @@
         }
       },
       "custom:modern-circular-gauge": {
-        "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt and cards/McgDial.kt): the standard 270\u00b0 ring filling its slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, and its countdown to a timestamp sensor's time (McgCountdown). Parity cases modern-circular-gauge*. A timer, button or scene (their countdowns), templates, the half and full gauges, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
+        "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt and cards/McgDial.kt): the standard 270° ring filling its slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, and its countdown to a timestamp sensor's time (McgCountdown). Parity cases modern-circular-gauge*. A timer, button or scene (their countdowns), templates, the half and full gauges, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
         "keys": {
           "entity": {
             "entity": [
@@ -7922,7 +7986,7 @@
             "values": [
               "standard"
             ],
-            "why": "Vitro draws the standard 270\u00b0 gauge only"
+            "why": "Vitro draws the standard 270° gauge only"
           },
           "header_position": {
             "values": [
@@ -8690,7 +8754,7 @@
             },
             {
               "keys": {
-                "image": "@viewBackgroundImage",
+                "image": "@mediaImageUrl",
                 "size": {
                   "anyOf": [
                     {

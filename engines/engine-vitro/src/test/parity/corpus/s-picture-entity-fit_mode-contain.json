@@ -10,7 +10,6 @@
    "arm": "contain"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "picture-entity",
   "entity": "light.bedroom_accent",

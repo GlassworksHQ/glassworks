@@ -83,18 +83,25 @@ class AuditVitroDashboardTest(unittest.TestCase):
             self.assertEqual(rc, 1, f"{hf}: {out}")
             self.assertIn("TIER 3", out)
 
-    def test_a_picture_url_the_browser_resolves_goes_to_the_frontend(self):
-        # A leading space (the browser trims it) and a protocol-relative URL (`//host`, the page's scheme) are resolved
-        # by HA's page, not by Vitro's image loader (#1783); a path on HA stays native.
+    def test_picture_urls_the_browser_resolves_are_native(self):
+        # ImageBody.resolve handles leading whitespace, tabs, protocol-relative URLs and backslashes as the browser
+        # does (#3353); unsupported data: URIs and blank strings still go to HA's frontend.
         def card(image):
             return {"views": [{"path": "home", "cards": [{"type": "picture", "image": image}]}]}
-        # With backslashes too: an http(s) page reads `\` as `/`, so `\\host` and `/\host` are `//host` (#1805).
-        for image in (" /local/a.png", "//example.com/a.png", "\\\\example.com/a.png", "/\\example.com/a.png"):
+        for image in (
+            "/local/a.png",
+            " /local/a.png",
+            "//example.com/a.png",
+            "\\\\example.com/a.png",
+            "/\\example.com/a.png",
+            "/\t/example.com/a.png",
+        ):
+            rc, out, _ = run_audit(card(image))
+            self.assertEqual(rc, 0, f"{image!r}: {out}")
+        for image in ("   ", "data:image/bmp;base64,AA=="):
             rc, out, _ = run_audit(card(image))
             self.assertEqual(rc, 1, f"{image!r}: {out}")
             self.assertIn("TIER 3", out)
-        rc, out, _ = run_audit(card("/local/a.png"))
-        self.assertEqual(rc, 0, out)
 
     def test_an_svg_picture_by_url_is_native(self):
         # Since #1804 Vitro draws an SVG by URL with AndroidSVG, and sends its view to HA's frontend once it has loaded
@@ -104,7 +111,8 @@ class AuditVitroDashboardTest(unittest.TestCase):
         for image in ("/local/plan.svg", "/local/PLAN.SVG?v=2", "/local/plan.svg ", "/local/plan.s\nv\tg", "/local/plan.svg\f"):
             rc, out, _ = run_audit(card(image))
             self.assertEqual(rc, 0, f"{image!r}: {out}")
-        rc, out, _ = run_audit(card("/\t/example.com/a.png"))
+        # Unsupported SVG data: URI still goes to HA's frontend.
+        rc, out, _ = run_audit(card("data:image/svg+xml,<svg><foreignObject/></svg>"))
         self.assertEqual(rc, 1, out)
         self.assertIn("TIER 3", out)
         for image in ("/local/svg/plan.png", "/local/plan.png?from=a.svg", "/local/a.png ", "/local/a.svg\u2028", "/local/a.svg\u0085"):

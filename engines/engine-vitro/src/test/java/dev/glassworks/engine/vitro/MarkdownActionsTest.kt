@@ -1,0 +1,255 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.os.SystemClock
+import android.text.Spanned
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.cards.MdLinkSpan
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ActionGestures
+import dev.glassworks.engine.vitro.ui.CardScope
+import dev.glassworks.engine.vitro.ui.ViewBuildTag
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroSession
+import java.util.concurrent.TimeUnit
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Tap, hold and double-tap actions on `markdown` cards (#3354), including verifying that links inside an interactive
+ * markdown card take priority over the card's own actions on tap, long press, and double tap.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MarkdownActionsTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val navigated = ArrayList<String>()
+    private val moreInfo = ArrayList<String>()
+    private val services = ArrayList<String>()
+
+    private fun makeCtx(store: EntityStore = EntityStore()): VitroCardContext {
+        val session = VitroSession(
+            haBase = "http://homeassistant.local:8123",
+            store = store,
+            accessToken = { "test-token" },
+            callService = { domain, service, _, _ -> services += "$domain.$service" },
+            navigate = { navigated += it },
+            openMoreInfo = { moreInfo += it },
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            subscribeTemplate = { _, _ -> {} },
+        )
+        return VitroCardContext(session, CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), dark = true), ViewBuildTag()))
+    }
+
+    private fun layout(v: View, w: Int = 600, h: Int = 400) {
+        activity.setContentView(v)
+        v.measure(
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST),
+        )
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+    }
+
+    private fun tapAt(target: View, x: Float, y: Float) {
+        val down = SystemClock.uptimeMillis()
+        val eDown = MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0)
+        val eUp = MotionEvent.obtain(down, down + 40, MotionEvent.ACTION_UP, x, y, 0)
+        target.dispatchTouchEvent(eDown)
+        target.dispatchTouchEvent(eUp)
+        eDown.recycle()
+        eUp.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun longPressAt(target: View, x: Float, y: Float) {
+        val down = SystemClock.uptimeMillis()
+        val eDown = MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0)
+        target.dispatchTouchEvent(eDown)
+        shadowOf(Looper.getMainLooper()).idleFor(ActionGestures.HOLD_MS + 100L, TimeUnit.MILLISECONDS)
+        val eUp = MotionEvent.obtain(down, down + ActionGestures.HOLD_MS + 100L, MotionEvent.ACTION_UP, x, y, 0)
+        target.dispatchTouchEvent(eUp)
+        eDown.recycle()
+        eUp.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun allViews(root: View): List<View> = buildList {
+        add(root)
+        if (root is ViewGroup) for (i in 0 until root.childCount) addAll(allViews(root.getChildAt(i)))
+    }
+
+    private fun cardCoordsOf(card: View, child: View, localX: Float, localY: Float): Pair<Float, Float> {
+        var x = localX
+        var y = localY
+        var cur: View? = child
+        while (cur != null && cur !== card) {
+            x += cur.left
+            y += cur.top
+            cur = cur.parent as? View
+        }
+        return x to y
+    }
+
+    @Test
+    fun markdownCardWithoutActionsOrOnlyNoneIsNotInteractive() {
+        val plain = MarkdownCardView(makeCtx(), CardConfig("markdown", raw = JSONObject("""{"type":"markdown","content":"Plain text"}""")))
+        assertFalse(plain.isClickable)
+        assertFalse(plain.isFocusable)
+        assertNull(plain.foreground)
+
+        val explicitNone = MarkdownCardView(
+            makeCtx(),
+            CardConfig(
+                "markdown",
+                raw = JSONObject(
+                    """{
+                        "type": "markdown",
+                        "content": "Plain text",
+                        "tap_action": {"action": "none"},
+                        "hold_action": {"action": "none"},
+                        "double_tap_action": {"action": "none"}
+                    }""",
+                ),
+            ),
+        )
+        assertFalse(explicitNone.isClickable)
+        assertFalse(explicitNone.isFocusable)
+        assertNull(explicitNone.foreground)
+    }
+
+    @Test
+    fun markdownCardLinksWinOnTapLongPressAndDoubleTapWhilePlainTextAndTitleRunCardActions() {
+        val card = MarkdownCardView(
+            makeCtx(),
+            CardConfig(
+                "markdown",
+                raw = JSONObject(
+                    """{
+                        "type": "markdown",
+                        "title": "Quick Note",
+                        "content": "[KitchenLink](/kitchen)\n\nPlain body text below",
+                        "tap_action": {"action": "navigate", "navigation_path": "/card-tap"},
+                        "hold_action": {"action": "perform-action", "perform_action": "script.card_hold"},
+                        "double_tap_action": {"action": "more-info", "entity": "light.hall"}
+                    }""",
+                ),
+            ),
+        )
+        assertTrue(card.isClickable)
+        assertTrue(card.isFocusable)
+        assertNotNull(card.foreground)
+        @Suppress("DEPRECATION")
+        val info = AccessibilityNodeInfo.obtain()
+        card.onInitializeAccessibilityNodeInfo(info)
+        assertEquals("android.widget.Button", info.className)
+        @Suppress("DEPRECATION")
+        info.recycle()
+
+        layout(card)
+        val textViews = allViews(card).filterIsInstance<TextView>()
+        val titleTv = textViews.first { it.text.toString() == "Quick Note" }
+        val linkTv = textViews.first { tv ->
+            val sp = tv.text as? Spanned ?: return@first false
+            sp.getSpans(0, sp.length, MdLinkSpan::class.java).isNotEmpty()
+        }
+        val plainTv = textViews.first { "Plain body text" in it.text.toString() }
+
+        // 1. Tap on the link opens the link's href and does NOT trigger the card's tap_action.
+        val (lx, ly) = cardCoordsOf(card, linkTv, linkTv.totalPaddingLeft + 8f, linkTv.totalPaddingTop + 8f)
+        tapAt(card, lx, ly)
+        shadowOf(Looper.getMainLooper()).idleFor(ActionGestures.DOUBLE_TAP_MS + 50L, TimeUnit.MILLISECONDS)
+        assertEquals("tap on link must navigate to link href only", listOf("/kitchen"), navigated)
+        assertTrue("tap on link must not fire card hold", services.isEmpty())
+        assertTrue("tap on link must not fire card double-tap", moreInfo.isEmpty())
+
+        // 2. Long press on the link must NOT trigger the card's hold_action.
+        navigated.clear()
+        longPressAt(card, lx, ly)
+        shadowOf(Looper.getMainLooper()).idleFor(ActionGestures.DOUBLE_TAP_MS + 50L, TimeUnit.MILLISECONDS)
+        assertTrue("long press on link must not fire card hold_action", services.isEmpty())
+        assertFalse("long press on link must not fire card tap_action", "/card-tap" in navigated)
+
+        // 3. Double tap on the link must NOT trigger the card's double_tap_action.
+        navigated.clear()
+        tapAt(card, lx, ly)
+        tapAt(card, lx, ly)
+        shadowOf(Looper.getMainLooper()).idleFor(ActionGestures.DOUBLE_TAP_MS + 50L, TimeUnit.MILLISECONDS)
+        assertTrue("double tap on link must not fire card double_tap_action", moreInfo.isEmpty())
+        assertFalse("double tap on link must not fire card tap_action", "/card-tap" in navigated)
+
+        // 4. Tap on plain text runs the card's tap_action.
+        navigated.clear()
+        val (px, py) = cardCoordsOf(card, plainTv, plainTv.totalPaddingLeft + 8f, plainTv.totalPaddingTop + 8f)
+        tapAt(card, px, py)
+        shadowOf(Looper.getMainLooper()).idleFor(ActionGestures.DOUBLE_TAP_MS + 50L, TimeUnit.MILLISECONDS)
+        assertEquals(listOf("/card-tap"), navigated)
+
+        // 5. Long press on plain text runs the card's hold_action.
+        longPressAt(card, px, py)
+        assertEquals(listOf("script.card_hold"), services)
+
+        // 6. Double tap on plain text runs the card's double_tap_action.
+        tapAt(card, px, py)
+        tapAt(card, px, py)
+        shadowOf(Looper.getMainLooper()).idleFor(ActionGestures.DOUBLE_TAP_MS + 50L, TimeUnit.MILLISECONDS)
+        assertEquals(listOf("light.hall"), moreInfo)
+
+        // 7. Tap on the card's title header runs the card's tap_action.
+        navigated.clear()
+        val (tx, ty) = cardCoordsOf(card, titleTv, titleTv.totalPaddingLeft + 8f, titleTv.totalPaddingTop + 8f)
+        tapAt(card, tx, ty)
+        shadowOf(Looper.getMainLooper()).idleFor(ActionGestures.DOUBLE_TAP_MS + 50L, TimeUnit.MILLISECONDS)
+        assertEquals(listOf("/card-tap"), navigated)
+    }
+
+    @Test
+    fun textOnlyMarkdownCardSupportsTapAction() {
+        val card = MarkdownCardView(
+            makeCtx(),
+            CardConfig(
+                "markdown",
+                raw = JSONObject(
+                    """{
+                        "type": "markdown",
+                        "text_only": true,
+                        "content": "Text only banner",
+                        "tap_action": {"action": "navigate", "navigation_path": "/banner"}
+                    }""",
+                ),
+            ),
+        )
+        assertTrue(card.isClickable)
+        assertTrue(card.isFocusable)
+        assertNotNull(card.foreground)
+        layout(card)
+
+        tapAt(card, 20f, 10f)
+        assertEquals(listOf("/banner"), navigated)
+    }
+}
