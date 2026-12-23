@@ -1,7 +1,14 @@
-// Helpers for capturing calendar list-week range formats (`dateShortRange.*`) from Firefox matching our GeckoView pin
-// (#3477), and patching only those entries and any new month names into committed locale tables.
+// Helpers for capturing Firefox-matched locale date formats (`dateShortRange.*` #3477 and `dateStyle*` #3349) from
+// a Firefox release matching our GeckoView pin, and patching only those entries and any new name tables into
+// committed locale tables.
 
 export const RANGE_KINDS = ['sameMonth', 'sameYear', 'otherYear'];
+export const DATE_STYLE_KEYS = {
+  dateStyleShort: 'short',
+  dateStyleMedium: 'medium',
+  dateStyleLong: 'long',
+  dateStyleFull: 'full',
+};
 
 /** Extracts the pinned GeckoView major version from `engines/engine-gecko/build.gradle.kts`. */
 export function parseGeckoMajor(gradleSource) {
@@ -114,6 +121,95 @@ export function patchRangeTable(oldTable, freshRanges) {
         idx = names.length - 1;
       }
       entry.months = idx;
+    }
+    nextDate[key] = entry;
+  }
+  if (!changed) return { table: oldTable, changed: false };
+  return { table: { ...oldTable, date: nextDate, names }, changed: true };
+}
+
+/**
+ * Self-contained browser-side capture of `dateStyle{Short,Medium,Long,Full}` (HA 2026.12's clock/date presets) for
+ * one BCP 47 tag. Loaded directly as an ES module by `lib/locale-date-style-capture.html`, so it uses no Node bindings.
+ */
+export function captureDateStyles(tag) {
+  const same = (a, b) => {
+    const [ca, cb] = [Intl.getCanonicalLocales(a)[0], Intl.getCanonicalLocales(b)[0]];
+    if (ca === cb) return true;
+    try { return new Intl.Locale(ca).maximize().toString() === new Intl.Locale(cb).maximize().toString(); } catch { return false; }
+  };
+  const dtf = new Intl.DateTimeFormat(tag);
+  const resolved = dtf.resolvedOptions();
+  const cal = resolved.calendar;
+  const probe = cal === 'persian' ? Date.UTC(2023, 2, 22, 9, 7, 3) : Date.UTC(2023, 0, 5, 9, 7, 3);
+  const dateZero = new Intl.NumberFormat(tag, { numberingSystem: resolved.numberingSystem, useGrouping: false }).format(0);
+  const toAscii = (s) => s.replace(/\p{Nd}/gu, (d) => String((d.codePointAt(0) - dateZero.codePointAt(0) + 10) % 10));
+  const monthDates = cal === 'persian'
+    ? Array.from({ length: 12 }, (_, m) => Date.UTC(2023, 2, 21 + (m < 6 ? m * 31 : 186 + (m - 6) * 30) + 10, 12))
+    : Array.from({ length: 12 }, (_, m) => Date.UTC(2023, m, 15, 12));
+  const weekdayDates = Array.from({ length: 7 }, (_, d) => Date.UTC(2023, 0, 1 + d, 12));
+  const styles = {};
+  let hasRootMonths = false;
+  for (const [key, dateStyle] of Object.entries(DATE_STYLE_KEYS)) {
+    const f = new Intl.DateTimeFormat(tag, { dateStyle, timeZone: 'UTC' });
+    const tokens = [];
+    for (const p of f.formatToParts(probe)) {
+      const v = toAscii(p.value);
+      switch (p.type) {
+        case 'literal': tokens.push(p.value.replace(/\{/g, '{{')); break;
+        case 'year': tokens.push(v.length === 2 ? '{yy}' : '{y}'); break;
+        case 'month': tokens.push(/^\d+$/.test(v) ? (v.length === 2 ? '{MM}' : '{M}') : '{Mt}'); break;
+        case 'day': tokens.push(v.length === 2 ? '{dd}' : '{d}'); break;
+        case 'weekday': tokens.push('{E}'); break;
+        case 'era': tokens.push(p.value.replace(/\{/g, '{{')); break;
+        default: throw new Error(`${tag}: the ${p.type} field of dateStyle=${dateStyle} has no template token`);
+      }
+    }
+    const fmt = { t: tokens.join('') };
+    const names = (type, dates) => dates.map((d) => f.formatToParts(d).find((p) => p.type === type)?.value ?? '');
+    if (tokens.includes('{Mt}')) {
+      fmt.months = names('month', monthDates);
+      if (fmt.months.some((m) => /^M\d\d$/.test(m))) hasRootMonths = true;
+    }
+    if (tokens.includes('{E}')) fmt.weekdays = names('weekday', weekdayDates);
+    styles[key] = fmt;
+  }
+  return {
+    locale: resolved.locale,
+    ok: same(resolved.locale, tag) && !hasRootMonths,
+    styles,
+  };
+}
+
+/**
+ * Patches ONLY `date['dateStyleShort' | 'dateStyleMedium' | 'dateStyleLong' | 'dateStyleFull']` (and appends any new
+ * month/weekday arrays to `names`) in a committed locale table object. Existing `names` indices are never renumbered.
+ */
+export function patchDateStyleTable(oldTable, freshStyles) {
+  const names = (oldTable.names || []).map((n) => [...n]);
+  const nextDate = { ...oldTable.date };
+  let changed = false;
+  for (const key of Object.keys(DATE_STYLE_KEYS)) {
+    const prev = oldTable.date[key];
+    const fresh = freshStyles[key];
+    const prevMonths = prev?.months != null ? oldTable.names[prev.months] : undefined;
+    const prevWeekdays = prev?.weekdays != null ? oldTable.names[prev.weekdays] : undefined;
+    if (
+      prev
+      && prev.t === fresh.t
+      && JSON.stringify(prevMonths) === JSON.stringify(fresh.months)
+      && JSON.stringify(prevWeekdays) === JSON.stringify(fresh.weekdays)
+    ) continue;
+    changed = true;
+    const entry = { t: fresh.t };
+    for (const kind of ['months', 'weekdays']) {
+      if (!fresh[kind]) continue;
+      let idx = names.findIndex((n) => JSON.stringify(n) === JSON.stringify(fresh[kind]));
+      if (idx < 0) {
+        names.push(fresh[kind]);
+        idx = names.length - 1;
+      }
+      entry[kind] = idx;
     }
     nextDate[key] = entry;
   }
