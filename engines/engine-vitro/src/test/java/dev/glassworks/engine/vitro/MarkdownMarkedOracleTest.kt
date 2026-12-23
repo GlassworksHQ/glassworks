@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Application
+import android.net.Uri
 import dev.glassworks.engine.vitro.cards.MdHtml
 import dev.glassworks.engine.vitro.cards.MdNode
 import org.json.JSONArray
@@ -35,7 +36,8 @@ class MarkdownMarkedOracleTest {
         if (n.isText) return n.text
         val inside = n.children.map { if (it.isText && n.tag in BLOCKS) it.text.trim('\n') else shape(it) }
             .filterNot { it.isBlank() && n.tag in BLOCKS }.joinToString("")
-        return "<" + n.tag + n.attrs.toSortedMap().entries.joinToString("") { " ${it.key}=${it.value}" } + ">" + inside.trim() + "</>"
+        // marked writes a link's address with its letters encoded (`%C3%BC`), ours as typed: the same address.
+        return "<" + n.tag + n.attrs.toSortedMap().entries.joinToString("") { " ${it.key}=${Uri.decode(it.value)}" } + ">" + inside.trim() + "</>"
     }
 
     private fun check(pairs: JSONArray, atLeast: Int) {

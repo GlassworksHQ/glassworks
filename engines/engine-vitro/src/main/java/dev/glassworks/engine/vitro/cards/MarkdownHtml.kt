@@ -405,6 +405,7 @@ object MarkedLite {
         var i = from
         val text = s.substring(from, to)
         val emphasis = MarkdownEmphasis(text, ::tagEnd)
+        val lastLink = from + text.lastIndexOf("](") // no `[` after it opens a link
         // The last character of text, for [MarkdownEmphasis]: none after a link, code, a break or other emphasis.
         var previous = ""
         while (i < to) {
@@ -467,10 +468,10 @@ object MarkedLite {
                     if (e != null && e.range.last < to) { sb.append(e.value); i = e.range.last + 1 } else { sb.append("&amp;"); i++ }
                 }
                 c == '!' && i + 1 < to && s[i + 1] == '[' -> {
-                    val link = link(s, i + 1, to)
+                    val link = if (i < lastLink) link(s, i + 1, to) else null
                     if (link != null) {
                         sb.append("<img src=\"").append(escapeAttr(link.url)).append("\" alt=\"")
-                            .append(escapeAttr(s.substring(link.labelStart, link.labelEnd))).append("\">")
+                            .append(escapeAttr(MdHtml.parse(inline(s.substring(link.labelStart, link.labelEnd))).textContent())).append("\">")
                         i = link.end
                         token = true
                     } else {
@@ -478,7 +479,7 @@ object MarkedLite {
                     }
                 }
                 c == '[' -> {
-                    val link = link(s, i, to)
+                    val link = if (i < lastLink) link(s, i, to) else null
                     if (link != null) {
                         sb.append("<a href=\"").append(escapeAttr(link.url)).append("\">")
                         inlineInto(s, link.labelStart, link.labelEnd, sb, depth + 1)
@@ -490,7 +491,14 @@ object MarkedLite {
                     }
                 }
                 c == '*' || c == '_' || c == '~' -> {
-                    val e = if (c == '~') emphasis.struck(i - from) else emphasis.at(i - from, previous)
+                    val alone = emphasis.unclosed(i - from)
+                    if (alone > 0) {
+                        sb.append(s, i, i + alone)
+                        i += alone
+                        previous = c.toString()
+                        continue
+                    }
+                    val e = if (c == '~') emphasis.struck(i - from, previous) else emphasis.at(i - from, previous)
                     if (e != null) {
                         sb.append('<').append(e.tag).append('>')
                         inlineInto(text, e.from, e.to, sb, depth + 1)
@@ -523,6 +531,11 @@ object MarkedLite {
 
     /** Where the tag or `<url>` at [i] ends, or null for neither. */
     private fun tagEnd(s: String, i: Int): Int? = (INLINE_TAG.matchAt(s, i) ?: AUTOLINK.matchAt(s, i))?.let { it.range.last + 1 }
+
+    /** What a link's parentheses may hold: an address without spaces, or one in `<…>`, then a title. Anything else is text. */
+    private val DESTINATION = Regex(
+        """[ \t\n]*(?:<(?:\\.|[^\n<>\\])*+>|(?!<)[^ \t\n\x00-\x1f]*)(?:[ \t\n]+(?:"(?:[^"\\]|\\[\s\S])*+"|'(?:[^'\\]|\\[\s\S])*+'|\((?:[^)\\]|\\[\s\S])*+\)))?[ \t\n]*""",
+    )
 
     private class Link(val labelStart: Int, val labelEnd: Int, val url: String, val end: Int)
 
@@ -567,7 +580,7 @@ object MarkedLite {
             }
             k++
         }
-        if (close < 0) return null
+        if (close < 0 || !DESTINATION.matches(s.substring(j + 2, close))) return null
         val dest = s.substring(j + 2, close).trim()
         val raw = if (dest.startsWith("<") && ">" in dest) dest.substring(1, dest.indexOf('>')) else dest.substringBefore(' ')
         // Backslash escapes of punctuation come off (`plan\(v2\).png` is `plan(v2).png`), as marked does.

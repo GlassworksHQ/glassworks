@@ -49,7 +49,7 @@ class MarkdownLongTextTest {
 
     @Test fun aLinkCodeOrTagThatNeverEndsIsText() {
         for (start in listOf("[a](", "[", "`", "<a ", "<!-- ", "[a](/x (", "[a](/x \"")) {
-            val said = read("open $start", start + long("word ") + "*end*")
+            val said = read("open $start", "a " + start + long("word ") + "*end*")
             assertTrue("$start: ${said.takeLast(20)}", said.trimEnd().endsWith("end"))
         }
     }
