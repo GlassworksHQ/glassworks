@@ -160,6 +160,7 @@ object ECharts {
 
     private fun hourInterval(a: Double): Int { val h = a / HOUR; return if (h > 12) 12 else if (h > 6) 6 else if (h > 3.5) 4 else if (h > 2) 2 else 1 }
     private fun dateInterval(a: Double): Int { val d = a / DAY; return if (d > 16) 16 else if (d > 7.5) 7 else if (d > 3.5) 4 else if (d > 1.5) 2 else 1 }
+    /** `getMonthInterval` divides by 30 days. The 31 in ECharts is `scaleIntervals`', which only chooses the unit. */
     private fun monthInterval(a: Double): Int { val m = a / (DAY * 30); return if (m > 6) 6 else if (m > 3) 3 else if (m > 2) 2 else 1 }
     private fun minSecInterval(a: Double, unit: Long): Int { val v = a / unit; return if (v > 30) 30 else if (v > 20) 20 else if (v > 15) 15 else if (v > 10) 10 else if (v > 5) 5 else if (v > 2) 2 else 1 }
 
