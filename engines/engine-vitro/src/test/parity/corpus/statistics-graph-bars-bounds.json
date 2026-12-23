@@ -1,0 +1,67 @@
+{
+ "title": "Statistics graph with bars on an axis that starts at 40, cut to it, with the state now as a bar of its own",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "statistics-graph",
+  "chart_type": "bar",
+  "period": "5minute",
+  "days_to_show": 0.1,
+  "stat_types": [
+   "mean"
+  ],
+  "min_y_axis": 40,
+  "max_y_axis": 70,
+  "entities": [
+   "sensor.bath",
+   "sensor.bedroom"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.bath": {
+    "state": "79.4",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Bath"
+    }
+   },
+   "sensor.bedroom": {
+    "state": "52.8",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Bedroom"
+    }
+   }
+  },
+  "history": {
+   "sensor.bath": {
+    "wave": {
+     "min": 41,
+     "max": 83,
+     "period": "52h",
+     "step": "10m",
+     "decimals": 1,
+     "phase": 1.1
+    }
+   },
+   "sensor.bedroom": {
+    "wave": {
+     "min": 38,
+     "max": 57,
+     "period": "70h",
+     "step": "10m",
+     "decimals": 1,
+     "phase": 2.4
+    }
+   }
+  }
+ }
+}
