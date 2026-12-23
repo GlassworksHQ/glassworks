@@ -648,6 +648,21 @@ def expand_button_card(card: dict, templates: dict, depth: int = 0):
     return result
 
 
+def _is_html(s: str) -> bool:
+    """HTML the browser would parse: a tag, or a character reference the engine doesn't decode (ButtonCardCompat.isHtml)."""
+    def decodes(ref: str) -> bool:
+        if not ref.startswith("#"):
+            return ref in ("amp", "lt", "gt", "quot", "apos", "nbsp", "deg")
+        digits = (ref[2:] if ref.startswith("#x") else ref[1:]).lstrip("0")
+        # No character's number is longer, and Python won't read one of thousands of digits.
+        if len(digits) > 7:
+            return False
+        code = int(digits or "0", 16 if ref.startswith("#x") else 10)
+        return 1 <= code <= 0xD7FF or 0xE000 <= code <= 0x10FFFF
+
+    return bool(re.search(r"<[a-zA-Z/!]", s)) or any(not decodes(m) for m in re.findall(r"&(#[0-9]+|#x[0-9a-fA-F]+|[a-zA-Z]+);", s))
+
+
 def button_card_reason(card: dict, templates: dict) -> str | None:
     cfg = expand_button_card(card, templates)
     if cfg is None:
@@ -704,11 +719,11 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
     if cfg.get("state") is not None and not isinstance(cfg.get("state"), list):
         return "a state: that isn't a list"
     texts = [cfg] + [st for st in (cfg.get("state") or []) if isinstance(st, dict)]
-    if any(isinstance(t.get(k), str) and re.search(r"<[a-zA-Z/!]", t[k]) for t in texts for k in ("name", "label", "state_display")):
+    if any(isinstance(t.get(k), str) and _is_html(t[k]) for t in texts for k in ("name", "label", "state_display")):
         return "HTML in its texts"
     # The name picker's `text` parts (one, or a list) go into the same HTML.
     parts = [p for t in texts for p in (t["name"] if isinstance(t.get("name"), list) else [t.get("name")]) if isinstance(p, dict)]
-    if any(isinstance(p.get("text"), str) and re.search(r"<[a-zA-Z/!]", p["text"]) for p in parts):
+    if any(isinstance(p.get("text"), str) and _is_html(p["text"]) for p in parts):
         return "HTML in its texts"
     return None
 

@@ -24,6 +24,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -64,7 +65,9 @@ class ButtonCardTextTest {
 
     private fun state(id: String, state: String, attributes: Map<String, Any?>, options: String = ""): String? {
         store.putLocal(EntityState(id, state, attributes))
-        return texts(""", "entity": "$id", "show_name": false, "show_state": true$options""").singleOrNull()
+        val texts = texts(""", "entity": "$id", "show_name": false, "show_state": true$options""")
+        assertTrue("$id, $state: one text or none, not $texts", texts.size <= 1)
+        return texts.firstOrNull()
     }
 
     private fun language(tag: String, numbers: String = "language") = HaLocale.set(FrontendLocale(language = tag, numberFormat = numbers), notify = false)
@@ -183,6 +186,16 @@ class ButtonCardTextTest {
         store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Heating &amp; cooling &#176;")))
         assertEquals(listOf("Heating & cooling °"), texts(""", "entity": "light.a""""))
         assertEquals("Heating & cooling °", spoken(""", "entity": "light.a", "show_name": false"""))
+    }
+
+    /** A reference to no character stays as it's written: it never stops the card. */
+    @Test fun aReferenceToNoCharacterStaysAsItIs() {
+        for (ref in listOf("&#x110000;", "&#1114112;", "&#xD800;", "&#57343;", "&#0;", "&#99999999999999999999;", "&#xFFFFFFFFFF;", "&copy;")) {
+            store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Desk $ref")))
+            assertEquals(listOf("Desk $ref"), texts(""", "entity": "light.a""""))
+        }
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "&#x10FFFF;&#xD7FF;&#x1F525;")))
+        assertEquals(listOf("\uDBFF\uDFFF\uD7FF\uD83D\uDD25"), texts(""", "entity": "light.a""""))
     }
 
     private fun spoken(options: String): String? =

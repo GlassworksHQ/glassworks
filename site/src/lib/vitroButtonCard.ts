@@ -79,7 +79,13 @@ function jsPaths(v: unknown, path: string, out: string[]) {
 const TAG = /<[a-zA-Z/!]/;
 const ENTITY_REF = /&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);/g;
 const NAMED_REFS = new Set(["amp", "lt", "gt", "quot", "apos", "nbsp", "deg"]);
-const isHtml = (s: string) => TAG.test(s) || [...s.matchAll(ENTITY_REF)].some((m) => !m[1].startsWith("#") && !NAMED_REFS.has(m[1]));
+/** Whether Vitro decodes a character reference: a name it knows, or the number of a character (`ButtonCardCompat.decodeEntity`). */
+const decodes = (ref: string) => {
+  if (!ref.startsWith("#")) return NAMED_REFS.has(ref);
+  const code = ref.startsWith("#x") ? parseInt(ref.slice(2), 16) : Number(ref.slice(1));
+  return (code >= 1 && code <= 0xd7ff) || (code >= 0xe000 && code <= 0x10ffff);
+};
+const isHtml = (s: string) => TAG.test(s) || [...s.matchAll(ENTITY_REF)].some((m) => !decodes(m[1]));
 
 /** Whether a name-picker name (one part or a list) has HTML in a `text` part. */
 const nameHasHtml = (name: unknown) => (Array.isArray(name) ? name : [name]).some((p) => isObj(p) && typeof p.text === "string" && !isJs(p.text) && isHtml(p.text));
