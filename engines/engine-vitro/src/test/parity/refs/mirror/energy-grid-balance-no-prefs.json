@@ -1,0 +1,162 @@
+{
+ "case": "energy-grid-balance-no-prefs",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "37a5e44d1f36ad3f510600aaca558b95319e274fa0d4aeec8daae42352ce6e29",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 102,
+  "y": 16,
+  "width": 516,
+  "height": 137
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 120.78,
+   "type": "hui-energy-grid-balance-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Grid energy balance",
+   "x": 61,
+   "y": 16,
+   "w": 126.39,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0 kWh",
+   "x": 61,
+   "y": 35.39,
+   "w": 35.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(72, 143, 194)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "-",
+   "x": 99.41,
+   "y": 35.39,
+   "w": 3.73,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0 kWh",
+   "x": 106.5,
+   "y": 35.39,
+   "w": 35.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(162, 128, 219)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "=",
+   "x": 144.91,
+   "y": 35.39,
+   "w": 7,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0 kWh",
+   "x": 155.28,
+   "y": 35.39,
+   "w": 35.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(72, 143, 194)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/get_prefs"
+   },
+   "events": [],
+   "error": {
+    "code": "not_found",
+    "message": "No prefs"
+   }
+  }
+ ]
+}

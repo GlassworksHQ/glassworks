@@ -168,7 +168,7 @@ data class ViewConfig(
         val colors = mutableMapOf<String?, MutableMap<String, String>>()
         fun walk(card: CardConfig, inherited: String?, parent: CardConfig? = null) {
             val theme = card.theme ?: inherited
-            if (card.type == "entities" || card.type == "glance" && card.raw.optBoolean("show_icon", true)) {
+            if (card.type == "entities" || card.type == "glance" && card.raw.defaultOn("show_icon")) {
                 val default = EntityRowConfig.explicitStateColor(card.raw)
                 fun record(override: RowStateColor?) {
                     val color = (override ?: default) as? RowStateColor.Custom ?: return
@@ -354,20 +354,20 @@ data class ActionConfig(
          * too, which runs nothing but still makes a tap wait for a second one. Null with none.
          */
         fun doubleTap(raw: JSONObject?, key: String = "double_tap_action"): ActionConfig? {
-            val o = raw?.optJSONObject(key) ?: return null
+            val o = raw?.actionOf(key) ?: return null
             if (o.opt("action") == "none") return null
             return parse(o, "none")
         }
 
+        /** [raw] ([actionOf]), or [defaultAction] without one. A map with no `action` is "": HA runs nothing for it. */
         fun parse(raw: JSONObject?, defaultAction: String = "more-info"): ActionConfig {
             if (raw == null) return ActionConfig(defaultAction)
-            val action = raw.optString("action", defaultAction).ifEmpty { defaultAction }
             // `perform_action || service`, `if (navigation_path)`, `if (url_path)`: a key left empty (JSON null) is none,
             // never the text "null" (#1659).
             val service = raw.text("perform_action") ?: raw.text("service")
             val data = raw.optJSONObject("data") ?: raw.optJSONObject("service_data")
             return ActionConfig(
-                action = action,
+                action = raw.text("action").orEmpty(),
                 navigationPath = raw.text("navigation_path"),
                 service = service,
                 serviceData = data,
@@ -835,6 +835,7 @@ data class CardConfig(
     val theme: String? = raw.text("theme"),
     val visibility: List<VisibilityCondition> = visibilityOf(raw),
     val childCards: List<CardConfig> = emptyList(),
+    val source: JSONObject = raw, // the dashboard's own map, with the keys nothing reads: what card-mod calls `config`
 ) {
     val entity: String? get() = raw.text("entity")
     val title: String? get() = raw.text("title")
@@ -1335,7 +1336,7 @@ object LovelaceParser {
             "conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")?.let(::parseCard))
             else -> emptyList()
         }
-        return CardConfig(type = type, raw = raw, childCards = children)
+        return CardConfig(type = type, raw = raw, childCards = children, source = json)
     }
 
     private fun parseBadges(arr: JSONArray?): List<CardConfig> {

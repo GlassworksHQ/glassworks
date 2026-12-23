@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -57,9 +58,9 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
         val color = ctx.theme.color(kind.colorVar)
         paintIcon(kind.icon, color, withDisc = false)
         // No `tap_action`: the card opens its page (`_handleAction`); a set one runs as usual.
-        val tapRaw = raw.optJSONObject("tap_action")
+        val tapRaw = raw.actionOf("tap_action")
         val tap = if (tapRaw == null) ActionConfig("navigate", navigationPath = kind.page) else ActionConfig.parse(tapRaw, "none")
-        val hold = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
+        val hold = ActionConfig.parse(raw.actionOf("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(raw)
         if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
             isClickable = true

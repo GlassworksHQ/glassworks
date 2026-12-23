@@ -47,6 +47,9 @@ internal class BubbleSubButtonLayer(
         BubbleSubButtonView(ctx, card, b, colors, wire, inBottom = subs.bottom.any { b in it.buttons }, atStart = grid == BubbleSubButtons.Grid.TWO_ROWS).also(::addView)
     }
 
+    /** The ones at the card's end, without those along its bottom. */
+    val atEnd: List<View> get() = subs.main.flatMap { it.buttons }.map(views::getValue)
+
     /** Every entity a sub-button shows or its conditions read. */
     val entities: Set<String> = views.values.flatMapTo(LinkedHashSet()) { it.entities }
 
@@ -104,13 +107,16 @@ internal class BubbleSubButtonLayer(
 
     private val layout = BubbleSubLayout(subs, grid, rowSize, rowHeight, rowGap) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
 
+    /** What the card has after the ones at its end, CSS px: a media player's own buttons. */
+    var after: () -> Float = { 0f }
+
     /** The width the buttons at the end take, CSS px. */
     fun endWidth(): Float = layout.mainWidth
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec); val h = MeasureSpec.getSize(heightMeasureSpec)
         setMeasuredDimension(w, h)
-        layout.place(w / ctx.dp, h / ctx.dp, top, from = least)
+        layout.place(w / ctx.dp, h / ctx.dp, top, from = least, after = after())
         for ((b, box) in layout.boxes) {
             val v = views.getValue(b)
             v.exact(box)

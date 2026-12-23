@@ -57,7 +57,8 @@ object VitroSupport {
         "energy-distribution", "energy-grid-neutrality-gauge", "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge",
         "energy-carbon-consumed-gauge", "energy-date-selection", "energy-compare",
         "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-detail-graph",
-        "energy-devices-graph", "power-sources-graph",
+        "energy-devices-graph", "power-sources-graph", "energy-sources-table", "energy-grid-balance",
+        "energy-sankey", "power-sankey", "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey",
         // HA's Home dashboard's administrator tiles and placeholders (`recovery-mode`, with HA's error log, isn't).
         "updates", "repairs", "discovered-devices", "empty-state", "starting",
         // Its page in a browser island of its own, the way HA's iframe shows it.
@@ -126,7 +127,7 @@ object VitroSupport {
     )
 
     // ---------------------------------------------------------------------------------------------------------
-    // custom:button-card (v7.0.1). Its JavaScript (`[[[ ]]]`) always goes to an island; this is the rest.
+    // custom:button-card (v7.1.1). Its JavaScript (`[[[ ]]]`) always goes to an island; this is the rest.
     // ---------------------------------------------------------------------------------------------------------
 
     /** button-card `layout` values: each is one of its CSS grids (`#container.<layout>`). */

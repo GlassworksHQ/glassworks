@@ -20,7 +20,11 @@ internal class HaPanels private constructor(
     val titles: Map<String, String>,
     val yaml: Set<String>,
     val sidebar: List<SidebarPanel>,
+    private val answer: JSONObject,
 ) {
+    /** What Home Assistant says of the panel at [path]. */
+    fun panel(path: String): JSONObject? = answer.optJSONObject(path)
+
     private fun key(path: String?) = path.orEmpty().ifEmpty { HaDashboardClient.DEFAULT_DASHBOARD_PANEL }
     fun yamlDashboard(path: String?) = key(path) in yaml
     fun panelTitle(path: String?) = titles[key(path)]
@@ -50,7 +54,7 @@ internal class HaPanels private constructor(
                     panel.optString("title").takeIf { it.isNotEmpty() }?.let { titles[path] = it }
                 }
             }
-            return HaPanels(components, titles, yaml, sidebar)
+            return HaPanels(components, titles, yaml, sidebar, result)
         }
     }
 }

@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.needsElegantFace
@@ -230,7 +231,7 @@ internal class EntityRowLayout(
                 val badge = e + (box - GeckoSnap.au(40f * dp, dp)) / 2
                 pictureTop = GeckoSnap.snap(badge, dp)
                 c.offsetTopAndBottom(GeckoSnap.snap(badge + badgeInsetAu, dp) - c.top)
-            } else if (c is HaSwitchView && c.visibility != GONE && c.height > 0) {
+            } else if ((c is HaSwitchView || c is EntityTogglePair) && c.visibility != GONE && c.height > 0) {
                 c.offsetTopAndBottom(GeckoSnap.centeredTop(e, box, c.height, dp) - c.top)
             }
             if (c is SnapsInRow && c.visibility != GONE) c.snapIn(this, e, box)
@@ -402,4 +403,14 @@ internal class EntityRowLayout(
             n.layout(n.left, n.top, n.left + shown, n.bottom)
         }
     }
+}
+
+/**
+ * A control's slot in hui-generic-entity-row (its domains are HA's `DOMAINS_INPUT_ROW`) stops every touch on it: one on a
+ * disabled button, or between two, is never a press on the row.
+ */
+internal fun View.keepsTouchesFromRow() {
+    if (isClickable) return
+    isClickable = true
+    VitroAccess.notAControl(this)
 }

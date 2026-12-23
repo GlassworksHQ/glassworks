@@ -20,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 
@@ -50,10 +51,10 @@ class PictureElementsConditionalTest {
         return card
     }
 
-    /** The state label whose text starts with [start] (a prefix, or the state itself; the unit's space is the formatter's). */
-    private fun label(card: View, start: String): TextView {
+    /** The state label (the element around its text) whose text starts with [start] (a prefix, or the state itself; the unit's space is the formatter's). */
+    private fun label(card: View, start: String): View {
         val labels = all(card).filterIsInstance<TextView>()
-        return labels.singleOrNull { it.text.toString().startsWith(start) }
+        return labels.singleOrNull { it.text.toString().startsWith(start) }?.let { it.parent as View }
             ?: throw AssertionError("no single label starting \"$start\" in ${labels.map { it.text.toString() }}")
     }
 
@@ -114,6 +115,31 @@ class PictureElementsConditionalTest {
             icons.map { (it.parent as View).contentDescription?.toString() })
     }
 
+    /** #3403: a rotation, and a split screen that only narrows the window, with no entity change. */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-hdpi")
+    fun aScreenConditionFollowsTheWindowsWidth() {
+        store.putLocal(EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C")))
+        val card = card("""
+            {"type": "conditional", "conditions": [{"condition": "screen", "media_query": "(min-width: 1024px)"}],
+             "elements": [{"type": "state-label", "entity": "sensor.t", "prefix": "wide ", "style": {"left": "50%", "top": "50%"}}]},
+            {"type": "conditional", "conditions": [{"condition": "not", "conditions": [{"condition": "screen", "media_query": "(min-width: 1024px)"}]}],
+             "elements": [{"type": "state-label", "entity": "sensor.t", "prefix": "narrow ", "style": {"left": "50%", "top": "50%"}}]}""")
+        fun shown() = listOf("wide ", "narrow ").map { label(card, it).visibility == View.VISIBLE }
+        assertEquals(listOf(true, false), shown())
+        for ((window, wide) in listOf("w800dp-h1280dp-port-hdpi" to false, "w1280dp-h800dp-land-hdpi" to true, "w960dp-h800dp-land-hdpi" to false)) {
+            RuntimeEnvironment.setQualifiers(window)
+            card.dispatchConfigurationChanged(activity.resources.configuration)
+            idleMainLooper()
+            assertEquals(window, listOf(wide, !wide), shown())
+        }
+        activity.setContentView(View(activity))
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land-hdpi")
+        activity.setContentView(card)
+        idleMainLooper()
+        assertEquals("back in a window that changed meanwhile", listOf(true, false), shown())
+    }
+
     @Test
     fun aHiddenChildTakesNoTap() {
         store.putLocal(EntityState("light.a", "off", mapOf("friendly_name" to "A")))
@@ -151,7 +177,7 @@ class PictureElementsConditionalTest {
         val inner = label(card, "inner 21")
         val floorplan = icon.parent as ViewGroup
         assertEquals(listOf("first", "icon", "inner", "last"),
-            (1 until floorplan.childCount).map { floorplan.getChildAt(it) }.map { (it as? TextView)?.text?.toString()?.substringBefore(' ') ?: "icon" })
+            (1 until floorplan.childCount).map { floorplan.getChildAt(it) }.map { all(it).filterIsInstance<TextView>().singleOrNull()?.text?.toString()?.substringBefore(' ') ?: "icon" })
         assertEquals(View.VISIBLE, icon.visibility)
         assertEquals(View.VISIBLE, inner.visibility)
         assertEquals(0.1f * floorplan.width, icon.left + icon.width / 2f, 1f)

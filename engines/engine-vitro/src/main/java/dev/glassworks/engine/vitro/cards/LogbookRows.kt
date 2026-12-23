@@ -21,7 +21,6 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
-import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -86,10 +85,10 @@ internal class LogbookRows(
             // `_renderNode` reads the glyph HA made with the entity's state object when it processed the entry: for an
             // entity HA doesn't have, there is none, and no dot is drawn (the rail keeps its gap). Like HA, the rows
             // keep the dots they were drawn with when the entity appears or goes later (t-logbook-removed-to-added):
-            // HA's renderer draws its rows again only for new rows, its users or its locale, never for a state.
-            missing -> Color.TRANSPARENT
-            e.entityId != null && e.state != null -> HaTimelineChart.stateColor(ctx, e.entityId, e.state).takeIf { it != Color.TRANSPARENT }
-                ?: ctx.theme.secondaryTextColor
+            // HA's renderer draws its rows again only for new rows, its users or its locale, never for a state. That's an
+            // inline state's: a listed one has the secondary color then, and a run its own.
+            missing && layout == Layout.INLINE && !e.state.isNullOrEmpty() -> Color.TRANSPARENT
+            e.entityId != null && e.state != null -> stateDot(e.entityId, e.state) ?: ctx.theme.secondaryTextColor
             category(e) == "automation" -> ctx.theme.color("light-blue-color")
             else -> ctx.theme.color("teal-color")
         }
@@ -101,41 +100,40 @@ internal class LogbookRows(
             e.entityId?.let { eid -> setGuardedClickListener { HaLogbook.openEntryDetail(ctx, eid) } }
         }
         // A list row's dot sits on its first line (`--dot-pos: 20px`); an inline row's in its middle.
-        row.addView(LogbookNode(ctx.context, color, ctx.theme.dividerColor, ctx.theme.color("disabled-color"), unavailable, firstOfDay, lastOfDay,
-            dotTopDp = if (layout == Layout.INLINE) null else 20f),
-            LinearLayout.LayoutParams(ctx.px(28f), MATCH_PARENT).apply { marginEnd = ctx.px(8f) })
-
-        val body = FrameLayout(ctx.context)
-        // `.primary-text:first-letter { text-transform: capitalize }`: the value's first letter, whatever wrote it.
-        val value = valueText(e, missing).replaceFirstChar { it.uppercaseChar() }
-        if (layout == Layout.INLINE) {
-            val line = inlineLine(e, value, lastOfDay)
-            row.line = line as? FractionalHeight
-            body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        } else {
-            body.addView(listContent(e, value, detail, row, lastOfDay), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        }
-        // In both layouts the trailing block can run past the chevron and into the row's 16 px end
-        // padding. Only the card's scroller clips it (ha-logbook-entry.ts, .trailing).
+        val node = LogbookNode(ctx.context, color, ctx.theme.dividerColor, ctx.theme.color("disabled-color"), unavailable, firstOfDay, lastOfDay,
+            dotTopDp = if (layout == Layout.INLINE) null else 20f)
+        // `.entry.layout-inline .primary-text:first-letter { text-transform: capitalize }`, whatever wrote it.
+        val value = valueOf(e)?.text.orEmpty().let { v -> if (layout == Layout.INLINE) v.replaceFirstChar { it.uppercaseChar() } else v }
+        // The trailing block can run past the chevron and into the row's 16 px end padding. Only the card's scroller clips
+        // it (ha-logbook-entry.ts, .trailing).
         row.clipChildren = false
         row.clipToPadding = false
+        if (layout == Layout.INLINE) inlineParts(e, value, row, node, lastOfDay) else listParts(e, value, detail, row, node, lastOfDay)
+        row.contentDescription = listOfNotNull(entityName(e), value, LogbookCardView.timeText((e.whenSec * 1000).toLong())).joinToString(", ")
+        return row
+    }
+
+    private fun inlineParts(e: LogbookEntry, value: String, row: LogbookRow, node: View, lastOfDay: Boolean) {
+        row.addView(node, LinearLayout.LayoutParams(ctx.px(28f), MATCH_PARENT).apply { marginEnd = ctx.px(8f) })
+        val body = FrameLayout(ctx.context)
+        val line = inlineLine(e, value, lastOfDay)
+        row.line = line as? FractionalHeight
+        body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         body.clipChildren = false
         if (!lastOfDay) {
             body.addView(View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) },
                 FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1), Gravity.BOTTOM))
         }
         row.addView(body, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        row.contentDescription = listOfNotNull(entityName(e), value, LogbookCardView.timeText((e.whenSec * 1000).toLong())).joinToString(", ")
-        return row
     }
 
     /**
      * A list row (`_renderList`, `.entry.layout-list .content`): 8 px above and below, 4 px between its lines. The first,
      * its subject (500, cut short with an ellipsis) and its value (end-aligned, at most 60 %); the second, at 12 px in the
      * secondary color, its context (`entityDisplay`'s secondary, cut short) and, at its end, the cause's 20 px badge and
-     * the time chip. Then the 24 px chevron, 8 px on, in the middle. [row] stacks them via [LogbookRow.listLines].
+     * the time chip. Then the 24 px chevron, 8 px on, in the middle. [LogbookListLines] measures and places them.
      */
-    private fun listContent(e: LogbookEntry, value: String, detail: HaLogbook.NameDetail, row: LogbookRow, lastOfDay: Boolean): View {
+    private fun listParts(e: LogbookEntry, value: String, detail: HaLogbook.NameDetail, row: LogbookRow, node: View, lastOfDay: Boolean) {
         val id = e.entityId
         val s = id?.let { ctx.store[it] }
         // `computeLogbookItem`: `entityDisplay` with the entity's state, else the row's own name; `_entityName` then
@@ -150,6 +148,7 @@ internal class LogbookRows(
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            cutsAtExactBox = true
             text = subject
         }
         val valueView = label(14f, ctx.theme.primaryTextColor).apply {
@@ -170,44 +169,14 @@ internal class LogbookRows(
         val badge = cause?.takeIf { !thirdLine }?.let { c ->
             logbookCauseBadge(ctx, c, users(), fallbackIcon = c.brandDomain?.let(::domainIcon))
         }
-        // .trailing has flex-shrink: 0. WRAP_CONTENT would cap the chip at the remaining width
-        // before the context has had a chance to shrink to zero.
         val time = timeChip(e)
         lineBox(ctx, time, 12f, 1f, gecko = true)
-        val unbounded = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        time.measure(unbounded, unbounded)
-        // `.secondary` and the entry are flex rows: from the right in a right-to-left page (#3104).
-        val second = MirrorLinearLayout(ctx.context).apply {
-            clipChildren = false
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            // An empty .secondary-text still takes the free width but has no line box.
-            addView(context, LinearLayout.LayoutParams(0, if (context.text.isEmpty()) 0 else WRAP_CONTENT, 1f))
-            badge?.let { addView(it, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(8f) }) }
-            addView(time, LinearLayout.LayoutParams(time.measuredWidth, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
-        }
         val causeView = cause?.takeIf { thirdLine }?.let(::causeLine)
-        val content = LinearLayout(ctx.context).apply {
-            clipChildren = false
-            clipToPadding = false
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, ctx.px(8f), 0, ctx.px(8f))
-            addView(LogbookListPrimary(ctx.context, subjectView, valueView, ctx.px(8f)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(second, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(4f) })
-            causeView?.let { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(4f) }) }
-        }
         val chevron = MdiIconView(ctx.context).apply { setIcon(nextChevron(this), ctx.theme.secondaryTextColor) }
-        row.listLines = LogbookListLines(subjectView, valueView, context, badge, time, causeView, chevron, border = !lastOfDay, ctx.theme.fontScale)
-        return MirrorLinearLayout(ctx.context).apply {
-            clipChildren = false
-            orientation = LinearLayout.HORIZONTAL
-            // .entry uses minmax(60px, auto). The chevron centers in the track while the
-            // list content starts at the top, even when there is no context under the name.
-            minimumHeight = ctx.px(60f)
-            gravity = Gravity.CENTER_VERTICAL
-            addView(content, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { gravity = Gravity.TOP })
-            addView(chevron, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f) })
-        }
+        val divider = if (lastOfDay) null else View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
+        val lines = LogbookListLines(node, subjectView, valueView, context, badge, time, causeView, chevron, divider, ctx.theme.fontScale, ctx::px)
+        lines.addTo(row)
+        row.listLines = lines
     }
 
     /**
@@ -250,18 +219,21 @@ internal class LogbookRows(
     private fun entityName(e: LogbookEntry): String? =
         e.name ?: e.entityId?.let { ctx.store[it]?.displayName ?: it }
 
-    /** HA's `_renderValue`: the state as HA shows it for a state change, else the row's message. */
-    private fun valueText(e: LogbookEntry, missing: Boolean): String {
-        val state = e.state
-        val eid = e.entityId
-        // `computeLogbookValue`: the state in the entity's words (`localizeStateMessage`) only with its state object;
-        // without one, the state as HA core wrote it ("off", drawn "Off" by the first letter's capitalize).
-        if (state != null && eid != null && missing) return state
-        if (state != null && eid != null) {
-            val live = ctx.store[eid] ?: EntityState(eid, state, emptyMap())
-            return live.copy(state = state).plainState()
-        }
-        return e.message.orEmpty()
+    /** `_renderValue`: the state in the entity's words, else the row's message with the entity it names. */
+    private fun valueOf(e: LogbookEntry): HaLogbook.Value? {
+        val store = { id: String -> ctx.store[id] }
+        return HaLogbook.value(e, store)?.let { if (it.isState) it else it.copy(text = HaLogbook.messageText(it.text, store)) }
+    }
+
+    /**
+     * `_renderNode`: a state's timeline color where one entity's rows stand alone, unless its states are a list's of its own;
+     * else the state's own (`stateColorCss`), null for an entity whose states have none.
+     */
+    private fun stateDot(entityId: String, state: String): Int? {
+        val now = ctx.store[entityId] ?: return null
+        val listed = now.domain == "select" || now.domain == "input_select" || (now.domain == "sensor" && now.deviceClass == "enum")
+        return if (layout == Layout.INLINE && !listed && state.isNotEmpty()) HaTimelineChart.stateColor(ctx, entityId, state).takeIf { it != Color.TRANSPARENT }
+        else HaStateColor.of(ctx, HaLogbook.historicState(now, state))
     }
 
     /** HA's `classifyLogbookEntry`. */
@@ -305,7 +277,7 @@ internal class LogbookRows(
     /**
      * The wide panel's row (`layout-timeline`): 16 px in, the time (72 px, 12 px, end-aligned, cut short), 12 px, the
      * 36 px node (its glyph on the rail, the rail trimmed at the day's ends), 12 px, then the body over a 1 px line
-     * (none for a day's last row): the subject, an arrow and the value for a state (a space before a message), wrapping;
+     * (none for a day's last row): the subject, an arrow and the value for a state or a run (a space before a message), wrapping;
      * the context; the cause's line. At least 72 px tall; no chevron (HA's hover carries the affordance).
      */
     private fun timelineRow(e: LogbookEntry, firstOfDay: Boolean, lastOfDay: Boolean, detail: HaLogbook.NameDetail): View {
@@ -332,7 +304,8 @@ internal class LogbookRows(
             marginStart = ctx.px(12f)
             marginEnd = ctx.px(12f)
         })
-        val value = valueText(e, missing)
+        val said = valueOf(e)
+        val value = said?.text.orEmpty()
         val display = if (id != null && s != null) HaLogbook.entityDisplay(id, s, detail) else null
         val subject = display?.first ?: entityName(e).orEmpty()
         val primary = LogbookValueText(ctx.context).apply {
@@ -346,7 +319,7 @@ internal class LogbookRows(
                 append(subject)
                 setSpan(MdTypefaceSpan(VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f)), 0, length, 0)
                 if (value.isNotEmpty()) {
-                    if (e.entityId != null && e.state != null) {
+                    if (said?.isState == true) {
                         // `.arrow`: the disabled color, 2 px either side; it points the language's way.
                         val at = length
                         append(if (HaFrontend.isRtl(HaLocale.current.language)) "\u2190" else "\u2192")

@@ -1,0 +1,385 @@
+{
+ "case": "logbook-target-floor",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "837d260941e89762f1cd34e50b0199dd447ecb51b5e527e31f70e19523bbb2d4",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 392
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 376,
+   "type": "hui-logbook-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today · November 12, 2026",
+   "x": 17,
+   "y": 28,
+   "w": 170.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today · November 12, 2026",
+   "x": 17,
+   "y": 36,
+   "w": 170.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Test chime",
+   "x": 53,
+   "y": 66.39,
+   "w": 69.14,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Pressed",
+   "x": 400.39,
+   "y": 66.39,
+   "w": 50.61,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "6:38:00 AM",
+   "x": 390.2,
+   "y": 88.78,
+   "w": 60.8,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Water the plants",
+   "x": 53,
+   "y": 126.39,
+   "w": 102.38,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ran",
+   "x": 427.03,
+   "y": 126.39,
+   "w": 23.97,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "5:58:00 AM",
+   "x": 390.2,
+   "y": 148.78,
+   "w": 60.8,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Heat mode",
+   "x": 53,
+   "y": 186.39,
+   "w": 68.75,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "boost",
+   "x": 415.38,
+   "y": 186.39,
+   "w": 35.63,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "4:08:00 AM",
+   "x": 390.2,
+   "y": 208.78,
+   "w": 60.8,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "button.doorbell_test": {
+   "s": "2026-11-12T14:40:00+00:00",
+   "a": {
+    "friendly_name": "Test chime"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "script.water_plants": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Water the plants"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "select.heat_mode": {
+   "s": "eco",
+   "a": {
+    "friendly_name": "Heat mode",
+    "options": [
+     "eco",
+     "boost"
+    ]
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "button.doorbell_test",
+    "en": "Test chime",
+    "ai": "hall"
+   },
+   {
+    "ei": "script.water_plants",
+    "en": "Water the plants",
+    "ai": "hall"
+   },
+   {
+    "ei": "select.heat_mode",
+    "en": "Heat mode",
+    "ai": "hall"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": "ground"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0
+   }
+  ],
+  "requested": {
+   "domains": [
+    "button",
+    "script",
+    "select"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "button": {
+     "_": {
+      "default": "mdi:button-pointer"
+     }
+    },
+    "script": {
+     "_": {
+      "default": "mdi:script-text",
+      "state": {
+       "on": "mdi:script-text-play"
+      }
+     }
+    },
+    "select": {
+     "_": {
+      "default": "mdi:format-list-bulleted"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.script.entity_component._.state.off": "Off",
+    "component.script.entity_component._.state.on": "On",
+    "component.script.entity_component._.state_attributes.current.name": "Running automations",
+    "component.script.entity_component._.state_attributes.last_action.name": "Last action",
+    "component.script.entity_component._.state_attributes.last_triggered.name": "Last triggered",
+    "component.script.entity_component._.state_attributes.max.name": "Max running scripts",
+    "component.script.entity_component._.state_attributes.mode.name": "Run mode",
+    "component.script.entity_component._.state_attributes.mode.state.parallel": "Parallel",
+    "component.script.entity_component._.state_attributes.mode.state.queued": "Queued",
+    "component.script.entity_component._.state_attributes.mode.state.restart": "Restart",
+    "component.script.entity_component._.state_attributes.mode.state.single": "Single",
+    "component.select.entity_component._.state_attributes.options.name": "Options"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/auth/list"
+   },
+   "events": [],
+   "result": [
+    {
+     "id": "parity-user",
+     "name": "Sam",
+     "is_owner": true,
+     "is_admin": true,
+     "credentials": [
+      {
+       "auth_provider_type": "homeassistant",
+       "auth_provider_id": null
+      }
+     ],
+     "mfa_modules": [],
+     "system_generated": false,
+     "group_ids": [
+      "system-admin"
+     ],
+     "username": "parity",
+     "is_active": true,
+     "local_only": false
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "logbook/event_stream",
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2027-11-12T16:08:00.000Z",
+    "entity_ids": [
+     "button.doorbell_test",
+     "select.heat_mode",
+     "script.water_plants"
+    ]
+   },
+   "events": [
+    {
+     "events": [
+      {
+       "entity_id": "select.heat_mode",
+       "state": "boost",
+       "when": 1794478080
+      },
+      {
+       "entity_id": "script.water_plants",
+       "domain": "script",
+       "name": "Water the plants",
+       "message": "started",
+       "when": 1794484680
+      },
+      {
+       "entity_id": "button.doorbell_test",
+       "state": "2026-11-12T12:38:00+00:00",
+       "when": 1794487080
+      }
+     ],
+     "start_time": 1794413280,
+     "end_time": 1794499680,
+     "partial": true
+    },
+    {
+     "events": [],
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
  *
- * Ported from button-card: custom-cards/button-card, tag v7.0.1. Copyright (c) 2018, Alexandre Garcia.
+ * Ported from button-card: custom-cards/button-card, tag v7.1.1. Copyright (c) 2018, Alexandre Garcia.
  * The licence text is in THIRD-PARTY-NOTICES.md and LICENSES/MIT.txt.
  * Changes: rewritten in Kotlin for Vitro's native views; its stylesheet as cascade rules and a small CSS grid layout. */
 
@@ -16,7 +16,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * button-card's stylesheet for its grid (src/styles.ts, v7.0.1): each `layout` and its `no-icon`, `no-name`,
+ * button-card's stylesheet for its grid (src/styles.ts, v7.1.1): each `layout` and its `no-icon`, `no-name`,
  * `no-state` and `no-label` variants, as rules with their CSS specificity, resolved the way the browser cascades them.
  */
 internal object ButtonCardSheet {

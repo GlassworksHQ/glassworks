@@ -817,7 +817,7 @@ function verdict(card: Obj): Verdict {
   const type = cardType(card);
   const reasons = new Set<string>();
   const notes = new Set<string>();
-  // A built-in card Vitro has no renderer for (`map`, the energy tables): the island can't draw it, so its view opens in
+  // A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view opens in
   // HA's frontend (WebFallback). A custom card goes to its island.
   if (!type.startsWith("custom:") && !CORE.has(type)) return { native: false, frontend: true, reasons: [`the built-in \`${type}\` card`], notes: [] };
   // A shortcut whose default label or icon only HA's frontend knows, and an iframe of HA's own pages (WebFallback).
@@ -1468,6 +1468,9 @@ function markdownReasons(content: string): string[] {
 /** Which CSS a sheet holds, so selectors and properties are checked against what Vitro draws there. */
 type Sheet = "card" | "stack" | "markdownCard" | "markdownContent" | "clockCard" | "clockDigital";
 
+/** Whether a style's Jinja, first opening mark to last closing one, names card-mod's `browser` (`CardModTemplate.named`). */
+const namesBrowser = (css: string) => /\bbrowser\b/.test(css.match(/\{[{%][\s\S]*[}%]\}/)?.[0] ?? "");
+
 function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<string>) {
   const cardMod = card.card_mod;
   if (!isObj(cardMod)) return;
@@ -1496,6 +1499,8 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
       continue;
     }
     if (css.trim() === "") continue;
+    // An ID card-mod makes up for each browser: only its own script has one.
+    if (namesBrowser(css)) reasons.add(`card_mod \`${key}\` \`browser\` isn't supported here`);
     const sheet: Sheet =
       key === "ha-markdown$"
         ? "markdownContent"
@@ -1828,7 +1833,8 @@ function placementRank(selector: string, card: Obj, type: string): number {
 
 function surfaceClasses(card: Obj, type: string, host: Set<string>): Set<string> {
   const names = new Set<string>();
-  const enabled = (key: string, fallback = false) => isObj(card[key]) ? card[key].action !== "none" : fallback;
+  const enabled = (key: string, fallback = false) =>
+    isObj(card[key]) ? card[key].action !== "none" : typeof card[key] === "string" && card[key] !== "" ? true : fallback;
   const action = (tap = true) => enabled("tap_action", tap) || enabled("hold_action") || enabled("double_tap_action");
   if (type === "custom:button-card") {
     for (const name of host) names.add(name);

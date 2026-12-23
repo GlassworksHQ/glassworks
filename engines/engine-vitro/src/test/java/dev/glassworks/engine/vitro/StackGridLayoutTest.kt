@@ -351,9 +351,39 @@ class StackGridLayoutTest {
             val slot = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.LayoutCardView.PinnedSlot>().single()
             assertTrue(layout, slot.isAttachedToWindow)
             assertTrue(layout, listeners(store, "input_boolean.guest") > 0)
+            // Hidden with its card, and there with it once the condition is met.
+            assertEquals(layout, View.GONE, slot.visibility)
+            val pinned = tiles(vv.overlayLayer).single()
+            assertFalse(layout, pinned.isShown)
+            store.putLocal(EntityState("input_boolean.guest", "on", emptyMap()))
+            ShadowLooper.idleMainLooper()
+            assertEquals(layout, View.VISIBLE, slot.visibility)
+            assertTrue(layout, slot.isAttachedToWindow)
+            assertTrue(layout, pinned.isShown)
             activity.setContentView(View(activity))
             ShadowLooper.idleMainLooper()
             assertEquals(layout, 0, listeners(store, "input_boolean.guest"))
+        }
+    }
+
+    /** Home Assistant gives a view's layout its cards in hui-cards, which read `visibility`; a layout-card in a view makes its own without. */
+    @Test
+    fun aCardsVisibilityCountsInALayoutCardViewAndNotInALayoutCard() {
+        val cards = """[{"type": "tile", "entity": "light.a"},
+            {"type": "tile", "entity": "light.b", "visibility": [{"condition": "state", "entity": "input_boolean.guest", "state": "on"}]}]"""
+        for (layout in listOf("masonry", "grid", "vertical", "horizontal")) {
+            val store = store()
+            val vv = render(store, """{"title": "Home", "type": "custom:$layout-layout", "cards": $cards}""")
+            activity.setContentView(vv)
+            ShadowLooper.idleMainLooper()
+            assertEquals(layout, listOf(true, false), tiles(vv).map { it.isShown })
+            store.putLocal(EntityState("input_boolean.guest", "on", emptyMap()))
+            ShadowLooper.idleMainLooper()
+            assertEquals(layout, listOf(true, true), tiles(vv).map { it.isShown })
+            val card = render(store(), """{"title": "Home", "cards": [{"type": "custom:layout-card", "layout_type": "$layout", "cards": $cards}]}""")
+            activity.setContentView(card)
+            ShadowLooper.idleMainLooper()
+            assertEquals("$layout, in a card", listOf(true, true), tiles(card).map { it.isShown })
         }
     }
 

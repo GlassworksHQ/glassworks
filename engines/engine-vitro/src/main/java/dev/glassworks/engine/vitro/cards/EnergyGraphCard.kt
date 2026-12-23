@@ -90,7 +90,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     /** The words in the middle of the card: a block as wide as its room once they wrap, read from its start. */
     private val message = NoData(ctx, words)
-    private val choices = if (kind == Kind.DEVICES) EnergyChartChoice(ctx, "energy-devices-hidden-stats") else null
+    private val choices = if (kind == Kind.DEVICES) EnergyChoices(ctx) else null
 
     /** The series hidden by the legend, by HA's ids. */
     private var hidden: Set<String> = emptySet()
@@ -129,7 +129,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     override fun stop() {
         super.stop()
-        ChartTips.close()
+        ChartTips.close(chart)
         EnergyTip.closeFrom(chips)
         live = emptySet()
         asked++
@@ -177,7 +177,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
             else -> EnergyPowerGraph.of(input, today = wall.local(d.start).toLocalDate().let { it == wall.local(now).toLocalDate() && it == wall.local(input.end).toLocalDate() }, watts = ::watts)
         }
         graph = g
-        choices?.let { c -> hidden = g.legend.filter { EnergyDeviceGraphs.statistic(it.id) in c.hidden }.flatMapTo(HashSet()) { listOf(it.id) + it.secondary } }
+        choices?.let { c -> hidden = g.legend.filter { EnergyDeviceGraphs.statistic(it.id) in c.hiddenByHour }.flatMapTo(HashSet()) { listOf(it.id) + it.secondary } }
         val axis = input.axis(fine = kind == Kind.POWER)
         tips = EnergyChartWords(kind, input, g.unit, ctx.theme, if (kind == Kind.POWER) null else { v -> said(v, g.unit, gasOptions(d)) })
         redraw = { EnergyChart(g.series, axis, g.unit, hidden) }
@@ -194,7 +194,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     private fun showChart() {
         val drawn = redraw?.invoke() ?: return
-        ChartTips.close()
+        ChartTips.close(chart)
         chart.setSizedScene { w, h -> drawn.Layout(w, h).also { laidOut = it }.scene(ctx) }
         showLegend()
         chart.onTapAt(this) { x, y ->
@@ -251,7 +251,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
             else -> others.toSet()
         }
         // The devices another card has hidden and this one doesn't list stay hidden.
-        choices?.let { c -> c.hidden = c.hidden - g.legend.map { EnergyDeviceGraphs.statistic(it.id) }.toSet() + g.legend.filter { it.id in hidden }.map { EnergyDeviceGraphs.statistic(it.id) } }
+        choices?.let { c -> c.hiddenByHour = c.hiddenByHour - g.legend.map { EnergyDeviceGraphs.statistic(it.id) }.toSet() + g.legend.filter { it.id in hidden }.map { EnergyDeviceGraphs.statistic(it.id) } }
         showChart()
     }
 
@@ -303,7 +303,14 @@ internal fun ChartView.onTapAt(card: CardSurface, onTap: (Float, Float) -> Unit)
     val at = FloatArray(2)
     val dp = resources.displayMetrics.density
     var touched = false
-    setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN) { at[0] = e.x; at[1] = e.y; touched = true }; false }
+    setOnTouchListener { _, e ->
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { at[0] = e.x; at[1] = e.y; touched = true }
+            // Taken over by a scroll: the next click may be TalkBack's.
+            MotionEvent.ACTION_CANCEL -> touched = false
+        }
+        false
+    }
     setOnClickListener {
         if (!touched) at.fill(Float.NaN)
         touched = false
@@ -477,25 +484,6 @@ internal fun energyChip(ctx: VitroCardContext, words: String, said: String): Tex
     background = GradientDrawable().apply { cornerRadius = 8f * ctx.dp; setStroke(line, ctx.theme.dividerColor) }
     VitroAccess.role(this, A11yRole.BUTTON, said)
     setGuardedClickListener { EnergyTip.toggle(ctx, this, said, above = true) }
-}
-
-/** What's chosen in the devices' charts, for every one of them and the next time, as [EnergyChoices] keeps it: JSON. */
-internal class EnergyChartChoice(ctx: VitroCardContext, private val key: String) {
-    private val choices = EnergyChoices(ctx)
-
-    private fun read(): Any? = choices[key]?.let { text -> runCatching { JSONArray("[$text]").opt(0) }.getOrNull() }
-
-    private fun write(json: String) { choices[key] = json }
-
-    /** One of a few words. */
-    var word: String?
-        get() = read() as? String
-        set(v) = write(JSONObject.quote(v.orEmpty()))
-
-    /** The devices hidden, by their statistics. */
-    var hidden: Set<String>
-        get() = (read() as? JSONArray)?.let { a -> (0 until a.length()).mapNotNullTo(LinkedHashSet()) { a.opt(it) as? String } } ?: emptySet()
-        set(v) = write(JSONArray(v.toList()).toString())
 }
 
 internal object EnergyUsageGraphCardSpec : CardSpec(
