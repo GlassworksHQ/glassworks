@@ -121,10 +121,11 @@ class TodoDescriptionTest {
     @Test
     @Config(sdk = [29, 34])
     fun aCutTextOfSeveralLinesIsLaidOutOnOldAndroidsToo() {
-        val md = "First coat on Saturday.\n\nSecond coat on Sunday, if it's dry.\n\nThen the door."
-        for (version in listOf("2026.12.0", "2026.11.0")) {
-            val lines = lines(md, 150, version = version)
-            assertTrue("$version: $lines", lines.size >= 4 && lines.last().endsWith("…"))
+        for (md in listOf("Ask for the **F7** ones, see the [spec sheet](/lovelace/filters)", "word ".repeat(120))) {
+            for (version in listOf("2026.12.0", "2026.11.0")) {
+                val lines = lines(md, 120, version = version).takeLast(3)
+                assertTrue("$version: $lines", lines.size == 3 && lines.last().endsWith("…"))
+            }
         }
     }
 
