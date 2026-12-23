@@ -146,7 +146,7 @@ internal class MiniGraphChart(
 
     /**
      * The bar or point nearest ([x], [y]) px, the one drawn last of two as near. A point is reached from as far as GeckoView's
-     * finger reaches it: [REACH] sideways and [REACH_UP] up or down (TouchPointProbe). A bar, which GeckoView's finger must land
+     * finger reaches it: [REACH] sideways and [REACH_UP] up or down (docs/research/vitro-mini-graph.md). A bar, which GeckoView's finger must land
      * on, from [REACH] too: in a narrow card it's a few px wide.
      */
     fun hit(x: Float, y: Float): Hit? {

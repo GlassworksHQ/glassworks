@@ -168,7 +168,6 @@ async function fromFirefox(flag, what, record, patch) {
   const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
   const tags = recorded.tags;
   const profile = mkdtempSync(join(tmpdir(), 'vitro-ff-'));
-  const modules = { '/localeranges.mjs': RANGES_MODULE, '/localeformats.mjs': FORMATS_MODULE };
   let proc = null;
   let server = null;
   try {
@@ -178,9 +177,12 @@ async function fromFirefox(flag, what, record, patch) {
         if (req.url === `/?${what}`) {
           res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
           createReadStream(CAPTURE_PAGE).pipe(res);
-        } else if (Object.hasOwn(modules, req.url)) {
+        } else if (req.url === '/localeranges.mjs') {
           res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
-          createReadStream(modules[req.url]).pipe(res);
+          createReadStream(RANGES_MODULE).pipe(res);
+        } else if (req.url === '/localeformats.mjs') {
+          res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+          createReadStream(FORMATS_MODULE).pipe(res);
         } else if (req.url === '/tags.json') {
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify(tags));

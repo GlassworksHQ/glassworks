@@ -164,8 +164,9 @@ card:
 A legend's name shows that entity's state with "Current" under it. The intervals are counted on the clock's own time (`setMilliseconds`), so a day's bar runs
 from midnight on the days the clocks change too; the expected times in `MiniGraphTouchTest` are the card's own functions' run in Node.
 
-**A finger in GeckoView** (`verified`, GeckoView 159 on the API 29 emulator, 1.5 px a CSS px, `TouchPointProbe` on a page of the card's own arrangement: circles of
-5 px with `cursor: pointer`, bars without). Distances are CSS px from the point's middle:
+**A finger in GeckoView** (`verified`, GeckoView 159 on the API 29 emulator, 1.5 px a CSS px, on a page of the card's own arrangement: circles of
+5 px with `cursor: pointer`, bars without). An instrumented test tapped (`sendPointerSync`, 60 ms down) at each distance, a tap elsewhere in between, and the page
+reported its `mouseover`, `mouseout` and `:hover` after each. It was run once and isn't kept in the tree. Distances are CSS px from the point's middle:
 
 | Tap | Reaches it | Doesn't |
 |---|---|---|
@@ -175,11 +176,6 @@ from midnight on the days the clocks change too; the expected times in `MiniGrap
 
 The browser widens a finger's tap for what looks clickable, which the card's `cursor: pointer` makes of its points and not of its bars. What a tap reached stays touched, and the
 card hovered, until a tap elsewhere; a tap on the graph beside it ends the value and keeps the hover.
-
-```
-adb shell am instrument -w -e touchPoint 1 -e class dev.glassworks.engine.vitro.device.TouchPointProbe \
-    dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner
-```
 
 Vitro reaches a point the same way (24 dp sideways, 18 up or down) and differs in two places, on purpose:
 
