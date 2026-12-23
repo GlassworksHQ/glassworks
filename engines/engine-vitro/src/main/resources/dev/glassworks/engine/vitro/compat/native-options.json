@@ -1169,7 +1169,18 @@
         "cards": "any",
         "column_span": "@columnCount",
         "title": "text",
-        "visibility": "@visibility"
+        "visibility": "@visibility",
+        "background": {
+          "anyOf": [
+            "@bool",
+            {
+              "keys": {
+                "color": "@cssColor",
+                "opacity": {"range": [0, 100], "numberOnly": true}
+              }
+            }
+          ]
+        }
       }
     },
     "bubbleText": {

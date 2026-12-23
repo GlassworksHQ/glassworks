@@ -52,6 +52,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A vertical tile (and a Mushroom 5 card) straight in a sections grid reserves its info block (`fixedInfoHeight`), and vertical tiles use 8 px side padding. */
     TILE_FIXED_INFO_HEIGHT(2026, 8),
 
+    /** A section inside a sections view's sidebar draws its `background` (`hui-view-sidebar.ts` uses `renderSectionContainer`). */
+    SECTION_SIDEBAR_BACKGROUND(2026, 11),
+
     /** Line charts' down-sampling keeps a frame's last value, and the sensor card's graph holds a quiet stretch flat. */
     GRAPH_DOWN_SAMPLING(2026, 12),
 

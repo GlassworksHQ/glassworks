@@ -3739,7 +3739,24 @@
           "cards": "any",
           "column_span": "@columnCount",
           "title": "text",
-          "visibility": "@visibility"
+          "visibility": "@visibility",
+          "background": {
+            "anyOf": [
+              "@bool",
+              {
+                "keys": {
+                  "color": "@cssColor",
+                  "opacity": {
+                    "range": [
+                      0,
+                      100
+                    ],
+                    "numberOnly": true
+                  }
+                }
+              }
+            ]
+          }
         }
       },
       "bubbleText": {
@@ -9771,11 +9788,7 @@
           "why": "only the tab bar reads it; the view is drawn the same"
         },
         "layout": "any",
-        "dense_section_placement": {
-          "values": [
-            false
-          ]
-        },
+        "dense_section_placement": "@bool",
         "top_margin": {
           "values": [
             false

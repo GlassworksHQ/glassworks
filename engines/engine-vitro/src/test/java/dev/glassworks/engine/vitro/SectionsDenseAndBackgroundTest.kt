@@ -6,17 +6,34 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.SectionBackground
+import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.theme.ProfileTheme
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeDefinition
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaCssGrid
+import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.SectionsViewLayout
+import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.sectionsNeedingBackgroundAlignment
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,25 +58,30 @@ class SectionsDenseAndBackgroundTest {
         widthPx: Int = 1100,
         heightPx: Int = 1200,
         rtl: Boolean = false,
+        haVersion: String? = null,
         read: (VitroView) -> T,
     ): T {
-        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
-            val vitro = VitroView(controller.get(), store, 0xFF000000.toInt()).apply {
-                useTestSession()
-                holdFirstBuildForStatesMs = 0
-                if (rtl) layoutDirection = View.LAYOUT_DIRECTION_RTL
+        HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
+        return try {
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val vitro = VitroView(controller.get(), store, 0xFF000000.toInt()).apply {
+                    useTestSession(haConfig = { haVersion?.let { JSONObject().put("version", it) } ?: JSONObject() })
+                    holdFirstBuildForStatesMs = 0
+                }
+                controller.get().setContentView(vitro)
+                vitro.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$viewJson]}""")), null)
+                repeat(3) {
+                    ShadowLooper.idleMainLooper()
+                    vitro.measure(
+                        MeasureSpec.makeMeasureSpec(widthPx, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(heightPx, MeasureSpec.EXACTLY),
+                    )
+                    vitro.layout(0, 0, widthPx, heightPx)
+                }
+                read(vitro)
             }
-            controller.get().setContentView(vitro)
-            vitro.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$viewJson]}""")), null)
-            repeat(3) {
-                ShadowLooper.idleMainLooper()
-                vitro.measure(
-                    MeasureSpec.makeMeasureSpec(widthPx, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(heightPx, MeasureSpec.EXACTLY),
-                )
-                vitro.layout(0, 0, widthPx, heightPx)
-            }
-            return read(vitro)
+        } finally {
+            HaLocale.set(FrontendLocale(), notify = false)
         }
     }
 
@@ -115,5 +137,223 @@ class SectionsDenseAndBackgroundTest {
         val denseRtl = laidOut(view(true), rtl = true) { headingRects(it) }.associate { it.first to (it.second to it.third) }
         assertEquals(denseRtl.getValue("First").second, denseRtl.getValue("Backfill").second)
         assertTrue(denseRtl.getValue("Backfill").first < denseRtl.getValue("First").first)
+    }
+
+    @Test fun sectionBackgroundAlignmentMatchesHaAlgorithm() {
+        fun sec(span: Int, bg: Boolean) = SectionConfig("grid", null, span, emptyList(), emptyList(), false, if (bg) SectionBackground() else null)
+        val sections = listOf(
+            sec(1, true),  // row 0: has bg
+            sec(1, false), // row 0: needs align
+            sec(1, false), // row 1: no bg in row
+            sec(1, false), // row 1: no bg in row
+            sec(2, false), // row 2: full width, no bg
+        )
+        assertEquals(setOf(1), sectionsNeedingBackgroundAlignment(sections, BooleanArray(5), 2))
+        // Single column never aligns.
+        assertEquals(emptySet<Int>(), sectionsNeedingBackgroundAlignment(sections, BooleanArray(5), 1))
+        // Hiding section 0 removes alignment from section 1.
+        assertEquals(emptySet<Int>(), sectionsNeedingBackgroundAlignment(sections, booleanArrayOf(true, false, false, false, false), 2))
+    }
+
+    @Test fun sectionBackgroundAppliesColorOpacityPaddingRadiusAndAlignsSibling() {
+        val viewJson = """
+            {
+              "type": "sections",
+              "max_columns": 2,
+              "sections": [
+                {"type":"grid","background":{"color":"#ff0000","opacity":40},"cards":[{"type":"heading","heading":"WithBg"}]},
+                {"type":"grid","cards":[{"type":"heading","heading":"Sibling"}]},
+                {"type":"grid","cards":[{"type":"heading","heading":"PlainA"}]},
+                {"type":"grid","cards":[{"type":"heading","heading":"PlainB"}]}
+              ]
+            }
+        """.trimIndent()
+        laidOut(viewJson, widthPx = 900) { vitro ->
+            val frame = ParityViews.all(vitro).filterIsInstance<SectionsViewLayout>().first()
+            val grids = frame.sectionsInDocumentOrder().map { it as HaGridLayout }
+            assertEquals(4, grids.size)
+            // Section 0: 8 dp padding on all sides, rounded red background at 40% opacity (102/255).
+            val bg = grids[0].background as? GradientDrawable
+            assertNotNull("background section draws GradientDrawable", bg)
+            assertEquals(Color.argb(102, 255, 0, 0), bg!!.color!!.defaultColor)
+            assertEquals(16f, bg.cornerRadius, 0.5f)
+            assertEquals(8, grids[0].paddingLeft)
+            assertEquals(8, grids[0].paddingTop)
+            assertEquals(8, grids[0].paddingRight)
+            assertEquals(8, grids[0].paddingBottom)
+            // Section 1: sibling without background gets top/bottom 8 dp alignment margin, no side padding, no fill.
+            assertNull(grids[1].background)
+            assertEquals(0, grids[1].paddingLeft)
+            assertEquals(8, grids[1].paddingTop)
+            assertEquals(0, grids[1].paddingRight)
+            assertEquals(8, grids[1].paddingBottom)
+            // Row 0 headings align vertically at the exact same Y.
+            val rects = headingRects(vitro).associate { it.first to it.third }
+            assertEquals(rects.getValue("WithBg"), rects.getValue("Sibling"))
+            // Row 1 sections have no background in their row: 0 padding.
+            assertEquals(0, grids[2].paddingTop)
+            assertEquals(0, grids[3].paddingTop)
+        }
+    }
+
+    @Test fun sectionBackgroundSidebarAndDynamicVisibilityUpdateAlignment() {
+        val st = store()
+        val viewJson = """
+            {
+              "type": "sections",
+              "max_columns": 3,
+              "sidebar": {
+                "sections": [
+                  {"type":"grid","background":true,"cards":[{"type":"heading","heading":"SideBg"}]}
+                ]
+              },
+              "sections": [
+                {
+                  "type":"grid",
+                  "background":true,
+                  "visibility":[{"condition":"state","entity":"light.hall","state":"on"}],
+                  "cards":[{"type":"heading","heading":"CondBg"}]
+                },
+                {
+                  "type":"grid",
+                  "cards":[{"type":"heading","heading":"Peer"}]
+                }
+              ]
+            }
+        """.trimIndent()
+        laidOut(viewJson, store = st, widthPx = 1100) { vitro ->
+            val frame = ParityViews.all(vitro).filterIsInstance<SectionsViewLayout>().first()
+            val grids = frame.sectionsInDocumentOrder().map { it as HaGridLayout }
+            val condBg = grids[0]
+            val peer = grids[1]
+            val sideBg = grids[2]
+            // Sidebar section draws its background too.
+            assertNotNull("sidebar section with background: true draws GradientDrawable", sideBg.background as? GradientDrawable)
+            assertEquals(8, sideBg.paddingTop)
+            // While light.hall is on, CondBg is visible and Peer is aligned.
+            assertEquals(View.VISIBLE, condBg.visibility)
+            assertEquals(8, peer.paddingTop)
+            // Turn light.hall off -> CondBg hides -> Peer drops its alignment margin!
+            st.putLocal(EntityState("light.hall", "off", mapOf("friendly_name" to "Hall")))
+            ShadowLooper.idleMainLooper()
+            assertEquals(View.GONE, condBg.visibility)
+            assertEquals(0, peer.paddingTop)
+            assertEquals(0, peer.paddingBottom)
+        }
+    }
+
+    @Test fun sidebarSectionBackgroundIsGatedToHa202611AndLater() {
+        val viewJson = """
+            {
+              "type": "sections",
+              "max_columns": 3,
+              "sidebar": {
+                "sections": [
+                  {"type":"grid","background":true,"cards":[{"type":"heading","heading":"SideBg"}]}
+                ]
+              },
+              "sections": [
+                {"type":"grid","background":true,"cards":[{"type":"heading","heading":"MainBg"}]}
+              ]
+            }
+        """.trimIndent()
+        // HA 2026.10: main section draws background, sidebar section does not.
+        laidOut(viewJson, haVersion = "2026.10.5") { vitro ->
+            val frame = ParityViews.all(vitro).filterIsInstance<SectionsViewLayout>().first()
+            val grids = frame.sectionsInDocumentOrder().map { it as HaGridLayout }
+            assertNotNull(grids[0].background as? GradientDrawable)
+            assertEquals(8, grids[0].paddingTop)
+            assertNull("2026.10 sidebar section draws no background", grids[1].background)
+            assertEquals(0, grids[1].paddingTop)
+        }
+        // HA 2026.11: sidebar section draws background.
+        laidOut(viewJson, haVersion = "2026.11.0") { vitro ->
+            val frame = ParityViews.all(vitro).filterIsInstance<SectionsViewLayout>().first()
+            val grids = frame.sectionsInDocumentOrder().map { it as HaGridLayout }
+            assertNotNull(grids[0].background as? GradientDrawable)
+            assertNotNull("2026.11 sidebar section draws background", grids[1].background as? GradientDrawable)
+            assertEquals(8, grids[1].paddingTop)
+        }
+    }
+
+    @Test fun blankNullBackgroundDrawsDefaultAndThemeSwitchRebuildsSectionBackground() {
+        val viewJson = """
+            {
+              "type": "sections",
+              "max_columns": 2,
+              "sections": [
+                {"type":"grid","background":null,"cards":[{"type":"heading","heading":"BlankBg"}]},
+                {"type":"grid","background":false,"cards":[{"type":"heading","heading":"FalseBg"}]}
+              ]
+            }
+        """.trimIndent()
+        val catalog = ThemeCatalog(
+            themes = mapOf(
+                "custom" to ThemeDefinition(
+                    light = mapOf("ha-section-background-color" to "#00ff00"),
+                    dark = mapOf("ha-section-background-color" to "#0000ff"),
+                ),
+            ),
+        )
+        laidOut(viewJson, widthPx = 900) { vitro ->
+            vitro.setThemes(catalog)
+            vitro.setUserTheme(ProfileTheme("custom", dark = false))
+            ShadowLooper.idleMainLooper()
+            val gridsLight = ParityViews.all(vitro).filterIsInstance<SectionsViewLayout>().first()
+                .sectionsInDocumentOrder().map { it as HaGridLayout }
+            val bgLight = gridsLight[0].background as? GradientDrawable
+            assertNotNull("background: null draws default section background as HA does", bgLight)
+            assertEquals(Color.argb(128, 0, 255, 0), bgLight!!.color!!.defaultColor)
+            assertNull("background: false draws no background", gridsLight[1].background)
+            assertEquals("sibling of background: null gets alignment padding", 8, gridsLight[1].paddingTop)
+
+            // Switching dark mode rebuilds the sections view with the dark theme's section background color.
+            vitro.setUserTheme(ProfileTheme("custom", dark = true))
+            ShadowLooper.idleMainLooper()
+            val gridsDark = ParityViews.all(vitro).filterIsInstance<SectionsViewLayout>().first()
+                .sectionsInDocumentOrder().map { it as HaGridLayout }
+            val bgDark = gridsDark[0].background as? GradientDrawable
+            assertNotNull(bgDark)
+            assertEquals(Color.argb(128, 0, 0, 255), bgDark!!.color!!.defaultColor)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-hdpi")
+    fun paddedBackgroundSectionAtFractionalDensityPreservesExactHeightOriginAndViewportCull() {
+        val cards = (1..20).joinToString(",") { i -> """{"type":"tile","entity":"light.hall","name":"Card $i"}""" }
+        val viewJson = """
+            {
+              "type": "sections",
+              "max_columns": 1,
+              "sections": [
+                {"type":"grid","background":true,"cards":[$cards]}
+              ]
+            }
+        """.trimIndent()
+        laidOut(viewJson, widthPx = 600, heightPx = 300) { vitro ->
+            val frame = ParityViews.all(vitro).filterIsInstance<SectionsViewLayout>().first()
+            val grid = frame.sectionsInDocumentOrder().single() as HaGridLayout
+            // 8 dp at 1.5x hdpi = 12 px on all sides.
+            assertEquals(12, grid.paddingLeft)
+            assertEquals(12, grid.paddingTop)
+            assertEquals(12, grid.paddingRight)
+            assertEquals(12, grid.paddingBottom)
+            // First child sits at paddingTop/paddingLeft inside the section grid.
+            val first = grid.getChildAt(0)
+            assertEquals(12, first.top)
+            assertEquals(12, first.left)
+            // ExactHeight includes top and bottom section padding.
+            val exactH = ExactHeight.of(grid, grid.measuredHeight)
+            assertTrue("exactHeightPx accounts for section padding", exactH.isNaN() || exactH >= grid.paddingTop + grid.paddingBottom)
+            assertEquals(ExactOrigin.ofY(grid), (first.layoutParams as HaGridLayout.LayoutParams).originFractionY, 1e-4f)
+            // ViewportCull accounts for padded card positions: first card is drawn, last card far below 300 px viewport is culled.
+            val scroller = ParityViews.all(vitro).filterIsInstance<ViewportCull.Scroller>().firstOrNull()
+            if (scroller?.cull != null) {
+                scroller.cull!!.update()
+                assertTrue("first card in padded section is visible", !scroller.cull!!.skips(first))
+                assertTrue("far-below card in padded section is culled", scroller.cull!!.skips(grid.getChildAt(grid.childCount - 1)))
+            }
+        }
     }
 }
