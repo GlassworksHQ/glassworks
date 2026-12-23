@@ -1634,26 +1634,24 @@
       }
     },
     "autoEntitiesValue": {
-      "why": "a match Vitro doesn't evaluate as auto-entities does",
-      "anyOf": [
-        {"pattern": "^(?:<=|>=|==|<|>|=)\\s*-?\\d+(?:\\.\\d+)?\\s*$"},
-        {
-          "pattern": "^(?!\\s*[<>=!])(?!\\$\\$)(?!.*[mhdMHD]\\s+[aA][gG][oO]\\s*$)(?:/.*/|(?!/)[^*]*|(?!/)[^*+?()\\[\\]{}|^$\\\\]*\\*[^+?()\\[\\]{}|^$\\\\]*)$"
-        }
-      ],
-      "note": "auto-entities 1.16.1 value match (Me): a numeric comparison, a /regex/, a * glob or an exact string. Left out: `!=` and `!` (parseFloat of '=5' is NaN, so the real card matches everything), comparisons with a non-number, a leading space before an operator (Vitro's COMPARE trims it, the real card doesn't), `$$` (JSON.stringify), 'N m/h/d ago', a value starting with / but not ending with it, and globs with regex characters (the real card doesn't escape them, Vitro does). Strings only: the real card compares a number or boolean with ===, Vitro coerces it"
+      "anyOf": ["text", {"values": [true, false]}, {"range": [null, null]}]
     },
-    "autoEntitiesState": {
-      "why": "auto-entities also matches the translated state; Vitro matches the raw state only",
-      "anyOf": [{"pattern": "^(?:<=|>=|==|<|>|=)\\s*-?\\d+(?:\\.\\d+)?\\s*$"}, {"pattern": "^[a-z0-9_.*-]+$"}],
-      "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 °C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation"
+    "autoEntitiesIncludeEntry": {
+      "by": "type",
+      "default": "(rule)",
+      "why": "a pass-through row in filter.include Vitro doesn't draw natively",
+      "cases": {
+        "(rule)": "@autoEntitiesRule",
+        "divider": {"keys": {"type": "any"}},
+        "section": {"keys": {"type": "any", "label": "text"}}
+      }
     },
     "autoEntitiesRule": {
       "keys": {
         "domain": "@autoEntitiesValue",
         "entity_id": "@autoEntitiesValue",
         "name": "@autoEntitiesValue",
-        "state": "@autoEntitiesState",
+        "state": "@autoEntitiesValue",
         "attributes": "any",
         "group": {"entity": ["*"]},
         "not": "@autoEntitiesRule",
@@ -1669,84 +1667,72 @@
       "cases": {
         "(unset)": {
           "keys": {
-            "reverse": {
-              "values": [false],
-              "why": "without a method auto-entities sorts nothing, so reverse does nothing; Vitro reverses the list"
-            },
-            "numeric": "text",
-            "ignore_case": "text",
+            "reverse": {"values": [true, false]},
+            "numeric": "any",
+            "ignore_case": "any",
             "attribute": "text",
-            "count": {"range": [1, null], "why": "count: 0 is falsy and ignored by auto-entities; Vitro shows nothing"},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "none": {
           "keys": {
             "method": "any",
-            "reverse": {"values": [false], "why": "the 'none' comparator returns 0, so the real card never reverses; Vitro does"},
-            "numeric": "text",
-            "ignore_case": "text",
+            "reverse": {"values": [true, false]},
+            "numeric": "any",
+            "ignore_case": "any",
             "attribute": "text",
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "entity_id": {
           "keys": {
             "method": "any",
-            "reverse": {
-              "values": [true, false],
-              "why": "entity ids never tie, so reversing the sorted list equals the reversed comparator"
-            },
-            "numeric": {
-              "values": [false],
-              "why": "numeric: Vitro treats non-numbers as equal (no order); the real card compares them as strings"
-            },
+            "reverse": {"values": [true, false]},
+            "numeric": {"values": [true, false]},
             "ignore_case": {"values": [true, false]},
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "domain": {
           "keys": {
             "method": "any",
-            "reverse": {
-              "values": [false],
-              "why": "Vitro reverses the sorted list, which flips ties; the real card flips only the comparator (stable ties)"
-            },
-            "numeric": {"values": [false]},
+            "reverse": {"values": [true, false]},
+            "numeric": {"values": [true, false]},
             "ignore_case": {"values": [true, false]},
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "name": {
           "keys": {
             "method": "any",
-            "reverse": {"values": [false]},
-            "numeric": {"values": [false]},
+            "reverse": {"values": [true, false]},
+            "numeric": {"values": [true, false]},
             "ignore_case": {"values": [true, false]},
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "friendly_name": {
           "keys": {
             "method": "any",
-            "reverse": {"values": [false]},
-            "numeric": {"values": [false]},
+            "reverse": {"values": [true, false]},
+            "numeric": {"values": [true, false]},
             "ignore_case": {"values": [true, false]},
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "state": {
           "keys": {
             "method": "any",
-            "reverse": {"values": [false]},
+            "reverse": {"values": [true, false]},
             "numeric": {"values": [true, false]},
             "ignore_case": {"values": [true, false]},
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
@@ -1754,28 +1740,28 @@
           "keys": {
             "method": "any",
             "attribute": "text",
-            "reverse": {"values": [false]},
+            "reverse": {"values": [true, false]},
             "numeric": {"values": [true, false]},
             "ignore_case": {"values": [true, false]},
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "last_changed": {
           "keys": {
             "method": "any",
-            "reverse": {"values": [false], "why": "many entities share last_changed after an HA restart: ties"},
-            "numeric": "text",
-            "count": {"range": [1, null]},
+            "reverse": {"values": [true, false]},
+            "numeric": "any",
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "last_updated": {
           "keys": {
             "method": "any",
-            "reverse": {"values": [false]},
-            "numeric": "text",
-            "count": {"range": [1, null]},
+            "reverse": {"values": [true, false]},
+            "numeric": "any",
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         }
@@ -3065,19 +3051,8 @@
       "keys": {
         "card": "any",
         "card_param": "text",
-        "entities": {
-          "list": {
-            "anyOf": [
-              {"pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$"},
-              {
-                "keys": {"entity": {"entity": ["*"]}, "type": "any", "name": "text", "icon": "any"},
-                "required": ["entity"]
-              }
-            ]
-          },
-          "why": "an entity id, or an entry with one: Vitro drops an entry without `entity` (a section or divider row) that auto-entities passes through"
-        },
-        "filter": {"keys": {"include": {"list": "@autoEntitiesRule"}, "exclude": {"list": "@autoEntitiesRule"}}},
+        "entities": {"list": "any"},
+        "filter": {"keys": {"include": {"list": "@autoEntitiesIncludeEntry"}, "exclude": {"list": "@autoEntitiesRule"}}},
         "sort": "@autoEntitiesSort",
         "show_empty": {"values": [true, false]},
         "unique": {"values": [true, false]}

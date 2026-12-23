@@ -4879,35 +4879,47 @@
         }
       },
       "autoEntitiesValue": {
-        "why": "a match Vitro doesn't evaluate as auto-entities does",
         "anyOf": [
+          "text",
           {
-            "pattern": "^(?:<=|>=|==|<|>|=)\\s*-?\\d+(?:\\.\\d+)?\\s*$"
+            "values": [
+              true,
+              false
+            ]
           },
           {
-            "pattern": "^(?!\\s*[<>=!])(?!\\$\\$)(?!.*[mhdMHD]\\s+[aA][gG][oO]\\s*$)(?:/.*/|(?!/)[^*]*|(?!/)[^*+?()\\[\\]{}|^$\\\\]*\\*[^+?()\\[\\]{}|^$\\\\]*)$"
+            "range": [
+              null,
+              null
+            ]
           }
-        ],
-        "note": "auto-entities 1.16.1 value match (Me): a numeric comparison, a /regex/, a * glob or an exact string. Left out: `!=` and `!` (parseFloat of '=5' is NaN, so the real card matches everything), comparisons with a non-number, a leading space before an operator (Vitro's COMPARE trims it, the real card doesn't), `$$` (JSON.stringify), 'N m/h/d ago', a value starting with / but not ending with it, and globs with regex characters (the real card doesn't escape them, Vitro does). Strings only: the real card compares a number or boolean with ===, Vitro coerces it"
+        ]
       },
-      "autoEntitiesState": {
-        "why": "auto-entities also matches the translated state; Vitro matches the raw state only",
-        "anyOf": [
-          {
-            "pattern": "^(?:<=|>=|==|<|>|=)\\s*-?\\d+(?:\\.\\d+)?\\s*$"
+      "autoEntitiesIncludeEntry": {
+        "by": "type",
+        "default": "(rule)",
+        "why": "a pass-through row in filter.include Vitro doesn't draw natively",
+        "cases": {
+          "(rule)": "@autoEntitiesRule",
+          "divider": {
+            "keys": {
+              "type": "any"
+            }
           },
-          {
-            "pattern": "^[a-z0-9_.*-]+$"
+          "section": {
+            "keys": {
+              "type": "any",
+              "label": "text"
+            }
           }
-        ],
-        "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 °C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation"
+        }
       },
       "autoEntitiesRule": {
         "keys": {
           "domain": "@autoEntitiesValue",
           "entity_id": "@autoEntitiesValue",
           "name": "@autoEntitiesValue",
-          "state": "@autoEntitiesState",
+          "state": "@autoEntitiesValue",
           "attributes": "any",
           "group": {
             "entity": [
@@ -4933,19 +4945,18 @@
             "keys": {
               "reverse": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "without a method auto-entities sorts nothing, so reverse does nothing; Vitro reverses the list"
+                ]
               },
-              "numeric": "text",
-              "ignore_case": "text",
+              "numeric": "any",
+              "ignore_case": "any",
               "attribute": "text",
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
-                ],
-                "why": "count: 0 is falsy and ignored by auto-entities; Vitro shows nothing"
+                ]
               },
               "first": {
                 "range": [
@@ -4960,16 +4971,16 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "the 'none' comparator returns 0, so the real card never reverses; Vitro does"
+                ]
               },
-              "numeric": "text",
-              "ignore_case": "text",
+              "numeric": "any",
+              "ignore_case": "any",
               "attribute": "text",
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -4988,14 +4999,13 @@
                 "values": [
                   true,
                   false
-                ],
-                "why": "entity ids never tie, so reversing the sorted list equals the reversed comparator"
+                ]
               },
               "numeric": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "numeric: Vitro treats non-numbers as equal (no order); the real card compares them as strings"
+                ]
               },
               "ignore_case": {
                 "values": [
@@ -5005,7 +5015,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5022,12 +5032,13 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "Vitro reverses the sorted list, which flips ties; the real card flips only the comparator (stable ties)"
+                ]
               },
               "numeric": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5039,7 +5050,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5056,11 +5067,13 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
               "numeric": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5072,7 +5085,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5089,11 +5102,13 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
               "numeric": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5105,7 +5120,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5122,6 +5137,7 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5139,7 +5155,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5157,6 +5173,7 @@
               "attribute": "text",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5174,7 +5191,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5191,14 +5208,14 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "many entities share last_changed after an HA restart: ties"
+                ]
               },
-              "numeric": "text",
+              "numeric": "any",
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5215,13 +5232,14 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
-              "numeric": "text",
+              "numeric": "any",
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -9196,34 +9214,12 @@
           "card": "any",
           "card_param": "text",
           "entities": {
-            "list": {
-              "anyOf": [
-                {
-                  "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$"
-                },
-                {
-                  "keys": {
-                    "entity": {
-                      "entity": [
-                        "*"
-                      ]
-                    },
-                    "type": "any",
-                    "name": "text",
-                    "icon": "any"
-                  },
-                  "required": [
-                    "entity"
-                  ]
-                }
-              ]
-            },
-            "why": "an entity id, or an entry with one: Vitro drops an entry without `entity` (a section or divider row) that auto-entities passes through"
+            "list": "any"
           },
           "filter": {
             "keys": {
               "include": {
-                "list": "@autoEntitiesRule"
+                "list": "@autoEntitiesIncludeEntry"
               },
               "exclude": {
                 "list": "@autoEntitiesRule"

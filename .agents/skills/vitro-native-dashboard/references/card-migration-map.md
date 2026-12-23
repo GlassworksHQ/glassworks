@@ -419,15 +419,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.mushroomChipInner.cases.back.why` | back-chip.ts binds its own tap and reads no action from the config |
 | `defs.mushroomChipInner.cases.menu.why` | menu-chip.ts binds its own tap and reads no action from the config |
 | `defs.mushroomChipCardMod.keys.style.why` | a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro) |
-| `defs.autoEntitiesValue.why` | a match Vitro doesn't evaluate as auto-entities does |
-| `defs.autoEntitiesState.why` | auto-entities also matches the translated state; Vitro matches the raw state only |
-| `defs.autoEntitiesSort.cases.(unset).keys.reverse.why` | without a method auto-entities sorts nothing, so reverse does nothing; Vitro reverses the list |
-| `defs.autoEntitiesSort.cases.(unset).keys.count.why` | count: 0 is falsy and ignored by auto-entities; Vitro shows nothing |
-| `defs.autoEntitiesSort.cases.none.keys.reverse.why` | the 'none' comparator returns 0, so the real card never reverses; Vitro does |
-| `defs.autoEntitiesSort.cases.entity_id.keys.reverse.why` | entity ids never tie, so reversing the sorted list equals the reversed comparator |
-| `defs.autoEntitiesSort.cases.entity_id.keys.numeric.why` | numeric: Vitro treats non-numbers as equal (no order); the real card compares them as strings |
-| `defs.autoEntitiesSort.cases.domain.keys.reverse.why` | Vitro reverses the sorted list, which flips ties; the real card flips only the comparator (stable ties) |
-| `defs.autoEntitiesSort.cases.last_changed.keys.reverse.why` | many entities share last_changed after an HA restart: ties |
+| `defs.autoEntitiesIncludeEntry.why` | a pass-through row in filter.include Vitro doesn't draw natively |
 | `defs.mcgName.anyOf[0].why` | modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here |
 | `defs.barCardColor.why` | bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme |
 | `defs.barCardHeight.why` | a bar's height as a number or in px |
@@ -488,7 +480,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:mini-media-player.keys.tap_action.why` | the card runs its own tap actions (src/utils/handleClick.js) |
 | `cards.custom:vertical-stack-in-card.why` | vertical-stack-in-card stacks its cards horizontally only for `horizontal: true` |
 | `cards.custom:vertical-stack-in-card.cases.true.keys.title.gap` | a title over a horizontal vertical-stack-in-card spills its row past the card in HA |
-| `cards.custom:auto-entities.keys.entities.why` | an entity id, or an entry with one: Vitro drops an entry without `entity` (a section or divider row) that auto-entities passes through |
 | `cards.custom:mod-card.keys.report_size.why` | mod-card returns report_size from getCardSize as a number |
 | `cards.custom:layout-card.why` | a layout Vitro doesn't draw |
 | `view.keys.background.anyOf[1].why` | only a single url() background layer with standard position, size, repeat, attachment and color is drawn natively (multiple url() layers, gradients combined with url(), and var() stay on HA's frontend) |

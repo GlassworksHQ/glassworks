@@ -1383,6 +1383,11 @@ def option_reasons(card: dict, ctype: str) -> list[str]:
         out += mini_media_player_reasons(card)
     if ctype == "custom:mini-graph-card":
         out += mini_graph_card_reasons(card)
+    if ctype == "custom:auto-entities":
+        if _has_unsafe_auto_entities_regex(card):
+            out.append("an auto-entities regex with nested quantifiers")
+        if _has_auto_entities_dynamic_options(card):
+            out.append("auto-entities options with this.entity_id or eval_js")
     return out
 
 
@@ -1629,6 +1634,85 @@ def _has_unsafe_entity_filter_regex(card: dict) -> bool:
     return any(isinstance(e, dict) and has_in(e.get("state_filter")) for e in entities)
 
 
+def _auto_entities_regex_body(v) -> str | None:
+    if not isinstance(v, str):
+        return None
+    pat = v[2:] if v.startswith("$$") else v
+    if pat.startswith("/") and pat.endswith("/"):
+        return "" if len(pat) <= 2 else pat[1:-1]
+    if "*" in pat:
+        if pat.startswith("/"):
+            return "" if len(pat) <= 2 else pat[1:-1]
+        return "^" + pat.replace("*", ".*") + "$"
+    return None
+
+
+def _has_unsafe_auto_entities_regex(card: dict) -> bool:
+    """True when an auto-entities card has a /regex/ or * glob with nested quantifiers in any filter rule."""
+    def check_pat(v) -> bool:
+        body = _auto_entities_regex_body(v)
+        return body is not None and _has_nested_quantifier(body)
+
+    def check_rule(rule, depth: int) -> bool:
+        if not isinstance(rule, dict) or depth > 32:
+            return False
+        for k in ("domain", "entity_id", "state", "name"):
+            if check_pat(rule.get(k)):
+                return True
+        attrs = rule.get("attributes")
+        if isinstance(attrs, dict) and any(check_pat(v) for v in attrs.values()):
+            return True
+        if check_rule(rule.get("not"), depth + 1):
+            return True
+        for comb in ("or", "and"):
+            arr = rule.get(comb)
+            if isinstance(arr, list) and any(check_rule(item, depth + 1) for item in arr):
+                return True
+        return False
+
+    flt = card.get("filter")
+    if not isinstance(flt, dict):
+        return False
+    for key in ("include", "exclude"):
+        arr = flt.get(key)
+        if not isinstance(arr, list):
+            continue
+        for r in arr:
+            if not isinstance(r, dict):
+                continue
+            if key == "include" and r.get("type") is not None:
+                continue
+            if check_rule(r, 0):
+                return True
+    return False
+
+
+def _has_auto_entities_dynamic_options(card: dict) -> bool:
+    """True when an auto-entities card uses this.entity_id substitution or eval_js: true in options (#3616)."""
+    def has_this_id(v, depth: int) -> bool:
+        if depth > 32:
+            return False
+        if isinstance(v, str):
+            return "this.entity_id" in v
+        if isinstance(v, list):
+            return any(has_this_id(x, depth + 1) for x in v)
+        if isinstance(v, dict):
+            return any(("this.entity_id" in str(k)) or has_this_id(val, depth + 1) for k, val in v.items())
+        return False
+
+    def is_dyn(o) -> bool:
+        return isinstance(o, dict) and (o.get("eval_js") is True or has_this_id(o, 0))
+
+    if card.get("eval_js") is True:
+        return True
+    entities = card.get("entities")
+    if isinstance(entities, list) and any(is_dyn(e) for e in entities):
+        return True
+    flt = card.get("filter")
+    include = flt.get("include") if isinstance(flt, dict) else None
+    return isinstance(include, list) and any(isinstance(r, dict) and is_dyn(r.get("options")) for r in include)
+
+
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     """WebFallback's own card rules: a `shortcut` whose default label or icon only HA's frontend knows (a page's title,
     an action's name), and an `iframe` of HA's own pages, which a loopback island page can't frame."""
@@ -1763,6 +1847,10 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
                          if t.lower() in UNDRAWN_MARKDOWN_TAGS]
         if ctype == "entity-filter" and _has_unsafe_entity_filter_regex(card):
             frontend.append("an entity-filter regex with nested quantifiers")
+        if ctype == "custom:auto-entities" and _has_unsafe_auto_entities_regex(card):
+            frontend.append("an auto-entities regex with nested quantifiers")
+        if ctype == "custom:auto-entities" and _has_auto_entities_dynamic_options(card):
+            frontend.append("auto-entities options with this.entity_id or eval_js")
         if frontend:
             counts["tier3"] += 1
             triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': {'; '.join(dict.fromkeys(frontend))}")
