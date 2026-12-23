@@ -153,8 +153,8 @@ private const val CARD_SHADOW_VAR = "ha-card-box-shadow"
  * hui-panel-view sets these properties on its one hui-card. Only that card gets layout="panel":
  * a direct hui-stack-card (including a grid) restores the theme on #root. A stack inside mod-card
  * has no panel layout, so its children still inherit the panel's shape (#3232). A conditional
- * does not forward layout. An entity-filter does, but native-options.json's filterCard admits
- * only entities. HA's frontend handles an entity-filter with a stack or grid inside.
+ * does not forward layout. An entity-filter does, but its inner card receives `entities`, which
+ * stacks and grids do not accept, so HA's frontend still handles an entity-filter wrapping one.
  */
 internal fun VitroCardContext.forPanel(rootType: String): VitroCardContext {
     if (rootType == "horizontal-stack" || rootType == "vertical-stack" || rootType == "grid") return this
@@ -461,7 +461,7 @@ internal fun VitroView.buildCardWithVars(
 
 /** Direct children of `custom:mod-card` that have no `ha-card` of their own (HA skips `hui-card`, so card-mod ignores them). */
 private val NO_HA_CARD_MOD_CHILD_TYPES = VitroSupport.STACK_TYPES + setOf(
-    "custom:swipe-card", "custom:layout-card", "custom:auto-entities", "custom:mushroom-empty-card",
+    "entity-filter", "custom:swipe-card", "custom:layout-card", "custom:auto-entities", "custom:mushroom-empty-card",
 )
 
 /** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */

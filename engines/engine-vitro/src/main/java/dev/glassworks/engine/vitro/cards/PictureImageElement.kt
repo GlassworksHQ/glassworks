@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.runGuarded
@@ -48,8 +49,8 @@ internal class PictureImageElement(
     private val imageEntity: String? = raw.text("image_entity")
     private val cameraImage: String? = raw.text("camera_image")
     private val stream: Boolean = cameraImage != null && raw.text("camera_view") == "live"
-    private val staticImage: String? = raw.text("image")
-    private val darkModeImage: String? = raw.text("dark_mode_image")
+    private val staticImage: String? = MediaSourceResolver.extractImageUrl(raw.opt("image"))
+    private val darkModeImage: String? = MediaSourceResolver.extractImageUrl(raw.opt("dark_mode_image"))
     private val stateImage: JSONObject? = raw.optJSONObject("state_image")
     private val filterCss: String? = raw.text("filter")
     private val darkModeFilterCss: String? = raw.text("dark_mode_filter")
@@ -134,6 +135,18 @@ internal class PictureImageElement(
                 updateVisuals()
             }
         }
+        val mediaEntities = LinkedHashSet<String>()
+        MediaSourceResolver.imageEntityId(staticImage)?.let { mediaEntities += it }
+        MediaSourceResolver.imageEntityId(darkModeImage)?.let { mediaEntities += it }
+        stateImage?.let { map ->
+            val keys = map.keys()
+            while (keys.hasNext()) {
+                MediaSourceResolver.imageEntityId(MediaSourceResolver.extractImageUrl(map.opt(keys.next())))?.let { mediaEntities += it }
+            }
+        }
+        mediaEntities.remove(entity)
+        mediaEntities.remove(imageEntity)
+        for (eid in mediaEntities) observe(eid) { updateVisuals() }
         updateVisuals()
     }
 
@@ -165,7 +178,7 @@ internal class PictureImageElement(
         val source: String? = when {
             cameraImage != null -> null
             stateImage != null -> {
-                val matched = stateImage.text(entityState)
+                val matched = MediaSourceResolver.extractImageUrl(stateImage.opt(entityState))
                 if (matched != null) {
                     imageFallback = false
                     matched
@@ -179,7 +192,16 @@ internal class PictureImageElement(
             else -> resolvedImage
         }
         if (cameraImage == null) {
-            if (source != null) loadImage(source) else {
+            val resolvedSource = source?.let { src ->
+                val eid = MediaSourceResolver.imageEntityId(src)
+                if (eid != null) {
+                    val s = ctx.store[eid]
+                    if (s != null) MediaSourceResolver.imageEntityUrl(eid, s) else src
+                } else {
+                    src
+                }
+            }
+            if (resolvedSource != null) loadImage(resolvedSource) else {
                 ++imageRequest
                 loadingUrl = null
                 clearShownImage()

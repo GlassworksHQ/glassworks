@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
@@ -114,10 +115,21 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         floorplan.addView(imageView, FloorplanLayout.Params(fill = true))
         addView(floorplan, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        val image = config.raw.text("image")
+        val image = MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
         val camera = config.raw.text("camera_image")
         when {
-            image != null -> load(image)
+            image != null -> {
+                val mediaImageEntity = MediaSourceResolver.imageEntityId(image)
+                if (mediaImageEntity != null) {
+                    observe(mediaImageEntity) { s ->
+                        val target = MediaSourceResolver.imageEntityUrl(mediaImageEntity, s)
+                            ?: if (s == null && shownUrl == null && loadingUrl == null) image else return@observe
+                        load(target)
+                    }
+                } else {
+                    load(image)
+                }
+            }
             camera != null -> observe(camera) { s -> s?.entityPicture?.let(::load) }
         }
         parseElements(config.raw.optJSONArray("elements")).forEach(::addElement)

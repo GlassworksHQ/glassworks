@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.HumidifierCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.ThermostatDialView
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
@@ -236,6 +237,24 @@ class HumidifierFeaturesTest {
         idle()
     }
 
+    @Test
+    fun aHeldKeysHumidityIsSentWhateverTheLimitsBecome() {
+        report(41, "target_humidity_step" to 1, "min_humidity" to 0, "max_humidity" to 100)
+        val slider = shown<HaHorizontalSliderView>(card("""{"type": "target-humidity"}""")).single()
+        slider.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        report(41, "target_humidity_step" to 1, "min_humidity" to 20, "max_humidity" to 100)
+        assertEquals("on the new track", 0.275f, slider.value, 0.001f)
+        assertEquals("42%", slider.createAccessibilityNodeInfo().stateDescription.toString())
+        slider.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertEquals(listOf(42), sent())
+        // Limits that leave it out: the nearest one is sent.
+        report(42, "target_humidity_step" to 1, "min_humidity" to 20, "max_humidity" to 100)
+        slider.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        report(42, "target_humidity_step" to 1, "min_humidity" to 50, "max_humidity" to 100)
+        slider.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertEquals(listOf(42, 50), sent())
+    }
+
     private fun sent() = calls.map { JSONObject(it.substringAfter(' ')).getInt("humidity") }
 
     /** The humidifier as HA reports it, over anything Vitro shows meanwhile. */
@@ -296,11 +315,30 @@ class HumidifierFeaturesTest {
         answers[1](false); idle()
         assertTrue(shows("40%"))
         assertEquals(listOf(45, 45, 40), sent())
-        // The entity gone and back: HA's target again.
+        // The entity gone (a row says so only once HA has answered for it) and back: HA's target again.
+        store.markSnapshot(emptySet())
         store.applyCompressedEvent(JSONObject().put("r", org.json.JSONArray(listOf("humidifier.bedroom"))))
         idle()
         report(70)
         assertTrue(shows("70%"))
+    }
+
+    @Test
+    fun aTilesPendingTargetGoesWithItsEntityToo() {
+        report(40)
+        store.markSnapshot(emptySet())
+        late = true
+        val tile = TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "humidifier.bedroom", "features": [{"type": "target-humidity", "style": "buttons"}]}""")))
+        host.removeAllViews()
+        host.addView(tile, FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT))
+        showWindow(activity.window.decorView)
+        idle()
+        step(tile, "increment")
+        assertTrue(shown<TextView>(tile).any { it.text.toString() == "45%" })
+        store.applyCompressedEvent(JSONObject().put("r", org.json.JSONArray(listOf("humidifier.bedroom"))))
+        idle()
+        report(70)
+        assertTrue(shown<TextView>(tile).any { it.text.toString() == "70%" })
     }
 
     @Test

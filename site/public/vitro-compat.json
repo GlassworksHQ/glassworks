@@ -1053,18 +1053,6 @@
           }
         }
       },
-      "noAction": {
-        "by": "action",
-        "default": "none",
-        "why": "Vitro doesn't run this action on this card",
-        "cases": {
-          "none": {
-            "keys": {
-              "action": "any"
-            }
-          }
-        }
-      },
       "miniGraphAction": {
         "by": "action",
         "default": "more-info",
@@ -2326,39 +2314,48 @@
       },
       "filterEntity": {
         "anyOf": [
-          "@rowEntity",
-          "@plainRow"
-        ]
+          {
+            "entity": [
+              "*"
+            ]
+          },
+          {
+            "keys": {
+              "state_filter": {
+                "list": "@stateFilter"
+              },
+              "conditions": {
+                "list": "@filterCondition"
+              }
+            },
+            "others": "any"
+          }
+        ],
+        "note": "Each entity-filter entry's own state_filter / conditions are checked here; its remaining row keys are stripped of those two and validated against the inner card's own NativeOptions via CardRouter.producedCards"
       },
       "filterCondition": {
         "by": "condition",
         "default": "state",
-        "why": "only state and numeric_state conditions on the row's own entity are drawn",
-        "note": "hui-entity-filter-card aims each entity-less state or numeric_state condition at the row's entity (addEntityToCondition) and checks them with checkConditionsMet; EntitiesCardView's filter does the same. One that names another entity, or a value that names one, would need that entity's changes too",
+        "why": "only state, numeric_state and logical conditions are drawn in entity-filter",
+        "note": "hui-entity-filter-card aims each entity-less state or numeric_state condition at the row's entity (addEntityToCondition) and re-evaluates on changes to every entity referenced by the conditions (extractConditionEntityIds)",
         "cases": {
           "state": {
             "keys": {
               "condition": "any",
-              "state": "@filterConditionValue",
-              "state_not": "@filterConditionValue",
+              "entity": "any",
+              "entity_id": "any",
+              "state": "any",
+              "state_not": "any",
               "attribute": "text"
             }
           },
           "numeric_state": {
             "keys": {
               "condition": "any",
-              "above": {
-                "range": [
-                  null,
-                  null
-                ]
-              },
-              "below": {
-                "range": [
-                  null,
-                  null
-                ]
-              },
+              "entity": "any",
+              "entity_id": "any",
+              "above": "any",
+              "below": "any",
               "attribute": "text"
             }
           },
@@ -2388,30 +2385,75 @@
           }
         }
       },
-      "filterConditionValue": {
-        "list": {
-          "pattern": "^(?!\\w+\\.\\w+$)",
-          "why": "a value that is an entity id also matches that entity's state"
-        }
-      },
       "stateFilter": {
         "anyOf": [
-          {
-            "pattern": "^(?!\\s*[-+]?(\\.?\\d|Infinity))",
-            "why": "a number compares as a number in HA; Vitro compares the text"
-          },
+          "text",
           {
             "by": "operator",
             "default": "(unset)",
-            "why": "Vitro compares the state with the value only: other operators and attributes aren't evaluated",
+            "why": "only HA's evaluateStateFilter operators are drawn",
             "cases": {
               "==": {
                 "keys": {
                   "operator": "any",
-                  "value": {
-                    "pattern": "^(?!\\s*[-+]?(\\.?\\d|Infinity))",
-                    "why": "a number compares as a number in HA"
-                  }
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "!=": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "<=": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "<": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              ">=": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              ">": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "in": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "not in": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "regex": {
+                "keys": {
+                  "operator": "any",
+                  "value": "text",
+                  "attribute": "text"
                 }
               }
             }
@@ -2421,28 +2463,60 @@
       "filterCard": {
         "by": "type",
         "default": "entities",
-        "why": "Vitro draws the filtered entities as an entities card only",
+        "why": "entity-filter passes an entities list to its inner card, which Vitro draws only for cards that take entities",
+        "note": "Each listed card type accepts `entities`; its own options and stripped entities are validated via CardRouter.producedCards. Stacks and grids (which take `cards`, and in a panel view receive layout forwarding) stay on HA's frontend",
         "cases": {
           "entities": {
-            "keys": {
-              "type": "any",
-              "title": "text",
-              "show_header_toggle": {
-                "values": [
-                  false
-                ]
-              },
-              "state_color": {
-                "values": [
-                  true
-                ]
-              },
-              "color": {
-                "values": [
-                  "state"
-                ]
-              }
-            }
+            "keys": {},
+            "others": "any"
+          },
+          "glance": {
+            "keys": {},
+            "others": "any"
+          },
+          "picture-glance": {
+            "keys": {},
+            "others": "any"
+          },
+          "history-graph": {
+            "keys": {},
+            "others": "any"
+          },
+          "statistics-graph": {
+            "keys": {},
+            "others": "any"
+          },
+          "logbook": {
+            "keys": {},
+            "others": "any"
+          },
+          "calendar": {
+            "keys": {},
+            "others": "any"
+          },
+          "heading": {
+            "keys": {},
+            "others": "any"
+          },
+          "toggle-group": {
+            "keys": {},
+            "others": "any"
+          },
+          "entity-filter": {
+            "keys": {},
+            "others": "any"
+          },
+          "custom:mini-graph-card": {
+            "keys": {},
+            "others": "any"
+          },
+          "custom:bar-card": {
+            "keys": {},
+            "others": "any"
+          },
+          "custom:auto-entities": {
+            "keys": {},
+            "others": "any"
           }
         }
       },
@@ -2839,18 +2913,18 @@
             }
           },
           "otherwise": {
-            "pattern": "^(?![\\x00-\\x20]|[/\\\\][\\t\\n\\r]*[/\\\\]|media-source://|data:)[^\\x00-\\x20]",
-            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\\\host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804)"
+            "pattern": "^(?![\\x00-\\x20]*(?:media-source://|data:))[\\x00-\\x20]*[^\\x00-\\x20]",
+            "why": "only URLs resolved by ImageBody.resolve (paths, http(s), protocol-relative //host, leading whitespace) are drawn here; media-source:// images require a card or view with HA's media resolver, and unsupported data: URIs stay on HA's frontend. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804, #3353)"
           }
         },
         "why": "Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly",
         "note": "MdSvg (cards/MarkdownSvg.kt) draws the svg subset; DataImagesTest holds this list to it. HA's generated person initials (generate-lovelace-config.ts) are such an SVG."
       },
-      "viewBackgroundImage": {
+      "mediaImageUrl": {
         "anyOf": [
           "@imageUrl",
           {
-            "pattern": "^media-source://\\S+$"
+            "pattern": "^[\\x00-\\x20]*media-source://\\S+[\\x00-\\x20]*$"
           },
           {
             "keys": {
@@ -2858,7 +2932,7 @@
                 "anyOf": [
                   "@imageUrl",
                   {
-                    "pattern": "^media-source://\\S+$"
+                    "pattern": "^[\\x00-\\x20]*media-source://\\S+[\\x00-\\x20]*$"
                   }
                 ]
               },
@@ -2870,7 +2944,7 @@
             ]
           }
         ],
-        "why": "a view background image must be a URL, supported data: image, or media-source:// id"
+        "why": "Vitro draws URLs, supported data: images, and media-source:// images (string or { media_content_id } object)"
       },
       "aspectRatio": {
         "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$",
@@ -2975,18 +3049,6 @@
         },
         "why": "Vitro reads only a state label's left, top, width, height, opacity, font-size, color and 2D transform"
       },
-      "unboundAction": {
-        "by": "action",
-        "default": "none",
-        "why": "the picture card binds no actions natively (it has no entity to bind them to)",
-        "cases": {
-          "none": {
-            "keys": {
-              "action": "any"
-            }
-          }
-        }
-      },
       "pictureGlanceEntity": {
         "anyOf": [
           {
@@ -3005,9 +3067,9 @@
               "icon": "any",
               "show_state": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "Vitro draws no state under the icons"
+                ]
               },
               "attribute": "text",
               "prefix": "text",
@@ -3146,8 +3208,8 @@
                       "*"
                     ]
                   },
-                  "image": "@imageUrl",
-                  "dark_mode_image": "@imageUrl",
+                  "image": "@mediaImageUrl",
+                  "dark_mode_image": "@mediaImageUrl",
                   "image_entity": {
                     "entity": [
                       "image"
@@ -3155,7 +3217,7 @@
                   },
                   "state_image": {
                     "keys": {},
-                    "others": "@imageUrl"
+                    "others": "@mediaImageUrl"
                   },
                   "camera_image": {
                     "entity": [
@@ -3189,8 +3251,8 @@
                       "*"
                     ]
                   },
-                  "image": "@imageUrl",
-                  "dark_mode_image": "@imageUrl",
+                  "image": "@mediaImageUrl",
+                  "dark_mode_image": "@mediaImageUrl",
                   "image_entity": {
                     "entity": [
                       "image"
@@ -3198,7 +3260,7 @@
                   },
                   "state_image": {
                     "keys": {},
-                    "others": "@imageUrl"
+                    "others": "@mediaImageUrl"
                   },
                   "camera_image": {
                     "entity": [
@@ -4519,7 +4581,7 @@
             "pattern": "^[a-z0-9_.*-]+$"
           }
         ],
-        "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 \u00b0C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation"
+        "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 °C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation"
       },
       "autoEntitiesRule": {
         "keys": {
@@ -5267,11 +5329,11 @@
           "grid-template-columns": {
             "pattern": "^\\s*(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\))(?:\\s+(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\)))*\\s*$",
             "why": "tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat()",
-            "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, \u2026). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
+            "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, …). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
           },
           "grid-gap": {
-            "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)\\s*$",
-            "why": "one px value; Vitro uses the first number for both row and column gap"
+            "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)(?:\\s+(?:0|\\d+(?:\\.\\d+)?px))?\\s*$",
+            "why": "one px value, or two (the rows' gap, then the columns')"
           },
           "margin": "@cssBox",
           "padding": "@cssBox"
@@ -5302,17 +5364,19 @@
           },
           "max_cols": {
             "range": [
-              1,
+              0,
               null
             ],
-            "why": "0 is falsy in layout-card (default 4, or 3 with a docked sidebar); Vitro clamps it to 1"
+            "why": "a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open)",
+            "integer": true
           },
           "min_height": {
             "range": [
-              1,
+              0,
               null
             ],
-            "why": "0 is falsy in layout-card (default 5); Vitro uses 0"
+            "why": "a whole number of card-size units (0 is layout-card's default, 5)",
+            "integer": true
           },
           "card_margin": "@cssBox",
           "margin": "@cssBox",
@@ -5500,9 +5564,9 @@
           "card": "@filterCard",
           "show_empty": {
             "values": [
-              true
-            ],
-            "why": "Vitro shows the card when no entity passes"
+              true,
+              false
+            ]
           }
         }
       },
@@ -5712,9 +5776,9 @@
               "hour",
               "day",
               "week",
+              "month",
               "auto"
-            ],
-            "why": "the month axis isn't drawn"
+            ]
           },
           "stat_types": {
             "list": {
@@ -6102,9 +6166,9 @@
           },
           "entity_id": "any",
           "entity_ids": "any",
-          "tap_action": "@noAction",
-          "hold_action": "@noAction",
-          "double_tap_action": "@noAction"
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action"
         }
       },
       "todo-list": "@todoOptions",
@@ -6260,16 +6324,16 @@
       },
       "picture": {
         "keys": {
-          "image": "@imageUrl",
+          "image": "@mediaImageUrl",
           "image_entity": {
             "entity": [
               "*"
             ]
           },
           "alt_text": "text",
-          "tap_action": "@unboundAction",
-          "hold_action": "@unboundAction",
-          "double_tap_action": "@unboundAction"
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action"
         }
       },
       "picture-entity": {
@@ -6280,7 +6344,7 @@
             ]
           },
           "name": "@name",
-          "image": "@imageUrl",
+          "image": "@mediaImageUrl",
           "camera_image": {
             "entity": [
               "camera"
@@ -6296,9 +6360,10 @@
           "aspect_ratio": "@aspectRatio",
           "fit_mode": {
             "values": [
-              "cover"
-            ],
-            "why": "stills are always cropped to cover"
+              "cover",
+              "contain",
+              "fill"
+            ]
           },
           "show_name": "@displayFlag",
           "show_state": "@displayFlag",
@@ -6318,7 +6383,7 @@
           "entities": {
             "list": "@pictureGlanceEntity"
           },
-          "image": "@imageUrl",
+          "image": "@mediaImageUrl",
           "camera_image": {
             "entity": [
               "camera"
@@ -6339,15 +6404,16 @@
           "aspect_ratio": "@aspectRatio",
           "fit_mode": {
             "values": [
-              "cover"
-            ],
-            "why": "stills are always cropped to cover"
+              "cover",
+              "contain",
+              "fill"
+            ]
           },
           "show_state": {
             "values": [
+              true,
               false
-            ],
-            "why": "Vitro draws no state under the icons"
+            ]
           },
           "force_dialog": "@displayFlag",
           "tap_action": "@action",
@@ -6357,7 +6423,7 @@
       },
       "picture-elements": {
         "keys": {
-          "image": "@imageUrl",
+          "image": "@mediaImageUrl",
           "aspect_ratio": "@aspectRatio",
           "elements": {
             "list": "@pictureElement"
@@ -7881,9 +7947,11 @@
           "aggregate_func": "@miniGraphAggregate",
           "group_by": {
             "values": [
-              "interval"
+              "interval",
+              "date",
+              "hour"
             ],
-            "why": "a `date` or `hour` group ends the window at the next midnight or hour"
+            "why": "Vitro groups by interval, date or hour"
           },
           "line_width": {
             "range": [
@@ -7998,9 +8066,10 @@
               },
               "graph": {
                 "values": [
-                  "line"
+                  "line",
+                  "bar"
                 ],
-                "why": "Vitro draws the line graph only"
+                "why": "Vitro draws a line or bars; `false` leaves the graph out"
               },
               "fill": {
                 "values": [
@@ -8069,11 +8138,17 @@
             ],
             "note": "mini-graph-card runs no hold action, whatever it says"
           },
-          "double_tap_action": "@miniGraphAction"
+          "double_tap_action": "@miniGraphAction",
+          "bar_spacing": {
+            "range": [
+              0,
+              500
+            ]
+          }
         }
       },
       "custom:clock-weather-card": {
-        "note": "clock-weather-card 3.1.0 (ClockWeatherCardView, cards/ClockWeatherCard.kt and cards/ClockWeatherCardModel.kt, ported from its source at the v3.1.0 tag): the header with its default rows (the weather icon, the temperature and condition, the clock and the date), the forecast strip with the precipitation chance and sunrise and sunset, and the forecast list's temperature bars, in the card's still Meteocons. Parity cases clock-weather-card*. Animated icons, custom header rows and segments, `additional_sensors`, the strip's other attributes, time patterns and font sizes, and the list's row height, bar thickness and other attributes go to the island. The v2 keys 3.x ignores (`forecast_rows`, `time_format`, \u2026) are allowed",
+        "note": "clock-weather-card 3.1.0 (ClockWeatherCardView, cards/ClockWeatherCard.kt and cards/ClockWeatherCardModel.kt, ported from its source at the v3.1.0 tag): the header with its default rows (the weather icon, the temperature and condition, the clock and the date), the forecast strip with the precipitation chance and sunrise and sunset, and the forecast list's temperature bars, in the card's still Meteocons. Parity cases clock-weather-card*. Animated icons, custom header rows and segments, `additional_sensors`, the strip's other attributes, time patterns and font sizes, and the list's row height, bar thickness and other attributes go to the island. The v2 keys 3.x ignores (`forecast_rows`, `time_format`, …) are allowed",
         "required": [
           "entity"
         ],
@@ -8136,7 +8211,7 @@
         }
       },
       "custom:modern-circular-gauge": {
-        "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt and cards/McgDial.kt): the standard 270\u00b0 ring filling its slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, and its countdown to a timestamp sensor's time (McgCountdown). Parity cases modern-circular-gauge*. A timer, button or scene (their countdowns), templates, the half and full gauges, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
+        "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt and cards/McgDial.kt): the standard 270° ring filling its slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, and its countdown to a timestamp sensor's time (McgCountdown). Parity cases modern-circular-gauge*. A timer, button or scene (their countdowns), templates, the half and full gauges, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
         "keys": {
           "entity": {
             "entity": [
@@ -8212,7 +8287,7 @@
             "values": [
               "standard"
             ],
-            "why": "Vitro draws the standard 270\u00b0 gauge only"
+            "why": "Vitro draws the standard 270° gauge only"
           },
           "header_position": {
             "values": [
@@ -8789,7 +8864,7 @@
       "custom:layout-card": {
         "by": "layout_type",
         "default": "(unset)",
-        "why": "a layout Vitro doesn't draw (without a layout_type, layout-card uses HA's own masonry view)",
+        "why": "a layout Vitro doesn't draw",
         "cases": {
           "grid-layout": {
             "keys": {
@@ -8902,9 +8977,17 @@
               "cards": "any",
               "layout": "@layoutCardColumns"
             }
+          },
+          "(unset)": {
+            "keys": {
+              "cards": "any",
+              "layout": "any",
+              "layout_options": "any",
+              "column_width": "any"
+            }
           }
         },
-        "note": "with no layout_type, layout-card uses HA's own hui-masonry-view, whose columns differ; Vitro draws layout-card masonry"
+        "note": "with no layout_type, layout-card uses HA's own hui-masonry-view, which reads no layout (nor layout-card 1's column_width). HA 2026.11 and later draw that card blank (layout-card gives the view no path); Vitro draws HA 2026.10's columns"
       },
       "custom:swipe-card": {
         "keys": {
@@ -8972,7 +9055,7 @@
             },
             {
               "keys": {
-                "image": "@viewBackgroundImage",
+                "image": "@mediaImageUrl",
                 "size": {
                   "anyOf": [
                     {

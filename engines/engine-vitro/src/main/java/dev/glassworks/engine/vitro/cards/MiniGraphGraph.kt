@@ -51,7 +51,7 @@ internal class MiniGraphGraph(
 
     /**
      * `update(history)` (`graph.js:48-64`): [times] (ms) and [states] are the entity's numeric history in time order, and
-     * [endMs] the end of the window (`_updateEndTime`, `new Date()` for `group_by: interval`).
+     * [endMs] the end of the window (`_updateEndTime`, [MiniGraphData.windowEnd]).
      */
     fun update(times: DoubleArray, states: DoubleArray, endMs: Double) {
         if (times.isEmpty()) return
@@ -157,16 +157,38 @@ internal class MiniGraphGraph(
     }
     /**
      * The coords `getPath`, `getPoints` and `getFill` draw: one interval alone gets a second at the right edge
-     * (`graph.js:115-117`, `136-138`), and `_calcY` puts each value between the axis' [min] and [max] (`graph.js:98-111`).
+     * (`graph.js:115-117`, `136-138`), and [calcY] says how high each is.
      */
     fun drawnCoords(): Coords {
         if (xs.size == 1) {
             xs = doubleArrayOf(xs[0], width + marginX)
             values = doubleArrayOf(values[0], values[0])
         }
+        return Coords(xs.copyOf(), calcY(), values.copyOf())
+    }
+
+    /** `_calcY` (`graph.js:98-111`): each value between the axis' [min] and [max]. */
+    private fun calcY(): DoubleArray {
         val yRatio = ((max - min) / height).let { if (it == 0.0 || it.isNaN()) 1.0 else it }
-        val ys = DoubleArray(xs.size) { i -> height - ((values[i] - min) / yRatio) + marginY * 2 }
-        return Coords(xs.copyOf(), ys, values.copyOf())
+        return DoubleArray(xs.size) { i -> height - ((values[i] - min) / yRatio) + marginY * 2 }
+    }
+
+    /** `getBars`' rectangles in viewBox units, all as wide as [width], down to the SVG's bottom, each with its value. */
+    class Bars(val x: DoubleArray, val y: DoubleArray, val height: DoubleArray, val width: Double, val v: DoubleArray) {
+        val size: Int get() = x.size
+    }
+
+    /**
+     * `getBars(position, total, spacing)` (`graph.js:195-205`): a bar an interval, side by side with the bars of the
+     * [total] entities that have a graph, of which this is number [position].
+     */
+    fun bars(position: Int, total: Int, spacing: Double): Bars {
+        val y = calcY()
+        val xRatio = ((width - spacing) / ceil(hours * points)) / total
+        return Bars(
+            DoubleArray(y.size) { i -> (xRatio * i * total) + (xRatio * position) + spacing }, y,
+            DoubleArray(y.size) { i -> height - y[i] + marginY * 4 }, xRatio - spacing, values.copyOf(),
+        )
     }
 
     /** The coords in viewBox units, each with its value. */

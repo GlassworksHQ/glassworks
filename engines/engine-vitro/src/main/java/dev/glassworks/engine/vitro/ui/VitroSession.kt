@@ -47,6 +47,9 @@ class VitroSession(
     val navigate: (path: String) -> Unit,
     val openMoreInfo: (entityId: String) -> Unit,
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit,
+    /** [fetchHistory] for a window of `hours` that ends at `endMs` rather than now. Without one (tests) it ends now. */
+    val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
+        { ids, hours, _, done -> fetchHistory(ids, hours, done) },
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
     /** Loopback micro-host server + GeckoView [Page] factory for Tier 3 Custom Card Islands (zero WebView). */
     val islandServer: VitroIslandServer? = null,
@@ -223,6 +226,8 @@ class VitroSession(
     val openAssist: (startListening: Boolean, pipelineId: String) -> Unit = { _, _ -> },
 ) {
     internal var cameraTalk: dev.glassworks.engine.vitro.camera.CameraTalkPage? = null
+    /** Unique per-session identifier used to scope unsigned `media-source://` bitmap cache keys without retaining the session. */
+    internal val id: Long = nextSessionId.incrementAndGet()
     /** The page the cards are on ([PageControls]), or null without one. */
     internal var page: PageControls? = null
     internal val canTalk: Boolean get() = cameraTalk != null && cameraPlayers?.supportsTalk == true
@@ -258,5 +263,9 @@ class VitroSession(
             // `config.unit_system.length === "km"`: a config without one is HA's imperial default.
             metricLength = { haConfig().optJSONObject("unit_system")?.optString("length") == "km" },
         )
+    }
+
+    private companion object {
+        val nextSessionId = java.util.concurrent.atomic.AtomicLong()
     }
 }

@@ -1,18 +1,15 @@
 {
- "title": "card:custom:layout-card: layout_type = left out (branch sweep)",
- "generated": "tools/vitro-parity/sweep.py",
+ "title": "layout-card: a grid with a gap of its own between rows and between columns",
  "frames": [
   "s1"
  ],
- "branches": [
-  {
-   "field": "layout_type",
-   "arm": "unset"
-  }
- ],
- "route": "frontend",
  "card": {
   "type": "custom:layout-card",
+  "layout_type": "custom:grid-layout",
+  "layout": {
+   "grid-template-columns": "1fr 1fr",
+   "grid-gap": "8px 24px"
+  },
   "cards": [
    {
     "type": "tile",

@@ -510,6 +510,24 @@ class InputRowsTest {
         assertTrue(fields.date.text, "22" in fields.date.text)
     }
 
+    @Test fun textThatBreaksThePatternStaysMarkedOnceItsFieldIsLeft() {
+        // Done sends it and takes the focus away: ha-input checks it again on that blur (`autoValidate`).
+        put("text.pin", "1234", "min" to 4, "max" to 8, "pattern" to "[0-9]*")
+        val field = one<HaInputField>(card("text.pin"))
+        typeIn(field.editor, "12ab")
+        field.editor.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+        idle()
+        assertFalse(field.editor.isFocused)
+        assertEquals("12ab" to true, field.text to field.showsInvalid)
+        assertEquals(listOf("text.set_value(value=12ab)"), calls)
+        // Left again with nothing typed: still marked, nothing sent.
+        field.editor.requestFocus()
+        field.editor.clearFocus()
+        idle()
+        assertTrue(field.showsInvalid)
+        assertEquals(1, calls.size)
+    }
+
     @Test fun doneSendsOnceAndLeaves() {
         val (card) = textAndTime()
         val text = one<HaInputField>(card)

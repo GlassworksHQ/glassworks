@@ -173,12 +173,12 @@ class DeviceParityReportTest {
         val covered: Double = 0.0,
         /** What its islands' pages reported and what Vitro showed them in at the capture ([IslandFrames], #1721). */
         val islandFrames: String? = null,
-        /** Viewport profile (`narrow`, `compact`, `wide`) for a panel or bottom-sheet screen (#2122), or null on default canvas. */
+        /** Viewport profile (`phone`, `narrow`, `compact`, `wide`) for a panel or bottom-sheet screen (#2122), or null on default canvas. */
         val viewport: String? = null,
         /** Set when all it fails is a part of it drawn one device px from HA's place ([PixelShift]). */
         val shift: PixelShift.Accepted? = null,
     ) {
-        /** Where it was drawn, as reports and device-known.json key it: `narrow`/`compact`/`wide`, `w320`, `view`, or `dialog`. */
+        /** Where it was drawn, as reports and device-known.json key it: `phone`/`narrow`/`compact`/`wide`, `w320`, `view`, or `dialog`. */
         val unit: String get() = viewport ?: if (dialog) DIALOG else widthKey(width)
 
         val key: String get() = "$unit/$case"
@@ -310,7 +310,7 @@ class DeviceParityReportTest {
             fun webReach(j: Int) = webToVitro[j]?.let { pairOf(j, it).first } ?: webScreen(j).alone(true, j)
             fun vitroReach(j: Int) = vitroToWeb[j]?.let { pairOf(it, j).second } ?: vitroScreen(j).alone(false, j)
             for ((id, width, si) in units) {
-                // This unit's row: at its width, a More Info case's dialog, or a viewport profile (`narrow`/`compact`/`wide`).
+                // This unit's row: at its width, a More Info case's dialog, or a viewport profile (`phone`/`narrow`/`compact`/`wide`).
                 var islandFrames: String? = null
                 fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null, covered: Double = 0.0, shift: PixelShift.Accepted? = null) =
                     Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog, covered, islandFrames, viewport, shift)
@@ -549,7 +549,7 @@ class DeviceParityReportTest {
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
                         pairs.flatMap { it.problems } + rows, size, wt?.third ?: ParityGates.MAX_WEIGHT,
-                        unmeasured = weightUnmeasured(leftOut.size, prof.size, unjudged.size),
+                        unmeasured = weightUnmeasured(leftOut.size + counts.rowEnds.size, prof.size, unjudged.size),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
                         chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second)
@@ -1126,7 +1126,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     }
 
     companion object {
-        // A neighbouring spill masks a check. A low-contrast run leaves its measured siblings usable.
+        // A neighbouring spill masks a check, and so does a row's end: a known difference may be in what's left out, so
+        // the rest can't retire it. A low-contrast run leaves its measured siblings usable.
         internal fun weightUnmeasured(leftOut: Int, measured: Int, unjudged: Int): Boolean =
             leftOut > 0 || (measured == 0 && unjudged > 0)
 
@@ -1166,7 +1167,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         }
 
         /**
-         * Verifies that a batch with an expected `canvas` (especially viewport profiles: `narrow`, `compact`, `wide`)
+         * Verifies that a batch with an expected `canvas` (especially viewport profiles: `phone`, `narrow`, `compact`, `wide`)
          * was actually captured at `canvas × density` and that GeckoView's page size (`innerWidth`/`innerHeight`)
          * matched `canvas`, so a dropped `wm size` can never report `match` at the wrong layout (#2122).
          */
@@ -1466,7 +1467,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val CHECKS = listOf("cards", "ink", "shape", "region", "weight", "width", "size", "chrome-pos", "chrome-color", "overflow", "text-missing", "text-extra", "text-cut", "text-chars", "text")
 
         /** Panel and bottom-sheet viewport unit keys (lib/batches.mjs's VIEWPORTS, #2122). */
-        val VIEWPORT_UNITS = listOf("narrow", "compact", "wide")
+        val VIEWPORT_UNITS = listOf("phone", "narrow", "compact", "wide")
 
         fun widthKey(width: Int?) = if (width == null) "view" else "w$width"
 

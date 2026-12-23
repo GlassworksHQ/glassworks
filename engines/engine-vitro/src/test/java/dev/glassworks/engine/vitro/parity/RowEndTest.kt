@@ -22,6 +22,7 @@ class RowEndTest {
     @Test fun aTextItsScrollerCutsIsNotWeighed() {
         assertEquals("cut at its row's end", ParityGates.rowEnd(run("12:", "12:34 (Paused)")))
         assertEquals("cut at its start, scrolled or right to left", "cut at its row's end", ParityGates.rowEnd(run("Lamp", "Reading Lamp")))
+        assertEquals("cut on both sides of mixed Hebrew and English", "cut at its row's end", ParityGates.rowEnd(run("Lamp סלון", "Lamp 2 מנורת סלון")))
         assertEquals("a bidi control isn't drawn", null, ParityGates.rowEnd(run("21 °C", "\u200E21 °C")))
     }
 

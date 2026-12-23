@@ -117,6 +117,9 @@ class PictureImageElementTest {
         assertNull(reason("""{"type": "image", "camera_image": "camera.porch", "camera_view": "live", "style": {"left": "50%", "top": "50%", "width": "50%"}}"""))
         assertNull(reason("""{"type": "image", "camera_image": "camera.porch", "camera_view": "live", "filter": "grayscale(100%) brightness(0.8)", "style": {"left": "50%", "top": "50%", "width": "50%"}}"""))
         assertNull(reason("""{"type": "image", "camera_image": "camera.porch", "camera_view": "auto", "filter": "brightness(2) brightness(0.5)", "style": {"left": "50%", "top": "50%", "width": "50%"}}"""))
+        assertNull(reason("""{"type": "image", "image": "media-source://media_source/local/a.png"}"""))
+        assertNull(reason("""{"type": "image", "image": "/local/a.png", "state_image": {"on": "media-source://media_source/local/b.png"}}"""))
+        assertNull(reason("""{"type": "image", "image": "/local/a.png", "dark_mode_image": "media-source://media_source/local/d.png"}"""))
         // Unsupported CSS filters, clipping filters on live video, and unsupported image URLs must fall back.
         for (bad in listOf(
             """{"type": "image", "image": "/local/a.png", "filter": "blur(4px)"}""",
@@ -124,9 +127,8 @@ class PictureImageElementTest {
             """{"type": "image", "image": "/local/a.png", "state_filter": {"on": "url(#f)"}}""",
             """{"type": "image", "camera_image": "camera.porch", "camera_view": "live", "filter": "brightness(2) brightness(0.5)"}""",
             """{"type": "image", "camera_image": "camera.porch", "camera_view": "live", "state_filter": {"idle": "sepia(80%)"}}""",
-            """{"type": "image", "image": "media-source://media_source/local/a.png"}""",
-            """{"type": "image", "image": "/local/a.png", "state_image": {"on": "media-source://media_source/local/b.png"}}""",
-            """{"type": "image", "image": "/local/a.png", "dark_mode_image": "media-source://media_source/local/d.png"}""",
+            """{"type": "image", "image": {}}""",
+            """{"type": "image", "image": {"media_content_id": "data:image/bmp;base64,Qk0="}}""",
             """{"type": "image", "image_entity": "sensor.not_an_image"}""",
             """{"type": "image", "camera_image": "light.not_a_camera"}""",
             """{"type": "image", "camera_image": "camera.porch", "camera_view": "bogus"}""",

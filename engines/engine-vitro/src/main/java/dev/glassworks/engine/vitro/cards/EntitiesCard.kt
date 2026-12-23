@@ -84,6 +84,15 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
     /** Nested group membership refreshes deferred while [paused]. */
     private val nestedStale = ArrayList<() -> Unit>()
     internal val nestedStaleCount: Int get() = nestedStale.size
+    /** Row visibility mask pushed by an enclosing [EntityFilterCardView] so match flips toggle rows without rebuilding. */
+    private var externalFilterMask: BooleanArray? = null
+    private var applyExternalFilterNow: (() -> Unit)? = null
+
+    /** Updates row visibility in place when hosted inside [EntityFilterCardView], preserving touch and TalkBack focus (#3351). */
+    internal fun setExternalRowFilter(visible: BooleanArray) {
+        externalFilterMask = visible.copyOf()
+        applyExternalFilterNow?.invoke()
+    }
 
     /** Checks [timedRows] each second while the card is attached and doesn't wait ([paused]). */
     private val timedTick = object : Runnable {
@@ -244,22 +253,12 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             sw.setOn(ids.any { ctx.store[it]?.state == "on" })
         }
 
-        // `entity-filter` support: when `state_filter` is present, rows whose state isn't listed are hidden; with
-        // `conditions`, rows whose entity doesn't meet them, each entity-less condition aimed at the row's entity
-        // (HA's `addEntityToCondition` and `checkConditionsMet`).
+        // `entity-filter` support (for direct callers passing [filter]): evaluate `state_filter` with HA's
+        // evaluateStateFilter ([EntityFilterConfig.meets]) or `conditions` aimed at each row's entity.
         val filterArr = filter?.optJSONArray("state_filter")
-        val stateFilter: Set<String>? = filterArr?.let { arr ->
-            (0 until arr.length()).mapNotNull { i ->
-                when (val item = arr.opt(i)) {
-                    is JSONObject -> item.optString("value", "").ifEmpty { null }
-                    null -> null
-                    else -> item.toString()
-                }
-            }.toSet()
-        }
-        val filterConditions = filter?.optJSONArray("conditions")?.takeIf { stateFilter == null }
+        val filterConditions = filter?.optJSONArray("conditions")?.takeIf { filterArr == null }
         val rowFilter: ((String, EntityState?) -> Boolean)? = when {
-            stateFilter != null -> { _, st -> st != null && st.state in stateFilter }
+            filterArr != null -> { _, st -> st != null && (0 until filterArr.length()).any { EntityFilterConfig.meets(st, filterArr.opt(it)) } }
             filterConditions != null -> HashMap<String, List<dev.glassworks.engine.vitro.model.VisibilityCondition>>().let { aimed -> { id, st -> // each row's aimed once
                 st != null && aimed.getOrPut(id) { EntityFilterConfig.conditionsFor(filterConditions, id) }.all { it.evaluate({ ctx.store[it] }) } } }
             else -> null
@@ -294,7 +293,16 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         }
         fun refreshFilter() {
             if (building) return
-            if (rowFilter != null) rowViews.forEachIndexed { i, row -> row.visibility = if (rowVisible[i]) VISIBLE else GONE }
+            val mask = externalFilterMask
+            if (mask != null) {
+                for (i in rowViews.indices) {
+                    val show = i < mask.size && mask[i]
+                    rowVisible[i] = show
+                    rowViews[i].visibility = if (show) VISIBLE else GONE
+                }
+            } else if (rowFilter != null) {
+                rowViews.forEachIndexed { i, row -> row.visibility = if (rowVisible[i]) VISIBLE else GONE }
+            }
             fixGaps()
             refreshMaster()
         }
@@ -307,12 +315,17 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
          * shown at all without its entity (its filter hides it), so it never warns. True while the warning shows.
          */
         val rowWarnings = HashMap<View, View>()
+        applyExternalFilterNow = {
+            rowWarnings.values.forEach { it.visibility = GONE }
+            refreshFilter()
+        }
         fun rowNotFound(row: View, entityId: String): Boolean {
-            val missing = rowFilter == null && (entityId.isEmpty() || (ctx.store[entityId] == null && ctx.store.isMissing(entityId)))
+            if (rowFilter != null || externalFilterMask != null) return false
+            val missing = entityId.isEmpty() || (ctx.store[entityId] == null && ctx.store.isMissing(entityId))
             var warning = rowWarnings[row]
             if (warning == null) {
                 if (!missing) {
-                    if (row.visibility == GONE && rowFilter == null) {
+                    if (row.visibility == GONE) {
                         row.visibility = VISIBLE
                         fixGaps()
                     }

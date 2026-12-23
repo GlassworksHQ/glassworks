@@ -33,17 +33,19 @@ import java.util.concurrent.TimeUnit
 class MiniGraphCardRefreshTest {
     private var reads = 0
 
-    private fun card(activity: Activity): MiniGraphCardView {
+    private val ends = ArrayList<Long>()
+
+    private fun card(activity: Activity, options: String = ""): MiniGraphCardView {
         val ctx = VitroCardContext(
             context = activity, haBase = "http://192.0.2.1", store = EntityStore(),
             theme = ThemeResolver.resolve(ThemeCatalog(), true),
             resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> reads++ }, subscribeTemplate = { _, _ -> {} },
+            fetchHistory = { _, _, _ -> reads++ }, fetchHistoryUntil = { _, _, endMs, _ -> ends += endMs }, subscribeTemplate = { _, _ -> {} },
             // The looper's clock, which the test moves on, as epoch ms the way a panel's is: a clock that starts near 0
             // can't tell a read the card made from no read at all (lastReadAt = 0).
             now = { EPOCH_MS + SystemClock.uptimeMillis() },
         )
-        return MiniGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-graph-card", "entities": ["sensor.power"]}""")))
+        return MiniGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-graph-card", "entities": ["sensor.power"]$options}""")))
     }
 
     private fun shown(): Pair<Activity, MiniGraphCardView> {
@@ -67,6 +69,22 @@ class MiniGraphCardRefreshTest {
         assertEquals("drawn again a minute after its read: no read", 1, reads)
         ShadowLooper.idleMainLooper(4, TimeUnit.MINUTES)
         assertEquals("the refresh, five minutes after the constructor's read", 2, reads)
+    }
+
+    @Test
+    fun onlyAGraphGroupedByDayOrHourSetsWhereItsHistoryEnds() {
+        // One up to now leaves the end to the session's own read, which asks a minute past it (HaDashboardClientTest).
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        card(activity)
+        card(activity, """, "group_by": "interval"""")
+        assertEquals(2 to emptyList<Long>(), reads to ends)
+        card(activity, """, "group_by": "hour"""")
+        card(activity, """, "group_by": "date"""")
+        assertEquals("no read up to now", 2, reads)
+        val hour = 3_600_000L
+        val zone = java.util.TimeZone.getDefault().toZoneId()
+        val midnight = java.time.Instant.ofEpochMilli(EPOCH_MS).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        assertEquals(listOf((EPOCH_MS / hour + 1) * hour, midnight), ends)
     }
 
     @Test

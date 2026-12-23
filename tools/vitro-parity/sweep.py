@@ -438,12 +438,12 @@ SUB_SAMPLES = {
     ("card:custom:layout-card", "layout", "reflow"): True,
     ("card:custom:layout-card", "layout", "rtl"): True,
     ("card:custom:layout-card", "layout", "width"): 200,
-    # the picture cards: an image given as a media selection ({media_content_id}) rather than a path; the base's own
-    # picture, so it draws as the base does, and the album for the dark theme's picture the base doesn't set
-    ("card:picture", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
-    ("card:picture-entity", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
-    ("card:picture-glance", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
-    ("card:picture-elements", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
+    # the picture cards: an image given as a media selection ({media_content_id}) rather than a path; use album.png so
+    # the rendered image differs from each card's favicon base and proves the object form is loaded (#3353)
+    ("card:picture", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
+    ("card:picture-entity", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
+    ("card:picture-glance", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
+    ("card:picture-elements", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
     ("card:picture-elements", "dark_mode_image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
 }
 
@@ -645,6 +645,7 @@ def null_arm(target, field, spec, claimed):
 # Cases whose HA render the capture couldn't take, by id, with why: their arms have no case.
 UNCAPTURED = {
     "s-bubble-card_type-pop-up": "a Bubble Card pop-up draws nothing until it opens",
+    "s-layout-layout_type-unset": "HA 2026.11 and later draw it blank, and Vitro draws HA 2026.10's masonry columns (#3369)",
 }
 
 
