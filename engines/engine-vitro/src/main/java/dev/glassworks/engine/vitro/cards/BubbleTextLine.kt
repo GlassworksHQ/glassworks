@@ -122,6 +122,12 @@ internal class BubbleTextLine(
         return GeckoTextCut.cachedAdvances(wholeText.toString(), paint, au).sum() / au.toFloat()
     }
 
+    /** The same of what it holds where it doesn't fit: twice the text and its separator as it scrolls. */
+    fun overflowWidth(): Float {
+        measureTexts()
+        return if (scrolling) 2 * (contentPx + sepPx + 14f * ctx.dp) else contentPx
+    }
+
     /** How far down its line box the baseline is, px, before GeckoView snaps it to the screen. */
     fun exactBaseline(): Float = paint.fontMetrics.let { CssLineBoxSpan.geckoAbove(-it.ascent, it.descent, lineHeight * ctx.dp * ctx.theme.fontScale) }
 

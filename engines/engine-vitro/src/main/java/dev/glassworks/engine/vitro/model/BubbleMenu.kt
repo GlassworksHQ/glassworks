@@ -81,5 +81,8 @@ internal class BubbleMenu private constructor(val entity: String, private val li
         }
 
         private val SELECTS = setOf("select", "input_select")
+
+        /** Every list, by the domain it's of: "" for the options of a select entity. */
+        val LISTS: Map<String, List<String>> = SELECTS.associateWith { listOf("") } + CHOICES.mapValues { (_, lists) -> lists.map { it.attribute } }
     }
 }

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.BubbleMenu
 import org.json.JSONArray
@@ -13,6 +14,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+/** What JSON holds, to compare. */
+internal fun JSONObject.plain(): Map<String, Any?> = keys().asSequence().associateWith { get(it).let { v -> if (v is JSONArray) v.plain() else v } }
+internal fun JSONArray.plain(): List<Any?> = List(length()) { get(it) }
 
 /** The menu of a Bubble Card sub-button (#3544) against Bubble 3.4.3's own helpers.js and lists.js, run in Node over the same entities. */
 class BubbleMenuModelTest {
@@ -27,12 +32,12 @@ class BubbleMenuModelTest {
             val attribute = r.opt("attribute") as? String
             val what = "$id $attribute"
             val a = r.getJSONObject("attributes")
-            val s = EntityState(id, r.getString("state"), a.keys().asSequence().associateWith { k -> a.get(k).let { v -> if (v is JSONArray) v.toList() else v.takeUnless { it == JSONObject.NULL } } })
+            val s = EntityState(id, r.getString("state"), a.keys().asSequence().associateWith { k -> a.get(k).let { v -> if (v is JSONArray) v.plain() else v.takeUnless { it == JSONObject.NULL } } })
             val menu = BubbleMenu.of(raw(attribute), id)
             // Bubble has no command for these, or reads a select's options by an attribute it doesn't have.
             if (id == "sensor.a" || id.contains("select.") && attribute != null) { assertNull(what, menu); continue }
             menus++
-            val options = r.getJSONArray("options").toList()
+            val options = r.getJSONArray("options").plain()
             assertEquals(what, options, menu!!.options(s))
             assertEquals(what, r.opt("selected") as? String, menu.selected(s))
             if (options.isEmpty()) continue
@@ -40,11 +45,17 @@ class BubbleMenuModelTest {
             val theirs = r.getJSONArray("calls").getJSONArray(0)
             assertEquals("one command: $what", 1, r.getJSONArray("calls").length())
             assertEquals(what, theirs.getString(0), call.domain + "." + call.service)
-            assertEquals(what, theirs.getJSONObject(1).toMap(), call.data.toMap())
+            assertEquals(what, theirs.getJSONObject(1).plain(), call.data.plain())
             assertEquals("icon of $what", r.opt("icon") as? String, if (menu.isHvac) "mdi:power" else menu.iconOf)
             assertEquals("name of $what", r.getString("named"), menu.nameOf ?: "state")
         }
         assertTrue("$menus menus", menus >= 16)
+    }
+
+    /** The site's checker and the skill's read them from there. */
+    @Test fun theDeclarationHasEveryList() {
+        val declared = NativeOptions.schema.getJSONObject("bubbleMenus").plain()
+        assertEquals(BubbleMenu.LISTS, declared)
     }
 
     @Test fun anUnavailableEntityHasNoOptions() {

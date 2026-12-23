@@ -18,8 +18,15 @@ import dev.glassworks.engine.vitro.ui.HaDropdown.Placement
 internal class HaDropdownPopup : View.OnAttachStateChangeListener {
     private var open: PopupWindow? = null
 
+    val isOpen: Boolean get() = open != null
+
     fun dismiss() {
         open?.dismiss()
+    }
+
+    /** Marks option [index] of the open list as the selected one. */
+    fun mark(index: Int) {
+        (open?.contentView as? HaDropdown)?.mark(index)
     }
 
     override fun onViewAttachedToWindow(v: View) = Unit
@@ -28,8 +35,8 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
     /** Keep the service value separate from the displayed label, including a mini-media-player null source. */
     fun <T> options(
         anchor: View, theme: ResolvedTheme, options: List<Pair<T, String>>, selected: T?,
-        placement: Placement = Placement.Select, icon: ((T) -> String?)? = null, pick: (T) -> Unit,
-    ) = show(anchor, theme, placement) { menu, window ->
+        placement: Placement = Placement.Select, icon: ((T) -> String?)? = null, closed: () -> Unit = {}, pick: (T) -> Unit,
+    ) = show(anchor, theme, placement, closed) { menu, window ->
         for ((value, label) in options) {
             menu.addOption(label, value == selected, icon?.invoke(value)).onPick(window, anchor) { pick(value) }
         }
@@ -54,7 +61,7 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
             val item = menu.addItem(a.icon, a.label)
             if (a.enabled) item.onPick(window, anchor, a.run) else {
                 item.isEnabled = false
-                item.alpha = HaButton.DISABLED_OPACITY
+                item.alpha = DISABLED_OPACITY
             }
         }
         // `ha-dropdown` marks its icon button in the button's own color.
@@ -70,7 +77,7 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
     }
 
     private fun show(
-        anchor: View, theme: ResolvedTheme, placement: Placement,
+        anchor: View, theme: ResolvedTheme, placement: Placement, closed: () -> Unit = {},
         populate: (HaDropdown, PopupWindow) -> Unit,
     ) {
         if (open != null || !anchor.isAttachedToWindow) return
@@ -86,6 +93,7 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
             anchor.removeOnAttachStateChangeListener(this)
             open = null
             menu.restoreTrigger()
+            closed()
         }
         window.showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0)
         open = window
@@ -97,5 +105,10 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
             else -> Unit
         }
         menu.focusFirstRow()
+    }
+
+    private companion object {
+        /** `ha-dropdown-item`'s own (Web Awesome's dropdown-item.styles). */
+        const val DISABLED_OPACITY = 0.5f
     }
 }

@@ -310,7 +310,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         card = {"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "select.mode",
                 "card_layout": "large-2-rows", "sub_button": [{"icon": "mdi:cog", "content_layout": "icon-top"}]}
         reasons = auditor.option_reasons(card, "custom:bubble-card")
-        self.assertEqual([True, True], ["opens a menu" in reasons[0], "too short for both" in reasons[1]], reasons)
+        self.assertEqual([True, True], ["squeezes the arrow" in reasons[0], "too short for both" in reasons[1]], reasons)
 
     def test_bubble_styles_match_engine_shared_cases(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/bubble-styles-cases.json"

@@ -688,14 +688,19 @@ function subButtons(card: Obj): Obj[] {
 }
 
 /**
- * What no option says alone (BubbleSubButtons.menuReason and shortReason): a sub-button that takes its card's `select` or `input_select`
- * entity is a menu, and one in `large-2-rows` is too short for an icon over or under its text.
+ * What no option says alone (BubbleSubButtons.menuReason and shortReason): a menu of a list Vitro doesn't know, or with its icon
+ * over or under its text, for which one in `large-2-rows` is too short too. One without an entity takes its card's.
  */
 function bubbleSubReasons(card: Obj): string[] {
   const buttons = subButtons(card);
-  const menu = /^(input_)?select\./.test(typeof card.entity === "string" ? card.entity : "") && buttons.some((b) => b.entity == null && b.sub_button_type == null);
-  const short = card.card_layout === "large-2-rows" && buttons.some((b) => b.content_layout === "icon-top" || b.content_layout === "icon-bottom");
-  return [menu && "bubbleSubMenu", short && "bubbleShortStack"].flatMap((name) => (name ? [gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", name)] : []));
+  const stacked = (b: Obj) => b.content_layout === "icon-top" || b.content_layout === "icon-bottom";
+  const domain = (b: Obj) => String(b.entity || card.entity || "").split(".")[0];
+  const menus = buttons.filter((b) => (b.sub_button_type == null ? /^(input_)?select$/.test(domain(b)) || Boolean(b.select_attribute) : b.sub_button_type === "select"));
+  const lists: Record<string, string[] | undefined> = NATIVE_OPTIONS.bubbleMenus;
+  const unknown = menus.some((b) => !lists[domain(b)]?.includes(String(b.select_attribute || "")));
+  const menu = unknown ? "bubbleSubMenu" : menus.some(stacked) && "bubbleMenuStack";
+  const short = card.card_layout === "large-2-rows" && buttons.some(stacked);
+  return [menu, short && "bubbleShortStack"].flatMap((name) => (name ? [gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", name)] : []));
 }
 
 /** A pop-up with a `trigger` opens by itself, which needs Bubble's own script. */

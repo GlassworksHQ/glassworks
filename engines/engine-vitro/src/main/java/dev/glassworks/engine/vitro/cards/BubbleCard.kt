@@ -199,6 +199,8 @@ class BubbleCardView internal constructor(
     private val wire = object : BubbleSubButtonView.Wire {
         override fun act(view: View, tap: ActionConfig, hold: ActionConfig, double: ActionConfig?, entity: String?, radius: Float, label: () -> CharSequence?) =
             wireActions(view, tap, hold, double, entity, oval = false, radius, label)
+        override fun menu(view: View, hold: ActionConfig, double: ActionConfig?, entity: String?, radius: Float, label: () -> CharSequence?, open: () -> Unit) =
+            wireActions(view, hold, double, entity, oval = false, radius, label, open)
         override fun action(raw: JSONObject?, default: String, entity: String?) = bubbleAction(raw, default, entity)
         override fun loadPicture(url: String, view: View, done: (android.graphics.Bitmap?) -> Unit) = ctx.loadImage(url, view, done = done)
     }
@@ -543,15 +545,20 @@ class BubbleCardView internal constructor(
         // `has_action`: any of the three.
         val acts = tap.action != "none" || hold.action != "none" || double != null
         if (!acts) return false
+        wireActions(view, hold, double, eid, oval, radius, label) { if (tap.action != "none") ctx.performAction(tap, eid) }
+        return true
+    }
+
+    /** The same with [onTap] for a tap. */
+    private fun wireActions(view: View, hold: ActionConfig, double: ActionConfig?, eid: String?, oval: Boolean, radius: Float, label: () -> CharSequence?, onTap: () -> Unit) {
         view.isClickable = true
-        view.setGuardedClickListener { if (tap.action != "none") ctx.performAction(tap, eid) }
+        view.setGuardedClickListener { onTap() }
         if (hold.action != "none") view.bindHoldAction(ctx, hold, eid)
         view.bindDoubleTapAction(ctx, double, eid)
         // Timed by Bubble's own handler (tap-actions.js), not HA's: its double-tap window and its slops.
         ActionGestures.style(view, ActionGestures.Style.BUBBLE)
         applyHaRipple(view, if (oval) 999f else radius, ctx.theme.dark)
         VitroAccess.role(view, A11yRole.BUTTON, name = label)
-        return true
     }
 
     /**

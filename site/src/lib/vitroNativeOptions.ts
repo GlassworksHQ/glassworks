@@ -19,6 +19,8 @@ export interface NativeOptionsSchema {
   cards: Record<string, Spec>;
   view: Spec;
   ignored: IgnoredOptions;
+  /** The lists a Bubble Card sub-button's menu can have, by the kind of entity (BubbleMenu.LISTS): "" for a select's own options. */
+  bubbleMenus: Record<string, string[]>;
   [key: string]: unknown;
 }
 

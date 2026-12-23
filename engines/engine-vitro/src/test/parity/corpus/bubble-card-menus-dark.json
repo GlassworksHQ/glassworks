@@ -1,0 +1,361 @@
+{
+ "title": "Bubble Card sub-buttons that open a menu, closed (#3544)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide"
+ ],
+ "route": "native",
+ "view_config": {
+  "title": "Menus",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "input_select.house_mode",
+      "show_state": true
+     },
+     {
+      "entity": "climate.hall",
+      "select_attribute": "hvac_modes"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "climate.hall",
+      "select_attribute": "fan_modes",
+      "show_attribute": true,
+      "attribute": "preset_mode"
+     },
+     {
+      "entity": "fan.bedroom",
+      "select_attribute": "preset_modes"
+     },
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "select.washer",
+      "show_icon": false
+     },
+     {
+      "entity": "select.washer",
+      "show_arrow": false
+     },
+     {
+      "entity": "select.washer",
+      "show_arrow": false,
+      "show_state": true
+     },
+     {
+      "entity": "select.washer",
+      "icon": "mdi:washing-machine"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "input_select.house_mode",
+      "show_state": true,
+      "content_layout": "icon-right"
+     },
+     {
+      "entity": "input_select.house_mode",
+      "show_state": true,
+      "width": 84
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "climate.hall",
+      "select_attribute": "preset_modes",
+      "state_background": false,
+      "show_state": true
+     },
+     {
+      "entity": "climate.hall",
+      "select_attribute": "swing_modes",
+      "show_background": false,
+      "show_name": true
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "vacuum.robot",
+      "select_attribute": "fan_speed_list",
+      "show_name": true
+     },
+     {
+      "entity": "media_player.den",
+      "select_attribute": "source_list"
+     },
+     {
+      "entity": "light.strip",
+      "select_attribute": "effect_list"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "select.washer",
+    "name": "Washer",
+    "icon": "mdi:sofa",
+    "button_type": "state",
+    "sub_button": [
+     {
+      "show_state": true,
+      "show_icon": false
+     },
+     {
+      "icon": "mdi:cog"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "card_layout": "large",
+    "rows": 2,
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "climate.hall",
+       "select_attribute": "hvac_modes",
+       "show_state": true
+      },
+      {
+       "entity": "input_select.house_mode"
+      },
+      {
+       "entity": "switch.fan",
+       "icon": "mdi:fan"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.attic",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "card_layout": "large-2-rows",
+    "sub_button": [
+     {
+      "entity": "select.washer",
+      "show_state": true
+     },
+     {
+      "entity": "climate.hall",
+      "select_attribute": "hvac_modes"
+     },
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "Climate",
+    "icon": "mdi:thermostat",
+    "sub_button": [
+     {
+      "entity": "climate.hall",
+      "select_attribute": "hvac_modes",
+      "show_state": true
+     },
+     {
+      "entity": "select.washer"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.attic": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Attic",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "supported_features": 0
+    }
+   },
+   "light.strip": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Strip",
+     "brightness": 180,
+     "color_mode": "rgb",
+     "rgb_color": [
+      90,
+      140,
+      250
+     ],
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "supported_features": 44,
+     "effect_list": [
+      "None",
+      "Slow_glow",
+      "Rainbow"
+     ],
+     "effect": "Slow_glow"
+    }
+   },
+   "input_select.house_mode": {
+    "state": "quiet_night",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "House mode",
+     "options": [
+      "day",
+      "quiet_night",
+      "away"
+     ]
+    }
+   },
+   "select.washer": {
+    "state": "cotton",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Washer",
+     "options": [
+      "cotton",
+      "wool"
+     ]
+    }
+   },
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall",
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "heat_cool"
+     ],
+     "fan_modes": [
+      "auto",
+      "low"
+     ],
+     "fan_mode": "low",
+     "preset_modes": [
+      "eco",
+      "comfort"
+     ],
+     "preset_mode": "eco",
+     "temperature": 21,
+     "current_temperature": 20.5,
+     "min_temp": 7,
+     "max_temp": 30,
+     "supported_features": 25
+    }
+   },
+   "fan.bedroom": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Bedroom fan",
+     "percentage": 50,
+     "preset_modes": [
+      "auto",
+      "sleep"
+     ],
+     "preset_mode": "sleep",
+     "direction": "forward",
+     "supported_features": 13
+    }
+   },
+   "vacuum.robot": {
+    "state": "docked",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Robot",
+     "fan_speed_list": [
+      "quiet",
+      "turbo"
+     ],
+     "fan_speed": "turbo",
+     "supported_features": 32
+    }
+   },
+   "media_player.den": {
+    "state": "playing",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Den",
+     "source_list": [
+      "TV",
+      "Radio"
+     ],
+     "source": "Radio",
+     "supported_features": 2048
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}
