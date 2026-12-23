@@ -196,6 +196,6 @@ object ChimeSounds {
     private fun mime(f: MediaFormat): String = f.getString(MediaFormat.KEY_MIME).orEmpty()
     private fun tag(b: ByteArray, at: Int) = String(b, at, 4, Charsets.ISO_8859_1)
     private fun notAudio(why: String) = ChimeSoundException(why, ChimeSoundException.Kind.NOT_AUDIO)
-    private fun undecodable(e: Exception) = notAudio("no decoder took it: $e")
+    private fun undecodable(e: Exception) = ChimeSoundException("no decoder took it: $e", ChimeSoundException.Kind.NOT_AUDIO)
     private fun tooLong() = ChimeSoundException("longer than $MAX_SECONDS s", ChimeSoundException.Kind.TOO_LONG)
 }
