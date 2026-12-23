@@ -56,6 +56,8 @@ internal class MiniGraphChart(
         val entity: Int = 0,
         /** The interval of its first point ([MiniGraphTip.interval]). */
         val firstInterval: Int = 0,
+        /** Its points have an outline: not where the page can't make out its color ([MiniGraphColors.known]). */
+        val outlined: Boolean = true,
     )
 
     /** A touched bar or point: number [at] of [series]' own. */
@@ -289,7 +291,7 @@ internal class MiniGraphChart(
                 pointRingPaint.color = if (colors != null && k < colors.size) colors[k] else series[i].color
                 pointFillPaint.color = if (k == tipAt) pointRingPaint.color else pointFill
                 canvas.drawCircle(xs[k], ys[k], r, pointFillPaint)
-                canvas.drawCircle(xs[k], ys[k], r, pointRingPaint)
+                if (series[i].outlined) canvas.drawCircle(xs[k], ys[k], r, pointRingPaint)
             }
         }
     }

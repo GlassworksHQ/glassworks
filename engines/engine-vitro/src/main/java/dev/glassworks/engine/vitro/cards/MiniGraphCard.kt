@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.HaRootVars
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -74,7 +75,9 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val name = layout.text(1.2f * fh, text, Inter.MEDIUM, 1.6f, cut = true)
     private val icon = MdiIconView(ctx.context)
     private val primary = StateViews(0)
-    private val secondary: StateViews? = mg.entities.indices.drop(1).singleOrNull { mg.entities[it].showState }?.let { StateViews(it) }
+    private val secondary: List<StateViews> = mg.entities.indices.drop(1).filter { mg.entities[it].showState }.let { shown ->
+        shown.map { StateViews(it, if (shown.size > 1) MiniGraphLayout.SMALL else 1f, dotted = shown.size > 1) }
+    }
     private val chart = MiniGraphChart(ctx.context, ctx.theme.backgroundColor)
     private val legend = ArrayList<MiniGraphLayout.LegendItem>()
     private val info = ArrayList<MiniGraphLayout.InfoItem>()
@@ -82,10 +85,18 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val labelsSecondary = layout.Labels(ctx.theme.backgroundColor, 0.15f * fs + 8.5f)
 
     /** One entity's state: an indicator, the value and its unit (`renderState`, `main.js:287-313`). */
-    private inner class StateViews(val index: Int) {
-        val value: TextView = layout.text(2.4f * fs, text, Inter.LIGHT, 1.2f, cut = true)
-        val uom: TextView = layout.text(1.4f * fs, text, Inter.REGULAR, 1.6f, cut = true).apply { alpha = 0.6f }
-        val indicator: MiniGraphLayout.Dot? = if (index == 0 && mg.entities.any { it.showIndicator }) MiniGraphLayout.Dot(ctx.context) else null
+    private inner class StateViews(val index: Int, scale: Float = 1f, dotted: Boolean = index == 0) {
+        val value: TextView = layout.text(2.4f * scale * fs, text, Inter.LIGHT, 1.2f, cut = true)
+        val uom: TextView = layout.text(1.4f * scale * fs, text, Inter.REGULAR, 1.6f, cut = true).apply { alpha = 0.6f }
+
+        /** A lone secondary state has none (`:only-child svg { display: none }`, `style.js:189-191`). */
+        val indicator: MiniGraphLayout.Dot? = if (dotted && mg.entities.any { it.showIndicator }) MiniGraphLayout.Dot(ctx.context) else null
+
+        /** Another entity's state is one control, its value, unit and dot together; between two of them a tap is the card's. */
+        val hit: View? = if (index == 0) null else View(ctx.context).apply {
+            for (tv in listOf(value, uom)) tv.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            setGuardedClickListener { tap(mg.entities[index].entity) }
+        }
 
         /** `.state__time` (`style.js:219-229`): the touched interval's times. */
         val under: TextView? = if (index == 0) layout.text(MiniGraphLayout.UNDER, text, Inter.MEDIUM, 1.6f).apply { alpha = 0.75f; visibility = GONE } else null
@@ -116,7 +127,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     init {
         layout.header = if (mg.showName || mg.showIcon) MiniGraphLayout.Header(if (mg.showName) name else null, if (mg.showIcon) icon else null) else null
         layout.primary = if (mg.showState) MiniGraphLayout.StateRow(primary.indicator, primary.value, primary.uom, primary.under) else null
-        layout.secondary = if (mg.showState) secondary?.let { MiniGraphLayout.StateRow(null, it.value, it.uom) } else null
+        layout.secondary = if (mg.showState) secondary.map { MiniGraphLayout.StateRow(it.indicator, it.value, it.uom, hit = it.hit) } else emptyList()
         layout.chart = chart
         layout.labels = if (mg.labelsDrawn) labels else null
         layout.labelsSecondary = if (mg.labelsSecondaryDrawn) labelsSecondary else null
@@ -145,7 +156,6 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         setGuardedClickListener { tap(mg.tapAction.text("entity") ?: mg.entities.firstOrNull()?.entity) }
         primary.value.setGuardedClickListener { tap(mg.entities.firstOrNull()?.entity) }
         primary.uom.setGuardedClickListener { tap(mg.entities.firstOrNull()?.entity) }
-        secondary?.let { sv -> val id = mg.entities[sv.index].entity; sv.value.setGuardedClickListener { tap(id) }; sv.uom.setGuardedClickListener { tap(id) } }
         loadHistory()
     }
 
@@ -189,7 +199,10 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
             "var(--accent-color)" -> return ctx.theme.accentColor
             "var(--primary-color)" -> return ctx.theme.primaryColor
         }
-        return ButtonCardCss.color(v, cssVars)
+        if (v.equals("currentColor", ignoreCase = true)) return text
+        ButtonCardCss.color(v, cssVars)?.let { return it }
+        // The page draws a real color for `color-mix()` and the like; black, as for one nobody sets, could vanish on a dark card.
+        return ctx.theme.accentColor.takeIf { MiniGraphCompat.unreadColor(ThemeResolver.resolveValue(v, cssVars, 0)) }
     }
 
     /** `computeName(i)` (`main.js:695-699`): the entity's own `name`, else its friendly name, else its id. */
@@ -302,21 +315,29 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         }
         if (mg.showName) {
             setText(name, name0)
-            name.setTextColor(if (mg.nameAdaptiveColor) color0 else text)
+            name.setTextColor(if (mg.nameAdaptiveColor && colors.known(i0)) color0 else text)
             name.alpha = if (mg.nameAdaptiveColor) 1f else 0.65f
         }
-        if (mg.showIcon) icon.setIcon(MiniGraphStates.icon(mg.icon, s0), if (mg.iconAdaptiveColor) color0 else ctx.theme.stateIconColor)
-        for (sv in listOfNotNull(primary, secondary)) {
+        if (mg.showIcon) icon.setIcon(MiniGraphStates.icon(mg.icon, s0), when {
+            !mg.iconAdaptiveColor -> ctx.theme.stateIconColor
+            colors.known(i0) -> color0
+            else -> text
+        })
+        for (sv in listOf(primary) + secondary) {
             val main = sv === primary
             val i = if (main) i0 else sv.index
             val color = if (main) color0 else colors.of(states[i]?.state, i)
             setText(sv.value, if (main) value0 else stateText(states[i]?.state))
             setText(sv.uom, computeUom(i))
-            val c = if (mg.entities.getOrNull(i)?.stateAdaptiveColor == true) color else text
+            val c = if (mg.entities.getOrNull(i)?.stateAdaptiveColor == true && colors.known(i)) color else text
             sv.value.setTextColor(c)
             sv.uom.setTextColor(c)
             // An empty one keeps its place and isn't a control: a door has no unit to tap.
             for (tv in listOf(sv.value, sv.uom)) tv.visibility = if (tv.text.isEmpty()) INVISIBLE else VISIBLE
+            sv.hit?.let { hit ->
+                val label = "${computeName(i)}, ${sv.value.text} ${sv.uom.text}".trimEnd()
+                if (hit.contentDescription?.toString() != label) hit.contentDescription = label
+            }
             sv.indicator?.let { it.color = color; it.visibility = if (mg.entities[i].showIndicator) VISIBLE else GONE }
             sv.under?.let {
                 it.visibility = if (t == null) GONE else VISIBLE
@@ -527,5 +548,6 @@ internal object MiniGraphCardSpec : CardSpec(
     build = { MiniGraphCardView(ctx, card) },
     // `getCardSize() { return 3; }` (main.js:1075-1077).
     masonry = MasonrySize.Static { 3 },
+    configError = { MiniGraphCompat.refused(raw) },
     optionCheck = { MiniGraphCompat.check(raw, reasons) },
 )

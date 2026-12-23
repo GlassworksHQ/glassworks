@@ -3779,6 +3779,14 @@
           "visibility": "@visibility"
         }
       },
+      "energyBadge": {
+        "keys": {
+          "type": "any",
+          "title": "text",
+          "collection_key": "@energyKey",
+          "visibility": "@visibility"
+        }
+      },
       "badge": {
         "anyOf": [
           {
@@ -6111,14 +6119,6 @@
           "card_margin": "@cssMarginBox",
           "margin": "@cssMarginBox",
           "padding": "@cssBox"
-        }
-      },
-      "energyBadge": {
-        "keys": {
-          "type": "any",
-          "title": "text",
-          "collection_key": "@energyKey",
-          "visibility": "@visibility"
         }
       }
     },
@@ -9481,6 +9481,12 @@
                         true,
                         false
                       ]
+                    },
+                    "show": {
+                      "anyOf": [
+                        "any"
+                      ],
+                      "note": "mini-graph-card reads no `show` of an entity"
                     },
                     "aggregate_func": "@miniGraphAggregate"
                   },

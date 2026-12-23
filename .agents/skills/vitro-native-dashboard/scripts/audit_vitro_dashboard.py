@@ -1254,13 +1254,48 @@ def _mg_num(v):
     return None
 
 
-def _opt_bool(d: dict, key: str) -> bool:
-    v = d.get(key)
-    return v is True or (isinstance(v, str) and v.lower() == "true")
+def mini_graph_card_refused(card: dict) -> bool:
+    """MiniGraphCompat.refused: the card's own code throws, so Home Assistant draws its error card, and so does Vitro."""
+    if not isinstance(card.get("entities"), list):
+        return True
+    for key in ("line_color_above", "line_color_below"):
+        v = card.get(key)
+        # JavaScript's truthiness: an empty list or object counts.
+        if isinstance(v, (list, dict)) or v:
+            return True
+    state_map = card.get("state_map")
+    if isinstance(state_map, list) and any(m is None for m in state_map):
+        return False
+    stops = card.get("color_thresholds")
+    if not isinstance(stops, list) or not stops:
+        return False
+    ends = (stops[0], stops[-1])
+    return all(e is not None for e in ends) and any(not isinstance(e, dict) or e.get("value") is None for e in ends)
+
+
+# MiniGraphCompat's patterns of the same names, for a color with a theme's variable.
+_MINI_GRAPH_VARIABLE = re.compile(r"var\([ \t\r\n]*(--[A-Za-z0-9_-]+)")
+_MINI_GRAPH_WITH_FALLBACK = re.compile(r"var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*(?:,(.+))?\)")
+_MINI_GRAPH_OF_VARIABLES = re.compile(r"(?:rgb|hsl)a?\((?:[ \t\r\n0-9.,%/]|var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*\))+\)", re.I)
+
+
+def _mini_graph_color(raw: str) -> bool:
+    """MiniGraphCompat.drawableColor."""
+    v = raw.strip(_KOTLIN_WS_CHARS)
+    if v.lower() == "currentcolor" or _is_plain_css_color(v):
+        return True
+    if "var(" not in v or len(v) > 200:
+        return False
+    if _MINI_GRAPH_OF_VARIABLES.fullmatch(v):
+        return True
+    m = _MINI_GRAPH_WITH_FALLBACK.fullmatch(v)
+    return m is not None and (not (m[1] or "").strip(_KOTLIN_WS_CHARS) or _mini_graph_color(m[1]))
 
 
 def mini_graph_card_reasons(card: dict) -> list[str]:
     """MiniGraphCompat.check: combinations and colors native-options.json can't write as one option's spec."""
+    if mini_graph_card_refused(card):
+        return []
     out = []
     seen = set()
 
@@ -1271,7 +1306,7 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
 
     entities = card.get("entities") if isinstance(card.get("entities"), list) else None
     if not entities:
-        add("mini-graph-card without `entities` (the card shows an error)")
+        add("mini-graph-card with an empty `entities` list (the card shows nothing)")
     hours = _mg_num(card.get("hours_to_show"))
     if hours is None:
         hours = 24.0
@@ -1285,9 +1320,6 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
         numeric = ("sensor", "input_number", "number", "counter")
         if not state_map and any(isinstance(i, str) and i.split(".")[0] not in numeric for i in ids):
             add("mini-graph-card graphs only numbers without a `state_map`")
-        secondaries = sum(1 for e in entities[1:] if isinstance(e, dict) and _opt_bool(e, "show_state"))
-        if secondaries > 1:
-            add("mini-graph-card with `show_state` on more than one secondary entity")
     th = card.get("color_thresholds")
     if isinstance(th, list) and len(th) > 0:
         def valued(idx: int) -> bool:
@@ -1313,12 +1345,11 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
                 if c:
                     colors.append(c)
 
-    def drawable(raw: str) -> bool:
-        v = raw.strip(_KOTLIN_WS_CHARS).replace(" ", "")
-        return v in ("var(--accent-color)", "var(--primary-color)") or _is_plain_css_color(raw)
-
-    if any(not drawable(c) for c in colors):
-        add("mini-graph-card color that isn't a CSS color or the theme's accent or primary color")
+    if any(not _mini_graph_color(c) for c in colors):
+        add("mini-graph-card color that isn't a CSS color or a theme's variable")
+    own = " ".join(json.dumps(card.get(k)) for k in ("card_mod", "style"))
+    if any(name in own for c in colors for name in _MINI_GRAPH_VARIABLE.findall(c)):
+        add("mini-graph-card color from a variable its own card_mod sets")
     return out
 
 
@@ -1636,6 +1667,8 @@ def card_type_of(card: dict) -> str:
 
 def option_reasons(card: dict, ctype: str) -> list[str]:
     """What sends a custom card Vitro draws to its island (CardCompat.checkOptions): the strict rule, then its own checks."""
+    if ctype == "custom:mini-graph-card" and mini_graph_card_refused(card):
+        return []
     out = list(native_option_reasons(card, ctype))
     if ctype == "custom:button-card":
         reason = button_card_reason(card, TEMPLATES)
