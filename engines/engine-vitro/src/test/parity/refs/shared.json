@@ -1,7 +1,7 @@
 {
  "_comment": "What every reference shares: HA version, the config fields Vitro reads, and the themes (scrubbed). Written by tools/vitro-parity/capture.mjs.",
  "source": "fakeha",
- "haVersion": "2026.12.0b2",
+ "haVersion": "2026.12.2",
  "haConfig": {
   "time_zone": "America/Chicago",
   "unit_system": {
@@ -15,6 +15,7 @@
    "wind_speed": "m/s"
   },
   "language": "en",
+  "currency": "USD",
   "location_name": "Home"
  },
  "themes": {

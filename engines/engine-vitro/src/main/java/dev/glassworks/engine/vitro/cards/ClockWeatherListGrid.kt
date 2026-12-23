@@ -18,6 +18,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -74,7 +75,7 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
         range = (spans.maxOfOrNull { max(it.first, it.second) } ?: 0.0) - extentLow
         bars?.forEach { b ->
             labels += segment(rem, 500).apply { text = b.row.label; ellipsize = TextUtils.TruncateAt.END; maxWidth = em(rem * 5); lined(this, rem, 1f) }.also(::addView)
-            icons += MeteoconView(ctx.context).apply { set(model.listIconType, ClockWeatherCardModel.iconFile(b.row.forecast.condition.orEmpty(), b.row.isNight)) }.also(::addView)
+            icons += MeteoconView(ctx.context, besideHeader = true) { card.paused }.apply { set(model.listIconType, ClockWeatherCardModel.iconFile(b.row.forecast.condition.orEmpty(), b.row.isNight), model.listAnimated) }.also(::addView)
             lows += whole(rem, 500).apply { text = b.low.orEmpty(); fontFeatureSettings = "tnum"; gravity = Gravity.END; lined(this, rem, 1f) }.also(::addView)
             highs += whole(rem, 500).apply { text = b.high.orEmpty(); fontFeatureSettings = "tnum"; lined(this, rem, 1f) }.also(::addView)
         }
@@ -125,11 +126,17 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
         // whole-px place rather than drawing its rows away from its texts' row boxes.
         shiftY = (exacts.top(this, card) - actual).coerceIn(-2f, 2f)
         // The grid's columns run from inline-start: mirrored under RTL.
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
+        // All three text columns share the same font. Snap their baseline once from the
+        // fractional row center, before subtracting TextView's already rounded baseline.
+        val baseline = labels.firstOrNull()?.let {
+            GeckoSnap.centeredBaseline(GeckoSnap.au(shiftY, ctx.dp), GeckoSnap.au(rowH.toFloat(), ctx.dp),
+                GeckoSnap.au(it.textSize, ctx.dp), it.paint, ctx.dp)
+        } ?: 0
         for (i in labels.indices) {
             val top = shiftY + i * rowH
             fun place(v: View, x: Int, w: Int = v.measuredWidth, h: Int = v.measuredHeight) {
-                val y = (top + (rowH - h) / 2f).roundToInt()
+                val y = if (v is TextView) baseline + i * rowH - v.baseline else (top + (rowH - h) / 2f).roundToInt()
                 val left = if (rtl) width - x - w else x
                 v.layout(left, y, left + w, y + h)
             }
@@ -151,15 +158,18 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
         // runs under today's dot in HA.
         // `.bar-track:dir(rtl) { transform: scaleX(-1) }`: the bars drawn mirrored, the low end on the right.
         val saved = canvas.save()
-        if (layoutDirection == LAYOUT_DIRECTION_RTL) canvas.scale(-1f, 1f, width / 2f, 0f)
+        if (pageRtl(this)) canvas.scale(-1f, 1f, width / 2f, 0f)
         drawBars(canvas)
         canvas.restoreToCount(saved)
     }
 
+    private fun themeColor(name: String): Int? = ctx.theme.vars[name]?.let { ButtonCardCss.color(it, ctx.theme.vars) }
+    private val track = themeColor("clock-weather-card-bar-track-color") ?: withAlpha(ctx.theme.secondaryTextColor, 0.1f)
+    private val dotColor = themeColor("card-background-color") ?: ctx.theme.cardBackgroundColor
+
     private fun drawBars(canvas: Canvas) {
         // `--cwc-list-bar-thickness`: 60 % of the 28 px row height (the configured one, not the grown row).
         val thickness = max(8f * ctx.dp, iconCol * 0.6f)
-        val track = withAlpha(ctx.theme.secondaryTextColor, 0.1f)
         val rows = bars?.size ?: model.listCount
         for (i in 0 until rows) {
             val cy = shiftY + i * rowH + rowH / 2f
@@ -198,7 +208,8 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
             // `clamp(dot / 2, left, 100% - dot / 2)`: CSS's clamp keeps the minimum when the bar is narrower than
             // the dot (a 150 px card), where coerceIn would throw.
             val cx = max(x0 + dot / 2f, min(x0 + barW * percent(current) / 100f, x0 + barW - dot / 2f))
-            paint.color = ctx.theme.cardBackgroundColor
+            // `var(--card-background-color, var(--ha-card-background, #fff))`: the other way round from the card's own.
+            paint.color = dotColor
             dotBox(rect, cx, cy, dot)
             canvas.drawOval(rect, paint)
             paint.style = Paint.Style.STROKE
@@ -211,11 +222,14 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
 }
 
 /**
- * Today's dot's box: one rule on both axes. A whole-px box (its 37.2 px is 37), as Gecko sizes the dot's box, centered
- * where `transform: translate(-50%, -50%)` puts it, which Gecko doesn't snap: on the w150 device run the dot is 37 px
- * across, its edge rows and columns half lit where its centre falls between pixels.
+ * Today's dot's box: one rule on both axes. A whole-px box (its 37.2 px is 37), as Gecko sizes the dot's box, placed
+ * where `transform: translate(-50%, -50%)` puts it and snapped to a device px, as GeckoView paints a translated box:
+ * on the December 16 w150 device run its ring's rows are [228, 265), symmetric about 246.5, and its first column is
+ * fully lit, in the base card and the monochrome strip alike (#2797). Unsnapped, Vitro's were half a px off both ways.
  */
 internal fun dotBox(out: RectF, cx: Float, cy: Float, dot: Float): RectF {
-    val half = dot.roundToInt() / 2f
-    return out.apply { set(cx - half, cy - half, cx + half, cy + half) }
+    val size = dot.roundToInt()
+    val left = Math.round(cx - size / 2f).toFloat()
+    val top = Math.round(cy - size / 2f).toFloat()
+    return out.apply { set(left, top, left + size, top + size) }
 }

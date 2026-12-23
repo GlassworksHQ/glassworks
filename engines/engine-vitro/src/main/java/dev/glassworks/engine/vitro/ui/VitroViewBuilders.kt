@@ -9,22 +9,21 @@ import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
 import android.view.View.OnAttachStateChangeListener
-import android.view.View.VISIBLE
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CardStates
 import dev.glassworks.engine.vitro.cards.CardSpecs
-import dev.glassworks.engine.vitro.cards.HaStateColor
+import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
-import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.SectionConfig
@@ -33,8 +32,6 @@ import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.badgeIconColor
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.badgeLines
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
 import dev.glassworks.ui.Inter
@@ -51,14 +48,47 @@ internal fun VitroView.pinIfFixed(
     ctx: VitroCardContext,
     sectionVisibility: List<VisibilityCondition> = emptyList(),
     layout: String? = null,
+    sectionCardIndex: Int = -1,
 ): Boolean {
     val sink = scheduler.pendingPinned ?: return false
-    val mod = ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), ctx.theme.vars)
+    val mod = layoutStyle(card, ctx)
     if (!mod.positionFixed) return false
     // A fixed card still lives in its section: when the section hides, so does the card.
     val view = wrapVisibility(card, buildCard(card, ctx, fillViewport = false, layout = layout), ctx, sectionVisibility)
+    if (sectionCardIndex >= 0) clarity?.cardBuilt(scheduler.buildingIndex, sectionCardIndex, card, view)
     sink += view to pinnedLayoutParams(mod, fillsHeight = CardSpecs[card.type]?.fullHeight == true)
     return true
+}
+
+/**
+ * Panel view: single full-width card. A full-viewport island (custom panel card or iframe) fills the viewport
+ * and manages its own scrolling, while a native card or container (such as `custom:mod-card` wrapping a stack)
+ * keeps its content height inside a scroller so tall panels scroll instead of clipping, as HA's hui-panel-view does.
+ */
+internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): View {
+    val card = view.cards.first()
+    val built = buildCard(card, ctx.forPanel(card.type), fillViewport = true)
+    val island = built.unwrapMarginFrame() is IslandCard
+    val wrapped = wrapVisibility(card, built, ctx).let { if (view.cards.size > 1) PanelWarning(ctx, it, scrolls = !island) else it }
+    // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
+    // card's conditions the card inside it, so returning to the view can't undo a hidden card.
+    val frame: FrameLayout = if (island) {
+        IslandPanelFrame(context).apply { addView(wrapped, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+    } else {
+        PanelScrollView(context).apply {
+            // hui-empty-state-card sets both :host and ha-card to height: 100%. Keep tall content scrollable.
+            isFillViewport = card.hasPanelEmptyState()
+            isVerticalScrollBarEnabled = false
+            addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+    }
+    // A panel subview keeps HA's toolbar, its back arrow, header hidden or not (#1001); the card fills the rest.
+    if (!view.subview) return frame
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(subviewBackRow(view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+    }
 }
 
 /**
@@ -80,16 +110,14 @@ internal fun VitroView.pinIfFixed(
 internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): View {
     val theme = headerTheme()
     val panel = drawnDashboard() in StrategyPanels.ALL
-    val color = if (panel) listOf("app-header-text-color", "sidebar-text-color")
-        .firstNotNullOfOrNull { ThemeResolver.parseColor(theme.vars[it]) } ?: theme.primaryTextColor else theme.headerText()
+    val color = theme.headerText(panel)
     val height = ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)
     val (borderCssPx, borderColor) = headerBorder(theme.vars["app-header-border-bottom"], theme.vars["divider-color"])
     val border = if (borderCssPx > 0f) (borderCssPx * dp).toInt().coerceAtLeast(1) else 0
-    val toolbar = SubviewToolbar(this, panel, border, borderColor).apply {
+    val toolbar = SubviewToolbar(this, panel, border, borderColor, px(height)).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setBackgroundColor(headerBackground(theme))
-        minimumHeight = px(height)
     }
     toolbar.addView(MdiIconView(context).apply {
         setIcon("mdi:arrow-left", color)
@@ -100,7 +128,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
     }, LinearLayout.LayoutParams(px(48f), px(48f)))
     val size = if (panel) 20f else theme.headerSize(true)
     val title = TextView(context).apply {
-        text = view.title.orEmpty()
+        text = view.title
         textSize = size
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(context, 400, size, fontFamily = VitroFonts.familyFor(theme))
@@ -132,13 +160,22 @@ private val HEADER_BORDER = Regex("""^(\d+(?:\.\d+)?)px\s+solid\s+(.+)$""")
 // whole pairs of divider pixels for centering. Both toolbar implementations draw the full rule.
 internal fun toolbarBottomPadding(border: Int) = border - border % 2
 
-/** HA's `.toolbar`, its bottom border ([border] device px of [borderColor]) drawn inside its height. */
+/**
+ * HA's `.toolbar`, its bottom border ([border] device px of [borderColor]) drawn inside its height ([headerPx],
+ * `--header-height`). A subview's keeps hui-root's `.header` below the top inset (`padding-top: inset-top`) and is
+ * taller by it (#2973 review), as the safe area [VitroView.contentHost] holds; a strategy panel's waits for the panels'
+ * own (#2957).
+ */
 internal class SubviewToolbar(
-    private val owner: VitroView, private val panel: Boolean, private val border: Int, borderColor: Int,
+    private val owner: VitroView, private val panel: Boolean, private val border: Int, borderColor: Int, private val headerPx: Int,
 ) : LinearLayout(owner.context) {
     private val paint = android.graphics.Paint().apply { color = borderColor }
 
+    /** The top inset this was last measured with. */
+    private var insetTop = 0
+
     init {
+        minimumHeight = headerPx
         setWillNotDraw(border <= 0)
         // A strategy panel has fixed insets, even when rebuilt behind another page before layout.
         if (panel) setPaddingRelative(owner.px(12f), 0, owner.px(12f), toolbarBottomPadding(border))
@@ -148,7 +185,10 @@ internal class SubviewToolbar(
         val narrow = (MeasureSpec.getSize(widthMeasureSpec) + owner.sidebar.inset) / owner.dp <= 870f
         if (!panel) {
             val side = owner.px(if (narrow) 4f else 12f)
-            setPaddingRelative(side, 0, side, toolbarBottomPadding(border))
+            insetTop = owner.contentHost.safe.top
+            setPaddingRelative(side, insetTop, side, toolbarBottomPadding(border))
+            // setMinimumHeight asks for a layout every time: only on a change.
+            if (minimumHeight != headerPx + insetTop) minimumHeight = headerPx + insetTop
         }
         (getChildAt(1).layoutParams as LayoutParams).apply {
             marginStart = owner.px(if (narrow) 8f else 24f)
@@ -156,6 +196,12 @@ internal class SubviewToolbar(
         }
         (getChildAt(2) as? HeaderButtons)?.bind(narrow)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    // A safe area that changes while this is shown: measured again (one built later reads it when it's measured).
+    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        if (!panel && SafeArea.of(insets, this).top != insetTop) requestLayout()
+        return super.onApplyWindowInsets(insets)
     }
 
     override fun onDraw(canvas: android.graphics.Canvas) {
@@ -166,14 +212,17 @@ internal class SubviewToolbar(
 
 /**
  * A subview's tree: its toolbar ([subviewBackRow]) over the view's scroller. HA's header is `position: fixed`, so the
- * toolbar stays while the cards scroll under it; [VitroView.currentScroll] finds [scroll] inside.
+ * toolbar stays while the cards scroll under it; [VitroView.currentScroll] finds [scroll] inside, and the bottom inset
+ * goes to it (#2957).
  */
-internal class SubviewFrame(context: android.content.Context, toolbar: View, val scroll: android.widget.ScrollView) : LinearLayout(context) {
+internal class SubviewFrame(context: android.content.Context, toolbar: View, val scroll: InsetScrollView) : LinearLayout(context), BottomInsetTarget {
     init {
         orientation = VERTICAL
         addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
+
+    override fun applyBottomInset(px: Int) = scroll.applyBottomInset(px)
 }
 
 /**
@@ -182,11 +231,11 @@ internal class SubviewFrame(context: android.content.Context, toolbar: View, val
  * `badges_wrap: wrap`) the pills go on to more rows instead ([BadgeWrapRow]). Either way the pills' row is the
  * returned view's first child.
  */
-internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext, fixedHeight: Boolean = false, gravity: Int = Gravity.CENTER, wrap: Boolean = false): View {
+internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext, gravity: Int = Gravity.CENTER, wrap: Boolean = false): View {
     if (wrap) {
         val rows = BadgeWrapRow(context, px(8f), gravity and Gravity.HORIZONTAL_GRAVITY_MASK).apply { setPadding(px(8f), 0, px(8f), 0) }
         for (badge in badges) {
-            val pill = buildBadge(badge, ctx, fixedHeight) ?: continue
+            val pill = buildBadge(badge, ctx) ?: continue
             rows.addView(wrapVisibility(badge, pill, ctx))
         }
         return android.widget.FrameLayout(context).apply { addView(rows, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
@@ -199,7 +248,7 @@ internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardCon
         setPadding(px(8f), 0, px(8f), 0)
     }
     badges.forEachIndexed { idx, badge ->
-        val pill = buildBadge(badge, ctx, fixedHeight) ?: return@forEachIndexed
+        val pill = buildBadge(badge, ctx) ?: return@forEachIndexed
         row.addView(wrapVisibility(badge, pill, ctx), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
             if (idx > 0) marginStart = px(8f)
         })
@@ -210,108 +259,6 @@ internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardCon
     }
     scroll.addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     return scroll
-}
-
-/** One badge; [fixedHeight]: ha-badge's `height: var(--ha-badge-size, 36px)`, as a sections view draws it. */
-internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixedHeight: Boolean = false): View? {
-    val eid = badge.entity ?: return null
-    val theme = ctx.theme
-    val pill = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        if (fixedHeight) {
-            minimumHeight = px(36f)
-            setPadding(px(12f), 0, px(12f), 0)
-        } else {
-            minimumHeight = px(38f)
-            setPadding(px(12f), px(6f), px(12f), px(6f))
-        }
-        // ha-badge's `.badge`: ha-card's background and border, painted as ha-card's are (HaCardDrawable).
-        background = HaCardDrawable().apply {
-            cornerRadius = 999f * dp
-            setColor(theme.cardBackgroundColor)
-            setStroke(px(1f).coerceAtLeast(1), theme.cardBorderColor)
-        }
-        isClickable = true
-    }
-    val showIcon = badge.raw.optBoolean("show_icon", true)
-    val sensorColor = if (eid.startsWith("sensor.")) HaStateColor.cssColor(ctx, badge.raw.text("color")) else null
-    val icon = MdiIconView(context)
-    if (showIcon) pill.addView(icon, LinearLayout.LayoutParams(px(18f), px(18f)).apply { marginEnd = px(8f) })
-    fun line(sp: Float, weight: Int, color: Int) = TextView(context).apply {
-        textSize = sp
-        cssTypeface = VitroFonts.typeface(context, weight, sp)
-        setTextColor(color)
-        includeFontPadding = false
-        maxLines = 1
-    }
-    // HA 2026 stacks the name above the state when the name shows; otherwise the state stands alone.
-    val nameView = line(10f, Inter.REGULAR, theme.secondaryTextColor)
-    val stateView = line(12f, Inter.MEDIUM, theme.primaryTextColor)
-    val texts = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_VERTICAL
-        addView(nameView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        addView(stateView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(1f) })
-    }
-    pill.addView(texts, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-    val render = { s: EntityState? ->
-        val (name, state) = badgeLines(badge, s)
-        nameView.text = name.orEmpty()
-        nameView.visibility = if (name != null && state != null) VISIBLE else GONE
-        // hui-entity-badge draws its state with state-display: a timestamp relative ("In 3 hours").
-        if (state != null) ctx.showTimestampOr(stateView, s, state, anyDomain = true) else stateView.text = name.orEmpty()
-        // Neither line asked for: no text slot at all.
-        texts.visibility = if (name == null && state == null) GONE else VISIBLE
-        // An icon-only badge is still a button: named after its entity for TalkBack.
-        pill.contentDescription = if (name == null && state == null) s?.displayName ?: eid else null
-        if (showIcon) {
-            // hui-entity-badge._computeStateColor and stateActive: even a zero sensor reading is active.
-            val tint = when {
-                sensorColor == null || s == null -> badgeIconColor(theme, s)
-                s.isUnavailable || s.state == "off" -> theme.stateInactiveColor
-                else -> sensorColor
-            }
-            icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), tint)
-        }
-    }
-    // What it last drew: the state, and HA's display data then (a renotify re-sends the same state object).
-    var rendered = store[eid]
-    var renderedDisplay = store.displayGeneration
-    render(rendered)
-    val tap = ActionConfig.parse(badge.raw.optJSONObject("tap_action"), "more-info")
-    pill.setOnClickListener { ctx.performAction(tap, eid) }
-    pill.bindHoldAction(ctx, ActionConfig.parse(badge.raw.optJSONObject("hold_action"), "none"), eid)
-    pill.bindDoubleTapAction(ctx, ActionConfig.doubleTap(badge.raw), eid)
-    fun redraw() {
-        rendered = store[eid]
-        renderedDisplay = store.displayGeneration
-        render(rendered)
-    }
-    fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { redraw() } }
-    // Listening from the build, ended by a detach or by a drop before any attach ([wrapConditions] says why).
-    var unsub: (() -> Unit)? = subscribe()
-    pill.endOnDrop {
-        unsub?.invoke()
-        unsub = null
-    }
-    object : OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(v: View) {
-            // Back after a detach: listen again. Show what changed since it last drew, if anything did: its state, or
-            // HA's names and icons for the same state (a renotify that came while it heard nothing).
-            if (unsub == null) unsub = subscribe()
-            if (store[eid] !== rendered || store.displayGeneration != renderedDisplay) redraw()
-        }
-        override fun onViewDetachedFromWindow(v: View) {
-            unsub?.invoke()
-            unsub = null
-        }
-    }.let { l ->
-        pill.addOnAttachStateChangeListener(l)
-        // Already in the window (wrapped where it stands): it listens now.
-        if (pill.isAttachedToWindow) l.onViewAttachedToWindow(pill)
-    }
-    return pill
 }
 
 /**
@@ -342,18 +289,21 @@ internal fun VitroView.buildSectionsLayout(
     val rowGap = dim("ha-view-sections-row-gap", 24f)
     val maxColumns = sectionsMaxColumns(view, ctx, widthDp)
     // HA: `max(min(columns that fit, sections' span + the sidebar's), 1)`, the span of the sections that show.
-    fun totalFor(shownSpan: Int) = minOf(maxColumns, shownSpan + if (sidebarShown()) 1 else 0).coerceAtLeast(1)
-    fun columnsFor(shownSpan: Int) = totalFor(shownSpan).let { if (sidebarShown()) (it - 1).coerceAtLeast(1) else it }
-    var cols = columnsFor(view.sections.sumOf { it.columnSpan })
+    fun totalFor(shownSpan: Long) = minOf(maxColumns.toLong(), shownSpan + if (sidebarShown()) 1L else 0L).coerceAtLeast(1L).toInt()
+    fun columnsFor(shownSpan: Long) = totalFor(shownSpan).let { if (sidebarShown()) (it - 1).coerceAtLeast(1) else it }
+    var cols = columnsFor(view.sections.sumOf { it.columnSpan.toLong() })
     val grid = HaGridLayout(context, cols, px(colGap), px(rowGap), stretch = false)
     // Which cards wait for a chunk: only in a view build, which collects them ([BuildScheduler.pendingSteps]).
-    val slices = if (scheduler.pendingSteps != null && scheduler.sliceSections) sectionSlices(view, ctx, ::columnsFor, rowGap) else null
+    val slices = if (scheduler.pendingSteps != null && scheduler.sliceSections) sectionSlices(view, ctx, { columnsFor(it.toLong()) }, rowGap) else null
     // The cards left for later, each with its band's planned top ([SectionSlices.queueAt]).
     val steps = ArrayList<Pair<Int, CardStep>>()
     val sectionViews = ArrayList<HaGridLayout>()
+    // Clarity follows CardRouter.viewRoots order, even when chunks from adjacent sections interleave.
+    var cardOffset = 0
     for ((i, sec) in view.sections.withIndex()) {
         val span = sec.columnSpan.coerceIn(1, cols)
-        val inner = buildSection(sec, ctx, span, slices?.get(i), steps)
+        val inner = buildSection(sec, ctx, span, cardOffset, slices?.get(i), steps)
+        cardOffset += sec.cards.size
         var recheck: ((Boolean) -> Unit)? = null
         wrapConditions(
             sec.visibility, inner, ctx,
@@ -367,7 +317,7 @@ internal fun VitroView.buildSectionsLayout(
     }
     // Sections that showed no card at build leave the grid before its first layout, and so do their columns.
     fun applyColumns() {
-        val shownSpan = view.sections.indices.sumOf { i -> if (sectionViews[i].visibility == GONE) 0 else view.sections[i].columnSpan }
+        val shownSpan = view.sections.indices.sumOf { i -> if (sectionViews[i].visibility == GONE) 0L else view.sections[i].columnSpan.toLong() }
         onColumns(totalFor(shownSpan))
         val next = columnsFor(shownSpan)
         if (next == cols) return
@@ -382,7 +332,7 @@ internal fun VitroView.buildSectionsLayout(
     applyColumns()
     grid.onChildVisibilityChanged = { applyColumns() }
     // A section the plan placed that hid itself as it built: the cards below it come up, and those on the first screen now.
-    if (slices != null) settleHiddenSections(view, ctx, ::columnsFor, rowGap, sectionViews, slices, steps)
+    if (slices != null) settleHiddenSections(view, ctx, { columnsFor(it.toLong()) }, rowGap, sectionViews, slices, steps)
     // Down the view, not section by section: a section beside a long one gets its cards as their rows come, not after
     // the long one's last. Each section's own cards stay in config order (their tops only grow), and a band's cards
     // stay together, so a chunk still never splits a row ([CardStep.joinsNext]).
@@ -417,15 +367,18 @@ internal fun VitroView.sectionContentHidden(section: SectionConfig, grid: HaGrid
  * until its chunk, and change the view's columns mid-build. So until something in the section is sure to show (a card
  * built and shown, a pinned card's slot, the placeholder of a card shown now that can't hide itself), such a card is
  * built in the first pass. A section of cards that all hide themselves is built whole, as a build of every card in
- * one pass makes it. A card hidden by its conditions still waits: its placeholder is hidden too.
+ * one pass makes it. A card hidden by its conditions still waits: its placeholder is hidden too. [alwaysShows]: what
+ * holds these cards stays whatever they do (a pop-up), so none is built for that answer.
  */
 internal fun VitroView.buildSection(
     section: SectionConfig,
     ctx: VitroCardContext,
     span: Int,
+    cardOffset: Int,
     slices: SectionSlices? = null,
     steps: MutableList<Pair<Int, CardStep>>? = null,
     outerVisibility: List<VisibilityCondition> = emptyList(),
+    alwaysShows: Boolean = false,
 ): HaGridLayout {
     // What hides the section from outside it (the sidebar's own `visibility`) hides it as its own conditions do.
     val sectionVisibility = outerVisibility + section.visibility
@@ -439,16 +392,21 @@ internal fun VitroView.buildSection(
     val grid = HaGridLayout(context, columns, px(colGap), px(rowGap), stretch = true).apply { cullsChildren = true }
     // A card that throws past its own guards (CardSurface's, or the ContainedCard round every other card) still
     // becomes HA's error card in its slot: the grid is the last line.
-    val slotCards = java.util.IdentityHashMap<View, CardConfig>()
+    // The swap runs after the build, when the scheduler no longer holds this view's index.
+    val viewIndex = scheduler.buildingIndex
+    val slotIndices = java.util.IdentityHashMap<View, Int>()
     grid.onChildFailed = { child ->
-        val card = slotCards.remove(child)
+        val k = slotIndices.remove(child)
         val i = grid.indexOfChild(child)
-        if (card != null && i >= 0) {
+        if (k != null && i >= 0) {
+            val card = section.cards[k]
             val lp = child.layoutParams
             grid.removeViewAt(i)
             releaseBuildListeners(child)
             // Its visibility conditions still hold: a hidden card stays hidden as the error card.
-            grid.addView(wrapVisibility(card, errorCard(card, ctx), ctx), i, lp)
+            val replacement = wrapVisibility(card, errorCard(card, ctx), ctx)
+            grid.addView(replacement, i, lp)
+            clarity?.cardBuilt(viewIndex, cardOffset + k, card, replacement)
             grid.childVisibilityChanged()
         }
     }
@@ -464,10 +422,11 @@ internal fun VitroView.buildSection(
     fun heightCss(rowSize: Double?) = rowSize?.let { r -> (r * (rowHeight + rowGap) - rowGap).toFloat().coerceAtLeast(0f) }
     /** [size]'s slot: `grid-row: span var(--row-size, 1)`, a card with a fixed number of rows spans them. */
     fun slotParams(size: HaGridSize) =
-        HaGridLayout.LayoutParams(size.columns?.coerceAtMost(columns) ?: columns, heightCss(size.rowSize)?.let { px(it) }, size.rows ?: 1, full = size.columns == null)
+        HaGridLayout.LayoutParams.slot(size.columns?.coerceAtMost(columns) ?: columns, heightCss(size.rowSize), dp, size.rows ?: 1, full = size.columns == null)
 
-    /** [card] built for its slot, its layout params set, wired as its slot needs. */
-    fun slotCard(card: CardConfig): View {
+    /** Build the card at [k] with the layout params and listeners its slot needs. */
+    fun slotCard(k: Int): View {
+        val card = section.cards[k]
         // An island in the slot is told its layout and height, as hui-card tells its card. A Mushroom card with
         // collapsible controls has a row more while its entity is active (`getGridOptions`), which HA's grid redraws
         // as the state changes: a native card's slot follows it ([followMushroomRows]). An island can't be told a
@@ -492,7 +451,8 @@ internal fun VitroView.buildSection(
             else -> planned
         }
         val cardView = wrapVisibility(card, built, ctx)
-        slotCards[cardView] = card
+        clarity?.cardBuilt(viewIndex, cardOffset + k, card, cardView)
+        slotIndices[cardView] = k
         cacheCardAsLayer(cardView, card, ctx)
         startCamerasEarly(cardView)
         val lp = slotParams(size)
@@ -508,25 +468,29 @@ internal fun VitroView.buildSection(
                     val nextSpan = next.columns?.coerceAtMost(columns) ?: columns
                     val nextCss = heightCss(next.rowSize)
                     val now = cardView.layoutParams as? HaGridLayout.LayoutParams
-                    val nextFixed = nextCss?.let { px(it) }
-                    if (now == null || now.span != nextSpan || now.fixedHeight != nextFixed || now.rowSpan != (next.rows ?: 1) || now.full != (next.columns == null)) {
-                        cardView.layoutParams = HaGridLayout.LayoutParams(nextSpan, nextFixed, next.rows ?: 1, next.columns == null)
+                    val nextLp = HaGridLayout.LayoutParams.slot(nextSpan, nextCss, dp, next.rows ?: 1, next.columns == null)
+                    // Bubble Card's answers are fractions of a row (a separator's 0.8, a stack's 1.3): its exact height counts too.
+                    val sameExact = now != null && (now.fixedExact == nextLp.fixedExact || (now.fixedExact.isNaN() && nextLp.fixedExact.isNaN()))
+                    if (now == null || now.span != nextSpan || now.fixedHeight != nextLp.fixedHeight || !sameExact || now.rowSpan != nextLp.rowSpan || now.full != nextLp.full) {
+                        cardView.layoutParams = nextLp
                     }
                     island.setGridSlot(dev.glassworks.engine.vitro.cards.IslandGrid(nextCss, next.rowSize, next.columns))
                 }
             }
-        if (collapsible && !inIsland && built !is ErrorCardView) followMushroomRows(card, cardView, lp.span, size.columns == null, size.rows) { r -> px(r * (rowHeight + rowGap) - rowGap) }
+        if (collapsible && !inIsland && built !is ErrorCardView) followMushroomRows(card, cardView, lp.span, size.columns == null, size.rows) { r -> r * (rowHeight + rowGap) - rowGap }
         return cardView
     }
 
     // Whether something in the section is sure to show: only then may a card that could hide itself wait. A section with
     // a title always shows, and one whose own conditions fail is hidden whatever its cards do.
-    var oneShows = section.title != null || !conditionsHoldNow(sectionVisibility, ctx)
+    var oneShows = alwaysShows || section.title != null || !conditionsHoldNow(sectionVisibility, ctx)
     // The card before was built early (it could hide itself) and shares a grid row with this one: this one comes too.
     var forcedRow = false
     for ((k, card) in section.cards.withIndex()) {
         // The plan knows which cards are pinned: no card-mod parsed again for the others.
-        if ((slices == null || slices.pinned[k]) && pinIfFixed(card, ctx, sectionVisibility, layout = "grid")) {
+        if ((slices == null || slices.pinned[k]) &&
+            pinIfFixed(card, ctx, sectionVisibility, layout = "grid", sectionCardIndex = cardOffset + k)
+        ) {
             // HA keeps the fixed card's grid slot (empty, but it still takes a row gap) while it's shown.
             val pinnedSlot = wrapVisibility(card, View(context), ctx)
             grid.addView(pinnedSlot, HaGridLayout.LayoutParams(columns, full = true))
@@ -536,7 +500,7 @@ internal fun VitroView.buildSection(
         val later = steps != null && slices != null && slices.later[k]
         // A card hidden by its conditions is hidden built or not: only a card shown now may turn out hidden by itself.
         if (!later || forcedRow || (!oneShows && mayHideItself(card) && shownNow(card, ctx))) {
-            val v = slotCard(card)
+            val v = slotCard(k)
             grid.addView(v)
             if (v.visibility != GONE) oneShows = true
             forcedRow = later && slices!!.joinsNext[k]
@@ -553,7 +517,7 @@ internal fun VitroView.buildSection(
         grid.addView(held)
         // Shown now, and it can't hide itself: the section shows.
         if (held.visibility != GONE && !mayHideItself(card)) oneShows = true
-        steps!! += slices!!.queueAt[k] to CardStep(card, { slotCard(card) }, { v ->
+        steps!! += slices!!.queueAt[k] to CardStep(card, { slotCard(k) }, { v ->
             val at = grid.indexOfChild(held)
             if (at < 0) {
                 // Its section is gone from the tree: the card never shows, and lets go of what it opened.
@@ -576,16 +540,16 @@ internal fun VitroView.buildSection(
 /**
  * A Mushroom card with `collapsible_controls` in a sections grid: its slot takes the rows `getGridOptions` gives
  * for each state of its entity (the controls' row only while it's active, [HaGridSize.mushroomGrid]), as HA's grid
- * sizes it again on every state. [rows] is the slot's rows as built; [height] gives the px a number of rows spans.
+ * sizes it again on every state. [rows] is the slot's rows as built; [cssHeight] gives the CSS px a number of rows spans.
  */
-internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: Int, full: Boolean, rows: Int?, height: (Int) -> Int) {
+internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: Int, full: Boolean, rows: Int?, cssHeight: (Int) -> Float) {
     val eid = card.entity ?: return
     var current = rows
     fun update() {
         val next = HaGridSize.of(card, store[eid]).rows
         if (next == current) return
         current = next
-        slot.layoutParams = HaGridLayout.LayoutParams(span, next?.let(height), next ?: 1, full)
+        slot.layoutParams = HaGridLayout.LayoutParams.slot(span, next?.let(cssHeight), dp, next ?: 1, full)
     }
     // The card's own state read, off its own guard: one it can't take shows the card's error card ([runGuarded]).
     fun subscribe() = store.subscribe(eid) { _ -> post { slot.runGuarded("update") { update() } } }
@@ -617,14 +581,15 @@ internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: In
 /**
  * HA's masonry view: the cards dealt into columns by [HaMasonry], the columns at most 500 px wide and centered
  * ([MasonryColumnsLayout]), `#columns { margin: 0 4px }` under the view's 4 px top padding, and each card in
- * `--masonry-view-card-margin` (4px 4px 8px; no side margins at 500 px and narrower). A theme's
+ * `--masonry-view-card-margin` (4px 4px 8px), at every width. A theme's
  * `--masonry-view-padding` (Vitro's own) replaces the view's padding.
  */
 internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCardContext, widthDp: Int): View {
     // A pinned card (card-mod `position: fixed`) goes to the overlay first: it takes no column and no weight.
     val placed = cards.withIndex().filter { (_, card) -> !pinIfFixed(card, ctx) }
     val docked = sidebar.docked
-    val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, ::stateForBuild, docked) { shownNow(it, ctx) }
+    val states = CardStates(store, ::stateForBuild)
+    val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, states, docked) { shownNow(it, ctx) }
     val row = MasonryColumnsLayout(context, px(if (widthDp < 600) 600f else 500f)).apply { applyViewPadding(this, ctx) }
     val columns = (0 until count).map { cardColumn(ctx) }
     columns.forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT)) }
@@ -664,18 +629,18 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     placed.forEachIndexed { k, (configIndex, card) ->
         val column = columns[placement[k]]
         val top = tops[placement[k]]
-        if (shownNow(card, ctx)) tops[placement[k]] += HaCardSize.of(card, { shownNow(it, ctx) }, ::stateForBuild) * 50.0 + margin[0] + margin[2]
+        if (shownNow(card, ctx)) tops[placement[k]] += HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
         // A live camera below the first screen is made and attached now all the same, in its place: its stream
         // starts with the view, as in a build in one go.
         if (deferred == null || top < firstScreenDp || playsLiveVideo(card)) {
-            column.addView(make(configIndex, card), cardMarginParams(ctx, widthDp))
+            column.addView(make(configIndex, card), cardMarginParams(ctx))
         } else {
             val slot = View(context).apply { visibility = GONE }
-            column.addView(slot, cardMarginParams(ctx, widthDp))
+            column.addView(slot, cardMarginParams(ctx))
             deferred += CardStep(card, { make(configIndex, card) }, { v ->
                 val at = column.indexOfChild(slot)
                 column.removeViewAt(at)
-                column.addView(v, at, cardMarginParams(ctx, widthDp))
+                column.addView(v, at, cardMarginParams(ctx))
             })
         }
     }
@@ -699,7 +664,7 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
         clarity?.cardBuilt(scheduler.buildingIndex, cardIndex, card, v)
         cacheCardAsLayer(v, card, ctx)
         startCamerasEarly(v)
-        column.addView(v, cardMarginParams(ctx, widthDp))
+        column.addView(v, cardMarginParams(ctx))
     }
     if (!split) {
         return SidebarStackLayout(context).apply {
@@ -718,7 +683,12 @@ internal fun VitroView.applyViewPadding(v: View, ctx: VitroCardContext) {
 
 /** The view's `--masonry-view-card-margin` (4px 4px 8px), top, right, bottom, left in dp. */
 internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
-    MushroomTitleCardView.paddingDp(ctx.theme.vars["masonry-view-card-margin"]) ?: floatArrayOf(4f, 4f, 8f, 4f)
+    dev.glassworks.engine.vitro.theme.CssLength.parseBox(
+        ctx.theme.vars["masonry-view-card-margin"],
+        allowNegative = true,
+        allowPercent = false,
+    )?.toDp(emFontDp = dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
+        ?: floatArrayOf(4f, 4f, 8f, 4f)
 
 /**
  * A masonry or sidebar column ([CardColumn]): the first card it shows has the top margin, the ones after it the
@@ -726,15 +696,18 @@ internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
  */
 internal fun VitroView.cardColumn(ctx: VitroCardContext): CardColumn {
     val m = cardMargin(ctx)
-    return CardColumn(context, px(m[0]), px(maxOf(0f, m[0] - m[2])))
+    val collapsed = dev.glassworks.engine.vitro.theme.CssLength.collapsedMargin(m[2], m[0])
+    return CardColumn(context, px(m[0]), px(collapsed) - px(m[2]))
 }
 
-/** `margin: var(--masonry-view-card-margin, 4px 4px 8px)`, the side margins dropped at 500 px and narrower. */
-internal fun VitroView.cardMarginParams(ctx: VitroCardContext, widthDp: Int): LinearLayout.LayoutParams {
+/**
+ * `margin: var(--masonry-view-card-margin, 4px 4px 8px)`, at every width: HA's `max-width: 500px` rule that would take
+ * the side margins off is on `.column > *`, which loses to the margin's own `.column > *:not([hidden])` (#3567).
+ */
+internal fun VitroView.cardMarginParams(ctx: VitroCardContext): LinearLayout.LayoutParams {
     val m = cardMargin(ctx)
-    val narrow = widthDp <= 500
     return LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-        setMargins(if (narrow) 0 else px(m[3]), px(m[0]), if (narrow) 0 else px(m[1]), px(m[2]))
+        setMargins(px(m[3]), px(m[0]), px(m[1]), px(m[2]))
     }
 }
 

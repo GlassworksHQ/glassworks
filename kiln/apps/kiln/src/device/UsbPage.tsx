@@ -5,10 +5,11 @@
 // whose Done carries the frame card or "untested device". Off unless the address has ?apk=release (the newest release
 // of the frame's line) or ?apk=local (a file from this computer), or a demo, until its frame.json makes it installable
 // (usbOpen). The frame's words, brands and grants come from its data and its code (kiln-core UsbFrame).
+import { useDisplayFrame } from '../i18n/frameNames';
 import { UsbGuide } from './UsbGuide';
 import { Outcome } from '../components/Outcome';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
-import { cap, fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim } from '@glassworks/kiln-core';
+import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim } from '@glassworks/kiln-core';
 import { KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glassworks/frame-card';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as RadioGroup from '@radix-ui/react-radio-group';
@@ -26,6 +27,7 @@ import { Browser } from '../wizard/screens';
 import type { Entry } from '../wizard/registry';
 import { appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { WrongFrameDialog } from '../components/WrongFrameDialog';
 import { Foot } from '../components/Nav';
 import { Hands, Note, Problem, Progress, type ProgressRow } from '../components/Kit';
 import { SilentUpdates } from '../components/SilentUpdates';
@@ -43,6 +45,9 @@ import { usbPrefill } from '../report/prefill';
 import { OnDevicePage } from './onDevice/OnDevicePage';
 import { UsbSession, usbMode, usbOpen, type Device, type UsbState } from './usbSession';
 import type { ApkFrom } from '../release/apk';
+import { cap, useLanguage, useText } from '../i18n/I18n';
+import { kilnText as t, useKilnT } from '../i18n/kiln';
+import { rich } from '../i18n/rich';
 import './usb.css';
 
 /** The frame the screens are for: its words, brands and grants. */
@@ -82,7 +87,9 @@ function realSession(dev: UsbFrame, base: string, on: boolean, from: ApkFrom = '
 
 /** Device, Connect, Install (or Undo), Set up, Done: where the person is on them. */
 function rail(s: UsbState): RailStep[] {
-  const names = s.flow === 'undo' ? ['Device', 'Connect', 'Undo', 'Done'] : ['Device', 'Connect', 'Install', 'Set up', 'Done'];
+  const names = s.flow === 'undo'
+    ? [t('usb.rail.device'), t('wizard.rail.connect'), t('app.rail.undo'), t('wizard.rail.done')]
+    : [t('usb.rail.device'), t('wizard.rail.connect'), t('wizard.rail.install'), t('wizard.rail.setUp'), t('wizard.rail.done')];
   const last = s.phases.at(-1);
   const working = s.flow === 'install' && last?.step === 'handoff' ? 3 : 2;
   const at = s.screen === 'done' ? names.length
@@ -111,26 +118,28 @@ function deviceName(dev: UsbFrame, s: UsbState): string {
 }
 
 function Log({ s }: { s: UsbState }) {
+  const t = useKilnT();
   const [open, setOpen] = useState(false);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
-      <Collapsible.Trigger className="link">{open ? 'Hide technical log' : 'Technical log'}</Collapsible.Trigger>
+      <Collapsible.Trigger className="link">{open ? t('log.hide') : t('log.show')}</Collapsible.Trigger>
       <Collapsible.Content className="tech">
-        <pre className="rawlog">{[...s.log].reverse().join('\n') || 'Nothing yet.'}</pre>
+        <pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre>
       </Collapsible.Content>
     </Collapsible.Root>
   );
 }
 
 function Off() {
+  const t = useKilnT();
   const dev = useDevice();
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{dev.off.title}</h2>
-      <p className="lede">Its installer is still being tested. Follow it on GitHub, or pick another panel.</p>
+      <p className="lede">{t('usb.off.lede')}</p>
       <Foot back={null}>
-        <a className="btn ghost" href={dev.off.follow}>Follow it on GitHub</a>
-        <Link className="btn ghost" href="/">Pick a panel</Link>
+        <a className="btn ghost" href={dev.off.follow}>{t('usb.off.follow')}</a>
+        <Link className="btn ghost" href="/">{t('device.off.pick')}</Link>
       </Foot>
     </section>
   );
@@ -138,29 +147,31 @@ function Off() {
 
 /** The APK: the newest release's, checked, or (test only) a file from this computer. */
 function ApkField({ s, session }: { s: UsbState; session: UsbSession }) {
+  const t = useKilnT();
+  const tx = useText();
   const dev = useDevice();
   const load = useCallback(() => { void session.loadRelease(); }, [session]);
   if (s.flow === 'undo') return null;
   if (s.release) return (
     <>
-      {!usbOpen(dev) && <span className="row"><span className="pill soon">Test only</span></span>}
+      {!usbOpen(dev) && <span className="row"><span className="pill soon">{t('usb.testOnly')}</span></span>}
       <ReleaseRow r={s.release} line={dev.apk.line} what={dev.app} device={dev.the} apkError={s.apk?.error} load={load} />
-      {s.apk?.error && <span className="status err" role="alert">{s.apk.error}.</span>}
+      {s.apk?.error && <span className="status err" role="alert">{tx(s.apk.error)}.</span>}
     </>
   );
   return (
     <div className="well">
       <div className="grow">
-        <span className="row"><span className="pill soon">Test only</span><span className="small">Choose a test APK file.</span></span>
-        <label className="field"><span>APK file</span>
+        <span className="row"><span className="pill soon">{t('usb.testOnly')}</span><span className="small">{t('usb.apk.choose')}</span></span>
+        <label className="field"><span>{t('app.apkFile')}</span>
           <input className="input" type="file" accept=".apk,application/vnd.android.package-archive"
             onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.pickApk(f.name, f.arrayBuffer().then((b) => new Uint8Array(b))); }} />
         </label>
         {s.apk?.sha256 && <>
-          <span className="small">{s.apk.name} · {s.apk.package ?? 'no package'} · {fmtSize(s.apk.size)}</span>
+          <span className="small">{s.apk.name} · {s.apk.package ?? t('app.noPackage')} · {fmtSize(s.apk.size)}</span>
           <span className="small">SHA-256 <code className="sha" title={s.apk.sha256}>{s.apk.sha256.slice(0, 12)}…{s.apk.sha256.slice(-12)}</code></span>
         </>}
-        {s.apk?.error && <span className="status err" role="alert">{s.apk.error}.</span>}
+        {s.apk?.error && <span className="status err" role="alert">{tx(s.apk.error)}.</span>}
       </div>
     </div>
   );
@@ -171,49 +182,49 @@ function onDeviceHref(dev: UsbFrame, base?: string): string | undefined {
   return dev.onDevice && base !== undefined ? `${base}/${dev.onDevice.route}` : undefined;
 }
 
-const WHAT_KILN_DOES = 'Kiln installs Glassworks, grants the permissions it needs, and sets it as the home screen. Your existing apps and data stay untouched, and Undo removes Glassworks anytime.';
-
 function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: string }) {
+  const t = useKilnT();
+  const tx = useText();
   const dev = useDevice();
   const apk = onDeviceHref(dev, base);
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{s.flow === 'undo' ? `Plug in ${dev.the} to undo` : `Plug in ${dev.the}`}</h2>
-      <p className="lede">{dev.prepared ? dev.prepared.intro : s.flow === 'undo'
-        ? `Kiln removes Glassworks over USB: turn on USB debugging, then tap Allow. Kiln checks ${dev.the} first, so nothing changes until then.`
-        : `Use a USB data cable to connect ${dev.the} to this computer. Kiln only checks the device here. USB debugging can stay off for now.`}</p>
+      <h2 id="h">{s.flow === 'undo' ? t('usb.find.undoTitle', { the: dev.the }) : t('usb.find.title', { the: dev.the })}</h2>
+      <p className="lede">{dev.prepared ? dev.prepared.intro : s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>
       <UsbGuide />
       <ApkField s={s} session={session} />
-      {s.flow === 'install' && dev.prepared && <p className="small">Kiln installs the test APK, requests microphone and screen lock access, then checks that the app opens before switching HOME. Undo restores the original launcher.</p>}
-      {s.flow === 'install' && !dev.prepared && <p className="small">Needs {s.release ? dev.needs.release : dev.needs.local} or newer. {WHAT_KILN_DOES}</p>}
+      {s.flow === 'install' && dev.prepared && <p className="small">{t('usb.find.prepared')}</p>}
+      {s.flow === 'install' && !dev.prepared && <p className="small">{t('usb.find.needs', { needs: s.release ? dev.needs.release : dev.needs.local })} {t('usb.whatKilnDoes')}</p>}
       <div className="usb-options">
-        {s.flow === 'install' && apk && <Link className="link" href={apk}>Download the APK instead</Link>}
-        {!dev.prepared && <button type="button" className="link" onClick={() => { session.brands(); }}>Not in the list? Pick your brand</button>}
+        {s.flow === 'install' && apk && <Link className="link" href={apk}>{t('usb.downloadApk')}</Link>}
+        {!dev.prepared && <button type="button" className="link" onClick={() => { session.brands(); }}>{t('usb.find.brand')}</button>}
         {s.flow === 'install'
-          ? <button type="button" className="link" onClick={() => { session.setFlow('undo'); }}>Undo an install</button>
-          : <button type="button" className="link" onClick={() => { session.setFlow('install'); }}>Install instead</button>}
+          ? <button type="button" className="link" onClick={() => { session.setFlow('undo'); }}>{t('usb.find.undo')}</button>
+          : <button type="button" className="link" onClick={() => { session.setFlow('install'); }}>{t('usb.find.install')}</button>}
       </div>
-      {s.changed && <p className="small">{`An earlier attempt already changed ${dev.the}.`}</p>}
-      {s.finding && <p className="status work" role="status">{`Pick ${dev.the} in the browser list…`}</p>}
-      {s.findError && <p className="status err" role="alert">{s.findError}</p>}
+      {s.changed && <p className="small">{t('usb.find.changed', { the: dev.the })}</p>}
+      {s.finding && <p className="status work" role="status">{t('usb.find.picking', { the: dev.the })}</p>}
+      {s.findError && <p className="status err" role="alert">{tx(s.findError)}</p>}
       <Foot back={{ href: '/' }} busy={s.finding}>
-        <button type="button" className="btn ember" disabled={s.finding} onClick={() => void session.find()}>Find device</button>
+        <button type="button" className="btn ember" disabled={s.finding} onClick={() => void session.find()}>{t('usb.find.button')}</button>
       </Foot>
     </section>
   );
 }
 
 function Named({ s, session }: { s: UsbState; session: UsbSession }) {
+  const t = useKilnT();
+  const tx = useText();
   const dev = useDevice();
   const i = s.identified!;
   const f = frameOf(i);
   const who = i.model?.name ?? i.brand?.name ?? deviceName(dev, s);
-  const lede = f ? `${f.brand ?? i.brand?.name} · ${KIND_TEXT[f.kind].toLowerCase()}.` : i.model ? `${i.brand?.name} · not tested yet.` : 'Kiln recognized the brand, though not the exact model.';
+  const lede = f ? `${f.brand ?? i.brand?.name} · ${KIND_TEXT[f.kind].toLowerCase()}.` : i.model ? t('usb.named.untested', { brand: i.brand?.name ?? '' }) : t('usb.named.brandOnly');
   const blocked = session.blocked();
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{dev.prepared ? "Check the selected device" : `This looks like a ${who}`}</h2>
-      {dev.prepared ? <p className="lede">{dev.prepared.confirm}</p> : <p className="lede">{lede} Next, we&apos;ll walk you through turning on USB debugging so Kiln can {s.flow === 'undo' ? 'remove' : 'install'} Glassworks.</p>}
+      <h2 id="h">{dev.prepared ? t('usb.named.checkSelected') : t('usb.named.title', { who })}</h2>
+      {dev.prepared ? <p className="lede">{dev.prepared.confirm}</p> : <p className="lede">{lede} {s.flow === 'undo' ? t('usb.named.nextRemove') : t('usb.named.nextInstall')}</p>}
       <div className={f ? 'split' : undefined}>
         {f && (
           <div className="fc">
@@ -222,13 +233,13 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
             <span className="kind">{KIND_TEXT[f.kind]}</span>
           </div>
         )}
-        <div className="small what"><span>What Kiln does</span><span className="muted">{WHAT_KILN_DOES}</span></div>
+        <div className="small what"><span>{t('usb.named.what')}</span><span className="muted">{t('usb.whatKilnDoes')}</span></div>
       </div>
       <ApkField s={s} session={session} />
-      {blocked && s.apk && <p className="status err" role="alert">{blocked}</p>}
+      {blocked && s.apk && <p className="status err" role="alert">{tx(blocked)}</p>}
       <Foot back={{ run: () => session.restart() }}>
-        {!dev.prepared && <button type="button" className="btn ghost" onClick={() => { session.brands(); }}>Not right? Pick your brand</button>}
-        <button type="button" className="btn ember" disabled={!!blocked} onClick={() => session.toSteps()}>Continue</button>
+        {!dev.prepared && <button type="button" className="btn ghost" onClick={() => session.brands()}>{t('usb.named.notRight')}</button>}
+        <button type="button" className="btn ember" disabled={!!blocked} onClick={() => session.toSteps()}>{t('common.continue')}</button>
       </Foot>
     </section>
   );
@@ -236,32 +247,35 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
 
 
 function Brand({ s, session }: { s: UsbState; session: UsbSession }) {
+  const t = useKilnT();
+  const tx = useText();
   const dev = useDevice();
   const blocked = session.blocked();
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">Which brand is it?</h2>
-      <p className="lede">{s.identified?.why ?? 'Kiln will show the exact steps to turn on USB debugging for your brand.'}</p>
+      <h2 id="h">{t('usb.brand.title')}</h2>
+      <p className="lede">{s.identified?.why ? tx(s.identified.why) : t('usb.brand.lede')}</p>
       <RadioGroup.Root className="brands" value={s.brand ?? ''} onValueChange={(v) => session.pickBrand(v)} aria-labelledby="h">
         {dev.brands.map((b) => (
           <RadioGroup.Item key={b.id} value={b.id} className="brand-pick">{b.name}</RadioGroup.Item>
         ))}
-        <RadioGroup.Item value="other" className="brand-pick">Other<small>Android&apos;s general steps</small></RadioGroup.Item>
+        <RadioGroup.Item value="other" className="brand-pick">{t('usb.brand.other')}<small>{t('usb.brand.otherSteps')}</small></RadioGroup.Item>
       </RadioGroup.Root>
       <ApkField s={s} session={session} />
-      {blocked && s.apk && <p className="status err" role="alert">{blocked}</p>}
-      {!s.brand && <p className="small">Pick one to see its steps.</p>}
+      {blocked && s.apk && <p className="status err" role="alert">{tx(blocked)}</p>}
+      {!s.brand && <p className="small">{t('usb.brand.pickOne')}</p>}
       <Foot back={{ run: () => session.back() }}>
-        <button type="button" className="btn ember" disabled={!s.brand || !!blocked} onClick={() => session.chooseBrand()}>Continue</button>
+        <button type="button" className="btn ember" disabled={!s.brand || !!blocked} onClick={() => session.chooseBrand()}>{t('common.continue')}</button>
       </Foot>
     </section>
   );
 }
 
 function Path({ path }: { path: string[] }) {
+  const t = useKilnT();
   return (
     <span className="path">
-      {path.map((p, i) => <Fragment key={i}>{i > 0 && <i aria-label="then">›</i>}<span>{p}</span></Fragment>)}
+      {path.map((p, i) => <Fragment key={i}>{i > 0 && <i aria-label={t('usb.path.then')}>›</i>}<span>{p}</span></Fragment>)}
     </span>
   );
 }
@@ -271,89 +285,94 @@ const SWITCH = 'USB debugging';
 const pageOf = (p: UsbPlace) => (p.path.at(-1) === SWITCH ? p.path.slice(0, -1) : p.path);
 
 function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
+  const t = useKilnT();
+  const tx = useText();
   const dev = useDevice();
   if (dev.prepared) return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{s.flow === 'undo' ? 'Restore the original launcher' : 'Connect to Android'}</h2>
+      <h2 id="h">{s.flow === 'undo' ? t('usb.prepared.undoTitle') : t('usb.prepared.title')}</h2>
       <p className="lede">{dev.prepared.confirm}</p>
-      {s.flow === 'undo' && <p className="small">Undo removes Glassworks and its app data. Firmware stays unchanged.</p>}
-      {s.connectError && <p className="status err" role="alert">{s.connectError}</p>}
+      {s.flow === 'undo' && <p className="small">{t('usb.prepared.undoNote')}</p>}
+      {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <Foot back={{ run: () => session.backFromSteps() }}>
         <span />
-        <button type="button" className="btn ember" onClick={() => void session.connect()}>{s.flow === 'undo' ? 'Connect and undo' : 'Connect and install'}</button>
+        <button type="button" className="btn ember" onClick={() => void session.connect()}>{s.flow === 'undo' ? t('usb.prepared.connectUndo') : t('usb.prepared.connectInstall')}</button>
       </Foot>
     </section>
   );
   const st = s.identified!.steps;
   const one = st.debugging.length === 1;
+  const first = st.debugging[0];
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">Turn on USB debugging</h2>
-      <p className="lede">{`Follow these steps on ${dev.the}. Android requires you to turn this on by hand for security.`}</p>
+      <h2 id="h">{t('usb.debug.title')}</h2>
+      <p className="lede">{t('usb.debug.lede', { the: dev.the })}</p>
       <ol className="num">
-        <li><b>Open</b> <Path path={st.unlock.path} />
-          <small>Tap <b>{st.unlock.tap}</b> seven times, until it says you&apos;re a developer.{st.unlock.note && <> {st.unlock.note}</>}</small>
+        <li><b>{t('usb.debug.open')}</b> <Path path={st.unlock.path} />
+          <small>{rich(t, 'usb.debug.tap', { tap: <b>{st.unlock.tap}</b> })}{st.unlock.note && <> {st.unlock.note}</>}</small>
         </li>
-        <li><b>Then</b> {one && <Path path={pageOf(st.debugging[0]!)} />}
+        <li><b>{t('usb.debug.then')}</b> {one && first && <Path path={pageOf(first)} />}
           {!one && (
             <ul className="when">
               {st.debugging.map((p) => <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={pageOf(p)} /></li>)}
             </ul>
           )}
-          <small>Turn on <b>{SWITCH}</b>.{st.debugging.map((p) => p.note).filter(Boolean).map((n) => ` ${n}`).join('')}</small>
+          <small>{rich(t, 'usb.debug.turnOn', { switch: <b>{SWITCH}</b> })}{st.debugging.map((p) => p.note).filter(Boolean).map((n) => ` ${n}`).join('')}</small>
         </li>
       </ol>
-      {s.connectError && <p className="status err" role="alert">{s.connectError}</p>}
+      {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <p className="small">
-        Steps from {st.sources.map((src, i) => <span key={src.href}>{i > 0 && ' and '}<a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a></span>)}
+        {rich(t, 'usb.debug.sources', { sources: st.sources.map((src, i) => <span key={src.href}>{i > 0 && ` ${t('usb.debug.and')} `}<a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a></span>) })}
       </p>
       <Foot back={{ run: () => session.backFromSteps() }}>
-        <button type="button" className="btn ghost" onClick={() => { session.brands(); }}>Different on yours?</button>
-        <button type="button" className="btn ember" onClick={() => void session.connect()}>USB debugging is on</button>
+        <button type="button" className="btn ghost" onClick={() => session.brands()}>{t('usb.debug.different')}</button>
+        <button type="button" className="btn ember" onClick={() => void session.connect()}>{t('usb.debug.on')}</button>
       </Foot>
     </section>
   );
 }
 
 function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
+  const t = useKilnT();
+  const tx = useText();
   const dev = useDevice();
   const [help, setHelp] = useState(false);
   return (
     <section className="card" aria-labelledby="h">
       {dev.prepared ? <>
-        <h2 id="h">Waiting for the paired browser</h2>
+        <h2 id="h">{t('usb.allow.paired')}</h2>
         <p className="lede">{dev.prepared.confirm}</p>
       </> : <>
-        <span className="turn-label"><span className="pulse" />Your turn</span>
-        <h2 id="h">{`Tap Allow on ${dev.the}`}</h2>
-        <p className="lede">{`${cap(dev.the)} asks whether to trust this computer. Tick “Always allow from this computer”, then tap Allow.`}</p>
+        <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>
+        <h2 id="h">{t('usb.allow.title', { the: dev.the })}</h2>
+        <p className="lede">{cap(t('usb.allow.lede', { the: dev.the }))}</p>
         <div className="tab" aria-hidden="true">
           <div className="scr">
             <div className="dlg">
-              <b>Allow USB debugging?</b>
-              <span>The computer&apos;s RSA key fingerprint is: …</span>
-              <span className="cb"><i />Always allow from this computer</span>
-              <div className="acts"><span>Cancel</span><span className="ring">Allow</span></div>
+              <b>{t('usb.allow.mock.title')}</b>
+              <span>{t('usb.allow.mock.fingerprint')}</span>
+              <span className="cb"><i />{t('usb.allow.mock.always')}</span>
+              <div className="acts"><span>{t('usb.allow.mock.cancel')}</span><span className="ring">{t('usb.allow.mock.allow')}</span></div>
             </div>
           </div>
         </div>
       </>}
-      {s.connectError && <p className="status err" role="alert">{s.connectError}</p>}
+      {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <Collapsible.Root open={help} onOpenChange={setHelp} className="tech">
         <Collapsible.Content>
           <ul className="tips">
-            <li>{`Pick ${dev.the} in the browser's list first. It shows once USB debugging is on.`}</li>
-            <li>Unplug the cable and plug it in again, then click <b>Try again</b>.</li>
-            {!dev.prepared && <li>Turn USB debugging off and on again.</li>}
-            <li>{`Another tool on this computer may be using ${dev.the}: close other Kiln tabs or Android tools, or run `}<code>adb kill-server</code>.</li>
+            <li>{t('usb.allow.tip.pick', { the: dev.the })}</li>
+            <li>{rich(t, 'usb.allow.tip.replug', { tryAgain: <b>{t('common.tryAgain')}</b> })}</li>
+            {!dev.prepared && <li>{t('usb.allow.tip.toggle')}</li>}
+            <li>{rich(t, 'usb.allow.tip.otherTool', { cmd: <code>adb kill-server</code> }, { the: dev.the })}</li>
           </ul>
         </Collapsible.Content>
         {/* Back to the steps once the ask has stopped (a refusal, nothing picked): not while it still waits for the tap */}
-        <Foot back={s.connectError ? { run: () => session.backToSteps() } : null} backLabel="Back to the steps">
-          <Collapsible.Trigger className="btn ghost">Nothing on the screen?</Collapsible.Trigger>
+        <Foot back={s.connectError ? { run: () => session.backToSteps() } : null} backLabel={t('usb.allow.back')}>
+          <Collapsible.Trigger className="btn ghost">{t('usb.allow.nothing')}</Collapsible.Trigger>
           {s.connectError
-            ? <button type="button" className="btn ember" onClick={() => void session.connect()}>Try again</button>
-            : <span className="chip inline"><span className="pulse" />{`Waiting for ${dev.the}`}</span>}
+            ? <button type="button" className="btn ember" onClick={() => void session.connect()}>{t('common.tryAgain')}</button>
+            : <span className="chip inline"><span className="pulse" />{t('usb.allow.waiting', { the: dev.the })}</span>}
         </Foot>
       </Collapsible.Root>
     </section>
@@ -362,32 +381,33 @@ function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
 
 type RowId = 'read' | 'apk' | 'grant' | 'start' | 'home' | 'handoff';
 /** Each row: as a step still to come (`step`), while it runs (`doing`), and once done (`done`). */
-const ROWS: { id: RowId; step: string; doing: string; done: string }[] = [
-  { id: 'read', step: 'Read the device', doing: 'Reading device info', done: '' },
-  { id: 'apk', step: 'Install Glassworks', doing: 'Installing Glassworks', done: 'Glassworks installed' },
-  { id: 'grant', step: 'Give it its permissions', doing: 'Granting permissions', done: 'Permissions granted' },
-  { id: 'start', step: 'Start Glassworks', doing: 'Starting Glassworks', done: 'Glassworks started' },
-  { id: 'home', step: 'Make it the home screen', doing: 'Setting as home screen', done: 'Set as home screen' },
-  { id: 'handoff', step: 'Get set-up ready', doing: 'Preparing setup', done: 'Ready for setup' },
+const ROWS: { id: RowId; step: () => string; doing: () => string; done: () => string }[] = [
+  { id: 'read', step: () => t('usb.row.read'), doing: () => t('usb.row.read.doing'), done: () => '' },
+  { id: 'apk', step: () => t('image.confirm.install'), doing: () => t('firing.title'), done: () => t('usb.row.apk.done') },
+  { id: 'grant', step: () => t('usb.row.grant'), doing: () => t('usb.row.grant.doing'), done: () => t('usb.row.grant.done') },
+  { id: 'start', step: () => t('app.row.start'), doing: () => t('usb.row.start.doing'), done: () => t('usb.row.start.done') },
+  { id: 'home', step: () => t('usb.row.home'), doing: () => t('usb.row.home.doing'), done: () => t('usb.row.home.done') },
+  { id: 'handoff', step: () => t('usb.row.handoff'), doing: () => t('usb.row.handoff.doing'), done: () => t('usb.row.handoff.done') },
 ];
 const rowOf = (p: UsbPhase): RowId => (p.step === 'updates' || p.step === 'granted' ? 'grant' : p.step);
 
 /** A grant's words, from the frame; one its recipe added since, by its own id. */
-const grantText = (dev: UsbFrame, what: string) => dev.grants[what] ?? { name: what, without: `${what} is off` };
+const grantText = (dev: UsbFrame, what: string) => dev.grants[what] ?? { name: what, without: t('usb.grant.off', { what }) };
 
 function GrantList({ grants, updates }: { grants: UsbGrant[]; updates?: UsbSilentUpdates }) {
+  const t = useKilnT();
   const dev = useDevice();
   const shown = grants.filter((g) => g.result !== 'not-asked' || g.what === 'camera');
   return (
     <div className="grants">
       {shown.map((g) => (
         <div key={g.what}>{grantText(dev, g.what).name}
-          {g.result === 'granted' ? <i className="y">On</i> : g.result === 'refused' ? <i className="w" title={g.detail}>Not allowed</i> : <i className="n">Not requested</i>}
+          {g.result === 'granted' ? <i className="y">{t('usb.grant.on')}</i> : g.result === 'refused' ? <i className="w" title={g.detail}>{t('usb.grant.refused')}</i> : <i className="n">{t('usb.grant.notAsked')}</i>}
         </div>
       ))}
       {updates && updates.state !== 'not-asked' && (
-        <div>Updates without a tap
-          {updates.state === 'allowed' ? <i className="y">On</i> : updates.state === 'refused' ? <i className="w" title={updates.detail}>Not allowed</i> : <i className="n">{updates.state === 'old-android' ? 'Needs Android 12' : 'Off'}</i>}
+        <div>{t('usb.grant.updates')}
+          {updates.state === 'allowed' ? <i className="y">{t('usb.grant.on')}</i> : updates.state === 'refused' ? <i className="w" title={updates.detail}>{t('usb.grant.refused')}</i> : <i className="n">{updates.state === 'old-android' ? t('usb.grant.android12') : t('usb.grant.off.word')}</i>}
         </div>
       )}
     </div>
@@ -396,32 +416,40 @@ function GrantList({ grants, updates }: { grants: UsbGrant[]; updates?: UsbSilen
 
 /** What didn't apply, said once, with what it means. [updates]: left out where Done's block says it. */
 function Refusals({ grants, updates }: { grants: UsbGrant[]; updates?: UsbSilentUpdates }) {
+  const t = useKilnT();
+  const tx = useText();
+  const { lang } = useLanguage();
   const dev = useDevice();
-  const lines = grants.filter((g) => g.result === 'refused').map((g) => grantText(dev, g.what).without);
-  if (updates?.state === 'refused') lines.push('each update may ask for a tap');
+  const lines = grants.filter((g) => g.result === 'refused').map((g) => tx(grantText(dev, g.what).without));
+  if (updates?.state === 'refused') lines.push(t('usb.refusals.updatesLine'));
   if (!lines.length) return null;
   const what = grants.filter((g) => g.result === 'refused').map((g) => grantText(dev, g.what).name.toLowerCase());
-  if (updates?.state === 'refused') what.push('silent updates');
-  return <div className="warnbox" role="status">{`Android on this ${dev.short} didn't allow `}{what.join(', ')}. Glassworks still works without it — {lines.join(', and ')}.</div>;
+  if (updates?.state === 'refused') what.push(t('usb.refusals.updatesName'));
+  // the lists are joined the page language's way ("a, b, and c", "a, b und c")
+  const list = new Intl.ListFormat(lang, { type: 'conjunction' });
+  return <div className="warnbox" role="status">{t('usb.refusals', { short: dev.short, what: list.format(what), lines: list.format(lines) })}</div>;
 }
 
 function deviceLine(dev: UsbFrame, s: UsbState): string {
   const d = s.plan!.device;
   const abi = s.plan!.abi ?? d.abis[0] ?? '';
-  return `${deviceName(dev, s)}, Android ${d.release || dev.androidName(d.sdk)}${abi ? `, ${abi.includes('64') ? '64' : '32'}-bit` : ''}`;
+  const args = { name: deviceName(dev, s), release: d.release || dev.androidName(d.sdk) };
+  return abi ? t('usb.deviceLine.bits', { ...args, bits: abi.includes('64') ? '64' : '32' }) : t('usb.deviceLine', args);
 }
 
 function Working({ s }: { s: UsbState }) {
+  const t = useKilnT();
+  const tx = useText();
   const dev = useDevice();
   const last = s.phases.at(-1);
   if (s.flow === 'undo') {
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">Removing Glassworks</h2>
-        <p className="lede">Kiln removes Glassworks&apos; screen-lock permission and uninstalls the app.</p>
+        <h2 id="h">{t('app.working.removing')}</h2>
+        <p className="lede">{t('usb.working.undoLede')}</p>
         <Hands the={dev.the} />
         <div className="bar wait"><i /></div>
-        <p className="small">{`Nothing else on ${dev.the} changes.`}</p>
+        <p className="small">{t('usb.working.nothingElse', { the: dev.the })}</p>
         <Log s={s} />
       </section>
     );
@@ -430,40 +458,42 @@ function Working({ s }: { s: UsbState }) {
   const pick = last?.step === 'home' ? last.pick : undefined;
   const grants = s.granted?.grants;
   const now = ROWS[at]!;
-  const doing = last?.step === 'apk' && last.stage === 'copy' ? `Copying Glassworks to ${dev.the}` : now.id === 'read' ? `Reading ${dev.the}` : now.doing;
-  const done = (r: (typeof ROWS)[number]) => (r.id === 'read' && s.plan ? deviceLine(dev, s) : r.id === 'apk' && s.plan?.installed ? 'Glassworks updated' : r.done);
+  const doing = last?.step === 'apk' && last.stage === 'copy' ? t('usb.row.copying', { the: dev.the }) : now.id === 'read' ? t('usb.row.reading', { the: dev.the }) : now.doing();
+  const done = (r: (typeof ROWS)[number]) => (r.id === 'read' && s.plan ? tx(deviceLine(dev, s)) : r.id === 'apk' && s.plan?.installed ? t('usb.row.apk.updated') : r.done());
   return (
     <section className={`card${pick ? ' turn' : ''}`} aria-labelledby="h">
       {pick ? <>
-        <span className="turn-label"><span className="pulse" />Your turn</span>
-        <h2 id="h">{`One tap on ${dev.the}`}</h2>
-        <p className="lede">Android asks which app to use as the home screen. Pick <b className="fg">{pick}</b>, then <b className="fg">Always</b>.</p>
+        <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>
+        <h2 id="h">{t('usb.home.title', { the: dev.the })}</h2>
+        <p className="lede">{rich(t, 'usb.home.lede', { pick: <b className="fg">{pick}</b>, always: <b className="fg">{t('usb.home.always')}</b> })}</p>
       </> : <>
-        <h2 id="h">Installing Glassworks</h2>
+        <h2 id="h">{t('firing.title')}</h2>
         <Hands the={dev.the} />
-        <Progress label="Installing Glassworks" rows={ROWS.map((r, i): ProgressRow => ({
+        <Progress label={t('firing.title')} rows={ROWS.map((r, i): ProgressRow => ({
           id: r.id,
-          label: i < at ? done(r) || r.step : i === at ? doing : r.step,
+          label: i < at ? done(r) || r.step() : i === at ? doing : r.step(),
           state: i < at ? 'done' : i === at ? 'now' : 'next',
         }))} />
       </>}
       {grants && <GrantList grants={grants} updates={s.granted?.silentUpdates} />}
       {grants && <Refusals grants={grants} updates={s.granted?.silentUpdates} />}
-      {pick ? <span className="chip inline"><span className="pulse" />Waiting for your tap</span> : <p className="small">{`Nothing else on ${dev.the} changes.`}</p>}
+      {pick ? <span className="chip inline"><span className="pulse" />{t('usb.home.waiting')}</span> : <p className="small">{t('usb.working.nothingElse', { the: dev.the })}</p>}
       <Log s={s} />
     </section>
   );
 }
 
 function Done({ s, session }: { s: UsbState; session: UsbSession }) {
+  const t = useKilnT();
+  const tx = useText();
   const dev = useDevice();
   const r = s.result!;
   if (r.flow === 'undo') {
     return (
       <section className="card" aria-labelledby="h">
-        <Outcome>{r.removed.length ? `Glassworks is off ${dev.the}` : `Glassworks wasn't on ${dev.the}`}</Outcome>
-        <p className="lede">{r.removed.length ? 'Android opens the home screen it had, or asks which one to use.' : 'Nothing was changed.'} Unplug it when you like.</p>
-        <Foot back={null}><Link className="btn ghost" href="/">Back to Kiln</Link></Foot>
+        <Outcome>{r.removed.length ? t('app.undo.off', { the: dev.the }) : t('app.undo.wasntOn', { the: dev.the })}</Outcome>
+        <p className="lede">{r.removed.length ? t('usb.undo.home') : t('usb.undo.nothing')} {t('usb.undo.unplug')}</p>
+        <Foot back={null}><Link className="btn ghost" href="/">{t('done.backToKiln')}</Link></Foot>
         <Log s={s} />
       </section>
     );
@@ -475,20 +505,20 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   const page = installed.handoff.setupPage;
   return (
     <section className="card" aria-labelledby="h">
-      <Outcome>You're all set</Outcome>
+      <Outcome>{t('done.title')}</Outcome>
       <p className="lede">
-        {home && f ? `Glassworks is now the home screen on your ${name}.` : `Glassworks is installed on your ${name}.`}
-        {!home && ` Kiln couldn't confirm the home screen automatically. In Settings on ${dev.the}, open Default apps → Home app, and choose Glassworks.`}
+        {home && f ? t('usb.done.home', { name }) : t('usb.done.installed', { name })}
+        {!home && ` ${t('usb.done.noHome', { the: dev.the })}`}
       </p>
       {f ? (
         <div className="fc">
-          <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">Clarity · not measured yet</span>}</div>
-          <span className="kind">{KIND_TEXT[f.kind]} · <a className="link" href={`${SITE}/${f.id}`}>Its page on glassworks.dev</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>
+          <span className="kind">{KIND_TEXT[f.kind]} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
         </div>
       ) : (
         <div className="fc">
-          <b>Untested device</b>
-          <span className="small">Nobody has run Glassworks on this model yet. <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <b>{t('usb.done.untested')}</b>
+          <span className="small">{t('usb.done.untested.body')} <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
         </div>
       )}
       <SilentUpdates words={dev.silent(installed.silentUpdates, s.plan!.device.release || dev.androidName(s.plan!.device.sdk))} />
@@ -496,16 +526,16 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
       <Refusals grants={installed.grants} />
       {page ? <>
         <div className="well">
-          <span className="grow muted">Finish setting up on your network</span>
-          <a className="btn ember" href={page} target="_blank" rel="noreferrer">Open setup</a>
+          <span className="grow muted">{t('usb.done.network')}</span>
+          <a className="btn ember" href={page} target="_blank" rel="noreferrer">{t('usb.done.openSetup')}</a>
         </div>
-        <span className="small">{page} · unplug when you like</span>
+        <span className="small">{t('usb.done.pageUnplug', { page })}</span>
       </> : (
-        <p className="small">{installed.handoff.why}{` Finish setting up on ${dev.the}: Glassworks shows its setup screen.`}</p>
+        <p className="small">{tx(installed.handoff.why)}{` ${t('usb.done.onDevice', { the: dev.the })}`}</p>
       )}
       <StarOnGitHub />
       <Foot back={null}>
-        <button type="button" className="btn ghost" onClick={() => void session.undoFromDone()}>Undo</button>
+        <button type="button" className="btn ghost" onClick={() => void session.undoFromDone()}>{t('done.undo')}</button>
         <span />
       </Foot>
       <Log s={s} />
@@ -513,15 +543,17 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   );
 }
 
-function Failed({ s, session }: { s: UsbState; session: UsbSession }) {
+function Failed({ s, session, popupOpen }: { s: UsbState; session: UsbSession; popupOpen?: boolean }) {
+  const t = useKilnT();
   if (s.own) {
+    // English's article, by the name's first letter: a language that needs none ignores it
     const article = /^[aeiou]/i.test(s.own.name) ? 'an' : 'a';
     return (
       <section className="card err" aria-labelledby="h">
-        <h2 id="h">This is {article} {s.own.name}</h2>
-        <p className="lede">It has its own dedicated installer in Kiln. Installing Glassworks for Android here would replace its built-in app, so Kiln stopped before changing anything.</p>
+        <h2 id="h">{t('usb.own.title', { article, name: s.own.name })}</h2>
+        <p className="lede">{t('usb.own.lede')}</p>
         <Foot back={null}>
-          <Link className="btn ember" href={s.own.route}>Go to the {s.own.name}</Link>
+          <Link className={popupOpen ? 'btn ghost' : 'btn ember'} href={s.own.route}>{t('usb.own.go', { name: s.own.name })}</Link>
         </Foot>
         <Log s={s} />
       </section>
@@ -532,23 +564,25 @@ function Failed({ s, session }: { s: UsbState; session: UsbSession }) {
 
 /** The run stopped. Try again reconnects if the device went away; a refused APK can be swapped here, keeping the device. */
 function Stopped({ s, session }: { s: UsbState; session: UsbSession }) {
+  const t = useKilnT();
+  const tx = useText();
   const dev = useDevice();
   const [repick, setRepick] = useState(false);
   const blocked = s.flow === 'install' ? session.blocked() : undefined;
   const untouched = /Nothing was changed\.$/.test(s.error ?? '');
   return (
-    <Problem title={s.flow === 'undo' ? 'Undo didn\'t finish' : untouched ? `Kiln can't install on this ${dev.short}` : 'The install stopped'}
-      fix={untouched ? undefined : 'Check the cable and the device, then click Try again.'}
-      details={<><pre className="raw">{s.error}</pre><pre className="rawlog">{[...s.log].reverse().join('\n') || 'Nothing yet.'}</pre></>}>
-      {untouched && <p className="lede">{s.error}</p>}
+    <Problem title={s.flow === 'undo' ? t('app.failed.undo') : untouched ? t('usb.stopped.cant', { short: dev.short }) : t('image.error.title')}
+      fix={untouched ? undefined : t('usb.stopped.fix')}
+      details={<><pre className="raw">{s.error}</pre><pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre></>}>
+      {untouched && <p className="lede">{tx(s.error)}</p>}
       {repick && <ApkField s={s} session={session} />}
-      {repick && blocked && s.apk && <Note tone="bad">{blocked}</Note>}
+      {repick && blocked && s.apk && <Note tone="bad">{tx(blocked)}</Note>}
       <Foot back={null}>
         <span className="links">
-          {s.flow === 'install' && <ReportButton prefill={usbPrefill(dev, s, 'stopped')}>Tell us what happened</ReportButton>}
-          {s.flow === 'install' && !s.release && !repick && <button type="button" className="btn ghost" onClick={() => setRepick(true)}>Pick another APK</button>}
+          {s.flow === 'install' && <ReportButton prefill={usbPrefill(dev, s, 'stopped')}>{t('usb.stopped.tell')}</ReportButton>}
+          {s.flow === 'install' && !s.release && !repick && <button type="button" className="btn ghost" onClick={() => setRepick(true)}>{t('usb.stopped.repick')}</button>}
         </span>
-        <button type="button" className="btn ember" disabled={!!blocked} onClick={() => void session.connect()}>Try again</button>
+        <button type="button" className="btn ember" disabled={!!blocked} onClick={() => void session.connect()}>{t('common.tryAgain')}</button>
       </Foot>
     </Problem>
   );
@@ -557,7 +591,7 @@ function Stopped({ s, session }: { s: UsbState; session: UsbSession }) {
 /** `base`: the page's route, whose step routes the address follows (installer.json); none in tests. */
 export function Screens({ session, base }: { session: UsbSession; base?: string }) {
   const s = useSyncExternalStore(session.subscribe, session.get, session.get);
-  const dev = session.frame;
+  const dev = useDisplayFrame(session.frame);
   const route = base === undefined || s.screen === 'off' ? undefined : installRoute(dev.id, s);
   useEffect(() => {
     if (route === undefined || base === undefined) return;
@@ -565,13 +599,19 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
     if (window.location.pathname.replace(/\/+$/, '') !== want) window.history.replaceState(null, '', `${want}${window.location.search}`);
   }, [base, route]);
   const chip = useBrowserChip();
+  const t = useKilnT();
+  const [dismissedOwn, setDismissedOwn] = useState(false);
+  useEffect(() => { if (!s.own) setDismissedOwn(false); }, [s.own]);
+  const ownDetected = s.own && !dismissedOwn
+    ? { id: s.own.frame, name: s.own.name, route: s.own.route.replace(/\/set-up$/, ''), hasGlassworks: s.own.route.endsWith('/set-up') }
+    : undefined;
   const turn = rail(s).some((x) => x.mark === 'turn');
-  useEffect(() => { document.title = `${turn ? 'Your turn · ' : ''}${dev.name} · Kiln`; }, [turn, dev]);
+  useEffect(() => { document.title = turn ? t('wizard.title.ask', { name: dev.name }) : t('wizard.title', { name: dev.name }); }, [turn, dev, t]);
   const p = { s, session };
   return (
     <UsbFrameContext.Provider value={dev}>
       <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip}>
-        {chip?.kind === 'bad' ? <Browser>{onDeviceHref(dev, base) && <Link className="btn ghost" href={onDeviceHref(dev, base)!}>Download the APK instead</Link>}</Browser>
+        {chip?.kind === 'bad' ? <Browser>{onDeviceHref(dev, base) && <Link className="btn ghost" href={onDeviceHref(dev, base)!}>{t('usb.downloadApk')}</Link>}</Browser>
           : s.screen === 'off' ? <Off />
           : s.screen === 'find' ? <Find {...p} base={base} />
           : s.screen === 'named' ? <Named {...p} />
@@ -580,7 +620,13 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
           : s.screen === 'allow' ? <Allow {...p} />
           : s.screen === 'working' ? <Working s={s} />
           : s.screen === 'done' ? <Done {...p} />
-          : <Failed {...p} />}
+          : <Failed {...p} popupOpen={!!ownDetected} />}
+        <WrongFrameDialog
+          detected={ownDetected}
+          expectedName={dev.name}
+          onSwitch={() => { setDismissedOwn(true); session.close(); }}
+          onDismiss={() => { setDismissedOwn(true); }}
+        />
       </Shell>
     </UsbFrameContext.Provider>
   );
@@ -631,24 +677,25 @@ function installRoute(id: string, s: UsbState): string | undefined {
 
 /** What the install left to say on the standard flow's Done: the frame card, the screen lock, what didn't apply, the home screen. */
 function UsbOutcome({ session }: { session: UsbSession }) {
+  const t = useKilnT();
   const s = useSyncExternalStore(session.subscribe, session.get, session.get);
-  const dev = session.frame;
+  const dev = useDisplayFrame(session.frame);
   const r = s.result;
   if (r?.flow !== 'install') return null;
   const { installed } = r;
   const f = frameOf(s.identified);
   return (
     <UsbFrameContext.Provider value={dev}>
-      {installed.home.state !== 'set' && <p className="small" role="alert">{`Kiln couldn't confirm Glassworks as the home screen. In ${dev.the}'s Settings, find Default apps, then Home app, and choose Glassworks.`}</p>}
+      {installed.home.state !== 'set' && <p className="small" role="alert">{t('usb.outcome.noHome', { the: dev.the })}</p>}
       {f ? (
         <div className="fc">
-          <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">Clarity · not measured yet</span>}</div>
-          <span className="kind">{KIND_TEXT[f.kind]} · <a className="link" href={`${SITE}/${f.id}`}>Its page on glassworks.dev</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>
+          <span className="kind">{KIND_TEXT[f.kind]} · <a className="link" href={`${SITE}/${f.id}`}>{t('usb.done.page')}</a> · <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
         </div>
       ) : (
         <div className="fc">
-          <b>Untested device</b>
-          <span className="small">Nobody has run Glassworks on this model yet. <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
+          <b>{t('usb.done.untested')}</b>
+          <span className="small">{t('usb.done.untested.body')} <ReportButton prefill={usbPrefill(dev, s, 'done')} /></span>
         </div>
       )}
       <ScreenLockBlock lock={installed.screenLock} words={dev.screenLock} />
@@ -674,7 +721,7 @@ export const usbHandOver = (base: string): UsbHandOver => (p, installed) => {
   return undefined;
 };
 
-const STANDARD_STEPS: readonly Step[] = ['set-up', 'resume', 'wifi', 'home-assistant', 'panes', 'radio', 'done'];
+const STANDARD_STEPS: readonly Step[] = ['set-up', 'resume', 'wifi', 'home-assistant', 'shards', 'panes', 'radio', 'done'];
 const noSubscribe = () => () => {};
 const noState = () => undefined as never;
 
@@ -718,7 +765,7 @@ export function UsbPage({ frame: dev, demo: sim, base }: { frame: UsbFrame; demo
   const renew = useCallback(() => registry.set(standardEntry(usbStandard(dev, keptApp(dev, base)), base)), [dev, base]);
   const live = start.real ?? demo;
   if (entry && (onStandard || (entry.handed && status(ws) !== 'finished'))) {
-    return <StandardRoutes entry={entry} renew={renew} before={['Device', 'Connect', 'Install']} outcome={live ? <UsbOutcome session={live} /> : undefined} />;
+    return <StandardRoutes entry={entry} renew={renew} before={[t('usb.rail.device'), t('wizard.rail.connect'), t('wizard.rail.install')]} outcome={live ? <UsbOutcome session={live} /> : undefined} />;
   }
   if (onStandard) return null;
   return live ? <Screens session={live} base={base} /> : null;

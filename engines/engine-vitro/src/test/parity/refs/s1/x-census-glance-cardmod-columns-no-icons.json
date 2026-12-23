@@ -2,8 +2,9 @@
  "case": "x-census-glance-cardmod-columns-no-icons",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "ae1a1c6c6c96f8772620d2d81136a3cf0cd814f95166033ce31ce64f4c52a7ca",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "94dcd736cbcb93732579eebc256b364b6901b30b6c861c8834ff88d77f6ef8a6",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -278,9 +279,32 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

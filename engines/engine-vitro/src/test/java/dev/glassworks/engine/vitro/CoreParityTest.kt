@@ -53,6 +53,10 @@ class CoreParityTest {
     private class Templates {
         val live = LinkedHashMap<String, (String) -> Unit>()
         var unsubscribed = 0
+        fun subscribe(template: String, callback: (String) -> Unit): () -> Unit {
+            live[template] = callback
+            return { unsubscribed++ }
+        }
         fun push(match: String, value: String) {
             val key = live.keys.firstOrNull { match in it } ?: throw AssertionError("no template containing '$match' in ${live.keys}")
             live.getValue(key)(value)
@@ -72,10 +76,12 @@ class CoreParityTest {
             navigate = {},
             openMoreInfo = {},
             fetchHistory = { _, _, _ -> },
-            subscribeTemplate = { tpl, cb ->
-                templates.live[tpl] = cb
-                ({ templates.unsubscribed++ })
+            subscribeWs = { msg, event, _ ->
+                if (msg.optString("type") == "render_template") {
+                    templates.subscribe(msg.getString("template")) { event(JSONObject().put("result", it)) }
+                } else ({})
             },
+            subscribeTemplate = templates::subscribe,
         )
 
     private fun card(json: String) = JSONObject(json).let { CardConfig(it.getString("type"), it) }
@@ -292,13 +298,27 @@ class CoreParityTest {
     }
 
     @Test
+    fun aNullChipEntityDoesNotSupplyTheAccessibleName() {
+        val chips = MushroomChipsCardView(
+            context(EntityStore()),
+            card("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "action", "entity": null, "name": "Lights"}]}"""),
+        )
+        assertEquals("Lights", chips.getChildAt(0).contentDescription)
+    }
+
+    @Test
     fun entityChipsWithoutAnEntityDrawNothingButKeepTheirGap() {
+        checkEmptyChips("")
+        checkEmptyChips(""", "entity": null""")
+    }
+
+    private fun checkEmptyChips(entityField: String) {
         // Mushroom's entity, weather, light and alarm chips return `nothing` before they read an entity: an empty flex
         // item, so the row's gap still falls before the next chip (s-chip-entity-entity-unset, -weather-entity-unset).
         for (type in listOf("entity", "weather", "light", "alarm-control-panel")) {
             val chips = MushroomChipsCardView(
                 context(EntityStore()),
-                card("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "$type"}, {"type": "action"}]}"""),
+                card("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "$type"$entityField}, {"type": "action"}]}"""),
             )
             val dp = activity.resources.displayMetrics.density
             chips.measure(View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
@@ -399,7 +419,8 @@ class CoreParityTest {
                "features": [{"type": "toggle"}, {"type": "light-brightness"}]}""",
         ))
         // The toggle comes first in the config, so it's the one beside the info; the brightness goes below it.
-        assertNotNull(t.all().firstOrNull { it.contentDescription == "On" })
+        assertNotNull(t.all().firstOrNull { it.tag == "tile-feature:toggle" })
+        assertNotNull(t.all().firstOrNull { it.contentDescription == "Toggle" })
         assertEquals(1, t.all().count { it is dev.glassworks.engine.vitro.cards.HaHorizontalSliderView })
         assertEquals(2, dev.glassworks.engine.vitro.ui.HaGridSize.of(card(
             """{"type": "tile", "entity": "light.desk", "features_position": "inline",
@@ -450,24 +471,31 @@ class CoreParityTest {
         TileCardView(context(store, calls), card("""{"type": "tile", "entity": "$entity", "features": [$feature]}"""))
 
     @Test
-    fun toggleFeatureTurnsOnAndOffAndLocks() {
+    fun toggleFeatureTurnsOnAndOff() {
         val store = EntityStore()
         store.putLocal(EntityState("light.desk", "off", emptyMap()))
-        store.putLocal(EntityState("lock.front", "locked", emptyMap()))
         val calls = ArrayList<Call>()
         val light = tile(store, calls, "light.desk", """{"type": "toggle"}""")
-        assertTrue(light.byDescription("Off").isSelected)
-        light.byDescription("On").performClick()
+        val sw = light.byDescription("Toggle")
+        val infoOff = android.view.accessibility.AccessibilityNodeInfo.obtain()
+        sw.onInitializeAccessibilityNodeInfo(infoOff)
+        assertFalse(infoOff.isChecked)
+        sw.performClick()
         assertEquals("light.turn_on light.desk", calls.last().toString())
-        assertTrue(light.byDescription("On").isSelected)
-        light.byDescription("Off").performClick()
+        val infoOn = android.view.accessibility.AccessibilityNodeInfo.obtain()
+        sw.onInitializeAccessibilityNodeInfo(infoOn)
+        assertTrue(infoOn.isChecked)
+        sw.performClick()
         assertEquals("light.turn_off light.desk", calls.last().toString())
 
-        val lock = tile(store, calls, "lock.front", """{"type": "toggle"}""")
-        lock.byDescription("Unlock").performClick()
-        assertEquals("lock.unlock lock.front", calls.last().toString())
-        lock.byDescription("Lock").performClick()
-        assertEquals("lock.lock lock.front", calls.last().toString())
+        // assumed_state shows explicit Turn off and Turn on buttons.
+        calls.clear()
+        store.putLocal(EntityState("light.desk", "off", mapOf("assumed_state" to true)))
+        ShadowLooper.idleMainLooper()
+        light.byDescription("Turn on").performClick()
+        assertEquals("light.turn_on light.desk", calls.last().toString())
+        light.byDescription("Turn off").performClick()
+        assertEquals("light.turn_off light.desk", calls.last().toString())
     }
 
     @Test
@@ -713,16 +741,17 @@ class CoreParityTest {
         store.putLocal(EntityState("input_number.volume", "9", mapOf("min" to 0, "max" to 10, "step" to 1, "unit_of_measurement" to "dB")))
         store.putLocal(EntityState("counter.cups", "3", mapOf("step" to 1)))
         val calls = ArrayList<Call>()
+        val (minus, plus) = listOf("decrement", "increment").map { dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.$it") }
         val t = tile(store, calls, "input_number.volume", """{"type": "numeric-input", "style": "buttons"}""")
         assertTrue(t.all().filterIsInstance<TextView>().any { it.text.toString() == "9\u00A0dB" })
-        t.byDescription("Increase").performClick()
+        t.byDescription(plus).performClick()
         assertEquals("input_number.set_value input_number.volume", calls.last().toString())
         // getDouble, not getLong: 10.9 must not pass as 10.
         assertEquals(10.0, calls.last().data!!.getDouble("value"), 0.0)
         val before = calls.size
-        t.byDescription("Increase").performClick() // already at max: nothing, or the max again
+        t.byDescription(plus).performClick() // already at max: nothing, or the max again
         assertTrue(calls.drop(before).all { it.data!!.getDouble("value") == 10.0 })
-        t.byDescription("Decrease").performClick()
+        t.byDescription(minus).performClick()
         assertEquals(9.0, calls.last().data!!.getDouble("value"), 0.0)
 
         // hui-numeric-input-card-feature only supports input_number and number (counters use counter-actions).

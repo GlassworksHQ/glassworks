@@ -2,8 +2,10 @@
  "case": "mushroom-fan",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "47962d956c0d8daa35f517b85ad8498305500f324cca7b42a21340e83b072032",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "493f0e46ff69a52939fd875a67464e884d96f08c03188b1aafb8789ddb5cb01c",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -161,5 +163,24 @@
     "component.zha.entity.fan.fan.state_attributes.preset_mode.state.smart": "Smart"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

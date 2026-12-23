@@ -2,8 +2,9 @@
  "case": "s-row-attribute-time_format-relative",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7fcd7a5dac554cd9f7b19effd5807962ec9e574fb15f3fc22bee11cbe878d1ab",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "646ad907c684660d09b7631c88d942e4db1838b1c36044a0c36d879c12dbc6c6",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Den Speaker",
    "x": 73,
    "y": 28.8,
-   "w": 77,
+   "w": 78.09,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1 minute ago",
-   "x": 402,
+   "x": 401.64,
    "y": 28.8,
-   "w": 81,
+   "w": 81.36,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -260,9 +261,29 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

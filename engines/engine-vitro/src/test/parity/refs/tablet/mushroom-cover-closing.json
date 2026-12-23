@@ -2,8 +2,10 @@
  "case": "mushroom-cover-closing",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "a19716fe9ace43daa70bbf66315cb29f7c7d8ad889b1470657ab80f65b646887",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "44a422ddd644bf4d10a36ab1804ac9602725efa7096779c4d452d304b41cbccb",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -51,7 +53,7 @@
    "text": "Closing ⸱ 30%",
    "x": 56,
    "y": 31,
-   "w": 76.72,
+   "w": 75.72,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -120,5 +122,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

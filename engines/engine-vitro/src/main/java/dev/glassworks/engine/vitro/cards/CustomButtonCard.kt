@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
  *
- * Ported from button-card: custom-cards/button-card, tag v7.0.1. Copyright (c) 2018, Alexandre Garcia.
+ * Ported from button-card: custom-cards/button-card, tag v7.1.1. Copyright (c) 2018, Alexandre Garcia.
  * The licence text is in THIRD-PARTY-NOTICES.md and LICENSES/MIT.txt.
  * Changes: rewritten in Kotlin for Vitro's native views; the card drawn with Android views, its colors and actions without JavaScript. */
 
@@ -25,10 +25,11 @@ import android.widget.ImageView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.bindHoldGesture
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -49,8 +50,9 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.pageRtl
 
-// custom:button-card (custom-cards/button-card v7.0.1, MIT) drawn natively: its `_cardHtml`, `_gridHtml` and
+// custom:button-card (custom-cards/button-card v7.1.1, MIT) drawn natively: its `_cardHtml`, `_gridHtml` and
 // `_getIconHtml`, its stylesheet (src/styles.ts: the grid of each `layout`) and its color rules, ported. Configs with
 // JavaScript templates never get here ([dev.glassworks.engine.vitro.compat.ButtonCardCompat] sends them to an island).
 
@@ -58,7 +60,12 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
  * A native `custom:button-card`. The view is the card's host; the card itself ([surface], `ha-card`) keeps its own
  * height inside it, as button-card's does: a stack that stretches the host doesn't stretch the card.
  */
-class CustomButtonCardView(private val ctx: VitroCardContext, private val config: CardConfig) : FrameLayout(ctx.context) {
+class CustomButtonCardView(private val ctx: VitroCardContext, private val config: CardConfig) : FrameLayout(ctx.context), ExactHeight {
+    /** Its own height before rounding ([ButtonGridLayout.exactCardHeight]), stretched or not; NaN when it can't be told, and in a slot that decides it. */
+    override val exactHeightPx: Float get() = if (measuredHeight == slotPx) Float.NaN else ownExactPx
+    private var ownExactPx = Float.NaN
+    private var slotPx = -1
+
     private val raw: JSONObject = config.raw
     private val entityId: String? = raw.optString("entity", "").ifEmpty { null }?.let(ButtonCardJs::literal)
     private val layout: String = raw.optString("layout", "vertical").ifEmpty { "vertical" }
@@ -69,7 +76,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private val states: JSONArray? = raw.optJSONArray("state")
 
     private val surface = Surface().also { it.cardType = config.type }
-    private val grid = ButtonGridLayout(ctx.context)
+    private val grid = ButtonGridLayout(this)
     private val imgCell = ImgCell(ctx.context)
     private val icon = MdiIconView(ctx.context)
     private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
@@ -229,16 +236,16 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
         // What the card shows.
         val name = buildName(s, configState)
-        val stateDisplay = if (raw.optBoolean("show_state", false)) {
-            (configState?.opt("state_display") as? String)?.takeIf { it.isNotEmpty() } ?: (raw.opt("state_display") as? String)?.takeIf { it.isNotEmpty() }
+        val stateDisplay = if (shows("show_state")) {
+            ButtonCardText.label(configured(configState, "state_display"))
         } else null
-        val stateString = stateDisplay?.let { ButtonCardCompat.decodeText(ButtonCardJs.literal(it)) } ?: stateString(s)
+        val stateString = stateDisplay ?: stateString(s)
         val concat = layout == "icon_name_state" || layout == "name_state"
         val nameShown = if (concat) concat(name, stateString) else name
         val stateShown = if (concat) null else stateString
-        val lastChanged = raw.optBoolean("show_last_changed", false) && s != null
+        val lastChanged = shows("show_last_changed") && s != null
         val label = if (lastChanged) relative(s) else buildLabel(configState)
-        val showIcon = raw.optBoolean("show_icon", true)
+        val showIcon = shows("show_icon", true)
         val iconName = buildIcon(configState)
         val picUrl = buildPicture(s, configState)
         val hasImg = (showIcon && (iconName != null || s != null)) || picUrl != null
@@ -282,6 +289,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         imgCell.iconHeight = iconDecls["height"]?.let { ButtonCardCss.length(it.value, auto = true) }?.takeIf { !it.isAuto }
         imgCell.fixedCard = cardHeight != null || aspectRatio != null
         icon.alpha = iconDecls["opacity"]?.let { opacity(it.value) } ?: 1f
+        var animation = iconDecls["animation"]?.value
         if (picUrl != null) {
             icon.visibility = GONE
             picture.visibility = VISIBLE
@@ -300,6 +308,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
                 }
             }
             picture.clipToOutline = radius != null
+            animation = picDecls["animation"]?.value ?: animation
             loadPicture(picUrl)
         } else {
             imgCell.showingPicture = false
@@ -307,8 +316,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             icon.visibility = if (showIcon && iconDecls["display"]?.value?.trim() != "none") VISIBLE else GONE
             icon.setIcon(MdiIcons.resolveIconName(iconName, s), iconColor)
         }
+        // `[rotating]` is a rule of the sheet: an `animation` among the icon's or the picture's own styles goes over it.
         val rotate = truthy(ButtonCardJs.value(configState?.opt("rotate") ?: raw.opt("rotate")))
-        iconAnimator = animate(icon, if (rotate) "rotating 2s linear infinite" else iconDecls["animation"]?.value, iconAnimator)
+        val moving: View = if (picUrl != null) picture else icon
+        if (iconAnimator?.let { (it as? ObjectAnimator)?.target !== moving } == true) iconAnimator = animate(if (moving === icon) picture else icon, null, iconAnimator)
+        iconAnimator = animate(moving, animation ?: if (rotate) "rotating 2s linear infinite" else null, iconAnimator)
 
         // The texts.
         setText(nameView, nameShown, sheet.items["name"].orEmpty(), ButtonCardCss.part(raw, configState, "name"), cardStyle, cardVars)
@@ -331,9 +343,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val showsText = (listOf(nameView, stateView, labelView) + fields.values).any { it.visibility == VISIBLE && !it.text.isNullOrBlank() }
         surface.contentDescription = if (showsText) null else
             sequenceOf(configState?.opt("name"), raw.opt("name"))
-                .mapNotNull { n -> (n as? String)?.let { ButtonCardCompat.decodeText(ButtonCardJs.literal(it)) } }
+                .mapNotNull { n -> n?.takeIf(::truthy)?.let { ButtonCardText.name(it, s, ctx.haConfig()) } }
                 .firstOrNull { it.isNotBlank() }
-                ?: s?.displayName ?: VitroAccess.iconWords(iconName).ifEmpty { null }
+                ?: ButtonCardText.name(null, s, ctx.haConfig()) ?: VitroAccess.iconWords(iconName).ifEmpty { null }
         lockOverlay?.style(ButtonCardCss.part(raw, configState, "lock"), fontColor, cardVars)
         requestLayout()
         invalidate()
@@ -380,7 +392,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             "right", "end" -> Gravity.END
             else -> Gravity.CENTER_HORIZONTAL
         } or Gravity.CENTER_VERTICAL
-        tv.text = transform(value, st.transform)
+        // Blanks alone collapse, unless `white-space` keeps them.
+        val blanks = when (whiteSpace) { "pre", "pre-wrap", "break-spaces" -> ""; "pre-line" -> " \t\r\u000C"; else -> " \t\n\r\u000C" }
+        val empty = value.all { it in blanks }
+        tv.text = if (empty) "" else transform(value, st.transform)
         tv.alpha = decls["opacity"]?.let { opacity(it.value) } ?: 1f
         decls["background-color"]?.let { resolveColor(it.value, vars) }?.let { bg ->
             tv.background = GradientDrawable().apply {
@@ -389,20 +404,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             }
         } ?: run { tv.background = null }
         val pad = sides(decls["padding"]?.let { ButtonCardCss.box(it.value) } ?: ZERO_BOX, decls, "padding", vars)
-        // ha-card's `line-height: normal` as GeckoView, the panels' engine, lays the line out ([CssLineBoxSpan.normalLine]):
-        // 16.8 px Roboto at 1.5x is a 33 device px line (22 CSS px), its 31 px of ascent and descent centered in it, where
-        // Blink's line, which rounds the ascent and descent to CSS px, is 20 CSS px. TextView's own line is the 31.
-        var extraTop = 0
-        var extraBottom = 0
-        if (st.lineHeight == null || st.lineHeight.trim() == "normal") {
-            val fm = tv.paint.fontMetrics
-            val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize).let { it[0].roundToInt() to it[1] }
-            // Against the integer metrics the TextView lays its line out with.
-            val fmi = tv.paint.fontMetricsInt
-            extraTop = above.roundToInt() + fmi.ascent
-            extraBottom = line - (fmi.descent - fmi.ascent) - extraTop
-        }
+        val normal = st.lineHeight == null || st.lineHeight.trim() == "normal"
+        val (extraTop, extraBottom) = if (normal && !empty) normalLines(tv) else 0 to 0
         tv.setPadding(px(pad[3].px(0f, sp)), px(pad[0].px(0f, sp)) + extraTop, px(pad[1].px(0f, sp)), px(pad[2].px(0f, sp)) + extraBottom)
+        // Its lines are whole device px, its paddings may not be; a line height of its own isn't worked out, nor a % padding (drawn as 0).
+        val exactPad = (pad[0].px(Float.NaN, sp) + pad[2].px(Float.NaN, sp)) * ctx.dp - px(pad[0].px(0f, sp)) - px(pad[2].px(0f, sp))
+        (tv.layoutParams as? ButtonGridLayout.Params)?.textRemainder = if (normal || empty) exactPad else Float.NaN
     }
 
     /** Grid placement of one item: the sheet's `align-self` and `justify-self`, its own styles over them. */
@@ -457,26 +464,26 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     private fun buildName(s: EntityState?, configState: JSONObject?): String? {
         if (raw.opt("show_name") == false) return null
-        val n = (configState?.opt("name") as? String)?.takeIf { it.isNotEmpty() }
-            ?: (raw.opt("name") as? String)?.takeIf { it.isNotEmpty() }
-            ?: s?.let { (it.attributes["friendly_name"] as? String)?.takeIf { f -> f.isNotEmpty() } ?: it.entityId.substringAfter('.') }
-        return n?.let { ButtonCardCompat.decodeText(ButtonCardJs.literal(it)) }
+        return ButtonCardText.name(configured(configState, "name"), s, ctx.haConfig())
     }
 
     private fun buildLabel(configState: JSONObject?): String? {
-        if (!raw.optBoolean("show_label", false)) return null
-        val l = (configState?.opt("label") as? String)?.takeIf { it.isNotEmpty() } ?: (raw.opt("label") as? String)
-        return l?.let { ButtonCardCompat.decodeText(ButtonCardJs.literal(it)) }
+        return if (shows("show_label")) ButtonCardText.label(configured(configState, "label")) else null
     }
 
+    /** `configState?.[key] || this._config.[key]`. */
+    private fun configured(configState: JSONObject?, key: String): Any? = configState?.opt(key)?.takeIf(::truthy) ?: raw.opt(key)
+
+    private fun shows(key: String, default: Boolean = false) = ButtonCardText.shows(raw, key, default)
+
     private fun buildIcon(configState: JSONObject?): String? {
-        if (!raw.optBoolean("show_icon", true)) return null
+        if (!shows("show_icon", true)) return null
         val i = (configState?.opt("icon") as? String)?.takeIf { it.isNotEmpty() } ?: (raw.opt("icon") as? String)?.takeIf { it.isNotEmpty() }
         return i?.let(ButtonCardJs::literal)
     }
 
     private fun buildPicture(s: EntityState?, configState: JSONObject?): String? {
-        if (!raw.optBoolean("show_entity_picture", false)) return null
+        if (!shows("show_entity_picture")) return null
         val p = (configState?.opt("entity_picture") as? String)?.takeIf { it.isNotEmpty() }
             ?: (raw.opt("entity_picture") as? String)?.takeIf { it.isNotEmpty() }
             ?: s?.entityPicture
@@ -485,8 +492,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     /** `computeStateDisplay` as button-card has it: numbers with its `units`, `show_units` and `numeric_precision`. */
     private fun stateString(s: EntityState?): String? {
-        if (!raw.optBoolean("show_state", false) || s == null || s.state.isEmpty()) return null
-        return stateDisplay(s, raw)
+        if (!shows("show_state") || s == null || s.state.isEmpty()) return null
+        return ButtonCardText.state(s, raw)
     }
 
     private fun relative(s: EntityState): String? {
@@ -654,8 +661,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     /** One of the card's actions as Vitro runs it, with the entity it acts on, or null when it does nothing. */
     private fun actionFor(key: String, default: JSONObject?): Pair<ActionConfig, String?>? {
-        val a = raw.optJSONObject(key) ?: default ?: return null
-        val type = a.optString("action", "")
+        // `_finishSetup` spreads the card over its default: a key that's there, blank or not an action, runs nothing.
+        val a = (if (raw.has(key)) raw.optJSONObject(key) else default) ?: return null
+        val type = a.opt("action") as? String ?: ""
         if (type.isEmpty() || type == "none") return null
         // A PIN- or password-protected action only runs in an island, where button-card asks for it. A card that stays
         // native without its script (no Lovelace resource for it) never runs it unprotected.
@@ -664,11 +672,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // button-card's `entity_id: entity` in the data is the card's entity.
         copy.optJSONObject("data")?.let { if (it.optString("entity_id") == "entity") it.put("entity_id", entityId) }
         copy.optJSONObject("service_data")?.let { if (it.optString("entity_id") == "entity") it.put("entity_id", entityId) }
-        // `confirmation` on the action, else the card's.
-        if (!copy.has("confirmation") && raw.has("confirmation")) copy.put("confirmation", raw.opt("confirmation"))
+        // `!confirmation && config.confirmation`: the card's, unless the action has one that asks.
+        if (!truthy(copy.opt("confirmation")) && raw.has("confirmation")) copy.put("confirmation", raw.opt("confirmation"))
         // A toggle or more-info may name its own `entity`.
         val target = copy.optString("entity", "").ifEmpty { null }?.takeIf { type == "toggle" || type == "more-info" }
-        return ActionConfig.parse(copy, "none") to (target ?: entityId)
+        return ActionConfig.parse(copy) to (target ?: entityId)
     }
 
     // -------------------------------------------------------------------------------------------------------------
@@ -678,7 +686,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec).takeIf { MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED }
             ?: px(200f)
-        val wCss = w / ctx.dp
+        val exactW = ExactOrigin.exactWidthOf(this, w)
+        val wCss = (exactW ?: w.toFloat()) / ctx.dp
         val hostH = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else null
         // The card's height: its aspect ratio, its own `height`, or (section mode, `height: 100%`) the slot's.
         val definite: Int? = when {
@@ -693,7 +702,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // the bottom padding takes what rounding both adds (40.3 + 40.3 device px is 40 above and 41 below, not 40 + 40).
         val pad = cardPadding.map { geckoPaddingPx(it, wCss, ctx.dp) }
         val (top, bottom) = snapSides(pad[0], pad[2])
-        val (left, right) = snapSides(pad[3], pad[1])
+        val (left, right) = grid.horizontalPadding(pad[3], pad[1])
         surface.cssPadding(listOf(top, right, bottom, left))
         // ha-card is `box-sizing: border-box`: a height under its padding and border leaves a content box of 0, and the
         // card is that padding and border tall (a 24 px header with button-card's `4% 0` padding is 42 px at 500).
@@ -708,6 +717,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val cardH = if (surface.visibility == GONE) 0 else surface.measuredHeight
         lockOverlay?.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(cardH, MeasureSpec.EXACTLY))
         setMeasuredDimension(w, hostH ?: cardH)
+        // Whatever height a stretch gives it: View's measure cache answers the next measure at its own.
+        slotPx = hostH?.takeIf { aspectRatio == null && (cardHeight?.let { it.unit == "%" } ?: sectionMode) } ?: -1
+        val fixed = cardHeight?.takeIf { it.unit != "%" }?.let { it.px(0f, BASE_FONT_PX) * ctx.dp }
+        ownExactPx = if (surface.failure != null || surface.visibility == GONE || blank && aspectRatio != null) Float.NaN else
+            grid.exactCardHeight(wCss, exactW != null && ExactOrigin.knowsWidth(this), cardPadding, surface.contentInsets, aspectRatio, fixed, cardMinHeight?.let { it.px(0f) * ctx.dp })
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -733,21 +747,21 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
     }
 
-    /** button-card's own keyframes on [v]: `blink` (opacity 1, 0, 1) or `rotating` (a full turn), repeated. */
+    /** button-card's own keyframes on [v]: `blink` (opacity 1, 0, 1) or `rotating` (a full turn), as often as [value] says. */
     private fun animate(v: View, value: String?, running: ValueAnimator?): ValueAnimator? {
         val spec = value?.let { ButtonCardCss.animation(it.trim().lowercase(Locale.ROOT)) }
-        val key = spec?.let { "${it.first}/${it.second}" }
+        val key = spec?.toString()
         if (running != null && animKeys[running] == key) return running
         running?.cancel()
         running?.let { animKeys.remove(it) }
         v.rotation = 0f
-        if (spec == null || spec.second <= 0L) return null
-        val anim = when (spec.first) {
+        if (spec == null || spec.ms <= 0L || spec.times?.let { it <= 0 } == true) return null
+        val anim = when (spec.name) {
             "rotating" -> ObjectAnimator.ofFloat(v, View.ROTATION, 0f, 360f)
             else -> ObjectAnimator.ofFloat(v, View.ALPHA, v.alpha, 0f, v.alpha)
         }.apply {
-            duration = spec.second
-            repeatCount = ValueAnimator.INFINITE
+            duration = spec.ms
+            repeatCount = spec.times?.let { it - 1 } ?: ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
         }
         animKeys[anim] = key
@@ -756,16 +770,20 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         return anim
     }
 
+    private fun animEnded(anim: ValueAnimator) = anim.repeatCount != ValueAnimator.INFINITE && !anim.isStarted && anim.animatedFraction >= 1f
+
     /**
      * Starts or resumes [anim] while the card runs: not while it waits ([CardSurface.paused]: culled, its view hidden,
      * the screen off), where an endless `rotating` would draw at 60 fps for no one, nor once it has failed.
      */
     private fun runAnimation(anim: ValueAnimator) {
         if (surface.paused || surface.failure != null) return
+        // One that has run its times is over, until the card leaves the page.
+        if (animEnded(anim)) return
         if (!anim.isStarted) anim.start() else if (anim.isPaused) anim.resume()
     }
 
-    /** The card waits ([CardSurface.paused]) or runs again: its endless animations pause and resume with it. */
+    /** The card waits ([CardSurface.paused]) or runs again: its animations pause and resume with it. */
     private fun pauseAnimations(paused: Boolean) {
         for (a in listOfNotNull(cardAnimator, iconAnimator)) if (paused) a.pause() else if (isAttachedToWindow) runAnimation(a)
     }
@@ -780,13 +798,15 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         stopOwnTimers()
+        // Back on the page, the browser runs them from the start.
+        for (a in listOfNotNull(cardAnimator, iconAnimator)) a.currentPlayTime = 0
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         cardAnimator?.let(::runAnimation)
         iconAnimator?.let(::runAnimation)
-        if (raw.optBoolean("show_last_changed", false) && surface.failure == null) {
+        if (shows("show_last_changed") && surface.failure == null) {
             lastChangedTick.setPaused(surface.paused)
             lastChangedTick.schedule(60_000L)
         }
@@ -954,6 +974,20 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             return h + padPx(0, cellW) + padPx(2, cellW)
         }
 
+        override fun exactNaturalHeight(widthCss: Float): Float {
+            val (t, r, b, l) = padCss.map { geckoPaddingPx(it, widthCss, ctx.dp) }
+            val inner = (widthCss * ctx.dp - l - r).coerceAtLeast(0f)
+            if (iconWidth?.unit == "em" || iconHeight?.unit == "em") return Float.NaN
+            val iw = iconWidth?.takeIf { !it.isAuto }?.let { geckoPaddingPx(it, inner / ctx.dp, ctx.dp) } ?: inner
+            val h = when {
+                showingPicture -> if (iw.isNaN()) iw else geckoPaddingPx(ButtonCardCss.Length(iw / ctx.dp * (pictureAspect ?: 1f), "px"), 0f, ctx.dp)
+                iconHeight != null -> geckoPaddingPx(iconHeight!!, 0f, ctx.dp).takeIf { iconHeight!!.unit != "%" } ?: Float.NaN
+                fixedCard -> 0f
+                else -> iw
+            }
+            return h + t + b
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val h = MeasureSpec.getSize(heightMeasureSpec)
@@ -1062,10 +1096,14 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             alpha = decls["opacity"]?.let { opacity(it.value) } ?: 0.5f
             val pad = sides(decls["padding"]?.let { ButtonCardCss.box(it.value) } ?: LOCK_PADDING, decls, "padding", vars)
             setPadding(px(pad[3].px(0f)), px(pad[0].px(0f)), px(pad[1].px(0f)), px(pad[2].px(0f)))
+            // A flex row: its start is the page's.
+            val rtl = pageRtl(this)
             val h = when (decls["justify-content"]?.value?.trim()) {
-                "flex-start", "start", "left" -> Gravity.START
+                "left" -> Gravity.LEFT
+                "right" -> Gravity.RIGHT
+                "flex-start", "start" -> if (rtl) Gravity.RIGHT else Gravity.LEFT
                 "center" -> Gravity.CENTER_HORIZONTAL
-                else -> Gravity.END
+                else -> if (rtl) Gravity.LEFT else Gravity.RIGHT
             }
             val v = when (decls["align-items"]?.value?.trim()) {
                 "flex-end", "end" -> Gravity.BOTTOM
@@ -1202,74 +1240,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             "ha-card-box-shadow" to "box-shadow",
         )
 
-        private fun truthy(v: Any?): Boolean = when (v) {
-            null, JSONObject.NULL -> false
-            is Boolean -> v
-            is Number -> v.toDouble() != 0.0
-            is String -> v.isNotEmpty()
-            else -> true
-        }
-
-        /**
-         * One side of the card's padding, [l], in device px as GeckoView resolves it for a card [wCss] CSS px wide at
-         * [dp]: in app units (60 a CSS px), a percentage of the width floored to one, as Gecko computes a percentage of
-         * its containing block. Unrounded: the card rounds its edges once ([snapSides]).
-         */
-        internal fun geckoPaddingPx(l: ButtonCardCss.Length, wCss: Float, dp: Float): Float {
-            val au = if (l.unit == "%") {
-                kotlin.math.floor(l.value.toDouble() * wCss.toDouble() * APP_UNITS / 100.0 + 1e-6)
-            } else {
-                l.px(wCss).takeIf { it.isFinite() }?.let { Math.round(it * APP_UNITS).toDouble() } ?: 0.0
-            }
-            return (au.coerceAtLeast(0.0) / APP_UNITS * dp).toFloat()
-        }
-
-        /**
-         * The paddings [before] and [after] a box (device px, unrounded) as whole px, its edges snapped once: the content
-         * starts at [before] rounded, and [after] takes what rounding the two together adds.
-         */
-        internal fun snapSides(before: Float, after: Float): Pair<Int, Int> {
-            val first = before.roundToInt()
-            return first to ((before + after).roundToInt() - first)
-        }
-
-        /** Gecko's app units in a CSS px. */
-        private const val APP_UNITS = 60.0
+        private fun truthy(v: Any?): Boolean = ButtonCardText.truthy(v)
 
         /** A color as CSS writes it, for the card surface's parser. */
         fun cssColor(c: Int): String = "rgba(${Color.red(c)}, ${Color.green(c)}, ${Color.blue(c)}, ${"%.4f".format(Locale.ROOT, Color.alpha(c) / 255f)})"
     }
-}
-
-/** `computeStateDisplay` as button-card v7 has it: [cfg]'s `units`, `show_units` and `numeric_precision`. */
-internal fun stateDisplay(s: EntityState, cfg: JSONObject): String {
-    if (s.state == "unknown" || s.state == "unavailable") return s.state.replaceFirstChar { it.titlecase(Locale.ROOT) }
-    val numeric = s.unit != null || s.attributes["state_class"] != null
-    if (numeric) {
-        val precision = (cfg.opt("numeric_precision") as? Number)?.toInt() ?: HaDisplay.displayPrecision(s.entityId)
-        val showUnits = cfg.optBoolean("show_units", true)
-        val units = (cfg.opt("units") as? String)?.takeIf { it.isNotEmpty() }
-        if (s.deviceClass == "monetary" && s.state.trim().toDoubleOrNull() != null) {
-            runCatching {
-                val currency = java.util.Currency.getInstance(units ?: s.unit)
-                val f = java.text.NumberFormat.getCurrencyInstance(Locale.US)
-                f.currency = currency
-                f.minimumFractionDigits = precision ?: 2
-                f.maximumFractionDigits = precision ?: 2
-                return f.format(s.state.trim().toDouble())
-            }
-        }
-        if (s.state.trim().toBigDecimalOrNull() != null) {
-            val n = HaDisplay.formatState(s.state, precision, (s.attributes["step"] as? Number)?.toDouble())
-            val unit = if (!showUnits) null else units ?: s.unit
-            return when {
-                unit.isNullOrEmpty() -> n
-                unit == "%" -> "$n%"
-                else -> "$n $unit"
-            }
-        }
-    }
-    return s.plainState()
 }
 
 /** button-card's state colors: `stateActive`, `stateColorCss` and the light color helpers (TinyColor's math). */

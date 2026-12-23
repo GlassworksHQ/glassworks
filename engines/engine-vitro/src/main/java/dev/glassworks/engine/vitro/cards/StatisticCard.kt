@@ -12,7 +12,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.energy.EnergyRequests
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.truthy
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -34,7 +37,8 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
  * 40 px line with the icon right of it; the value at 28 px with its unit at 16 px on one baseline) showing one
  * statistic of the entity or external statistic over its `period`: `recorder/statistic_during_period`'s `stat_type`
  * (`change`, `max`, `mean`, `min`), fetched again every five minutes. A blank value until it answers, `?` when it has
- * no value, HA's error in place of the card when the call fails. The card opens more-info, except for an external
+ * no value, HA's error in place of the card when the call fails. With `energy_date_selection` it's the statistic over the
+ * energy dashboard's period instead, read again with each of its updates ([EnergyFeed]). The card opens more-info, except for an external
  * statistic (an id with `:`).
  */
 class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
@@ -58,6 +62,19 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     internal var value: Double? = null
         private set
     private var running = false
+
+    /** `energy_date_selection`: the energy collection's period, from its first data while the card follows it. */
+    private var energyPeriod: JSONObject? = null
+    private val energy = if (!truthy(raw.opt("energy_date_selection"))) null else EnergyFeed(ctx, EnergyFeed.key(ctx, config)) { d ->
+        guarded("energy") {
+            // The period's last day ends at 23:59:59.999, which `statistic_during_period` would read an hour short.
+            val end = d.end?.let { if (it % 1000 == 999L) it + 1 else it }
+            energyPeriod = if (end == null) null else JSONObject().put("start_time", EnergyRequests.isoString(d.start)).put("end_time", EnergyRequests.isoString(end))
+            fetch()
+            // An entity Home Assistant has no state for any more, or an answer that never came.
+            if (metadata == null && ctx.store[statisticId] == null) fetchMetadata()
+        }
+    }
 
     /**
      * The value is read again every five minutes while attached. It waits while the card does ([paused]), and reads at
@@ -95,8 +112,10 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
             VitroAccess.role(this, A11yRole.BUTTON)
         }
         if (statisticId.isNotEmpty() && !external) observe(statisticId) { render() } else render()
-        fetchMetadata()
-        fetch()
+        // What HA's card names a statistic without a state by: on the energy period too, where whether it asks depends on
+        // which of its scripts came first. The statistic itself is read there once the collection has its period.
+        if (energy == null || external) fetchMetadata()
+        if (energy == null) fetch()
     }
 
     private fun lineBox(tv: TextView, cssPx: Float) {
@@ -107,6 +126,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     /** The `period` HA sends: the config's object, else `{calendar: {period: month}}` when it has none. */
     internal fun periodFields(msg: JSONObject) {
+        energyPeriod?.let { return msg.put("fixed_period", it).let { } }
         val period = raw.optJSONObject("period") ?: JSONObject().put("calendar", JSONObject().put("period", "month"))
         period.optJSONObject("fixed_period")?.let { fp ->
             msg.put("fixed_period", JSONObject().apply {
@@ -142,7 +162,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
                     return@post
                 }
                 val stats = result as? JSONObject
-                val type = raw.optString("stat_type", "")
+                val type = raw.truthyText("stat_type").orEmpty()
                 value = when {
                     stats == null || !stats.has(type) || stats.isNull(type) -> Double.NaN
                     else -> stats.optDouble(type, Double.NaN)
@@ -193,7 +213,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
                 v, options = HaDisplay.displayPrecision(statisticId)?.let { dev.glassworks.engine.vitro.data.HaFormat.NumberOptions(it, it) },
             )
         }
-        val unit = raw.optString("unit", "").ifEmpty { null }
+        val unit = raw.truthyText("unit")
             ?: (s?.attributes?.get("unit_of_measurement") as? String)
             ?: metadata?.optString("statistics_unit_of_measurement", "")?.takeIf { metadata?.isNull("statistics_unit_of_measurement") == false }
         unitView.text = unit.orEmpty()
@@ -202,7 +222,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     private fun scheduleRefetch() {
-        if (running) refetch.schedule(5 * 60_000L) else refetch.cancel()
+        if (running && energy == null) refetch.schedule(5 * 60_000L) else refetch.cancel()
     }
 
     /** Whether the next read is posted (tests: nothing is while the card waits). */
@@ -220,14 +240,34 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         super.onAttachedToWindow()
         running = true
         refetch.setPaused(paused)
-        if (attachedBefore) fetch()
+        if (attachedBefore && energy == null) fetch()
         attachedBefore = true
         scheduleRefetch()
+        followEnergy()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        followEnergy()
+    }
+
+    override fun onCardFailed() {
+        super.onCardFailed()
+        followEnergy()
+    }
+
+    private fun followEnergy() {
+        if (energy == null) return
+        if (running && failure == null && isShown) energy.start() else {
+            energy.stop()
+            energyPeriod = null
+        }
     }
 
     override fun onDetachedFromWindow() {
         running = false
         refetch.cancel()
+        followEnergy()
         super.onDetachedFromWindow()
     }
 }

@@ -13,8 +13,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.SeekBar
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import kotlin.math.roundToInt
+
+private val T = Catalog("ui")
 
 /**
  * A slider in the Glassworks look (#63 round 2: the presence range): a hairline track, lit sky to violet
@@ -48,7 +51,7 @@ class GlassSlider(
     /** The value when the finger went down: a cancelled drag goes back to it. */
     private var downValue = min
 
-    init { isClickable = true; isFocusable = true; contentDescription = "Slider" }
+    init { isClickable = true; isFocusable = true; contentDescription = T("ui.slider") }
 
     /** Sets [v] the way a key or an accessibility action does: at once, through [onMove] and [onSet]. */
     private fun setFromAction(v: Float): Boolean {

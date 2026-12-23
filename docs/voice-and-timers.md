@@ -40,6 +40,39 @@ Glassworks supports the four official ESPHome microWakeWord v2 models:
 
 One wake word can be active at a time. Panels upgrading from older openWakeWord installs automatically migrate to the matching microWakeWord model; any legacy openWakeWord models already stored on the panel remain selectable with an `(openWakeWord)` label for compatibility.
 
+### Adding your own wake word
+
+You can add one more microWakeWord model of your own, for example a German word or one you trained yourself. It is the same kind of model ESPHome's `micro_wake_word` loads from a URL, so a model you already use on an ESPHome voice satellite works here too.
+
+1. **Host the model.** You need its manifest (a small `.json` file) and the `.tflite` file it names, next to each other on a web server the panel can reach. Home Assistant works: put both in `/config/www/` and use `http://homeassistant.local:8123/local/hey_computer.json`. The manifest has to be a microWakeWord version 2 one (`"version": 2`), with the word under `wake_word`, the file under `model`, and `probability_cutoff` and `sliding_window_size` under `micro`. The panel takes the cutoff and the window from the manifest.
+2. **Add it on the Manage page.** Open **Voice**, then **Custom wake word**, and paste the manifest's address under **Manifest address**. The page shows each step as it happens (reading the manifest, downloading the model with a progress bar, checking it) and, once it is on the panel, the word, its cutoff and window, and the model's SHA-256. If something goes wrong it says why, and **Add it again** tries once more. The same field is on the panel under **Settings → Panes → Assist**.
+3. **Pick it.** The word now appears in Home Assistant's **Wake word** select next to the four official ones, and under **Wake word** on the Manage page. Home Assistant reads the list again by itself when the panel connects, so give it a few seconds.
+
+Things to know:
+
+- **One custom word at a time.** Adding another address replaces the first, but only after the new model has downloaded and checked out. A failed try leaves the old word as it was.
+- **The model is pinned.** The panel takes the SHA-256 of the file when you add it and loads the file only while it still matches. A model that changes later at the same address doesn't replace yours; add the address again to take the new one. Compare the hash on the Manage page with your own copy if you want to be sure it is the file you meant.
+- **Plain `http://` addresses work**, so you can keep the model on your own network. Models can be up to 8 MB.
+- **Removing it** (the **Remove** button, or clearing the address) deletes the model. If it was the active wake word, the panel goes back to Hey Jarvis.
+- **Home Assistant entity:** the disabled-by-default **Custom wake word URL** (`text`) does the same as the address field, for automations. Home Assistant limits a text entity to 255 characters, so add a longer address on the Manage page.
+- **Experimental.** Glassworks can't judge how well a model works. If it triggers too often or not at all, tune **Wake word threshold** and **Mic gain**.
+
+### Using your own sounds
+
+The panel plays a chime when it hears the wake word and another when a timer finishes. You can replace either with a sound of your own, for example the one your ESPHome voice satellites already use.
+
+1. **Host the file** on a web server the panel can reach. Home Assistant works: put it in `/config/www/` and use `http://homeassistant.local:8123/local/my_wake_beep.wav`.
+2. **Paste the address** on the [Manage page](manage.md) under **Voice**, then **Sounds**: **Your own wake sound** or **Your own timer sound**. The same fields are on the panel under **Settings → Panes → Assist**.
+
+Things to know:
+
+- **WAV, MP3 and FLAC work**, up to 10 seconds and 4 MB. Keep the wake sound well under a second: the panel is already listening while it plays, so a long one can end up in what you say.
+- **The panel keeps its own copy.** It downloads the file once and plays it from then on, also when the server is off. If you change the file, save the address again.
+- **A failed try changes nothing.** The page says why, and the sound you had keeps playing.
+- **Clear the address** to go back to the built-in chime, or turn off **Wake sound** or **Timer sound** for silence.
+- **The volume** is the panel's own, as for the built-in chimes, but those are mixed quietly. If your sound is too loud next to the assistant's voice, lower it in the file.
+- **To set every panel from Home Assistant**, enable the **Wake sound URL** and **Timer sound URL** (`text`) entities. They hold up to 255 characters.
+
 ## Voice timers
 
 Voice timers are managed by Home Assistant and displayed automatically on the panel whenever the Voice pane is active. There is no separate setup required—just ask your assistant to set, pause, cancel, or add time to a timer (for example, *"Set a 10-minute pasta timer"* or *"Pause the pasta timer"*).
@@ -50,7 +83,7 @@ Timers take both your picked **Theme** (light or dark, including **Home Assistan
 - **Final countdown:** During the last 10 seconds, the edge glow breaks out around all four sides of the screen in amber with a gentle pulse each second, and the countdown switches to larger amber digits.
 - **Three or more timers:** Gather into a single theme-tinted glass board that lists up to five timers soonest first (with `+N more` underneath), a row progress bar for each timer, and a **Hide** control on touch screens.
 - **Moving and hiding timers:** Drag the timers to any corner or edge center—they snap into place, move the edge beam with them, and remember your spot. Tap a timer and choose **Hide timers** to tuck the pills away, leaving only the quiet countdown beam and a compact edge chip you can tap to expand. Hidden timers reappear automatically for their last 10 seconds or when a new timer starts.
-- **When a timer finishes:** The screen wakes up, lights up all four edges in your theme's colors with a floating glass caption showing the timer's name, length, and any timers still running, and plays a chime three times about 3 seconds apart. Tap anywhere to dismiss and silence remaining chimes, or let it close automatically after 60 seconds. On screens without touch, such as the Mirror, it notes that it closes on its own after a minute.
+- **When a timer finishes:** The screen wakes up, lights up all four edges in your theme's colors with a floating glass caption showing the timer's name, length, and any timers still running, and plays a chime three times about 3 seconds apart (further apart for [your own sound](#using-your-own-sounds) if it is longer than 2 seconds), unless **Timer sound** is off. Tap anywhere to dismiss and silence remaining chimes, or let it close automatically after 60 seconds. On screens without touch, such as the Mirror, it notes that it closes on its own after a minute.
 - **Orb look:** If you pick **Orb** under **Assist** on the **Appearance** page, running timers use circular glass rings (tucking into a half-orb when hidden), the 3+ timer board uses mini rings, and finished timers show the full-screen orb stage. All surfaces still tint from your active theme.
 
 ## Announcements across panels
@@ -69,9 +102,12 @@ Home Assistant creates the standard Assist entities on your panel's device page 
 | **Voice status** (`sensor`) | Yes | Reports `Ready`, `Getting ready`, or a specific error if the wake word cannot start. |
 | **Voice** (`switch`) | No | Turns the Voice pane (and timers) on or off. |
 | **Wake sound** (`switch`) | No | Plays a soft chime when the wake word triggers (on by default). |
+| **Timer sound** (`switch`) | No | Plays a chime when a timer finishes (on by default). |
+| **Wake sound URL**, **Timer sound URL** (`text`) | No | The address of [your own sound](#using-your-own-sounds) for each. Setting it downloads the sound; clearing it brings the built-in chime back. |
 | **Voice overlay** (`switch`) | No | Shows the full-screen voice overlay while listening, thinking, and speaking (on by default). |
 | **Mic gain** (`number`, 0.5–4x) | No | Adjusts microphone gain before wake word detection and speech streaming. |
 | **Wake word threshold** (`number`, 0.10–0.99) | No | Sets detection sensitivity for the active wake word. Lower values make the panel more sensitive; switching wake words resets this to the new model's default cutoff. |
+| **Custom wake word URL** (`text`) | No | The address of your own [microWakeWord manifest](#adding-your-own-wake-word). Setting it downloads and adds the word; clearing it removes the word. |
 
 To enable any disabled entity, open the panel's device page in Home Assistant, expand the hidden entities list, select the entity, and turn on **Enabled**. All of these settings can also be adjusted directly in **Settings → Panes → Assist** on the panel or on the [Manage page](manage.md).
 

@@ -34,9 +34,10 @@ interface PanelEvent {
     /**
      * The gain, 0 to 1, a pane's own audio players apply under the panel's master volume: 1 while Android's media
      * stream carries the volume, the level itself (0 muted) on a device whose volume is fixed. Raised when the device
-     * starts and after each change.
+     * starts and after each change. [level] is the master level itself, 0 while muted, for audio on a stream the
+     * master doesn't reach (a shard's call).
      */
-    data class VolumeGain(val gain: Float) : PanelEvent
+    data class VolumeGain(val gain: Float, val level: Float = gain) : PanelEvent
 
     /** A timer reached zero. [name] is what Home Assistant sent ("" when unnamed). */
     data class TimerFinished(val name: String) : PanelEvent
@@ -177,4 +178,15 @@ class EntityRegistry(private val panes: List<Pane>) {
         for (e in all) check(seen.add(e.objectId)) { "Two entities share the object id '${e.objectId}'" }
         return all
     }
+}
+
+/** The panel's Do not disturb switch, including changes from Home Assistant. */
+interface DoNotDisturb {
+    val doNotDisturb: Boolean
+}
+
+/** The voice pane arbitrates a claim with a pipeline start and releases its recorder before returning true. */
+interface VoiceMicrophone {
+    fun yieldMicrophone(): Boolean
+    fun resumeMicrophone()
 }

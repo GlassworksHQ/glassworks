@@ -3,7 +3,7 @@
   "kind": "full",
   "name": "Shelly Wall Display XL",
   "brand": "Shelly",
-  "status": "beta",
+  "status": "stable",
   "summary": "A 10.1-inch wall panel with a built-in mains relay, four physical bezel buttons with LEDs, and radar presence. Installs automatically in Chrome or Edge over USB without opening the case.",
   "tagline": "RK3566 10.1-inch wall panel, no disassembly.",
   "kiln": "/shelly-wall-display-xl",
@@ -72,7 +72,7 @@
   "abis": ["arm64-v8a"],
   "engines": [
     { "id": "web", "default": true },
-    { "id": "vitro", "maturity": "labs", "published": true }
+    { "id": "vitro", "maturity": "beta", "published": true }
   ],
   "specs": [
     {
@@ -81,7 +81,7 @@
     },
     {
       "label": "Android",
-      "value": "11 (tested with Shelly software 2.5.0–2.8.6, expected to work with all current versions)"
+      "value": "11 (Shelly 2.5.0–2.8.7 tested on hardware)"
     },
     {
       "label": "Size",
@@ -114,26 +114,26 @@
   },
   "panes": {
     "assist": {
-      "support": "beta"
+      "support": "stable"
     },
     "timers": {
-      "support": "beta"
+      "support": "stable"
     },
     "sendspin": {
-      "support": "beta"
+      "support": "stable"
     },
     "notifications": {
-      "support": "beta"
+      "support": "stable"
     },
     "bluetooth-proxy": {
-      "support": "beta",
+      "support": "stable",
       "note": "Runs on the built-in AIC8800 Bluetooth LE adapter."
     },
     "diagnostics": {
-      "support": "beta"
+      "support": "stable"
     },
     "relay": {
-      "support": "beta",
+      "support": "stable",
       "note": "Latching mains relay, wired wall switch input, and all 4 physical bezel buttons with LEDs (configure each as HA press/long-press events, switches, or local relay toggles)."
     },
     "radio": {
@@ -146,7 +146,8 @@
     }
   },
   "install": {
-    "how": "Automatic browser install in Chrome or Edge over USB (about 3–5 minutes, no command line, no opening the case). Hold the top bezel button as you plug it in, and Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo back to Shelly anytime. Tested through Shelly 2.8.6 firmware."
+    "compatibility": "Already on Shelly 2.8.7? We tested installation and Undo through Shelly 2.8.7 on the XL. No developer mode, firmware downgrade or factory reset required.",
+    "how": "Automatic browser install in Chrome or Edge over USB (about 3–5 minutes, no command line, no opening the case). Hold the top bezel button as you plug it in, and Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo back to Shelly anytime. Verified through Shelly 2.8.7."
   },
   "ratings": {
     "difficulty": {
@@ -204,15 +205,6 @@
       }
     }
   ],
-  "facts": {
-    "install": [],
-    "silentUpdates": "Yes: the boot image's root update service installs them",
-    "hardware": ["wired wall switch polarity (open vs closed on event5)"],
-    "kiosk": { "onlyHome": true, "noVendorUi": true, "survivesReboot": true, "sleepsAndWakes": true },
-    "setup": ["screen", "bluetooth", "computer"],
-    "branding": { "bootAnimation": true, "vendorLogo": false },
-    "panelRuns": true
-  },
   "release": {
     "lines": {
       "shelly-wall-display-xl": {

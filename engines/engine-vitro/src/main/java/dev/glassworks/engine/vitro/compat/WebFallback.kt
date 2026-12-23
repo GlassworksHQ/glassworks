@@ -6,15 +6,23 @@ package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.AutoEntitiesConfig
+import dev.glassworks.engine.vitro.model.BubblePopUps
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.truthy
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 /**
  * What Vitro hands to Home Assistant's own frontend (the fallback page) instead of drawing it, so a panel never shows
@@ -27,7 +35,7 @@ import org.json.JSONObject
  *   before the config is handed on.
  * - **View layouts Vitro doesn't draw**: a view `type` other than HA's masonry, panel, sidebar and sections and
  *   layout-card's four ([NATIVE_VIEW_TYPES]). Vitro never guesses another layout as masonry.
- * - **Built-in cards Vitro doesn't draw** (`map`, the energy cards, ...). A web island runs a custom card's
+ * - **Built-in cards Vitro doesn't draw** (`map`, the energy graphs, ...). A web island runs a custom card's
  *   own script but has no HA frontend, so a built-in card there is an empty element that still costs a browser
  *   session. A view with one goes to HA's page, which draws every card in it. So does a `shortcut` card whose
  *   default label or icon is a panel's, a view's or an action's name, which only HA's frontend knows.
@@ -37,12 +45,18 @@ import org.json.JSONObject
  *   which the island can't draw, and the view's own config: its header, footer and sidebar, its sections and badges.
  *   Anything else sends the view to HA's page. A custom card the island can draw goes there instead ([CardCompat]).
  *
- * A custom card's island runs its own script, so it draws as in HA, with three exceptions that come here: a custom card
+ * A custom card's island runs its own script, so it draws as in HA, with four exceptions that come here: a custom card
  * Vitro draws natively that wraps a built-in card Vitro doesn't draw (the reason walks every card a card builds,
  * [CardRouter.producedCards]), an unknown custom card whose config wraps a built-in HA card under `card:` or `cards:`
- * ([wrappedBuiltIn], since islands can't draw HA's built-in cards), and one whose island found it drawing with elements
- * of HA's own frontend that an island page doesn't have ([IslandFrontend], the `learned` reasons of [viewReason]). No
- * card is named here: the config and the island find them themselves.
+ * ([wrappedBuiltIn], since islands can't draw HA's built-in cards), one that follows HA's energy date picker
+ * ([energyFollower], since an island has no energy collection), and one whose island found it drawing with elements
+ * of HA's own frontend that an island page doesn't have ([IslandFrontend], the `learned` reasons of [viewReason]). But
+ * for the cards that follow the picker without saying so ([VitroSupport.ENERGY_FOLLOWERS]), no card is named: the config
+ * and the island find them themselves.
+ *
+ * - **Bubble Card pop-ups that open themselves** ([BubblePopUps.opensItself], a `trigger`): only Bubble's own script does
+ *   that. Any other pop-up draws nothing until its link opens it, and what's in it is checked then
+ *   ([dev.glassworks.engine.vitro.ui.PopUpHost]).
  *
  * - **auto-entities' matches** ([matchedReason], [matchedRowsReason]): auto-entities picks its rows (or cards) at run
  *   time, so its config can't say whether Vitro draws every one. Vitro draws it natively, and when what it matched
@@ -50,6 +64,18 @@ import org.json.JSONObject
  *   goes to HA's page, as it would with that row in its config. It's checked again whenever the matches change.
  */
 object WebFallback {
+    enum class Rule(val code: String) {
+        VIEW_CONFIG("view-config"), UNSUPPORTED_CARD("unsupported-card"), CARD_OPTIONS("card-options"), HA_IFRAME("ha-iframe"),
+    }
+
+    /** The card type that triggered the hand-off, if any, and the explanation shown in Labs. */
+    data class Decision(
+        val reason: String,
+        val cardType: String? = null,
+        val position: String? = null,
+        val rule: Rule = if (cardType == null) Rule.VIEW_CONFIG else Rule.CARD_OPTIONS,
+    )
+
     /** Why the whole [dashboard] goes to HA's page, or null when Vitro draws it. */
     fun dashboardReason(dashboard: DashboardConfig): String? =
         if (dashboard.strategy) "a strategy dashboard (HA's frontend generates its views)" else null
@@ -58,13 +84,23 @@ object WebFallback {
      * Why [view] goes to HA's page, or null when Vitro draws it. [learned]: what this session found about a card
      * ([IslandFrontend]): a reason for a card an island found drawing with HA's own elements, or null.
      */
-    fun viewReason(view: ViewConfig, learned: ((CardConfig) -> String?)? = null): String? {
-        if (view.strategy) return "a strategy view (HA's frontend generates its cards)"
-        if (view.type !in NATIVE_VIEW_TYPES) return "a `${view.type}` view (a layout Vitro doesn't draw)"
-        if (view.allSections.any { it.strategy }) return "a strategy section (HA's frontend generates its cards)"
-        NativeOptions.viewReasons(view.raw).firstOrNull()?.let { return it }
+    fun viewReason(view: ViewConfig, learned: ((CardConfig) -> String?)? = null): String? = viewDecision(view, learned)?.reason
+
+    internal fun viewDecision(view: ViewConfig, learned: ((CardConfig) -> String?)? = null): Decision? {
+        fun strategy(what: String) = Decision("a strategy $what (HA's frontend generates its cards)")
+        if (view.strategy) return strategy("view")
+        if (view.type !in NATIVE_VIEW_TYPES) return Decision("a `${view.type}` view (a layout Vitro doesn't draw)")
+        if (view.allSections.any { it.strategy }) return strategy("section")
+        NativeOptions.viewReasons(view.raw).firstOrNull()?.let { return Decision(it) }
         // Only the cards the view builds: a panel view's first card, a sections view's section cards.
-        for (root in CardRouter.viewRoots(view)) cardReason(root.card, learned)?.let { return it }
+        for (root in CardRouter.viewRoots(view)) {
+            cardDecision(root.card, learned, true)?.let { return it.copy(position = CompatChecker.position(root)) }
+        }
+        // A `#…` link is Vitro's when a pop-up on the view answers it. Another card's own page may be what listens for any other.
+        val hashes = BubblePopUps.hashes(view)
+        CardRouter.viewRoots(view).firstOrNull { BubblePopUps.hasStrayLink(it.card.raw, hashes) }?.let {
+            return Decision(T("vitro.handoff.pop_up_missing"), it.card.type, CompatChecker.position(it))
+        }
         return null
     }
 
@@ -72,52 +108,70 @@ object WebFallback {
      * Why [card], or a card it builds, needs HA's frontend, or null when Vitro or an island draws all of it.
      * [learned]: as for [viewReason].
      */
-    fun cardReason(card: CardConfig, learned: ((CardConfig) -> String?)? = null): String? = cardReason(card, learned, true)
+    fun cardReason(card: CardConfig, learned: ((CardConfig) -> String?)? = null): String? = cardDecision(card, learned, true)?.reason
 
     /**
      * [cardReason]; [options]: false for a config Vitro made itself (entity-filter's and auto-entities' inner card),
      * whose keys aren't all the user's.
      */
-    private fun cardReason(card: CardConfig, learned: ((CardConfig) -> String?)?, options: Boolean): String? {
+    private fun ownDecision(card: CardConfig, learned: ((CardConfig) -> String?)?, options: Boolean): Decision? {
         val type = card.type
-        if (!type.startsWith("custom:") && type !in VitroSupport.CORE_CARD_TYPES) return "the built-in `$type` card"
-        learned?.invoke(card)?.let { return it }
-        if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
-            wrappedBuiltIn(card.raw)?.let { return "a `$type` card wrapping the built-in `$it` card" }
+        if (!type.startsWith("custom:") && type !in VitroSupport.CORE_CARD_TYPES) {
+            return Decision("the built-in `$type` card", type, rule = Rule.UNSUPPORTED_CARD)
         }
-        if (type == "shortcut") shortcutReason(card)?.let { return it }
+        learned?.invoke(card)?.let { return Decision(it, type) }
+        if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
+            wrappedBuiltIn(card.raw)?.let { return Decision("a `$type` card wrapping the built-in `$it` card", type) }
+        }
+        energyFollower(card.raw)?.let { return Decision("a `$it` card that follows Home Assistant's energy date picker", it) }
+        if (type == "shortcut") shortcutReason(card)?.let { return Decision(it, type) }
         // An iframe of HA's own pages (a relative or root-relative `url`) needs HA's origin: HA sends
         // `X-Frame-Options: SAMEORIGIN`, so a frame in a loopback island page is refused. HA's frontend draws it.
-        if (type == "iframe" && sameOriginIframe(card.raw.optString("url", ""))) return HA_IFRAME
+        // hui-iframe-card.ts:54–57 (20261125.1) throws "URL required" for every falsy URL.
+        // All three skip the origin check. NativeOptions below skips missing and null values, so Vitro
+        // draws their errors. The iframe URL pattern rejects an explicit "", so HA draws that error.
+        if (type == "iframe" && sameOriginIframe(card.raw.truthyText("url"))) {
+            return Decision(HA_IFRAME, type, rule = Rule.HA_IFRAME)
+        }
         // The island can't draw this card (it's built in, or holds built-in cards): what its native card doesn't draw
         // as HA does goes to HA's frontend.
         if (options && card.nativeOnly) {
-            card.unsupportedOptions.firstOrNull()?.let { return it }
+            card.unsupportedOptions.firstOrNull()?.let { return Decision(it, type) }
             // A mod-card exists to style its wrapped card: when it holds a built-in card, an island can't draw it
             // and keeping it native would drop the wrapper's unsupported card_mod (shadow paths, pseudo-elements,
             // at-rules, border-image, keyframes, etc.), so the view goes to HA's frontend.
-            if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return it }
+            if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return Decision(it, type) }
         }
-        if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return it }
-        // auto-entities' inner card holds what it matched in its `card_param` field, which Vitro wrote: the user's own
-        // options are the rest of it, and the explicit `entities:` entries, which it always lists there (the ones a
-        // filter adds depend on live states). Under `card_param: cards` those entries are cards, checked on their own.
-        val inner = if (type == "custom:auto-entities") CardRouter.builtChildren(card).size else -1
+        if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return Decision(it, type) }
+        if (type == "entity-filter" && EntityFilterConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.nestedRegex"), type)
+        if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.autoEntitiesNestedRegex"), type)
+        if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasDynamicOptions(card.raw)) return Decision(T("vitro.fallback.autoEntitiesDynamicOptions"), type)
+        return null
+    }
+
+    private fun cardDecision(card: CardConfig, learned: ((CardConfig) -> String?)?, options: Boolean): Decision? {
+        val type = card.type
+        // Closed, it draws nothing, and what's in it is checked as it opens. One that opens itself (`trigger`) needs Bubble's
+        // own script to do so.
+        if (card.drawsNothing) return if (BubblePopUps.opensItself(card)) Decision(T("vitro.handoff.pop_up_trigger"), BubblePopUps.TYPE) else null
+        ownDecision(card, learned, options)?.let { return it }
+        // Only a generated field needs special handling. Check a fixed inner list like any other card.
+        val written = if (type == AUTO_ENTITIES) AutoEntitiesConfig.generatedParam(card.raw) else null
+        val inner = if (written != null) CardRouter.builtChildren(card).size else -1
         for (child in CardRouter.producedCards(card)) {
-            if (child.index == inner) {
-                val written = card.raw.optString("card_param", "entities").ifEmpty { "entities" }
+            if (written != null && child.index == inner) {
                 val own = JSONObject(child.value.raw.toString()).apply {
                     remove(written)
                     if (written != "cards") card.raw.optJSONArray("entities")?.let { put(written, JSONArray(it.toString())) }
                 }
-                if (child.value.nativeOnly) NativeOptions.cardReasons(child.value.type, own).firstOrNull()?.let { return it }
-                cardReason(child.value, learned, false)?.let { return it }
+                if (child.value.nativeOnly) NativeOptions.cardReasons(child.value.type, own).firstOrNull()?.let {
+                    return Decision(it, child.value.type)
+                }
+                cardDecision(child.value, learned, false)?.let { return it }
             } else {
-                cardReason(child.value, learned, true)?.let { return it }
+                cardDecision(child.value, learned, true)?.let { return it }
             }
         }
-        // HA builds the passing entities into the inner card; its options were checked with entity-filter's.
-        if (type == "entity-filter") cardReason(EntityFilterConfig.innerCard(card), learned, false)?.let { return it }
         return null
     }
 
@@ -135,7 +189,7 @@ object WebFallback {
      * wrote in its `card_param` field included, so every option of it is checked, the matches' own `options` too.
      */
     fun matchedReason(inner: CardConfig): String? =
-        cardReason(inner, null, true)?.let { "a row `custom:auto-entities` matched: $it" }
+        cardReason(inner)?.let { "a row `custom:auto-entities` matched: $it" }
 
     /**
      * [matchedReason] for every `custom:auto-entities` card Vitro draws natively in [view], over [states] now (an
@@ -205,6 +259,27 @@ object WebFallback {
         return null
     }
 
+    /**
+     * The first custom card in [raw], itself or anywhere inside it (a stack's, a condition's, an `entities` row, a
+     * button-card field), that takes its period from Home Assistant's energy collection, or null. An island's
+     * `hass.connection` has none, so the card would wait for a date picker that's right there: HA's frontend draws the
+     * view, with its own picker. It asks for it (`energy_date_selection`, or the `collection_key` it's kept under), or it's
+     * one of [VitroSupport.ENERGY_FOLLOWERS]. The cards Vitro draws read neither.
+     */
+    internal fun energyFollower(raw: JSONObject, depth: Int = 0): String? {
+        if (depth > MAX_WRAP_DEPTH) return null
+        val type = (raw.opt("type") as? String)?.trim().orEmpty()
+        if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
+            val off = VitroSupport.ENERGY_FOLLOWERS[type]
+            if (truthy(raw.opt("energy_date_selection")) || truthy(raw.opt("collection_key")) || off != null && raw.opt(off) != false) return type
+        }
+        fun walk(value: Any?, d: Int): String? = when (value) {
+            is JSONObject -> energyFollower(value, d)
+            is JSONArray -> if (d > MAX_WRAP_DEPTH) null else (0 until value.length()).firstNotNullOfOrNull { walk(value.opt(it), d + 1) }
+            else -> null
+        }
+        return raw.keys().asSequence().firstNotNullOfOrNull { walk(raw.opt(it), depth + 1) }
+    }
 
     private const val HA_IFRAME = "an `iframe` card of a Home Assistant page"
 
@@ -214,13 +289,17 @@ object WebFallback {
      * does a relative one ([cardReason]). Null when there is none, or [haBase] isn't known. Apart from [viewReason]:
      * that one is the view's own, kept with its config, and it can't know the server.
      */
-    fun haIframeReason(view: ViewConfig, haBase: String?): String? {
+    fun haIframeReason(view: ViewConfig, haBase: String?): String? = haIframeRoot(view, haBase)?.let { HA_IFRAME }
+
+    internal fun haIframeDecision(view: ViewConfig, haBase: String?): Decision? =
+        haIframeRoot(view, haBase)?.let { Decision(HA_IFRAME, "iframe", CompatChecker.position(it), Rule.HA_IFRAME) }
+
+    private fun haIframeRoot(view: ViewConfig, haBase: String?): CardRouter.ViewRoot? {
         if (haBase.isNullOrEmpty()) return null
         fun holds(card: CardConfig): Boolean =
-            (card.type == "iframe" && sameOriginIframe(card.raw.optString("url", ""), haBase)) ||
-                CardRouter.producedCards(card).any { holds(it.value) } ||
-                (card.type == "entity-filter" && holds(EntityFilterConfig.innerCard(card)))
-        return if (CardRouter.viewRoots(view).any { holds(it.card) }) HA_IFRAME else null
+            (card.type == "iframe" && sameOriginIframe(card.raw.truthyText("url"), haBase)) ||
+                CardRouter.producedCards(card).any { holds(it.value) }
+        return CardRouter.viewRoots(view).firstOrNull { holds(it.card) }
     }
 
     private val ABSOLUTE = Regex("""^[A-Za-z][A-Za-z0-9+.\-]*://""")
@@ -230,8 +309,9 @@ object WebFallback {
      * an absolute one on that origin. A scheme-relative one (`//host/...`) takes HA's scheme; without [haBase] it
      * counts as HA's, and an absolute one never does.
      */
-    internal fun sameOriginIframe(url: String, haBase: String? = null): Boolean {
-        val u = url.trim()
+    internal fun sameOriginIframe(url: String?, haBase: String? = null): Boolean {
+        // A missing URL draws HA's configuration error. There is no page to frame.
+        val u = url?.trim() ?: return false
         if (u.startsWith("//")) return haBase == null || VitroCardContext.sameOrigin(haBase.substringBefore("//") + u, haBase)
         if (!ABSOLUTE.containsMatchIn(u)) return true
         return haBase != null && VitroCardContext.sameOrigin(u, haBase)
@@ -245,10 +325,10 @@ object WebFallback {
      */
     private fun shortcutReason(card: CardConfig): String? {
         val raw = card.raw
-        val tap = raw.optJSONObject("tap_action")
+        val tap = raw.actionOf("tap_action")
         val action = tap?.optString("action", "none") ?: "none"
-        val needsLabel = raw.optString("label", "").isEmpty()
-        val needsIcon = raw.optString("icon", "").isEmpty()
+        val needsLabel = raw.truthyText("label") == null
+        val needsIcon = raw.truthyText("icon") == null
         if (!needsLabel && !needsIcon) return null
         return when (action) {
             "perform-action", "call-service" -> "a `shortcut` card that shows its action's name or icon"

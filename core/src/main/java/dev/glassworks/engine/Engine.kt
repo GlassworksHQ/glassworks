@@ -54,6 +54,16 @@ interface Engine {
     fun drawing(): Drawing? = null
 
     /**
+     * Hears the HA user's profile language (`frontend/subscribe_user_data`, key `language`) through the engine's own
+     * connection to Home Assistant, live, so the panel's own words follow the dashboard's (docs/i18n.md). [changed]
+     * gets HA's tag ("de", "pt-BR"), on any thread: at once if the profile has said, then at each change. Closing what
+     * it returns stops it; a new call replaces the last one, so an engine holds one at most. Null, and nothing heard,
+     * for an engine with no connection of its own: in GeckoView the page holds HA's connection, so the core asks HA
+     * itself (dev.glassworks.i18n.PanelLanguage), as it does in any engine at start and at sign-in.
+     */
+    fun watchLanguage(changed: (String) -> Unit): AutoCloseable? = null
+
+    /**
      * The app is about to kill its own process to restart it (MainActivity.restartProcess). [done] runs on the main
      * thread once nothing the engine is saving would be lost with the process: at once for most engines. GeckoView
      * saves some of its profile a moment after a change, and a kill before then leaves it broken for good (#1890).
@@ -133,12 +143,26 @@ interface Page {
     val keepsPageThroughLoad: Boolean get() = false
 
     /**
+     * Whether what the page shows now says itself that something is loading (Vitro's "Opening Energy"): the core keeps
+     * its own loading bar off until it no longer does. Read as the bar would show, so it may change at any time.
+     */
+    val showsLoading: Boolean get() = false
+
+    /**
      * Whether the page is shown. A page that isn't shown stops painting and runs as a background tab does, its
      * timers slowed; [active] true shows it again. Only a page in a view that is on screen should be active: an
      * engine may also follow the view's own surface (GeckoView does), so call it when the page is hidden or shown
      * inside an activity that stays in front, not to show a page behind another app. Does nothing after [close].
      */
     fun setActive(active: Boolean) {}
+
+    /**
+     * Something opaque of the panel's own, its screensaver, covers the whole page ([covered] true), or is about to go
+     * (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
+     * time the call with false returns. Unlike [setActive], the page stays in use: what makes a sound, a call and an
+     * open dialog go on. Does nothing by default, and after [close].
+     */
+    fun setCovered(covered: Boolean) {}
 
     /**
      * Ends the page for good: its content (scripts, timers, sockets) stops and the engine frees what it held. Its

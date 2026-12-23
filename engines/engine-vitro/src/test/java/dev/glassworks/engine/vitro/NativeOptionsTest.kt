@@ -4,6 +4,9 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.cards.ButtonCardTemplates
+import dev.glassworks.engine.vitro.compat.CompatChecker
+import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.compat.VitroSupport
@@ -35,6 +38,14 @@ class NativeOptionsTest {
     )
 
     private fun objects(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }
+
+    @Test fun onlyTheWebpageWithAUrlConsumesAnIsland() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards":[
+            {"type":"iframe"}, {"type":"iframe","url":null}, {"type":"iframe","url":"https://example.com/"}
+        ]}"""))
+        assertEquals(1, IslandBudget.islandCount(view, IslandScripts.ANY))
+        assertEquals(1, CompatChecker.islands(view, iframes = true).size)
+    }
 
     /** The route Vitro takes for a view, and its first reason: HA's frontend, an island (every script a resource), or native. */
     private fun route(viewRaw: JSONObject): Pair<String, String?> {
@@ -87,18 +98,30 @@ class NativeOptionsTest {
     fun homeAreaBadgesKeepTheirColorsWithoutClaimingUnrelatedOptions() {
         fun badge(id: String, color: String) = JSONObject().put("type", "entity").put("entity", id).put("color", color)
         fun check(b: JSONObject) = route(JSONObject().put("badges", JSONArray().put(b))).first
-        for (color in listOf("red", "indigo")) {
+        for (color in listOf("red", "indigo", "purple")) {
             assertEquals("native", check(badge("sensor.room", color)))
-            assertEquals("frontend", check(badge("switch.room", color)))
+            assertEquals("native", check(badge("switch.room", color)))
             assertEquals("frontend", check(badge("sensor.room", color).put("display_type", "compact")))
         }
-        assertEquals("frontend", check(badge("sensor.room", "purple")))
+    }
+
+    @Test fun autoEntitiesCountsOnlyIslandsInTheExplicitGrid() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards":[{
+            "type":"custom:auto-entities","card_param":"cards",
+            "card":{"type":"grid","cards":[{"type":"tile","entity":"light.porch"},{"type":"custom:acme-card"}]},
+            "filter":{"include":[{"domain":"light","options":{"type":"tile"}}]}
+        }]}"""))
+        assertEquals(1, IslandBudget.islandCount(view, IslandScripts.ANY))
+        assertEquals("custom:acme-card", CompatChecker.islands(view).single().verdict.type)
+        assertFalse(CompatChecker.check(view).notes.any { it.second == WebFallback.MATCHED_ROWS_NOTE })
     }
 
     @Test
     fun eachFindingFallsBackAndEachPlainConfigStaysNative() {
         for (c in objects(cases.getJSONArray("cards"))) {
-            checkCase(c.getString("what"), JSONObject().put("cards", JSONArray().put(c.getJSONObject("card"))), c)
+            // As the dashboard's parse merges them.
+            val dashboard = JSONObject().put("button_card_templates", c.optJSONObject("templates")).put("views", JSONArray().put(JSONObject().put("cards", JSONArray().put(c.getJSONObject("card")))))
+            checkCase(c.getString("what"), ButtonCardTemplates.expandDashboard(dashboard).getJSONArray("views").getJSONObject(0), c)
         }
         for (c in objects(cases.getJSONArray("views"))) checkCase(c.getString("what"), c.getJSONObject("view"), c)
     }
@@ -117,18 +140,20 @@ class NativeOptionsTest {
         assertEquals(emptyList<String>(), card("glance", """{"entities": ["sensor.a"], "column_width": "25%"}"""))
         assertEquals(emptyList<String>(), NativeOptions.viewReasons(JSONObject("""{"id": "home", "title": "Home", "cards": []}""")))
         // HA reads these, and Vitro doesn't draw them: they fall back as before.
-        assertEquals(listOf("`entities` `footer.type: custom:banner` isn't drawn natively: Vitro draws HA's buttons, graph and picture header and footer on an entities card (#861), and no other type"), card("entities", """{"entities": ["light.a"], "footer": {"type": "custom:banner"}}"""))
-        assertEquals(listOf("`picture-entity` `state_image` isn't drawn natively"), card("picture-entity", """{"entity": "light.a", "state_image": {"on": "/local/on.png"}}"""))
-        // Legacy card-mod read `style:`: it counts as read until that's decided.
-        assertEquals(listOf("`tile` `style` isn't drawn natively"), card("tile", """{"entity": "light.a", "style": "ha-card { color: red; }"}"""))
+        assertEquals(listOf("`entities` `footer.type: custom:banner` isn't drawn natively: Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type"), card("entities", """{"entities": ["light.a"], "footer": {"type": "custom:banner"}}"""))
+        assertEquals(listOf("`picture-entity` `show_entity_picture: true` isn't drawn natively"), card("picture-entity", """{"entity": "light.a", "show_entity_picture": true}"""))
+        // card-mod 4 doesn't read a card's `style:` (#3681); mod-card, which does, keeps it.
+        assertEquals(emptyList<String>(), card("tile", """{"entity": "light.a", "style": "ha-card { color: red; }"}"""))
         // Only the card's own top level: a feature's, a row's or a section's keys are checked as before.
         assertEquals(listOf("`tile` `features[0].id` isn't drawn natively"), card("tile", """{"entity": "light.a", "features": [{"type": "toggle", "id": "f"}]}"""))
         // A card HA's reads aren't fully known for, or a custom card, keeps every key it doesn't claim falling back.
         assertEquals(listOf("`picture-elements` `id` isn't drawn natively"), card("picture-elements", """{"image": "/local/plan.png", "elements": [], "id": "p"}"""))
-        // Markdown passes `this._config` into Jinja `variables` and `hass-action`; gauge and entity-button pass it in `hass-action`.
-        assertEquals(listOf("`markdown` `name` isn't drawn natively"), card("markdown", """{"content": "Hi", "name": "Notes"}"""))
-        assertEquals(listOf("`gauge` `title` isn't drawn natively"), card("gauge", """{"entity": "sensor.a", "title": "Ink"}"""))
-        assertEquals(listOf("`entity-button` `title` isn't drawn natively"), card("entity-button", """{"entity": "light.a", "title": "Lamp"}"""))
+        // Markdown passes `this._config` into Jinja `variables`: a key counts once the template says config (#3682).
+        assertEquals(emptyList<String>(), card("markdown", """{"content": "Hi", "name": "Notes"}"""))
+        assertEquals(listOf("`markdown` `name` isn't drawn natively"), card("markdown", """{"content": "{{ config.name }}", "name": "Notes"}"""))
+        // `hass-action` carries a gauge's and an entity-button's whole config to handleAction, which reads neither key.
+        assertEquals(emptyList<String>(), card("gauge", """{"entity": "sensor.a", "title": "Ink"}"""))
+        assertEquals(emptyList<String>(), card("entity-button", """{"entity": "light.a", "title": "Lamp"}"""))
         // The statistics graph hands its config to EnergyCollectionController, which branches.mjs can't follow.
         assertEquals(listOf("`statistics-graph` `id` isn't drawn natively"), card("statistics-graph", """{"entities": ["sensor.a"], "id": "s"}"""))
         assertEquals(listOf("`custom:mushroom-entity-card` `id` isn't drawn natively"), card("custom:mushroom-entity-card", """{"entity": "light.a", "id": "m"}"""))
@@ -245,7 +270,7 @@ class NativeOptionsTest {
     fun theDeclarationIsWellFormed() {
         val schema = NativeOptions.schema
         val defs = schema.getJSONObject("defs")
-        val forms = setOf("values", "pattern", "range", "entity", "keys", "list", "anyOf", "by", "gap", "dataImage")
+        val forms = setOf("values", "pattern", "range", "entity", "keys", "list", "anyOf", "by", "gap", "dataImage", "sheet", "paint")
         fun walk(spec: Any?, at: String) {
             when (spec) {
                 "any", "text" -> Unit
@@ -256,7 +281,7 @@ class NativeOptionsTest {
                 is JSONObject -> {
                     val form = spec.keys().asSequence().filter { it in forms }.toList()
                     assertEquals("$at: one form per spec, not $form", 1, form.size)
-                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "notNull")) && !(form.single() == "list" && it == "array") && !(form.single() == "range" && it == "exclusive") }.toList()
+                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "notNull")) && !(form.single() == "list" && it == "array") && !(form.single() == "range" && it in setOf("exclusive", "numberOnly", "integer")) }.toList()
                     assertTrue("$at: unknown fields $extra", extra.isEmpty())
                     when (form.single()) {
                         "keys" -> spec.getJSONObject("keys").let { k ->
@@ -265,10 +290,15 @@ class NativeOptionsTest {
                             spec.optJSONArray("required")?.let { r -> (0 until r.length()).forEach { i -> assertTrue("$at: required `${r.get(i)}` isn't a key", k.has(r.getString(i))) } }
                         }
                         "list" -> walk(spec.get("list"), "$at[]")
+                        "paint" -> assertTrue("$at: a paint", spec.getString("paint") in setOf("color", "background", "border"))
+                        "sheet" -> spec.getJSONObject("sheet").let { s -> s.keys().forEach { walk(s.get(it), "$at {$it}") } }
                         "anyOf" -> spec.getJSONArray("anyOf").let { a -> (0 until a.length()).forEach { walk(a.get(it), "$at|$it") } }
                         "by" -> spec.getJSONObject("cases").let { c -> c.keys().forEach { walk(c.get(it), "$at<$it>") } }
                         "pattern" -> Regex(spec.getString("pattern"))
                         "range" -> {
+                            for (key in listOf("numberOnly", "integer")) {
+                                if (spec.has(key)) assertTrue("$at: boolean $key", spec.get(key) is Boolean)
+                            }
                             assertEquals("$at: [min, max]", 2, spec.getJSONArray("range").length())
                             spec.optJSONArray("exclusive")?.let { e -> for (i in 0 until e.length()) assertTrue("$at: exclusive min or max", e.getString(i) in setOf("min", "max")) }
                         }
@@ -295,26 +325,29 @@ class NativeOptionsTest {
     fun reasonsNameKeysAndKindsNeverTheDashboardsText() {
         val card = JSONObject(
             """{"type": "tile", "entity": "light.secret_room", "color": "red",
-                "tap_action": {"action": "navigate", "navigation_path": "relative/secret-room", "secret_key{{ x }}": 1},
+                "tap_action": {"action": "navigate", "navigation_path": "https://example.test/secret-room", "secret_key{{ x }}": 1},
                 "features": [{"type": "https://example.test/x?token=abc"}]}""",
         )
         val reasons = NativeOptions.cardReasons("tile", card)
         assertTrue(reasons.toString(), reasons.size >= 3)
         for (r in reasons) for (secret in listOf("secret", "example.test", "token", "{{")) assertFalse(r, secret in r)
-        val rows = NativeOptions.cardReasons("entities", JSONObject("""{"type": "entities", "entities": ["cover.secret_door"]}"""))
-        assertTrue(rows.toString(), rows.single().contains("`cover` entity") && "secret" !in rows.single())
+        val rows = NativeOptions.cardReasons("entities", JSONObject("""{"type": "entities", "entities": ["weather.secret_place"]}"""))
+        assertTrue(rows.toString(), rows.single().contains("`weather` entity") && "secret" !in rows.single())
     }
 
     @Test
     fun aRangeTakesFiniteNumbersOnlyAndARequiredKeyMustBeThere() {
         assertTrue(NativeOptions.cardReasons("logbook", JSONObject("""{"type": "logbook", "hours_to_show": "NaN"}""")).isNotEmpty())
         assertTrue(NativeOptions.cardReasons("logbook", JSONObject("""{"type": "logbook", "hours_to_show": 24}""")).isEmpty())
-        // stack-in-card keeps a child's rounded border only with its background: an omitted background is `false`.
+        // stack-in-card's flags don't depend on each other.
         fun keep(k: String) = NativeOptions.cardReasons("custom:stack-in-card", JSONObject("""{"type": "custom:stack-in-card", "cards": [], "keep": $k}"""))
-        assertEquals(keep("""{"border_radius": true}""").isEmpty(), keep("""{"background": false, "border_radius": true}""").isEmpty())
-        assertTrue(keep("""{"background": true, "border_radius": true}""").isEmpty())
-        // An auto-entities entry without `entity` (a divider row) is one Vitro drops.
-        val entry = NativeOptions.cardReasons("custom:auto-entities", JSONObject("""{"type": "custom:auto-entities", "entities": [{"type": "divider"}]}"""))
+        assertTrue(keep("""{"box_shadow": true}""").isEmpty())
+        assertTrue(keep("""{"background": false, "box_shadow": true}""").isEmpty())
+        assertFalse(keep("""{"box_shadow": "yes"}""").isEmpty())
+        assertTrue(keep("""{"background": true, "box_shadow": true}""").isEmpty())
+        assertTrue(keep("""{"border_radius": true}""").isEmpty())
+        // A mini-graph-card entity object without `entity` is missing a required key.
+        val entry = NativeOptions.cardReasons("custom:mini-graph-card", JSONObject("""{"type": "custom:mini-graph-card", "entities": [{"name": "Bare"}]}"""))
         assertTrue(entry.toString(), entry.any { "entities[0].entity` (missing)" in it })
     }
 
@@ -322,5 +355,17 @@ class NativeOptionsTest {
     fun aNullValueIsAnAbsentOption() {
         assertTrue(NativeOptions.cardReasons("tile", JSONObject("""{"type": "tile", "entity": "light.a", "color": null}""")).isEmpty())
         assertNull(WebFallback.cardReason(LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.a", "double_tap_action": null}"""))))
+    }
+
+    /** Bubble Card's `styles` (#3545): the same texts as the audit script's and the site's tests. */
+    @Test
+    fun aSheetsListsHoldWhatTheySayAndNothingElse() {
+        val cases = JSONObject(javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/compat/bubble-styles-cases.json")!!.readBytes().toString(Charsets.UTF_8))
+        val ok = cases.getJSONArray("ok")
+        for (i in 0 until ok.length()) assertEquals(ok.getString(i), emptyList<String>(), NativeOptions.defReasons("bubbleStyles", ok.getString(i)))
+        val no = cases.getJSONArray("no")
+        for (i in 0 until no.length()) no.getJSONObject(i).let { c ->
+            assertEquals(c.getString("css"), listOf("it (${c.getString("why")}) isn't drawn natively: Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles"), NativeOptions.defReasons("bubbleStyles", c.getString("css")))
+        }
     }
 }

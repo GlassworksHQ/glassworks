@@ -1,0 +1,31 @@
+{
+ "title": "Bubble Card: a climate's fan alone, whose color Bubble doesn't find on Home Assistant's page (#3363)",
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "state",
+  "entity": "climate.kitchen"
+ },
+ "fixture": {
+  "states": {
+   "climate.kitchen": {
+    "state": "fan_only",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Kitchen",
+     "hvac_modes": [
+      "off",
+      "fan_only"
+     ],
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "fan",
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385
+    }
+   }
+  }
+ }
+}

@@ -6,12 +6,14 @@ import dev.glassworks.esphome.EventEntity
 import dev.glassworks.esphome.SensorEntity
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.esphome.TextSensorEntity
+import dev.glassworks.pane.RelayNames
 
 /**
  * The ESPHome entities for a wall base layout. Names are fixed ("Base relay 1", ...) on purpose:
  * Home Assistant 2026.11 derives the ESPHome unique id from the entity *name* (aioesphomeapi
  * `build_unique_id` v3), so using the channel names configured in the Aqara app would orphan the
- * HA entities whenever a channel is renamed. Rename them in HA instead. Keys are FNV-1a of the
+ * HA entities whenever a channel is renamed. Rename them in HA instead. The name the panel
+ * itself shows for a relay is a text of its own ([RelayNames]). Keys are FNV-1a of the
  * object id, like every other entity.
  */
 object BaseEntities {
@@ -33,10 +35,11 @@ object BaseEntities {
             add(ENERGY)
             add(PROTECTION)
             layout.channels.forEach { add(buttonId(it)) }
+            layout.channels.forEach { add(RelayNames.entityId(relayId(it))) }
         }
     }
 
-    fun build(layout: BaseLayout, t: BaseTracker, setRelay: (Int, Boolean) -> Unit): List<ApiEntity> {
+    fun build(layout: BaseLayout, t: BaseTracker, names: RelayNames, setRelay: (Int, Boolean) -> Unit): List<ApiEntity> {
         val list = ArrayList<ApiEntity>()
         list += TextSensorEntity(BASE, "Base", "mdi:wall", EntityCategory.DIAGNOSTIC, disabledByDefault = true, get = { t.current()?.describe() })
         if (layout.attached) {
@@ -69,6 +72,7 @@ object BaseEntities {
                     eventTypes = BaseProtocol.EVENT_TYPES,
                 )
             }
+            for (ch in layout.channels) list += names.entity(ch, list.first { it.objectId == relayId(ch) } as SwitchEntity)
         }
         check(list.map { it.objectId } == objectIds(layout)) { "BaseEntities.objectIds out of sync" }
         return list

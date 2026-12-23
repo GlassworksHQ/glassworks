@@ -2,8 +2,10 @@
  "case": "x-census-history-graph-timeline-48h-sections-full-width",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "157a31b7bd4b1830b7fb1840b6cf6ac8db8bacb1cdeb68b42283a519102f5132",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "2d85dbc323aa0a5710fe1c3f0f1d891df33fe476e6376e146c9abb70d6b4eb39",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -137,6 +139,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

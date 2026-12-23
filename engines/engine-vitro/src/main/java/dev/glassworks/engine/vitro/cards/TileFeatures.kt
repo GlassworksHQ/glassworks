@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -15,8 +16,9 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ActionGestures
+import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -26,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import kotlin.math.floor
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 
 /**
  * HA's cover helpers (`data/cover.ts`, `common/entity/cover_icon.ts`). [modern] is HA 2026.12's frontend (20261125.1):
@@ -146,10 +149,29 @@ internal object FanSpeeds {
 /**
  * HA's `ha-control-select` as a card feature styles it (`card-feature-styles.ts`): the options side by side with no gap,
  * on the background color at 20%, each a 12 px rounded box; the selected one filled with the feature color and its
- * content white. An option shows its 20 px icon, its label (14 px / 500, up to two lines), or both.
+ * content white. An option shows its 20 px icon, its label (14 px / 500, up to two lines), or both. The options run from
+ * the right in a right-to-left page ([MirrorLinearLayout], #3104).
+ *
+ * None of its boxes clips: an icon wider than its option (a thermostat's seven modes in a narrow column) shows whole, over
+ * its neighbours and past the row's ends. Each option paints over the ones before it (`.option { z-index: 0 }`), so a
+ * selected one's color covers what an earlier icon has over it, in either direction.
  */
-internal class HaControlSelect(private val ctx: VitroCardContext) : LinearLayout(ctx.context) {
-    class Option(val value: String, val icon: String?, val label: String?, val ariaLabel: String?, val onSelect: (String) -> Unit)
+internal class HaControlSelect(
+    private val ctx: VitroCardContext,
+    private val guardTap: Boolean = false,
+) : MirrorLinearLayout(ctx.context), ReadsTileOriginY {
+    /** [haIcon]: HA draws the icon with an `ha-icon` (an attribute mode's), not a plain svg ([FeatureIconInsets]). */
+    class Option(
+        val value: String, val icon: String?, val label: String?, val ariaLabel: String?, val haIcon: Boolean = false,
+        val singleLine: Boolean = false, val onSelect: (String) -> Unit,
+    )
+
+    private val insets = FeatureIconInsets(ctx)
+
+    override fun readOriginY(card: View) {
+        // An icon over a label isn't in the row's middle: none of the features draws one.
+        for (i in views.indices) views[i].second?.takeIf { options[i].label == null }?.let { insets.place(it, card, this, options[i].haIcon) }
+    }
 
     private val fill = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
     private var options: List<Option> = emptyList()
@@ -157,10 +179,33 @@ internal class HaControlSelect(private val ctx: VitroCardContext) : LinearLayout
     private var selected: String? = null
     private var color: Int = ctx.theme.primaryColor
     private var disabled = false
+    private val spill = CardSpill(this)
+    private var overflows = false
 
     init {
         orientation = HORIZONTAL
         background = fill
+        clipChildren = false
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        overflows = views.any { (box, icon, _) -> icon != null && box.measuredWidth < icon.measuredWidth }
+        updateSpill()
+    }
+
+    /** An icon past the row's end shows there: nothing round the row in its card clips it then. */
+    private fun updateSpill() = if (overflows) spill.spill() else spill.unspill()
+
+    // A cached view comes back at the same size, with nothing in it measured again.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateSpill()
+    }
+
+    override fun onDetachedFromWindow() {
+        spill.unspill()
+        super.onDetachedFromWindow()
     }
 
     fun setOptions(list: List<Option>) {
@@ -173,19 +218,44 @@ internal class HaControlSelect(private val ctx: VitroCardContext) : LinearLayout
                 gravity = Gravity.CENTER
                 // `.option .content`: 2 px padding, 4 px (ha-space-1) at the sides.
                 setPadding(ctx.px(4f), ctx.px(2f), ctx.px(4f), ctx.px(2f))
+                clipChildren = false
+                clipToPadding = false
             }
             val icon = o.icon?.let { MdiIconView(ctx.context).also { v -> content.addView(v, LayoutParams(ctx.px(20f), ctx.px(20f))) } }
             val label = o.label?.let { text ->
-                TextView(ctx.context).apply {
+                val tv = if (o.singleLine) {
+                    // HA 2026.11+ clips overflowing single-line labels at the end edge without wrapping or ellipsis.
+                    object : TextView(ctx.context) {
+                        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                            if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                                val avail = (MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight).coerceAtLeast(0)
+                                gravity = if (paint.measureText(this.text, 0, this.text.length) > avail) {
+                                    Gravity.START or Gravity.CENTER_VERTICAL
+                                } else {
+                                    Gravity.CENTER
+                                }
+                            }
+                            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                        }
+                    }.apply {
+                        maxLines = 1
+                        ellipsize = null
+                        setHorizontallyScrolling(true)
+                    }
+                } else {
+                    TextView(ctx.context).apply {
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                        // --ha-line-height-condensed.
+                        setLineSpacing(0f, 1.2f)
+                    }
+                }
+                tv.apply {
                     this.text = text
                     textSize = ctx.scaledSp(14f)
                     cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
                     includeFontPadding = false
                     gravity = Gravity.CENTER
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                    // --ha-line-height-condensed.
-                    setLineSpacing(0f, 1.2f)
                 }.also { v ->
                     content.addView(v, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                         if (icon != null) topMargin = ctx.px(4f)
@@ -195,6 +265,7 @@ internal class HaControlSelect(private val ctx: VitroCardContext) : LinearLayout
             val box = FrameLayout(ctx.context).apply {
                 isClickable = true
                 isFocusable = true
+                clipChildren = false
                 applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
                 contentDescription = o.ariaLabel ?: o.label
                 addView(content, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
@@ -206,6 +277,7 @@ internal class HaControlSelect(private val ctx: VitroCardContext) : LinearLayout
                     paint()
                     o.onSelect(o.value)
                 }
+                if (guardTap) ActionGestures.guardTap(this)
             }
             addView(box, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
             views += Triple(box, icon, label)
@@ -223,8 +295,7 @@ internal class HaControlSelect(private val ctx: VitroCardContext) : LinearLayout
     }
 
     private fun disabledColor(): Int =
-        ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
-            ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+        ctx.theme.color("disabled-color")
 
     private fun paint() {
         val selectColor = if (disabled) disabledColor() else color

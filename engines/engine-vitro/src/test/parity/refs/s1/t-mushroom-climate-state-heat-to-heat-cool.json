@@ -2,8 +2,10 @@
  "case": "t-mushroom-climate-state-heat-to-heat-cool",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "5d97947d874d17bab0ee4f053a02f157b350a1bde7b0809296a51d32f126930c",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "dc3137711fd56565d77bdd425a3833906c93511cae28ef4f692189e81b00a224",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -51,7 +53,7 @@
    "text": "Heat/Cool ⸱ 21.3 °C",
    "x": 56,
    "y": 31,
-   "w": 110.19,
+   "w": 109.19,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -265,5 +267,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

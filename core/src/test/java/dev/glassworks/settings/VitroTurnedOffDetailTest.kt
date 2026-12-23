@@ -21,7 +21,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * Settings → Labs says why the app turned Vitro off, in the words of what turned it off: two failed starts in a row,
+ * Settings → Home Assistant & dashboard says why the app turned Vitro off, in the words of what turned it off: two failed starts in a row,
  * or three crashes inside Vitro within ten minutes of starting. And it shows the reason the sentinel recorded, as
  * docs/vitro.md promises (PR #799's review, finding 2).
  */
@@ -50,14 +50,14 @@ class VitroTurnedOffDetailTest {
         )
     }
 
-    /** The Labs page's "Vitro was turned off" row, as the panel and the Manage page show it. */
+    /** The dashboard page's "Vitro was turned off" row, as the panel and the Manage page show it. */
     private fun turnedOffRow(): SettingsItem.Info {
         val core = CoreSettings(
             prefs(), "0.4.3", status = { "" }, deviceSettings = null,
-            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
             hardware = ScreenHardware(ScreenHardware.Presence.Sensor(ranged = true), light = true, touch = true),
         )
-        val row = core.sections().getValue(SettingsPlace.LABS).items.filterIsInstance<SettingsItem.Info>().single()
+        val row = core.sections().getValue(SettingsPlace.DASHBOARD).items.filterIsInstance<SettingsItem.Info>().single()
         assertEquals(CoreSettings.VITRO_OFF_TITLE, row.title())
         return row
     }

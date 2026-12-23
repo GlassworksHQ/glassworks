@@ -5,16 +5,20 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Application
+import dev.glassworks.engine.vitro.cards.ChartLine
 import dev.glassworks.engine.vitro.cards.ECharts
+import dev.glassworks.engine.vitro.cards.TimeAxis
 import dev.glassworks.engine.vitro.cards.GraphFooterView
 import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.historyPath
 import dev.glassworks.engine.vitro.cards.HaChartFormat
 import dev.glassworks.engine.vitro.cards.HaGraph
 import dev.glassworks.engine.vitro.cards.HaHistory
+import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
 import dev.glassworks.engine.vitro.cards.HaYBounds
 import dev.glassworks.engine.vitro.cards.HistoryState
+import dev.glassworks.engine.vitro.cards.LineChartSpec
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -163,16 +167,16 @@ class HaGraphTest {
         // 2026-11-23 18:08 to 2026-11-24 18:08 UTC: every 4 hours from midnight, midnight the most important.
         val start = 1_795_457_280_000L
         val end = start + 24 * 3_600_000L
-        val ticks = ECharts.timeTicks(start, end)
+        val ticks = TimeAxis.timeTicks(start, end)
         val nice = ticks.filter { !it.notNice }
         assertEquals(6, nice.size)
         assertTrue(ticks.first().notNice && ticks.last().notNice)
         val midnight = nice.single { it.value % 86_400_000L == 0L }
         assertTrue(nice.all { it === midnight || it.level < midnight.level })
         assertEquals("Nov 24" to true, HaChartFormat.timeLabel(midnight.value, 1440.0))
-        assertEquals("8:00\u202fPM" to false, HaChartFormat.timeLabel(nice.first().value, 1440.0))
+        assertEquals("8:00 PM" to false, HaChartFormat.timeLabel(nice.first().value, 1440.0))
         // A week, a day at least: one tick a day, labelled with the date past seven days.
-        val week = ECharts.timeTicks(start, start + 7 * 86_400_000L + 3_600_000L, minInterval = 86_400_000L).filter { !it.notNice }
+        val week = TimeAxis.timeTicks(start, start + 7 * 86_400_000L + 3_600_000L, minInterval = 86_400_000L).filter { !it.notNice }
         assertEquals(7, week.size)
         assertEquals("Nov 30" to false, HaChartFormat.timeLabel(week.last().value, 7.05 * 1440))
     }
@@ -272,6 +276,21 @@ class HaGraphTest {
         assertEquals(false, HaTimelineChart.isStateColored(sensor))
         assertEquals(true, HaTimelineChart.isStateColored(battery))
         assertEquals(true, HaTimelineChart.isStateColored(light))
+    }
+
+    @Test
+    fun aChartWithoutANumberHasNoValueAxisUnlessBothItsEndsAreGiven() {
+        // ECharts' scaleRawExtentInfo: an axis whose end is unknown is blank (#3759).
+        fun axis(min: Double?, max: Double?, vararg values: Double) = HaLineChart.yAxis(LineChartSpec(
+            listOf(ChartLine(doubleArrayOf(0.0, 50.0), values, 0, 1.5f)), 0L, 100L, "%", 200f, false, min, max), measure = { 10f })
+        val none = doubleArrayOf(Double.NaN, Double.NaN)
+        fun labels(min: Double?, max: Double?) = axis(min, max, none[0], none[1]).second
+        assertEquals(emptyList<String>(), labels(null, null))
+        assertEquals("no room kept for labels", 0f, axis(null, null, none[0], none[1]).third)
+        assertEquals(emptyList<String>(), labels(0.0, null))
+        assertEquals(emptyList<String>(), labels(null, 100.0))
+        assertEquals(listOf("0", "20", "40", "60", "80", "100"), labels(0.0, 100.0))
+        assertEquals("a number brings it back", true, axis(null, null, 40.0, 60.0).second.size > 1)
     }
 
     @Test

@@ -2,8 +2,9 @@
  "case": "m-mushroom-light-light-on-ct",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "944dbb8ea604c24de8a0833f9df65c7e0dc53d8a9733aeb5cf04eb4017c40905",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "4f9a3b3b8b0e4b3ffe64d5118927879c6622ced224be8c08b883e35647d6ba0a",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -175,5 +176,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

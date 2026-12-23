@@ -4,12 +4,15 @@ import android.app.Application
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.Looper
+import android.os.PowerManager
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.ProtoMessage
 import dev.glassworks.esphome.ProtoWriter
 import dev.glassworks.platform.AppBuild
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,6 +21,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.SensorEventBuilder
 import org.robolectric.shadows.ShadowSensor
+import org.robolectric.shadows.ShadowLog
+import org.robolectric.shadows.ShadowPowerManager
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.KioskPrefs
 import dev.glassworks.s1.frame.AqaraS1Plus
@@ -34,7 +39,7 @@ class PanelDeviceScreenNumbersTest {
 
     private val runtime = KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false))
 
-    private fun withDevice(block: (set: (String, Float) -> Unit, state: (String) -> Float) -> Unit) {
+    private fun withDevice(block: PanelDevice.(set: (String, Float) -> Unit, state: (String) -> Float) -> Unit) {
         val device = PanelDevice(app, runtime, runtime::devicePanes)
         try {
             device.initEntities(
@@ -45,7 +50,7 @@ class PanelDeviceScreenNumbersTest {
                 ),
             )
             fun entity(id: String): ApiEntity = device.entityList().single { it.objectId == id }
-            block(
+            device.block(
                 { id, v -> entity(id).command(ProtoMessage(ProtoWriter().fixed32(1, entity(id).key, true).float(2, v).toByteArray())); shadowOf(Looper.getMainLooper()).idle() },
                 { id -> ProtoMessage(entity(id).state()!!.toByteArray()).float(2) },
             )
@@ -53,6 +58,41 @@ class PanelDeviceScreenNumbersTest {
             runtime.screen.stop()
             device.stop()
         }
+    }
+
+    @Config(sdk = [27, 34])
+    @Test fun selectingAlwaysWakesOnceButRepeatingItRespectsScreenOff() = withDevice { _, _ ->
+        prefs.screenMode = "presence"
+        shadowOf(app.getSystemService(PowerManager::class.java)).setIsInteractive(false)
+        runtime.screen.start(app)
+        assertFalse(runtime.screen.screenOn)
+        val mode = entityList().single { it.objectId == "screen_mode" }
+        val always = ProtoMessage(ProtoWriter().fixed32(1, mode.key, true).string(2, "always").toByteArray())
+        mode.command(always)
+        assertEquals("always", prefs.screenMode)
+        shadowOf(Looper.getMainLooper()).idle()
+        val lock = ShadowPowerManager.getLatestWakeLock()
+        assertTrue("the select command requests a wake", lock?.isHeld == true)
+
+        runtime.screen.sleep("home assistant")
+        mode.command(always)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("a repeated selection leaves an explicit off alone", lock.isHeld)
+    }
+
+    /** #2929: as the panel's own switch, "always" wakes only a screen that is off, so a screensaver on it stays up. */
+    @Test fun selectingAlwaysLeavesALitScreenAndItsScreensaverAlone() = withDevice { _, _ ->
+        prefs.screenMode = "presence"
+        shadowOf(app.getSystemService(PowerManager::class.java)).setIsInteractive(true)
+        runtime.screen.start(app)
+        assertTrue(runtime.screen.screenOn)
+        ShadowLog.clear()
+        val mode = entityList().single { it.objectId == "screen_mode" }
+        mode.command(ProtoMessage(ProtoWriter().fixed32(1, mode.key, true).string(2, "always").toByteArray()))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("always", prefs.screenMode)
+        assertTrue(runtime.screen.screenOn)
+        assertFalse("no wake ends the idle period", ShadowLog.getLogs().any { it.msg == "wake (screen mode)" })
     }
 
     /** A panel set to stay on ("always") turns off when idle again once HA sets a timeout, as the panel's own row does. */

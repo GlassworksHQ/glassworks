@@ -2,8 +2,9 @@
  "case": "alarm-panel-armed-away",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "aad4e78b1203bef667dc2d0abf0fc59aafc359565f242be0763adccfcf53fd73",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "d6eb6552d129e2a138249db3e03956958f15845aaf59b663859d308cfccc5307",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -288,5 +289,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

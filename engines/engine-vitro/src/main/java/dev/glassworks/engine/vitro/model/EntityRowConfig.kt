@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.model
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.data.HaTimestamp
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -14,9 +15,15 @@ import org.json.JSONObject
  * Resolved `color` / `state_color` mode for an entities card or row (`entity-color-config.ts` + `state-badge.ts`):
  * - [STATE]: explicitly state-colored (`color: "state"` or `state_color: true`).
  * - [NONE]: explicitly uncolored (`color: "none"`, `state_color: false`, or `state_color: null`).
- * - [UNSET]: explicit `color: null` (skips card default; `<state-badge>` falls back to domain default: `"light"` only).
+ * - [UNSET]: null or empty color skips the card default. The badge colors only lights by state.
+ * - [Custom]: a theme or CSS color for active icons.
  */
-enum class RowStateColor { STATE, NONE, UNSET }
+sealed interface RowStateColor {
+    object STATE : RowStateColor
+    object NONE : RowStateColor
+    object UNSET : RowStateColor
+    data class Custom(val value: String) : RowStateColor
+}
 
 data class EntityRowConfig(
     val entity: String,
@@ -48,15 +55,32 @@ data class EntityRowConfig(
     val nameSpec: Any? = null,
     /** An entity row's `action_name`: the label of a script's Run and a scene's Activate button. */
     val actionName: String? = null,
+    /** What an entity row's button asks first: a script, scene, button or lock row's. HA doesn't ask it for the row's own actions. */
+    val confirmation: ActionConfirmation? = null,
     /** A `secondary_info` value in HA 2026.12 form: a string or a list of strings (null when absent). */
     val secondaryInfoSpec: Any? = null,
     /** `time_format` (or migrated legacy `format`) on an entity/attribute row, or null when unset. */
     val timeFormat: String? = null,
     /** Explicit row-level `color`/`state_color` mode, or null to inherit the parent/card default. */
     val stateColor: RowStateColor? = null,
+    /** A glance entity's own `show_state: false`. */
+    val hidesState: Boolean = false,
+    /** A picture-glance entity's own `show_state: true`. */
+    val showsState: Boolean = false,
+    /** An entity's `attribute` (e.g. a picture-glance entity with `show_state: true`). */
+    val attribute: String? = null,
+    /** Text before [attribute]'s value. */
+    val prefix: String? = null,
+    /** Text after [attribute]'s value. */
+    val suffix: String? = null,
+    /** A glance entity's `show_last_changed`: how long ago its state changed, for the state. */
+    val lastChanged: Boolean = false,
 ) {
     val isEntity: Boolean
-        get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute"
+        get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute" || isSlider
+
+    /** A `custom:slider-entity-row`. */
+    val isSlider: Boolean get() = rowType == SLIDER_ROW
 
     /**
      * The row's name for its [entity], whose state is [s]: [name], or [nameSpec] as HA's `formatEntityName` joins it.
@@ -68,7 +92,8 @@ data class EntityRowConfig(
     /** Propagates a wrapper/card default [color] down to rows without an explicit `color`/`state_color`. */
     fun withDefaultStateColor(color: RowStateColor): EntityRowConfig = when {
         rowType == "conditional" && inner != null -> copy(inner = inner.withDefaultStateColor(stateColor ?: color))
-        stateColor == null -> copy(stateColor = color)
+        // HA leaves a custom row's config as it is.
+        stateColor == null && !isSlider -> copy(stateColor = color)
         else -> this
     }
 
@@ -83,6 +108,7 @@ data class EntityRowConfig(
     companion object {
         /** [rowType] of a row HA can't make (`hui-error-card` as the row). */
         const val ERROR_ROW = "error"
+        const val SLIDER_ROW = "custom:slider-entity-row"
 
         /** The special row types Vitro parses ([parse]); a row Vitro doesn't draw as HA does sends its view to HA's frontend ([WebFallback]). */
         val SPECIAL_TYPES: Set<String> get() = VitroSupport.ENTITIES_ROW_TYPES
@@ -98,6 +124,9 @@ data class EntityRowConfig(
             else -> null
         }
 
+        /** A glance's entry without its `type`, which makes no row of it there: it only spares its `entity` HA's check. */
+        fun untyped(item: Any?): Any? = if (item is JSONObject && item.has("type") && item.str("entity") != null) JSONObject(item.toString()).apply { remove("type") } else item
+
         private val NAME_SPEC_ROWS = setOf("call-service", "perform-action", "button", "attribute", "simple-entity", "toggle-entity")
 
         private fun JSONObject.str(key: String): String? = if (isNull(key)) null else optString(key, "").ifEmpty { null }
@@ -112,7 +141,13 @@ data class EntityRowConfig(
             }
         }
 
-        private fun JSONObject.rowTimeFormat(): String? = str("time_format") ?: str("format")
+        /**
+         * `migrateTimeFormatConfig`: `format` is `time_format`'s old name, for a row or a glance entity without that key. A blank
+         * `time_format` wins too, and a custom row keeps its own `format`.
+         */
+        private fun JSONObject.rowTimeFormat(): String? = HaTimestamp.format(
+            if (has("time_format")) opt("time_format") else opt("format").takeUnless { str("type")?.startsWith("custom:") == true },
+        )
 
         /** `name: ""`, which a row that requires a name refuses (`!config.name`); `[]` and a part are truthy in JS. */
         private fun JSONObject.emptyName(): Boolean = opt("name") == ""
@@ -133,6 +168,8 @@ data class EntityRowConfig(
         /** A row whose `hui-*-row` refuses its config: HA's `createRowElement` puts `hui-error-card` in its place. */
         private fun errorRow(message: String, item: JSONObject) =
             EntityRowConfig(entity = "", name = message, rowType = ERROR_ROW, raw = item)
+
+        private fun noEntity(item: JSONObject) = errorRow("Entity not specified", item)
 
         private fun parseRow(item: JSONObject, name: String?, nameSpec: Any? = null): EntityRowConfig? {
             val icon = item.str("icon")
@@ -157,8 +194,8 @@ data class EntityRowConfig(
                     if ((name == null || item.emptyName()) && entity == null) return null
                     EntityRowConfig(
                         entity = entity.orEmpty(), name = name, nameSpec = nameSpec, icon = icon, rowType = "button", raw = item,
-                        tapAction = ActionConfig.parse(item.optJSONObject("tap_action"), ActionConfig.defaultTap(entity)),
-                        holdAction = ActionConfig.parse(item.optJSONObject("hold_action"), "more-info"),
+                        tapAction = item.actionOr("tap_action", ActionConfig.defaultTap(entity)),
+                        holdAction = ActionConfig.parse(item.actionOf("hold_action"), "more-info"),
                         doubleTapAction = ActionConfig.doubleTap(item),
                     )
                 }
@@ -210,10 +247,14 @@ data class EntityRowConfig(
                 }
                 "attribute" -> {
                     // hui-attribute-row's setConfig throws without entity or attribute -> HA's error card.
-                    val id = item.str("entity") ?: return errorRow("Entity not specified", item)
+                    val id = item.str("entity") ?: return noEntity(item)
                     if (item.str("attribute") == null) return errorRow("Attribute not specified", item)
                     entityRowConfig(id, item, name, nameSpec, icon, "attribute")
                 }
+                SLIDER_ROW -> item.str("entity")?.let { entityRowConfig(it, item, name, nameSpec, icon, type) }
+                    // On a row of its own the card draws the badge itself, with `state_color` alone.
+                    ?.let { if (item.optBoolean("full_row", false)) it.copy(stateColor = explicitStateColor(JSONObject(item.toString()).apply { remove("color") })) else it }
+                    ?: noEntity(item)
                 "simple-entity", "toggle-entity" -> {
                     // hui-simple-entity-row / hui-toggle-entity-row don't throw on missing `entity`;
                     // `hass.states[config.entity]` is undefined -> `<hui-warning>Entity not found</hui-warning>`.
@@ -240,24 +281,31 @@ data class EntityRowConfig(
                 entity = id, name = name, nameSpec = nameSpec, icon = icon,
                 secondaryInfo = secSpec as? String, secondaryInfoSpec = secSpec,
                 timeFormat = item.rowTimeFormat(), stateColor = explicitStateColor(item), actionName = item.str("action_name"),
-                tapAction = item.optJSONObject("tap_action")?.let { ActionConfig.parse(it) },
-                holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
+                // One with no `action` in it still replaces HA's default, and runs nothing.
+                tapAction = item.takeIf { it.has("tap_action") }?.actionOr("tap_action", "more-info"),
+                holdAction = item.actionOf("hold_action")?.let { ActionConfig.parse(it) },
                 doubleTapAction = ActionConfig.doubleTap(item),
-                rowType = rowType, raw = if (keepRaw) item else null,
+                rowType = rowType, raw = if (keepRaw) item else null, confirmation = ActionConfig.parseConfirmation(item),
+                hidesState = item.opt("show_state") == false,
+                showsState = item.opt("show_state") == true,
+                attribute = item.str("attribute"),
+                prefix = item.str("prefix"),
+                suffix = item.str("suffix"),
+                lastChanged = truthy(item.opt("show_last_changed")),
             )
         }
 
         /**
          * HA's `migrateStateColorConfig` + `applyDefaultColor` (`entity-color-config.ts:16-34`):
-         * `color !== undefined` wins (`"state"` -> [RowStateColor.STATE], `null` -> [RowStateColor.UNSET] so `<state-badge>`
-         * falls back to its domain default, other values -> [RowStateColor.NONE]); else `state_color !== undefined` maps
-         * truthy -> [RowStateColor.STATE], falsy/`null` -> [RowStateColor.NONE]; else null (inherit parent/card default).
+         * An explicit color overrides legacy state_color, including an empty or null color.
+         * Only a row with neither key inherits the parent or card default.
          */
         fun explicitStateColor(obj: JSONObject): RowStateColor? = when {
-            obj.has("color") -> when {
-                obj.isNull("color") -> RowStateColor.UNSET
-                obj.optString("color") == "state" -> RowStateColor.STATE
-                else -> RowStateColor.NONE
+            obj.has("color") -> when (val color = obj.opt("color") as? String) {
+                null, "" -> RowStateColor.UNSET
+                "state" -> RowStateColor.STATE
+                "none" -> RowStateColor.NONE
+                else -> RowStateColor.Custom(color)
             }
             obj.has("state_color") -> if (!obj.isNull("state_color") && obj.optBoolean("state_color", false)) RowStateColor.STATE else RowStateColor.NONE
             else -> null

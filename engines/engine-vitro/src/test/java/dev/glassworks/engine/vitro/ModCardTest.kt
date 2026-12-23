@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ModCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.cards.cardModVar
 import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -33,6 +34,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.EmptyCardView
 import dev.glassworks.engine.vitro.ui.GridCardLayout
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -477,6 +479,29 @@ class ModCardTest {
     }
 
     @Test
+    fun headingTextAndIconUseTheCardModColorForTheirStyle() {
+        val ctx = context().apply { cardVars = mapOf("secondary-text-color" to "#abcdef") }
+        fun check(style: String, css: String, expected: Int) {
+            val cfg = card(
+                """{"type":"heading","heading":"Loft","heading_style":"$style","icon":"mdi:bed-king",
+                    "card_mod":{"style":"ha-card { $css }"}}""",
+            )
+            val view = dev.glassworks.engine.vitro.cards.HeadingCardView(ctx, cfg)
+            fun descendants(v: View): List<View> = if (v is ViewGroup) {
+                (0 until v.childCount).flatMap { descendants(v.getChildAt(it)) }
+            } else listOf(v)
+            val children = descendants(view)
+            assertEquals(expected, children.filterIsInstance<TextView>().single().currentTextColor)
+            assertEquals(expected, children.filterIsInstance<MdiIconView>().single().tintColor)
+        }
+        val css = "--primary-text-color:#8a95a8; --secondary-text-color:#6f7b90;"
+        check("subtitle", css, Color.parseColor("#6f7b90"))
+        check("title", css, Color.parseColor("#8a95a8"))
+        check("subtitle", "", Color.parseColor("#abcdef"))
+        check("title", "", ctx.theme.primaryTextColor)
+    }
+
+    @Test
     fun headingCardHonorsCardModHeightAndKeepsRowAtBottom() {
         val ctx = context()
         val cfg = card(
@@ -867,5 +892,30 @@ class ModCardTest {
         assertFalse("layout-card direct child ignores its own card_mod margin", layoutMod.child is dev.glassworks.engine.vitro.ui.MarginCardFrame)
         val layoutStack = all(layoutMod).filterIsInstance<LinearLayout>().first { it.orientation == LinearLayout.VERTICAL && it.childCount == 2 }
         assertEquals("layout-card ignores its own custom property override", expectedGap, layoutStack.getChildAt(1).top - layoutStack.getChildAt(0).bottom)
+    }
+
+    /**
+     * The text color a card_mod gives a heading's card ([cardModVar], #3231 review) follows the CSS cascade: of the
+     * card's own `ha-card` declarations, `!important` beats normal and then the later one wins; a `:host` declaration
+     * only reaches `ha-card` by inheritance, so it counts when `ha-card` declares none, whatever its importance.
+     */
+    @Test
+    fun aCardModColorFollowsTheCascade() {
+        fun color(style: String) = cardModVar(JSONObject().put("type", "heading").put("card_mod", JSONObject().put("style", style)), emptyMap(), "primary-text-color")
+        assertEquals("!important beats a later normal one", "red",
+            color("ha-card { --primary-text-color: red !important } ha-card { --primary-text-color: blue }"))
+        assertEquals("of two normal ones, the later", "blue",
+            color("ha-card { --primary-text-color: red } ha-card { --primary-text-color: blue }"))
+        assertEquals("of two important ones, the later", "blue",
+            color("ha-card { --primary-text-color: red !important; --primary-text-color: blue ! important }"))
+        assertEquals("a direct ha-card beats a later :host", "red",
+            color("ha-card { --primary-text-color: red } :host { --primary-text-color: blue }"))
+        assertEquals("a direct ha-card beats an inherited :host !important", "red",
+            color(":host { --primary-text-color: blue !important } ha-card { --primary-text-color: red }"))
+        assertEquals("without ha-card's, :host's, !important first", "blue",
+            color(":host { --primary-text-color: blue !important } :host { --primary-text-color: green }"))
+        assertEquals("a rule for both is ha-card's own", "red",
+            color("ha-card, :host { --primary-text-color: red } :host { --primary-text-color: blue !important }"))
+        assertNull("none set", color("ha-card { color: red }"))
     }
 }

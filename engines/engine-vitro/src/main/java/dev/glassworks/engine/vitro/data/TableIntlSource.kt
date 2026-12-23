@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
  * and grouping, plural categories of 0-199, long relative-time phrases and unit amounts, narrow unit amounts and the
  * narrow unit list (HA's formatDuration, [HaDuration]), and a template per
  * `Intl.DateTimeFormat` option set HA's datetime functions use, with the month, weekday and day-period names they
- * take). `languages.json` lists the tags. A tag with no table falls back the way `Intl` does: to a shorter tag, then
+ * take, and how money is written, from the panel's own browser). `languages.json` lists the tags. A tag with no table falls back the way `Intl` does: to a shorter tag, then
  * to English.
  */
 object TableIntlSource : HaIntl.Source {
@@ -33,6 +33,10 @@ object TableIntlSource : HaIntl.Source {
         val arr = readJson("$ROOT/languages.json")?.optJSONArray("languages")
         if (arr == null) listOf("en") else List(arr.length()) { arr.optString(it) }
     }
+
+    private val whole: Set<String> by lazy { readJson("$ROOT/languages.json")?.optJSONArray("wholeCurrencies").strings().toHashSet() }
+
+    override fun wholeCurrency(code: String): Boolean = code in whole
 
     override fun data(tag: String): HaIntl.Data = Table(readJson("$ROOT/${resolve(tag)}.json") ?: JSONObject())
 
@@ -69,15 +73,39 @@ object TableIntlSource : HaIntl.Source {
         private val relative = json.optJSONObject("relative") ?: JSONObject()
         private val unit = json.optJSONObject("unit") ?: JSONObject()
         private val narrow = json.optJSONObject("unitNarrow") ?: JSONObject()
+
+        /** The units the short style writes in another way than the long one. */
+        private val relativeShort = json.optJSONObject("relativeShort") ?: JSONObject()
+        private val unitShort = json.optJSONObject("unitShort") ?: JSONObject()
         private val listNarrow = json.optString("listUnitNarrow").takeIf { "{0}" in it && "{1}" in it } ?: "{0} {1}"
         private val date = json.optJSONObject("date") ?: JSONObject()
         private val names: List<List<String>> = json.optJSONArray("names")?.let { a -> List(a.length()) { a.optJSONArray(it).strings() } }.orEmpty()
         override val amPm: Boolean = json.optBoolean("amPm", false)
         override val firstDay: Int = json.optInt("firstDay", 1)
-        private val calendarName = json.optString("calendar")
+        override val calendar: String = json.optString("calendar", "gregory").ifEmpty { "gregory" }
         private val dateZero: Int = json.optString("dateZero", "0").ifEmpty { "0" }.codePointAt(0)
 
-        override fun formatNumber(value: BigDecimal, minDigits: Int, maxDigits: Int, grouping: Boolean, negative: Boolean): String {
+        private val currency = json.optJSONObject("currency") ?: JSONObject()
+        private val symbols = currency.optJSONObject("sym") ?: JSONObject()
+
+        /** An amount, a negative one, then both again where a currency's letters would touch the digits ("CHF 5"). */
+        private val patterns: List<HaIntl.CurrencyPattern> = currency.optJSONArray("t").strings().map(::currencyPattern)
+        private val moneySecondary: Int = currency.optInt("secondary", secondary)
+
+        override fun currency(code: String, negative: Boolean): HaIntl.Currency? {
+            if (patterns.size < 2) return null
+            val symbol = symbols.optString(code).ifEmpty { code }
+            val letters = patterns.size == 4 && touchesDigits(symbol, patterns[0].symbolFirst)
+            return HaIntl.Currency(symbol, patterns[(if (letters) 2 else 0) + (if (negative) 1 else 0)])
+        }
+
+        override fun formatAmount(value: BigDecimal, minDigits: Int, maxDigits: Int, grouping: Boolean): String =
+            write(value, minDigits, maxDigits, grouping, negative = false, second = moneySecondary)
+
+        override fun formatNumber(value: BigDecimal, minDigits: Int, maxDigits: Int, grouping: Boolean, negative: Boolean): String =
+            write(value, minDigits, maxDigits, grouping, negative, secondary)
+
+        private fun write(value: BigDecimal, minDigits: Int, maxDigits: Int, grouping: Boolean, negative: Boolean, second: Int): String {
             val max = maxDigits.coerceIn(0, 20)
             val min = minDigits.coerceIn(0, max)
             var r = value.abs().setScale(max, RoundingMode.HALF_UP)
@@ -88,19 +116,19 @@ object TableIntlSource : HaIntl.Source {
             val frac = if ('.' in plain) plain.substringAfter('.') else ""
             val sb = StringBuilder()
             if (negative) sb.append(minusPrefix).append(minus)
-            sb.append(digits(if (grouping) groupDigits(intPart) else intPart))
+            sb.append(digits(if (grouping) groupDigits(intPart, second) else intPart))
             if (frac.isNotEmpty()) sb.append(decimal).append(digits(frac))
             return sb.toString()
         }
 
-        private fun groupDigits(intPart: String): String {
+        private fun groupDigits(intPart: String, second: Int): String {
             if (intPart.length < primary + minGrouping) return intPart
             val out = ArrayList<String>()
             var end = intPart.length
             out += intPart.substring(end - primary, end)
             end -= primary
             while (end > 0) {
-                val start = (end - secondary).coerceAtLeast(0)
+                val start = (end - second).coerceAtLeast(0)
                 out += intPart.substring(start, end)
                 end = start
             }
@@ -128,9 +156,9 @@ object TableIntlSource : HaIntl.Source {
             return plural.getOrElse(i) { 'o' }
         }
 
-        // The tables hold HA's default style, "long", the one ha-relative-time and Vitro use.
+        // The long style, HA's default, holds every unit; the short one only those it writes in another way.
         override fun relativeTime(value: Long, unit: String, style: String): String {
-            val u = relative.optJSONObject(unit) ?: return "$value $unit"
+            val u = (if (style == "short") relativeShort.optJSONObject(unit) else null) ?: relative.optJSONObject(unit) ?: return "$value $unit"
             u.optJSONObject("special")?.optString(value.toString())?.takeIf { it.isNotEmpty() }?.let { return it }
             val side = u.optJSONObject(if (value < 0) "past" else "future") ?: return "$value $unit"
             val pattern = side.optString(pluralOf(value).toString()).ifEmpty { side.optString("o") }
@@ -146,7 +174,7 @@ object TableIntlSource : HaIntl.Source {
         override fun listUnitNarrow(first: String, second: String): String = listNarrow.replace("{0}", first).replace("{1}", second)
 
         override fun unitAmount(n: Long, unit: String, style: String): String {
-            val u = this.unit.optJSONObject(unit) ?: return "$n $unit"
+            val u = (if (style == "short") unitShort.optJSONObject(unit) else null) ?: this.unit.optJSONObject(unit) ?: return "$n $unit"
             val pattern = u.optString(pluralOf(n).toString()).ifEmpty { u.optString("o") }
             return pattern.replace("{0}", formatInteger(n))
         }
@@ -157,10 +185,33 @@ object TableIntlSource : HaIntl.Source {
             val t = templates.getOrPut(name) {
                 date.optJSONObject(name)?.let { o ->
                     fun list(key: String) = if (o.has(key)) names.getOrElse(o.optInt(key, -1)) { emptyList() } else emptyList()
-                    Template(parse(o.optString("t")), list("months"), list("weekdays"), list("dayPeriods"), dateZero, calendarName)
+                    Template(parse(o.optString("t")), list("months"), list("weekdays"), list("dayPeriods"), dateZero, calendar)
                 } ?: NONE
             }
             return t as? HaIntl.DateTemplate
+        }
+    }
+
+    /** `-{c}{n}` read once per table. */
+    private fun currencyPattern(t: String): HaIntl.CurrencyPattern {
+        val c = t.indexOf("{c}")
+        val n = t.indexOf("{n}")
+        val first = minOf(c, n)
+        val last = maxOf(c, n)
+        return HaIntl.CurrencyPattern(t.substring(0, first), t.substring(first + 3, last), t.substring(last + 3), symbolFirst = c < n)
+    }
+
+    /**
+     * CLDR's `currencySpacing`: a currency gets a space where its character beside the digits is neither a symbol nor a
+     * space ("CHF 5" and "R$5").
+     */
+    private fun touchesDigits(symbol: String, symbolFirst: Boolean): Boolean {
+        if (symbol.isEmpty()) return false
+        val beside = if (symbolFirst) symbol.codePointBefore(symbol.length) else symbol.codePointAt(0)
+        return when (Character.getType(beside).toByte()) {
+            Character.CURRENCY_SYMBOL, Character.MATH_SYMBOL, Character.MODIFIER_SYMBOL, Character.OTHER_SYMBOL,
+            Character.SPACE_SEPARATOR, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> false
+            else -> true
         }
     }
 
@@ -195,6 +246,7 @@ object TableIntlSource : HaIntl.Source {
                 "HH" -> num(hour, 2)
                 "h" -> num(if (hour % 12 == 0) 12 else hour % 12, 1)
                 "hh" -> num(if (hour % 12 == 0) 12 else hour % 12, 2)
+                "K" -> num(hour % 12, 1)
                 "mm" -> num(c.get(Calendar.MINUTE), 2)
                 "ss" -> num(c.get(Calendar.SECOND), 2)
                 "a" -> dayPeriods.getOrElse(if (hour < 12) 0 else 1) { "" }

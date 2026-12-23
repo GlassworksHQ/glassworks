@@ -1,0 +1,327 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.animation.PathInterpolator
+import android.widget.FrameLayout
+import android.widget.ScrollView
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.BubblePopUp
+import dev.glassworks.engine.vitro.model.BubbleSubButtons
+import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * An open Bubble Card pop-up (3.4.3's default mode, cards/pop-up): a sheet docked to the bottom over a scrim, with its
+ * header button ([BubbleCardView], the pop-up's own config), a close button, and [content] in a scroller
+ * ([BubblePopUpShape] places them all). Built when it opens and let go when it closes, as Bubble does since 3.2.0.
+ *
+ * [onClose] asks the host to close it (the close button, a tap outside, a swipe down): closing is a change of address, so
+ * the host answers with [dismiss], which slides it away and then calls [onClosed].
+ */
+@SuppressLint("ViewConstructor")
+internal class BubblePopUpSheet(
+    private val ctx: VitroCardContext, private val popUp: BubblePopUp, content: View,
+    private val onClose: () -> Unit, private val onClosed: () -> Unit,
+    /** What a sidebar beside it takes of the window, px. */
+    private val aside: () -> Int = { 0 },
+) : MoreInfoGuardFrame(ctx.context) {
+    private val raw = popUp.card.raw
+    private fun dpx(v: Float): Int = (v * ctx.dp).roundToInt()
+
+    internal val header: BubbleCardView? = if (hasHeader()) BubbleCardView(ctx, popUp.card) else null
+    internal val closeButton = closeButton()
+    private val scroller = FadingScroller(ctx.context).apply { addView(content, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+
+    /** The bar Bubble draws at the top of a pop-up without a header (`.no-header > .bubble-header-container::before`). */
+    internal val handle: View? = if (raw.optBoolean("show_header", true)) null else View(ctx.context).apply {
+        background = GradientDrawable().apply { cornerRadius = 2f * ctx.dp; setColor(ctx.theme.dividerColor) }
+        VitroAccess.notAControl(this)
+    }
+
+    /** The sheet itself: what slides, and what a screenshot compares with HA's pop-up. */
+    internal val shell = object : FrameLayout(ctx.context) {
+        /** The header's shadow shows past the header, under what the sheet draws after it. */
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+            if (child === header) header?.castShadow?.let { cast ->
+                val saved = canvas.save()
+                canvas.translate(child.left.toFloat(), child.top.toFloat())
+                cast(canvas)
+                canvas.restoreToCount(saved)
+            }
+            return super.drawChild(canvas, child, drawingTime)
+        }
+    }.apply {
+        val r = (px("bubble-pop-up-border-radius") ?: px("bubble-border-radius") ?: 42f) * ctx.dp
+        val round: GradientDrawable.() -> Unit = { cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+        val fill = GradientDrawable().apply { round(); setColor(color("bubble-pop-up-main-background-color") ?: surface()) }
+        // Over the sheet's background and under its content, which keeps its place.
+        background = BubbleFrame.of(ctx, "pop-up").border?.over(fill, ctx.dp, round) ?: fill
+        clipToOutline = true
+        isClickable = true // a tap on it isn't one outside
+        VitroAccess.notAControl(this)
+        addView(scroller)
+        header?.let(::addView)
+        addView(closeButton)
+        handle?.let(::addView)
+    }
+    private val scrim = View(ctx.context).apply {
+        // `backdrop.js`: the theme's card background at 60% of its lightness, 80% opaque.
+        background = ColorDrawable(color("bubble-backdrop-background-color") ?: shade(cardBackground(), 0.8f, 0.6f))
+        visibility = if (raw.optBoolean("hide_backdrop")) GONE else VISIBLE
+        VitroAccess.notAControl(this)
+    }
+
+    /** How far its content is scrolled, px: a pop-up built again (a new theme, an edited card) stays where it was. */
+    var scrollOffset: Int
+        get() = scroller.scrollY
+        set(y) { if (y > 0) scroller.post { scroller.scrollTo(0, y) } }
+
+    /** True from [dismiss] on: it takes every touch and does nothing with it. */
+    internal var dismissed = false
+        private set
+    private val drag = SheetDrag(this, shell, ctx.dp) { onClose() }
+
+    init {
+        addView(scrim, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(shell)
+        shell.setPaneTitle(raw.text("name")?.let(dev.glassworks.engine.vitro.compat.ButtonCardCompat::decodeName) ?: raw.text("entity")?.let { ctx.store[it]?.friendlyName ?: it } ?: popUp.hash.removePrefix("#"))
+    }
+
+    /** `_hasHeaderContent` (create.js): without an entity, a name, an icon or a sub-button the header holds the close button alone. */
+    private fun hasHeader() = raw.optBoolean("show_header", true) &&
+        (listOf("entity", "name", "icon").any { raw.text(it) != null } || BubbleSubButtons.of(raw) != null)
+
+    // ---- colors (tools/style.js `convertToRGBA`, and the shell's custom properties)
+
+    private fun value(name: String): String? = (ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
+    private fun color(name: String): Int? = ThemeResolver.parseColor(value(name))
+    private fun px(name: String): Float? = value(name)?.removeSuffix("px")?.trim()?.toFloatOrNull()
+
+    private fun cardBackground(): Int = color("ha-card-background") ?: color("card-background-color") ?: ctx.theme.secondaryBackgroundColor
+
+    private fun surface(): Int {
+        val given = raw.text("bg_color")
+        val base = given?.let { v -> VAR.matchEntire(v.trim())?.let { color(it.groupValues[1]) } ?: ThemeResolver.parseColor(v) } ?: cardBackground()
+        val opacity = (raw.opt("bg_opacity")?.toString()?.toFloatOrNull() ?: 88f) / 100f
+        return shade(base, opacity.coerceIn(0f, 1f), 1.02f)
+    }
+
+    /** [c]'s channels times [light], capped at 255, at [opacity]. */
+    private fun shade(c: Int, opacity: Float, light: Float): Int {
+        fun channel(v: Int) = min(255f, v * light).roundToInt()
+        return Color.argb((opacity * 255f).roundToInt(), channel(Color.red(c)), channel(Color.green(c)), channel(Color.blue(c)))
+    }
+
+    private fun closeButton(): View = FrameLayout(ctx.context).apply {
+        val round: GradientDrawable.() -> Unit = { cornerRadius = (px("bubble-pop-up-border-radius") ?: px("bubble-border-radius") ?: 42f) * ctx.dp }
+        val fill = GradientDrawable().apply {
+            round()
+            setColor(
+                color("bubble-pop-up-main-background-color") ?: color("bubble-secondary-background-color") ?: color("background-color")
+                    ?: ctx.theme.secondaryBackgroundColor,
+            )
+        }
+        background = BubbleFrame.ofCloseButton(ctx.theme, ctx.cardVars).border?.over(fill, ctx.dp, round) ?: fill
+        clipToOutline = true
+        addView(MdiIconView(ctx.context).apply { setIcon("mdi:close", ctx.theme.primaryTextColor) }, LayoutParams(dpx(24f), dpx(24f), Gravity.CENTER))
+        contentDescription = HaText.ui("ui.common.close")
+        setGuardedClickListener { if (!dismissed) onClose() }
+    }
+
+    // ---- layout
+
+    private var shape: BubblePopUpShape? = null
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec); val h = MeasureSpec.getSize(heightMeasureSpec)
+        if (w > 0 && h > 0) guarded("measure") { place(w / ctx.dp, h / ctx.dp) }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun place(w: Float, h: Float) {
+        header?.measure(MeasureSpec.makeMeasureSpec(dpx(w), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        val button = if (bubbleIsLarge(ctx, raw, pinned = false)) bubbleRowHeight(ctx) ?: 56f else 50f
+        val s = BubblePopUpShape(raw, popUp.old, w, h, headerHeight = header?.let { it.measuredHeight / ctx.dp } ?: button, button = button, aside = aside() / ctx.dp)
+        shape = s
+        fun put(v: View, x: Float, y: Float, width: Float, height: Float) {
+            val left = dpx(x); val top = dpx(y)
+            val lp = (v.layoutParams as? LayoutParams) ?: LayoutParams(0, 0)
+            if (lp.leftMargin == left && lp.topMargin == top && lp.width == dpx(x + width) - left && lp.height == dpx(y + height) - top) return
+            lp.gravity = Gravity.TOP or Gravity.LEFT
+            lp.leftMargin = left; lp.topMargin = top; lp.width = dpx(x + width) - left; lp.height = dpx(y + height) - top
+            v.layoutParams = lp
+        }
+        put(shell, s.left, s.top, s.popUpWidth, s.popUpHeight)
+        // In the shell's own coordinates.
+        header?.let { put(it, s.headerLeft - s.left, s.headerTop - s.top, s.headerWidth, it.measuredHeight / ctx.dp) }
+        closeButton.visibility = if (s.showsClose) VISIBLE else GONE
+        put(closeButton, s.closeLeft - s.left, s.headerTop - s.top, button, button)
+        handle?.let { put(it, (s.popUpWidth - 40f) / 2f, 6f, 40f, 4f) }
+        put(scroller, 0f, s.containerTop - s.top, s.popUpWidth, s.containerHeight)
+        scroller.fades = s::fades
+        scroller.getChildAt(0).setPadding(dpx(BubblePopUpShape.PADDING), dpx(s.paddingTop), dpx(BubblePopUpShape.PADDING), dpx(s.paddingBottom))
+    }
+
+    // ---- opening and closing: `transform 0.3s ease` on the shell, `opacity 0.3s` on the scrim
+
+    /** What waits for the sheet to stand. */
+    private var whenOpen: (() -> Unit)? = null
+    private fun opened() {
+        shell.animate().setListener(null)
+        val then = whenOpen ?: return
+        whenOpen = null
+        then()
+    }
+
+    /** Slides in from below the window, from its first frame on, then calls [then]: also when the slide is cut short, but not once it's [dismiss]ed. */
+    fun open(then: () -> Unit) {
+        whenOpen = then
+        shell.translationY = resources.displayMetrics.heightPixels.toFloat()
+        scrim.alpha = 0f
+        // A listener, not an end action: a finger or a detach that stops the slide ends it too.
+        shell.animate().setListener(object : AnimatorListenerAdapter() { override fun onAnimationEnd(animation: Animator) = opened() })
+            .translationY(0f).setDuration(SLIDE_MS).setInterpolator(EASE).start()
+        scrim.animate().alpha(1f).setDuration(SLIDE_MS).setInterpolator(EASE).start()
+    }
+
+    fun dismiss() {
+        if (dismissed) return
+        dismissed = true
+        whenOpen = null
+        cancelMotion()
+        if (!isAttachedToWindow || !isShown) return finish()
+        scrim.animate().alpha(0f).setDuration(SLIDE_MS).setInterpolator(EASE).start()
+        shell.animate().translationY(shell.height.toFloat()).setDuration(SLIDE_MS).setInterpolator(EASE).withEndAction { finish() }.start()
+    }
+
+    private var finished = false
+    private fun finish() {
+        if (finished) return
+        finished = true
+        onClosed()
+    }
+
+    private fun cancelMotion() {
+        shell.animate().cancel()
+        scrim.animate().cancel()
+    }
+
+    override fun closeAfterFailure() {
+        dismissed = true
+        whenOpen = null
+        cancelMotion()
+        finish()
+    }
+
+    /** A detach cuts the slide short, and a cancelled one never calls back: it ends here, open or closed. */
+    override fun onDetachedFromWindow() {
+        cancelMotion()
+        opened() // a slide that hadn't started yet says nothing
+        super.onDetachedFromWindow()
+        // Posted: the window may be in the middle of taking its views away.
+        if (dismissed) ctx.main.post(::finish) else { shell.translationY = 0f; scrim.alpha = 1f }
+    }
+
+    // ---- touches
+
+    /** `slide_to_close`: anywhere on the sheet, on its header alone (`header`), or not at all. */
+    private fun slides(ev: MotionEvent): Boolean = when (raw.opt("slide_to_close")?.toString()) {
+        "false" -> false
+        "header" -> ev.actionMasked != MotionEvent.ACTION_DOWN || ev.y < shell.top + scroller.top + (shape?.paddingTop ?: 0f) * ctx.dp
+        else -> true
+    }
+    private var follows = false
+
+    /** Where the press began, until it's clear which way it goes. */
+    private var from: android.graphics.PointF? = null
+    private val slop = android.view.ViewConfiguration.get(ctx.context).scaledTouchSlop
+
+    /** `handleTouchMove`: a touch that starts sideways or up is never the sheet's, wherever it goes then. */
+    private fun aim(ev: MotionEvent) {
+        val start = from ?: return
+        val across = ev.x - start.x
+        val down = ev.y - start.y
+        if (kotlin.math.hypot(across, down) <= slop) return
+        from = null
+        if (kotlin.math.abs(across) > kotlin.math.abs(down) || down < 0f) follows = false
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (dismissed) return true
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            drag.reset() // the last touch's, which `slide_to_close` may keep from seeing this press
+            follows = slides(ev)
+            from = android.graphics.PointF(ev.x, ev.y)
+        } else if (ev.actionMasked == MotionEvent.ACTION_MOVE) aim(ev)
+        return (follows && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
+    }
+
+    /** `clickOutside`: a tap that began outside, which a finger that drags isn't (a browser sends no click then). */
+    private var pressedOutside = false
+    private var pressX = 0f
+    private var pressY = 0f
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (dismissed) return true
+        if (drag.swipeDragging) return drag.trackSwipe(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { pressedOutside = true; pressX = event.x; pressY = event.y }
+            MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot(event.x - pressX, event.y - pressY) > slop) pressedOutside = false
+            MotionEvent.ACTION_CANCEL -> pressedOutside = false
+            MotionEvent.ACTION_UP -> if (pressedOutside && !onShell(event) && raw.optBoolean("close_by_clicking_outside", true)) onClose()
+        }
+        return true
+    }
+
+    private fun onShell(ev: MotionEvent) =
+        ev.x >= shell.left && ev.x < shell.right && ev.y >= shell.top + shell.translationY && ev.y < shell.bottom + shell.translationY
+
+    /**
+     * The content's scroller, whose ends fade by [fades] CSS px whatever its position (`mask-image`): Android's own fading
+     * edges, which draw only the two strips in a layer, not the whole scroller.
+     */
+    private inner class FadingScroller(context: Context) : ScrollView(context) {
+        var fades: (scrolls: Boolean) -> Pair<Float, Float> = { 0f to 0f }
+
+        init {
+            isVerticalScrollBarEnabled = false
+            isVerticalFadingEdgeEnabled = true
+            overScrollMode = OVER_SCROLL_NEVER
+        }
+
+        private fun now() = fades((getChildAt(0)?.height ?: 0) > height)
+
+        override fun getVerticalFadingEdgeLength(): Int = dpx(maxOf(now().first, now().second))
+        override fun getTopFadingEdgeStrength(): Float = now().let { (top, end) -> if (top <= 0f) 0f else top / maxOf(top, end) }
+        override fun getBottomFadingEdgeStrength(): Float = now().let { (top, end) -> if (end <= 0f) 0f else end / maxOf(top, end) }
+    }
+
+    internal companion object {
+        const val SLIDE_MS = 300L
+        private val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
+        private val VAR = Regex("""var\(--([\w-]+)\)""")
+    }
+}

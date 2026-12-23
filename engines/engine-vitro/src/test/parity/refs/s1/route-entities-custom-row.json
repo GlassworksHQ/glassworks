@@ -2,8 +2,10 @@
  "case": "route-entities-custom-row",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4f50113f498f4761c0ff91a2cefc14db94dd68d5a2f9f747da009e7313cd06ef",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "46731d08b6ea60ea68e58d714ec6374b53836c52e0e40868842890d11bab64c0",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -16,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 50
+  "height": 90
  },
  "docSize": {
   "width": 960,
@@ -27,11 +29,39 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 34,
+   "h": 74,
    "type": "hui-entities-card"
   }
  ],
- "texts": [],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": true,
+   "text": "Hallway Ceiling Light Hallway Ceiling Ring",
+   "x": 73,
+   "y": 28.8,
+   "w": 258.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "cut": 26
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0",
+   "x": 475.13,
+   "y": 28.8,
+   "w": 7.88,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
  "states": {
   "light.hallway_ceiling_ring": {
    "s": "on",
@@ -166,5 +196,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

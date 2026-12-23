@@ -26,7 +26,9 @@ class Wrap(context: Context, private val gapX: Int, private val gapY: Int) : Vie
         }
         if (line.isNotEmpty()) lines += line
         val height = lines.sumOf { l -> l.maxOf { it.measuredHeight } } + gapY * (lines.size - 1).coerceAtLeast(0)
-        setMeasuredDimension(max, height)
+        // A wrap-content group beside a label only takes as much width as its longest line.
+        val width = lines.maxOfOrNull { row -> row.sumOf { it.measuredWidth } + gapX * (row.size - 1) } ?: 0
+        setMeasuredDimension(resolveSize(width, w), height)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

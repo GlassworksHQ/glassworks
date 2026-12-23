@@ -373,9 +373,13 @@ class KeystoreSecretsTest {
         // wall base its energy counter (s1base), the timers their anchor (timers), setup its answers to the device's
         // own steps (setup, #403), the audio halo whether it showed its first-time hint (audio_halo), the copy of Home
         // Assistant's page storage without its credentials (ha_page_storage), Vitro's island port (vitro_island,
-        // #881) and cleanup of legacy panel data by HaPageData.
+        // #881), Vitro's camera aspect ratios per HA origin and entity (vitro-camera-ratios, no credentials),
+        // what was chosen on its energy cards (vitro_energy), cleanup of legacy
+        // panel data by HaPageData, and the shards' store, crash sentinel, update checks and each shard's own settings
+        // (#940), and in the Play build which built-in shards are on (#2483): all through ShardFiles.open.
         assertEquals(
-            setOf("SecretFiles.kt", "PaneFiles.kt", "WallBase.kt", "TimerOverlay.kt", "SetupPrefs.kt", "AudioHalo.kt", "HaPageStorage.kt", "VitroEngine.kt", "HaPageData.kt"),
+            setOf("SecretFiles.kt", "PaneFiles.kt", "WallBase.kt", "TimerOverlay.kt", "SetupPrefs.kt", "AudioHalo.kt", "HaPageStorage.kt", "IslandPort.kt",
+                "MoreInfoCamera.kt", "EnergyChoices.kt", "HaPageData.kt", "ShardFiles.kt"),
             opens,
         )
         for (literal in SecretFiles.SECRETS.keys) {

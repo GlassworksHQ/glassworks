@@ -18,10 +18,12 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
-import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -51,7 +53,8 @@ internal object MoreInfoLockPresenter : MoreInfoPresenter {
  */
 internal class MoreInfoLockView(private val host: MoreInfoHost, private val entityId: String) : LinearLayout(host.ctx.context) {
     private val ctx: VitroCardContext = host.ctx
-    private val header = MoreInfoStateHeader(ctx)
+    // Each run centred where GeckoView centres it (#2201: the state sat up to 0.68 px right at 1.5×), as the script's.
+    private val header = MoreInfoStateHeader(ctx, centerRuns = true)
     private val controls = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -110,6 +113,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
     private var boundState: EntityState? = null
     private var released = false
     private var pulse: ObjectAnimator? = null
+    private var cancelSwitchGesture: () -> Unit = {}
 
     init {
         orientation = VERTICAL
@@ -117,6 +121,9 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         // `.controls` (flex: 1): centred between the header and the div under it ([MoreInfoFlex]).
         MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        host.onResize {
+            controls.getChildAt(0)?.let { it.layoutParams = it.layoutParams.apply { height = host.controlHeightPx } }
+        }
         MoreInfoFlex.addGap(this)
         // `.controls:not(:last-child)`: the div after it is always there, so 24 px under the controls.
         addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
@@ -148,6 +155,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         // `_valueChanged`: `_isOn` moves at once, then the protected service; it goes back if that doesn't go out.
         fun requestToggle(on: Boolean) {
             val state = boundState ?: return
+            if (state.state == "unavailable") return
             isOn = on
             bindToggle()
             call(if (on) "lock" else "unlock") {
@@ -160,7 +168,16 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
             // `lock-service-called`: the Open button back to normal.
             setButtonState(ButtonState.NORMAL)
         }
+        toggle.isFocusable = true
+        VitroAccess.role(toggle, A11yRole.SWITCH) { isOn }
         toggle.onToggle = ::requestToggle
+        cancelSwitchGesture = installControlSwitchGestures(toggle, ctx.dp, vertical = true, reversed = true, tapToken = { isOn }, onSwipe = ::requestToggle)
+        installControlSwitchKeys(toggle, vertical = true, reversed = true, arrows = false, isChecked = { isOn }, onDirectional = ::requestToggle)
+        ActionGestures.guardTap(lockButton)
+        ActionGestures.guardTap(unlockButton)
+        ActionGestures.guardTap(jammedLock)
+        ActionGestures.guardTap(jammedUnlock)
+        ActionGestures.guardTap(openButton)
         lockButton.setOnGuardedClick { if (it.isEnabled) requestToggle(true) }
         unlockButton.setOnGuardedClick { if (it.isEnabled) requestToggle(false) }
         jammedUnlock.setOnGuardedClick { if (it.isEnabled) call("unlock") }
@@ -203,8 +220,8 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
             if (!current()) return
             val data = JSONObject().put("entity_id", entityId)
             if (code != null) data.put("code", code)
-            ctx.session.callServiceWithOutcome("lock", service, data, null) { outcome ->
-                if (outcome == ServiceCallOutcome.REFUSED) ctx.main.post { cancel() }
+            ctx.callServiceWithOutcome("lock", service, data, null) { outcome ->
+                if (outcome == ServiceCallOutcome.REFUSED) cancel()
             }
         }
         if ((s.attributes["code_format"] as? String).isNullOrEmpty()) {
@@ -235,9 +252,6 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         removeCallbacks(buttonReset)
     }
 
-    /** `45vh` uses the fullscreen viewport. Android can exclude the status bar from screenHeightDp. */
-    private fun controlHeightDp(): Float = (resources.displayMetrics.heightPixels / ctx.dp * 0.45f).coerceIn(200f, 320f)
-
     private fun build(s: EntityState) {
         val jammed = s.state == "jammed"
         val unknown = s.state == "unknown"
@@ -246,7 +260,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         if (key == built) return
         built = key
         controls.removeAllViews()
-        val h = ctx.px(controlHeightDp())
+        val h = host.controlHeightPx
         // `.controls > *:not(:last-child)`: 24 px between its children.
         fun add(v: View, lp: LayoutParams) {
             if (controls.childCount > 0) lp.topMargin = ctx.px(24f)
@@ -295,7 +309,9 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         // `stateValue`: locking or locked on top, unlocking or unlocked at the bottom.
         toggle.setIcons(stateIcon(s, if (s.state == "locking") "locking" else "locked"),
             stateIcon(s, if (s.state == "unlocking") "unlocking" else "unlocked"))
-        toggle.bind(isOn, color, color, s.state != "unavailable")
+        val enabled = s.state != "unavailable"
+        if (!enabled) cancelSwitchGesture()
+        toggle.bind(isOn, color, color, enabled)
         setPulse(when {
             s.state == "jammed" -> circle
             isOn && s.state == "locking" || !isOn && s.state == "unlocking" -> toggle.icon
@@ -337,8 +353,8 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
     /** `ha-state-icon` with a `stateValue`: the icon the lock would have in [state]. */
     private fun stateIcon(s: EntityState, state: String): String = MdiIcons.resolveIconName(null, s.copy(state = state))
 
-    private fun warningColor(): Int = ThemeResolver.parseColor(ctx.theme.vars["warning-color"]) ?: 0xFFFFA600.toInt()
-    private fun successColor(): Int = ThemeResolver.parseColor(ctx.theme.vars["success-color"]) ?: 0xFF43A047.toInt()
+    private fun warningColor(): Int = ctx.theme.color("warning-color")
+    private fun successColor(): Int = ctx.theme.color("success-color")
 
     private enum class ButtonState { NORMAL, CONFIRM, DONE }
 

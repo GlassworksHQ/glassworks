@@ -1,0 +1,34 @@
+{
+ "title": "gauge: money, with the currency before the number (#3661)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "gauge",
+  "entity": "sensor.electricity_cost",
+  "name": "Today",
+  "min": 0,
+  "max": 20
+ },
+ "fixture": {
+  "states": {
+   "sensor.electricity_cost": {
+    "state": "12.5",
+    "last_changed": "-40m",
+    "attributes": {
+     "state_class": "total",
+     "unit_of_measurement": "EUR",
+     "device_class": "monetary",
+     "friendly_name": "Electricity cost"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.electricity_cost",
+    "pl": "template",
+    "en": "Electricity cost"
+   }
+  ]
+ }
+}

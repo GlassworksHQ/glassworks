@@ -10,11 +10,17 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
+/** Why an admin's hold on a favorite (a cover's position, a light's color) opens HA's own dialog, for the log. */
+internal const val EDITS_FAVORITES = "favorites (edit mode)"
+
 /**
  * The sheet's body padding around a dialog's content ([MoreInfoSheet]). The History tab has its own (8 px over, 24
  * under, no sides), whatever the domain.
  */
 internal enum class MoreInfoPadding {
+    /** A camera's picture and controls occupy the full width. */
+    CAMERA,
+
     /** A control view of the sheet's own: 24 px sides, 8 px over and 24 under (4 and 12 on a compact panel). */
     CONTROL,
 
@@ -82,6 +88,18 @@ internal interface MoreInfoHost {
 
     val ctx: VitroCardContext
 
+    /** What the dialog follows until it closes, whichever of its views shows. */
+    val follows: MoreInfoFollows
+
+    /** The 45vh controls, limited to 200–320 CSS pixels, in device pixels. */
+    val controlHeightPx: Int
+
+    /** Space for controls between the body's left and right padding, in device pixels. */
+    val contentWidthPx: Int
+
+    /** Adjust mounted controls before the resized sheet measures them. Cleared with the body. */
+    fun onResize(resize: () -> Unit)
+
     /** A compact landscape wall panel (the S1 Plus is 480 dp tall): smaller controls, tighter gaps. */
     val compact: Boolean
 
@@ -100,6 +118,18 @@ internal interface MoreInfoHost {
 
     /** The scrolling body the dialog's views go in, a vertical [LinearLayout]. */
     val body: LinearLayout
+
+    /** Set the camera dialog's width and return the maximum picture height in device pixels. */
+    fun cameraBounds(aspect: Float, microphone: Boolean): Int
+
+    /** The camera dialog's width before the browser snaps its edges ([centeredWidthPx]), in device pixels; 0 when the sheet sets none. */
+    val dialogWidthPx: Float get() = 0f
+
+    /** `ha-adaptive-dialog`'s bottom sheet (a window at most 870 px wide or 500 px tall), not its dialog. */
+    val bottomSheet: Boolean get() = false
+
+    /** Expand the camera without detaching its surface. Back leaves fullscreen before closing the sheet. */
+    fun cameraFullscreen(exit: (() -> Unit)?)
 
     /**
      * The body fills the sheet's height while its content is shorter, so weighted views share what is left
@@ -124,6 +154,9 @@ internal interface MoreInfoHost {
 
     /** Closes the sheet. */
     fun dismiss()
+
+    /** False for a standalone sheet or a Clarity measurement of the native player. */
+    val canOpenFrontend: Boolean get() = false
 
     /** HA's own More Info dialog for [entityId] on its view [view] (`info`, `history`), in HA's frontend ([reason]). */
     fun inFrontend(entityId: String, view: String, reason: String)
@@ -202,4 +235,14 @@ internal data class MoreInfoControlShape(
             )
         }
     }
+}
+
+/**
+ * A [width] px box centered in [viewport] px, as the browser draws it: each edge snapped to its nearest pixel, not the
+ * width cut down. The camera's 500 px tall Talk dialog is 888.89 CSS px wide, 1333.33 at 1.5x: HA's spans
+ * 143.33..1476.67, so 1334 pixels, where a truncated width drew 1333 (#2880).
+ */
+internal fun centeredWidthPx(viewport: Int, width: Float): Int {
+    val start = (viewport - width) / 2f
+    return Math.round(start + width) - Math.round(start)
 }

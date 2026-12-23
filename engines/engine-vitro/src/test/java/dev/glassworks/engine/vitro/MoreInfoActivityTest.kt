@@ -12,11 +12,13 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.LogbookEntry
+import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -32,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -60,8 +63,11 @@ class MoreInfoActivityTest {
 
     @After fun tearDown() = HaDisplay.reset()
 
-    private fun context(store: EntityStore, admin: Boolean = false, components: List<String>? = null) = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+    private fun context(
+        store: EntityStore, admin: Boolean = false, components: List<String>? = null, fontScale: Float = 1f,
+    ) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale),
         resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         navigate = { navigated += it }, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         haConfig = { if (components == null) JSONObject() else JSONObject().put("components", JSONArray(components)) },
@@ -89,8 +95,10 @@ class MoreInfoActivityTest {
 
     private fun door(state: String = "off") = EntityState(DOOR, state, mapOf("device_class" to "door", "friendly_name" to "Front Door"))
 
-    private fun open(store: EntityStore, id: String, admin: Boolean = false, components: List<String>? = null): MoreInfoSheet {
-        val sheet = MoreInfoSheet(context(store, admin, components)) {}
+    private fun open(
+        store: EntityStore, id: String, admin: Boolean = false, components: List<String>? = null, fontScale: Float = 1f,
+    ): MoreInfoSheet {
+        val sheet = MoreInfoSheet(context(store, admin, components, fontScale)) {}
         sheet.inFrontend = { entity, view, reason -> handedOff += Triple(entity, view, reason) }
         activity.setContentView(sheet)
         sheet.show(id)
@@ -104,8 +112,10 @@ class MoreInfoActivityTest {
             extra.forEach { (k, v) -> put(k, v) }
         }
 
-    private fun message(vararg rows: JSONObject, partial: Boolean = true) =
-        JSONObject().put("events", JSONArray(rows.toList())).put("start_time", nowSec - 86_400).put("end_time", nowSec).apply {
+    private fun message(vararg rows: JSONObject, partial: Boolean = true) = message(rows.asList(), partial)
+
+    private fun message(rows: List<JSONObject>, partial: Boolean = true) =
+        JSONObject().put("events", JSONArray(rows)).put("start_time", nowSec - 86_400).put("end_time", nowSec).apply {
             if (partial) put("partial", true)
         }
 
@@ -159,6 +169,100 @@ class MoreInfoActivityTest {
         idle()
         assertTrue(texts(sheet).containsAll(listOf("History", "Activity")))
         assertEquals("light.desk", logbook().message().getJSONArray("entity_ids").getString(0))
+    }
+
+    @Test
+    fun theHistoryTabShowsBackButtonHidesHistoryAndReturnsOnBack() {
+        // #2338: HA's ha-more-info-dialog replaces Close with ha-icon-button-prev (back_to_info) and hides header
+        // action buttons (including History) when _currView === "history"; tapping Back or pressing KEYCODE_BACK
+        // returns to Controls without dismissing the sheet.
+        val light = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff"))
+        val sheet = open(store(light), light.entityId)
+        val body = all(sheet.surface).filterIsInstance<android.widget.ScrollView>().single().getChildAt(0)
+        val controlsPad = listOf(body.paddingLeft, body.paddingTop, body.paddingRight, body.paddingBottom)
+        val close = all(sheet).single { it.contentDescription == "Close" }
+        val history = sheet.historyTabButton
+        assertEquals(View.VISIBLE, history.visibility)
+        assertEquals("Close", close.contentDescription)
+
+        history.performClick()
+        idle()
+        assertTrue("sheet switched to history", sheet.isShowingHistory)
+        assertEquals("History button hidden on History tab", View.GONE, history.visibility)
+        assertEquals("Back to info", close.contentDescription)
+        assertFalse("sheet stays open on History tab", sheet.isDismissed)
+
+        // Calling performClick on the hidden History button does not toggle back to Controls.
+        history.performClick()
+        idle()
+        assertTrue("History button only opens History, never toggles back", sheet.isShowingHistory)
+        assertFalse("sheet stays open after redundant History click", sheet.isDismissed)
+
+        close.performClick()
+        idle()
+        assertFalse("tapping Back returns to Controls", sheet.isShowingHistory)
+        assertFalse("tapping Back does not dismiss sheet", sheet.isDismissed)
+        assertEquals("History button visible again on Controls", View.VISIBLE, history.visibility)
+        assertEquals("Close", close.contentDescription)
+        assertEquals("tapping Back restores Controls body padding", controlsPad, listOf(body.paddingLeft, body.paddingTop, body.paddingRight, body.paddingBottom))
+
+        // Pressing KEYCODE_BACK on History tab also returns to Controls without dismissing.
+        history.performClick()
+        idle()
+        assertTrue(sheet.isShowingHistory)
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+        idle()
+        assertFalse(sheet.isShowingHistory)
+        assertFalse(sheet.isDismissed)
+        assertEquals(View.VISIBLE, history.visibility)
+    }
+
+    @Test
+    fun escapeOnTheHistoryTabDismissesTheSheetWhileBackReturnsToControls() {
+        // In HA 20261125.1 the chevron calls _goBack (and Android Back mirrors it), while Escape closes the dialog.
+        val light = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff"))
+        val sheet = open(store(light), light.entityId)
+        val history = sheet.historyTabButton
+
+        history.performClick()
+        idle()
+        assertTrue("sheet switched to history", sheet.isShowingHistory)
+
+        // KEYCODE_BACK returns to Controls without dismissing.
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK))
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+        idle()
+        assertFalse("Back on History tab returns to Controls", sheet.isShowingHistory)
+        assertFalse("Back on History tab must not dismiss the sheet", sheet.isDismissed)
+
+        // KEYCODE_ESCAPE on History dismisses the sheet instead of returning to Controls.
+        history.performClick()
+        idle()
+        assertTrue("sheet switched back to history", sheet.isShowingHistory)
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ESCAPE))
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ESCAPE))
+        idle()
+        assertTrue("Escape on History tab must dismiss the sheet", sheet.isDismissed)
+    }
+
+    @Test
+    fun historyStreamErrorClearsSettledEmptySoAnErrorIsNeverTreatedAsLoaded() {
+        val light = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff"))
+        val sheet = open(store(light), light.entityId)
+        sheet.historyTabButton.performClick()
+        idle()
+        val historySub = subs.single { it.message().getString("type") == "history/stream" }
+        val historyView = all(sheet).filterIsInstance<MoreInfoHistoryView>().single()
+
+        // First response: empty history settles as settledEmpty = true.
+        historySub.onEvent(JSONObject().put("states", JSONObject().put("light.desk", JSONArray())), true)
+        idle()
+        assertTrue("empty history result settles as empty", historyView.settledEmpty)
+
+        // Subsequent stream error ("Unable to load history") must clear settledEmpty so VitroDump doesn't stop waiting.
+        historySub.onError(JSONObject().put("code", "timeout").put("message", "timed out"))
+        idle()
+        assertFalse("error after empty result must clear settledEmpty", historyView.settledEmpty)
     }
 
     @Test
@@ -254,7 +358,7 @@ class MoreInfoActivityTest {
     fun atMostAHundredRowsShow() {
         val sheet = open(store(door()), DOOR)
         val rows = (0 until 120).map { i -> row(DOOR, if (i % 2 == 0) "on" else "off", 80_000.0 - i * 600) }
-        logbook().onEvent(message(*rows.toTypedArray()), true)
+        logbook().onEvent(message(rows), true)
         idle()
         assertEquals(MoreInfoLogbookView.MAX_ENTRIES, sheet.activityView().rows.size)
     }
@@ -382,6 +486,32 @@ class MoreInfoActivityTest {
         assertTrue(sheet.activityView().rows.isEmpty())
     }
 
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun timeChipMinimumTracksALargerTheme() = checkTimeChip("24", 1.25f, 4.5f)
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun timeChipMinimumTracksASmallerTheme() = checkTimeChip("12", 0.75f, 6f)
+
+    private fun checkTimeChip(format: String, scale: Float, em: Float) {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(timeFormat = format), notify = false)
+            val sheet = open(store(door()), DOOR, fontScale = scale)
+            logbook().onEvent(message(row(DOOR, "on", 60.0)), true)
+            idle()
+            val entry = sheet.activityView().rows.single().first
+            val time = LogbookCardView.timeText(now - 60_000)
+            val chip = all(entry).filterIsInstance<TextView>().single { it.text.toString() == time }
+            assertEquals("minimum time width", Math.round(em * 12f * scale * 1.5f), chip.minWidth)
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
     // ---- Taps ----
 
     @Test
@@ -396,6 +526,37 @@ class MoreInfoActivityTest {
         row.performClick()
         assertEquals(DOOR, handedOff.single().first)
         assertEquals("info", handedOff.single().second)
+    }
+
+    @Test @Config(qualifiers = "w400dp-h720dp-port-mdpi")
+    fun growingTheHistoryTabCapsActivityWithoutResubscribing() = checkActivityResize(400, 720)
+
+    @Test @Config(qualifiers = "w720dp-h800dp-port-mdpi")
+    fun shrinkingTheHistoryTabUncapsActivityWithoutResubscribing() = checkActivityResize(720, 400)
+
+    private fun checkActivityResize(start: Int, end: Int) {
+        val light = EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("onoff")))
+        val sheet = open(store(light), light.entityId)
+        sheet.historyTabButton.performClick()
+        idle()
+        val feed = logbook()
+        feed.onEvent(message(List(10) { row(light.entityId, if (it % 2 == 0) "on" else "off", 60.0 + it) }), true)
+        idle()
+        val scroll = all(sheet.activityView()).filterIsInstance<android.widget.ScrollView>().single()
+        fun check(width: Int, height: Int) {
+            sheet.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, width, height)
+            val capped = width > 450 && height > 500
+            if (capped) assertEquals(250, scroll.height) else assertTrue("height was ${scroll.height}", scroll.height > 250)
+            assertEquals(capped, scroll.isVerticalScrollBarEnabled)
+            assertTrue(feed === logbook() && !feed.closed)
+        }
+        check(start, 800)
+        check(end, 800)
+        check(720, 500)
+        check(720, 501)
+        check(450, 800)
     }
 
     @Test

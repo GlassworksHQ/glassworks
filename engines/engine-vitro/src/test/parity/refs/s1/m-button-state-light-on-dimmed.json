@@ -2,8 +2,10 @@
  "case": "m-button-state-light-on-dimmed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0b7fd61ffd739a1de57ba28b7e0a51aa6439d2836f8990a332a401d9478547f8",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "b4377c358bc8fc226573150cf9d5547ff51809e5cf613e33dd8221a5105aecca",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -51,7 +53,7 @@
    "text": "On",
    "x": 115.19,
    "y": 105.38,
-   "w": 15.63,
+   "w": 15.61,
    "h": 15,
    "size": 12.6,
    "weight": 400,
@@ -155,5 +157,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

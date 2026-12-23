@@ -2,8 +2,10 @@
  "case": "m-mushroom-entity-person-home",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "93b344bf7fd8150bd2da960742f326f7ba4638416c0eaa605ec07a6d9d2ce0f9",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "a9225d703472ce13d4b05971a5c4c9ab5ceb45ee9414bda0c7c63625c71f84a6",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -112,5 +114,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

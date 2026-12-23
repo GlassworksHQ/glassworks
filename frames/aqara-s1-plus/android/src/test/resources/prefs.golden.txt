@@ -10,6 +10,9 @@ kiosk|assist_look|String|null
 kiosk|auto_brightness|Boolean|true
 kiosk|base_backend|String|"auto"
 kiosk|base_layout|String|""
+kiosk|base_relay_name_1|String|null
+kiosk|base_relay_name_2|String|null
+kiosk|base_relay_name_3|String|null
 kiosk|base_transport|String|""
 kiosk|block_aqara_cloud|Boolean|true
 kiosk|bluetooth_proxy_adapter_mac|String|null
@@ -24,6 +27,7 @@ kiosk|camera_use|String|null
 kiosk|corner_hint_armed|Boolean|false
 kiosk|corner_hint_checked|Boolean|false
 kiosk|corner_hint_done|Boolean|false
+kiosk|custom_word|String|null
 kiosk|dashboards|String|""
 kiosk|device_mac|String|""
 kiosk|diagnostics_enabled|Boolean|true
@@ -61,8 +65,12 @@ kiosk|radio_ha_ipv6|String|null
 kiosk|radio_mode|String|null
 kiosk|radio_zigbee_stack|String|null
 kiosk|remote_debug|Boolean|BuildConfig.DEBUG
+kiosk|return_to_dashboard_on_idle|Boolean|true
 kiosk|screen_mode|String|"always"
+kiosk|screen_off_by_request|Boolean|false
 kiosk|screen_rotation|String|null
+kiosk|screensaver|String|""
+kiosk|screensaver_sec|Int|60
 kiosk|secure_hosts|String|""
 kiosk|sendspin_enabled|Boolean|true
 kiosk|sendspin_flac|Boolean|true
@@ -78,6 +86,8 @@ kiosk|speaker_muted|Boolean|false
 kiosk|speaker_volume|-|-
 kiosk|time_zone_enabled|Boolean|true
 kiosk|time_zone_kept|String|""
+kiosk|timer_sound|Boolean|true
+kiosk|timer_sound_url|String|null
 kiosk|update_channel|String|null
 kiosk|url|String|null
 kiosk|vitro_crash_strikes|Int|0
@@ -96,6 +106,7 @@ kiosk|wake_cutoff|Float|0.97
 kiosk|wake_model|String|"hey_jarvis_v0.1.tflite"
 kiosk|wake_on_approach|Boolean|true
 kiosk|wake_sound|Boolean|true
+kiosk|wake_sound_url|String|null
 kiosk|wake_threshold|Float|0.5
 kiosk|wake_word|String|null
 kiosk|wall_base_enabled|Boolean|true
@@ -110,6 +121,7 @@ sendspin|output_delay_ms|Int|0
 sendspin|pairing_psk|String|null
 sendspin|records|String|null
 sendspin|volume|Int|60
+setup|dashboard_answered|Boolean|false
 setup|this_device_answered|Boolean|false
 setup|this_device_migrated|Boolean|false
 timers|anchor|String|null

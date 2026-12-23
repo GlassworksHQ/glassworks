@@ -3,6 +3,7 @@ import { clarityFor, vitroFor } from "./clarity";
 import { SOURCES } from "./docs/sources";
 import { KILN, frames, installLink } from "./frames";
 import libraries from "./libraries.json";
+import { shardLine, shards } from "./shards";
 import { links, panes, SITE } from "./site";
 import { NATIVE_CORE_CARDS, NATIVE_HACS_CARDS } from "./vitroPage";
 
@@ -29,6 +30,8 @@ export function buildLlmsTxt(): string {
     return `- [${p.name}](${SITE}/panes/${p.id}) (${STAGE_TEXT[p.status]}${scope}): ${p.does} Needs ${p.needs}.`;
   });
 
+  const shardLines = shards.map((s) => `- [${s.name}](${SITE}/shards/${s.id}) (${s.version}, Android ${s.android}+): ${shardLine("en", s.id)}`);
+
   // A library listed before its README lands (its banner comes first) has no docs page yet: no link until it does.
   const docUrls = new Set(SOURCES.map((s) => s.url));
   const libLines = libraries.map((lib) => {
@@ -45,6 +48,7 @@ export function buildLlmsTxt(): string {
 
 - Website: ${SITE}
 - Browser installer (Kiln): ${KILN}
+- Google Play closed beta (Android 8+): https://groups.google.com/g/glassworks-testers (opt-in: https://play.google.com/apps/testing/dev.glassworks.play, store: https://play.google.com/store/apps/details?id=dev.glassworks.play)
 - GitHub repository: ${links.s1}
 - Discord: ${links.discord}
 
@@ -61,12 +65,13 @@ export function buildLlmsTxt(): string {
 
 - **Clean-room WebUSB hardware unlock (Kiln):** Browser-based Allwinner FEL, fastboot, OPFS-backed ext4/sparse editing, Rust/WASM Android boot patching, and in-browser DEX 035 patching—with stock partition backups, write verification, and a guided path back to stock (including Aqara S1 Plus unlocked from scratch and lululemon Studio Mirror stock-in-place with a byte-exact restore point).
 - **Zero HA plugins & native updates:** Each panel joins Home Assistant as one native ESPHome device and updates itself under Home Assistant's *Settings → Updates*.
+- **Feature parity without bloat (as of 1.2.0):** Native Lovelace rendering (**Vitro**, beta), on-device **microWakeWord** (plus custom model URLs), **Sendspin**, **AirPlay**, **Video/FCast**, **Manage** multi-panel settings copy, **Bluetooth proxy**, **camera motion presence**, **8 draft UI languages**, and opt-in **Shards (beta)** for **Photos** (Immich + HA media) and **Intercom** (encrypted panel-to-panel voice + SIP door stations with inbound H.264 video). Intentionally excluded: companion servers, user profiles/face recognition, and in-app dashboard editors.
 - **True OSI open source:** MPL-2.0 file-level core + ${libraries.length} standalone MIT libraries published on Maven Central and npm.
 - **Honest benchmarks:** Measured frames publish raw Clarity summaries and honest grades computed at build time (including a D for our own flagship Aqara S1 Plus).
 
-## Vitro (Labs)
+## Vitro (Beta)
 
-- [Vitro](${SITE}/vitro): Optional native Android renderer for the Home Assistant dashboard you already have, off by default under *Settings → Labs → Vitro renderer*. No browser process, nothing installed in Home Assistant, no dashboard rebuilding. Tier 1 draws ${NATIVE_CORE_CARDS.length} built-in Home Assistant cards and the Home overview natively, Tier 2 draws ${NATIVE_HACS_CARDS.length} popular HACS cards natively, and Tier 3 runs any other custom card in an isolated GeckoView island on 127.0.0.1.
+- [Vitro](${SITE}/vitro): Optional native Android renderer for the Home Assistant dashboard you already have, off by default under *Settings → Home Assistant & dashboard → Vitro (Beta)*. No browser process, nothing installed in Home Assistant, no dashboard rebuilding. Tier 1 draws ${NATIVE_CORE_CARDS.length} built-in Home Assistant cards and the Home overview natively, Tier 2 draws ${NATIVE_HACS_CARDS.length} popular HACS cards natively, and Tier 3 runs any other custom card in an isolated GeckoView island on 127.0.0.1.
 - [Try Vitro](${SITE}/docs/vitro): Install, turn it on, and turn it back off.
 - [Vitro compatibility checker](${SITE}/vitro#vitro-check): Paste Lovelace YAML or JSON, checked 100% in the browser; the rules are machine-readable at ${SITE}/vitro-compat.json.
 
@@ -78,6 +83,12 @@ ${frameLines.join("\n")}
 
 ${paneLines.join("\n")}
 
+## Shards (optional add-ons, beta)
+
+A shard is a signed add-on an owner installs on the panel, never in Home Assistant. Overview: ${SITE}/shards. The SDK is a developer preview: ${SITE}/docs/shards.
+
+${shardLines.join("\n")}
+
 ## Standalone MIT Libraries
 
 ${libLines.join("\n")}
@@ -88,7 +99,10 @@ ${libLines.join("\n")}
 - [The Manage page](${SITE}/docs/manage)
 - [Voice and Timers](${SITE}/docs/voice-and-timers)
 - [Music Assistant (Sendspin)](${SITE}/docs/sendspin)
+- [AirPlay](${SITE}/docs/airplay)
+- [Video & casting](${SITE}/docs/video)
 - [Notifications](${SITE}/docs/notifications)
+- [Blueprints](${SITE}/docs/blueprints)
 - [ESPHome & Automations](${SITE}/docs/esphome)
 - [Updates](${SITE}/docs/updates)
 - [Writing a frame](${SITE}/docs/frames)
@@ -98,8 +112,8 @@ ${libLines.join("\n")}
 
 ## Roadmap
 
-- **1.1 — Vitro** (https://github.com/GlassworksHQ/glassworks/issues/790): Native Kotlin/Android renderer for your existing Home Assistant Lovelace dashboard (*Settings → Labs*) with zero browser process for native core/HACS cards, automatic loopback GeckoView micro-islands for unsupported custom cards, and a pixel-parity CI harness (2,500+ cases on 12 Android CI shards). See ${SITE}/vitro.
-- **1.2 — Shards & third-party Vitro cards** (https://github.com/GlassworksHQ/glassworks/issues/940): Versioned MIT plugin SDK for opt-in screensavers, photo frames, custom voice skins, intercom, and third-party native Vitro cards without bloating Core.
-- **1.3 — Shard marketplace** (https://github.com/GlassworksHQ/glassworks/issues/941): Open, auditable Manage-page catalog with SHA-256 verification and crash-sentinel rollback.
+- **1.1 (shipped) - Vitro (beta)** (https://github.com/GlassworksHQ/glassworks/issues/790): Native Kotlin/Android renderer for your existing Home Assistant Lovelace dashboard with zero browser process for native core/HACS cards, automatic loopback GeckoView micro-islands for unsupported custom cards, and a pixel-parity CI harness (4,400+ corpus cases). See ${SITE}/vitro.
+- **1.2 (shipped) - Shards (beta)** (https://github.com/GlassworksHQ/glassworks/issues/940): Signed, opt-in add-ons starting with Photos (Immich + HA media) and Intercom (panel-to-panel + SIP door stations), custom microWakeWord models, 8 draft UI languages, and Vitro setup selection. SDK is a developer preview; third-party native Vitro cards remain deferred.
+- **Next - Shard marketplace** (https://github.com/GlassworksHQ/glassworks/issues/941): Open, auditable Manage-page catalog with SHA-256 verification and crash-sentinel rollback.
 `;
 }

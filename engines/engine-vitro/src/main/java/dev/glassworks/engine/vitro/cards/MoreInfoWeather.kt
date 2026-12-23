@@ -5,11 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import android.graphics.Shader
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -17,23 +13,23 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
-import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
-import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.directionMark
+import dev.glassworks.engine.vitro.ui.hebrewLine
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -63,6 +59,12 @@ internal object MoreInfoWeatherPresenter : MoreInfoPresenter {
  * the tabs for the forecast types it supports (more than one), the forecast it subscribes to
  * (`weather/subscribe_forecast`), grouped by day (a day's header over hourly and twice-daily entries), in a row that
  * scrolls sideways and fades at its ends; and the attribution.
+ *
+ * In a right-to-left language HA's flex rows run from the right (#3086): the picture at the right, the state beside it
+ * and the temperature at the left, each attribute row's icon and name at the right and its value at the left, the
+ * first tab at the right, and the forecast from the right, scrolled to its right end. The temperature, the line under
+ * it and the values keep HA's `direction: ltr`. Android lays every view out left to right on a panel, so these read
+ * the page's direction ([pageRtl]), never the view's.
  */
 internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private val entityId: String) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
@@ -81,7 +83,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
     private val section = text(16.8f, theme.primaryTextColor).apply { text = "${HaText.ui("ui.card.weather.forecast")}:" }
     private val tabs = WeatherTabs()
     private val forecastRow = ForecastRow()
-    private val forecastBox = FadeBox()
+    private val forecastBox = ForecastFadeBox(ctx.context).apply(SliderAccess::lockSheet)
     private val attribution = text(14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
 
     private var state: EntityState? = null
@@ -98,17 +100,28 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         addView(header, LayoutParams(MATCH_PARENT, ctx.px(64f)).apply { bottomMargin = ctx.px(16f) })
         addView(rows, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // .section: 16 px over, 8 under, 1.2 em.
-        addView(section, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f); bottomMargin = ctx.px(8f) })
+        addView(section, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            topMargin = ctx.px(16f)
+            bottomMargin = ctx.px(8f)
+            gravity = if (pageRtl(this@MoreInfoWeatherView)) Gravity.RIGHT else Gravity.LEFT
+        })
         addView(tabs, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         forecastBox.addView(forecastRow)
         addView(forecastBox, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // .attribution: centred, 16 px under the forecast.
         addView(attribution, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
-        listOf(timeAgo, section, attribution).forEach(::normalLine)
+        normalLine(attribution)
+        normalLineBox(section)
+        normalLineBox(timeAgo)
     }
 
+    /**
+     * A text of the dialog. Android grows a line for a fallback font's glyphs by its own rounding: here a line keeps its
+     * own font's height (#3033), and a `line-height: normal` one with Hebrew in it takes GeckoView's box ([normalLineBox]).
+     */
     private fun text(size: Float, color: Int, ellipsize: Boolean = false, weight: Int = Inter.REGULAR): TextView =
         cssText(ctx, size, color, weight).apply {
+            ownFontLineHeight()
             if (ellipsize) {
                 maxLines = 1
                 this.ellipsize = TextUtils.TruncateAt.END
@@ -122,19 +135,33 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL
     }
 
-    /** GeckoView's `line-height: normal` ([CssLineBoxSpan.normalLine]) on every line of [tv]'s text (set before). */
+    /**
+     * GeckoView's `line-height: normal` ([CssLineBoxSpan.normalLine]) on every line of [tv]'s text (set before). A line
+     * with Hebrew in it is as tall as GeckoView makes it, the taller of its faces' ascents and descents ([hebrewLine]):
+     * a Hebrew tab, "תחזית:" or day 1 to 1.5 px taller than Roboto's (#3086).
+     */
     private fun normalLineBox(tv: TextView) {
         val fm = tv.paint.fontMetrics
-        val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
+        val (roboto, robotoAbove) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
         if (tv.text.isEmpty()) {
-            tv.minHeight = line.toInt()
+            tv.minHeight = roboto.toInt()
             tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL
             return
         }
+        val hebrew = hebrewLine(tv.text, tv.textSize)
+        val above = if (hebrew == null) robotoAbove else maxOf(robotoAbove, hebrew[0].toFloat())
+        val line = if (hebrew == null) roboto else above + maxOf(roboto - robotoAbove, hebrew[1].toFloat())
         val text = android.text.SpannableString(tv.text)
         text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         tv.text = text
     }
+
+    /**
+     * [text] as a left-to-right paragraph in [tv], for HA's `direction: ltr` (the values, `.attribute` and
+     * `.attribution`): behind a left-to-right mark (U+200E) when its first strong letter is right to left, as in
+     * "1,013 הקטופסקל", which Android would otherwise order from the right.
+     */
+    private fun ltr(tv: TextView, text: String): String = directionMark(tv, rtl = false, text = text)?.let { "$it$text" } ?: text
 
     private fun lineHeight(tv: TextView, css: Float) {
         tv.minHeight = (css * ctx.dp).roundToInt()
@@ -243,7 +270,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         val type = forecastType
         forecastRow.bind(forecastNow(), hourly = type == "hourly", dayNight = type == "twice_daily")
         val credit = s?.attributes?.get("attribution")?.toString()?.takeIf { it.isNotEmpty() }
-        attribution.text = credit.orEmpty()
+        attribution.text = ltr(attribution, credit.orEmpty())
         attribution.visibility = if (credit == null) GONE else VISIBLE
         header.requestLayout()
     }
@@ -252,7 +279,12 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         // On the card's guarded handler, not the view's (#1826): a tick that throws is contained, not the app's.
         ctx.main.removeCallbacks(tick)
         val s = state
-        timeAgo.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
+        val ago = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
+        if (timeAgo.text.toString() != ago) {
+            timeAgo.text = ago
+            // `.time-ago`'s `line-height: normal`: a Hebrew one is taller, and centres `.info` higher (#3086).
+            normalLineBox(timeAgo)
+        }
         if (isAttachedToWindow) ctx.main.postDelayed(tick, 60_000L)
     }
 
@@ -267,9 +299,9 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             return
         }
         val fc = forecastNow().orEmpty()
-        val (high, low) = WeatherCardView.extrema(fc, ctx.now(), HaRelease.has(HaChange.WEATHER_EXTREMA, config))
+        val (high, low) = WeatherCardView.extrema(fc, ctx.now())
         if (high != null || low != null) {
-            attrText.text = listOfNotNull(high, low).joinToString(" / ") { HaStateDisplay.attributeValue(s, "temperature", it, config) }
+            attrText.text = ltr(attrText, listOfNotNull(high, low).joinToString(" / ") { HaStateDisplay.attributeValue(s, "temperature", it, config) })
             return
         }
         val precipitation = fc.firstOrNull()?.precipitation
@@ -284,21 +316,28 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         }
         attrIcon.setIcon(if (attribute == "precipitation") "mdi:weather-rainy" else "mdi:water-percent", theme.stateIconColor)
         attrIcon.visibility = VISIBLE
-        attrText.text = HaStateDisplay.attributeValue(s, attribute, Math.round(value * 10) / 10.0, config)
+        attrText.text = ltr(attrText, HaStateDisplay.attributeValue(s, attribute, Math.round(value * 10) / 10.0, config))
     }
 
     /** The air pressure, humidity, wind and visibility rows the entity has values for. */
     private fun bindRows(s: EntityState?, config: org.json.JSONObject) {
         rows.removeAllViews()
         if (s == null) return
+        // `.flex`: the icon 8 px in from the start (`margin-inline-start`), the name 24 px past it, the value at the end.
+        val rtl = pageRtl(rows)
+        val start = if (rtl) Gravity.RIGHT else Gravity.LEFT
+        val end = if (rtl) Gravity.LEFT else Gravity.RIGHT
+        fun inset(px: Int) = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL or start).apply {
+            if (rtl) rightMargin = px else leftMargin = px
+        }
         fun row(iconName: String, labelKey: String, value: String) {
             val r = FrameLayout(ctx.context)
             val i = MdiIconView(ctx.context).apply { setIcon(iconName, theme.stateIconColor) }
-            r.addView(i, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER_VERTICAL).apply { marginStart = ctx.px(8f) })
+            r.addView(i, inset(ctx.px(8f)).apply { width = ctx.px(24f); height = ctx.px(24f) })
             val name = text(14f, theme.primaryTextColor, ellipsize = true).apply { text = HaText.ui(labelKey) }
-            r.addView(name, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL).apply { marginStart = ctx.px(56f) })
-            val v = text(14f, theme.primaryTextColor).apply { text = value; maxLines = 1 }
-            r.addView(v, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END))
+            r.addView(name, inset(ctx.px(56f)))
+            val v = text(14f, theme.primaryTextColor).apply { text = ltr(this, value); maxLines = 1 }
+            r.addView(v, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL or end))
             rows.addView(r, LayoutParams(MATCH_PARENT, ctx.px(32f)))
         }
         fun present(key: String) = s.attributes[key].let { it != null && it != org.json.JSONObject.NULL }
@@ -354,27 +393,41 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val w = r - l
             val h = b - t
-            icon.layout(0, 0, icon.measuredWidth, icon.measuredHeight)
-            stateIcon.layout(0, 0, stateIcon.measuredWidth, stateIcon.measuredHeight)
+            // `.content` runs from the right in RTL: the picture at the right edge, `.info` from 80 px in on its left.
+            val rtl = pageRtl(this)
+            val px = if (rtl) w - icon.measuredWidth else 0
+            icon.layout(px, 0, px + icon.measuredWidth, icon.measuredHeight)
+            val sx = if (rtl) w - stateIcon.measuredWidth else 0
+            stateIcon.layout(sx, 0, sx + stateIcon.measuredWidth, stateIcon.measuredHeight)
             // .info, centred on the picture: the taller of its two columns.
             val leftH = stateText.measuredHeight + timeAgo.measuredHeight
             val rightH = (if (temp.visibility == VISIBLE) temp.measuredHeight else 0) + attrText.measuredHeight
             val top = (h - max(leftH, rightH)) / 2
-            val x = ctx.px(80f)
-            stateText.layout(x, top, x + stateText.measuredWidth, top + stateText.measuredHeight)
-            timeAgo.layout(x, top + stateText.measuredHeight, x + timeAgo.measuredWidth, top + stateText.measuredHeight + timeAgo.measuredHeight)
+            // .name-state: its texts start 80 px in, so in RTL they end 80 px from the right.
+            fun info(v: View, y: Int) {
+                val x = if (rtl) w - ctx.px(80f) - v.measuredWidth else ctx.px(80f)
+                v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
+            }
+            info(stateText, top)
+            info(timeAgo, top + stateText.measuredHeight)
             var y = top
             if (temp.visibility == VISIBLE) {
-                // The number and its no-break space end 24 px in; the unit (24 px, 1 px down) hangs past them.
-                val end = w - ctx.px(24f)
+                // The number and its no-break space end 24 px in; the unit (24 px, 1 px down) hangs past them. In RTL
+                // `.temp-attribute` is at the left and `text-align: var(--float-end)` is left: the number starts at the
+                // left edge (`.temp` keeps `direction: ltr` and its physical `margin-right`), the unit after it.
+                val end = if (rtl) temp.measuredWidth else w - ctx.px(24f)
                 temp.layout(end - temp.measuredWidth, y, end, y + temp.measuredHeight)
                 val uTop = y + ctx.px(1f)
                 tempUnit.layout(end, uTop, end + tempUnit.measuredWidth, uTop + tempUnit.measuredHeight)
                 y += temp.measuredHeight
             }
-            attrText.layout(w - attrText.measuredWidth, y, w, y + attrText.measuredHeight)
+            // `.attribute` (`direction: ltr`): its icon (8 px `margin-inline-start`) and text, against the right edge, or
+            // in RTL the left one.
+            val iconSlot = if (attrIcon.visibility == VISIBLE) ctx.px(32f) else 0
+            val ax = if (rtl) iconSlot else w - attrText.measuredWidth
+            attrText.layout(ax, y, ax + attrText.measuredWidth, y + attrText.measuredHeight)
             if (attrIcon.visibility == VISIBLE) {
-                val ix = w - attrText.measuredWidth - ctx.px(24f)
+                val ix = ax - ctx.px(24f)
                 val iy = y + (attrText.measuredHeight - attrIcon.measuredHeight) / 2
                 attrIcon.layout(ix, iy, ix + attrIcon.measuredWidth, iy + attrIcon.measuredHeight)
             }
@@ -391,15 +444,20 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
 
         init {
             orientation = HORIZONTAL
+            // ha-tab-group's nav is a flex row: in RTL the first tab is at the right. Android's row stays left to right.
+            layoutDirection = LAYOUT_DIRECTION_LTR
             setWillNotDraw(false)
         }
+
+        /** The tab for [type], wherever the row put it. */
+        fun tab(type: String): View? = (0 until childCount).map(::getChildAt).firstOrNull { it.tag == type }
 
         fun bind(types: List<String>, current: String?) {
             selected = current
             if (types != shown) {
                 shown = types
                 removeAllViews()
-                for (t in types) {
+                for (t in if (pageRtl(this)) types.asReversed() else types) {
                     val tab = cssText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply {
                         text = HaText.ui(
                             when (t) {
@@ -450,35 +508,6 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         }
     }
 
-    /** `.forecast`'s `mask-image`: transparent at its ends, opaque from 5 % to 94 % of its width. */
-    private inner class FadeBox : HorizontalScrollView(ctx.context) {
-        private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
-        private var maskWidth = 0
-
-        init {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = OVER_SCROLL_NEVER
-        }
-
-        override fun draw(canvas: Canvas) {
-            val w = width.toFloat()
-            if (w <= 0f) return super.draw(canvas)
-            val sx = scrollX.toFloat()
-            val layer = canvas.saveLayer(sx, 0f, sx + w, height.toFloat(), null)
-            super.draw(canvas)
-            if (maskWidth != width) {
-                maskWidth = width
-                mask.shader = LinearGradient(0f, 0f, w, 0f, intArrayOf(0, -0x1000000, -0x1000000, 0),
-                    floatArrayOf(0f, 0.05f, 0.94f, 1f), Shader.TileMode.CLAMP)
-            }
-            canvas.save()
-            canvas.translate(sx, 0f)
-            canvas.drawRect(0f, 0f, w, height.toFloat(), mask)
-            canvas.restore()
-            canvas.restoreToCount(layer)
-        }
-    }
-
     // ---- the forecast: day groups in a flex row, each its items ----
 
     private inner class ForecastRow : ViewGroup(ctx.context) {
@@ -501,8 +530,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 val ms = EntityStore.parseIsoEpochSeconds(day.datetime)?.let { (it * 1000).toLong() }
                 label.text = when {
                     ms == null -> ""
-                    // Replace ICU's narrow no-break space (U+202F) with a normal space so "1:00 PM" breaks between time and meridiem as HA does.
-                    hourly -> HaFormat.formatTime(ms).replace('\u202F', ' ')
+                    hourly -> HaFormat.formatTime(ms)
                     dayNight -> HaText.ui(if (day.isDaytime != false) "ui.card.weather.day" else "ui.card.weather.night")
                     else -> HaFormat.formatDateWeekdayShort(ms)
                 }
@@ -559,7 +587,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 val header = if (!showHeader) null else text(14f, theme.primaryTextColor, weight = headerWeight).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     text = EntityStore.parseIsoEpochSeconds(days[0].datetime)?.let { HaFormat.formatDateWeekdayShort((it * 1000).toLong()) }.orEmpty()
-                    normalLine(this)
+                    normalLineBox(this)
                     addView(this)
                 }
                 Group(header, days.filter { it.temperature != null || it.templow != null }.map { Item(it, showHeader, hourly, dayNight) })
@@ -643,6 +671,14 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 it.layout(x, y, x + it.measuredWidth, y + it.measuredHeight)
                 return
             }
+            // In RTL `.forecast` and each day's `.forecast-day-content` run from the right, and a day's header sits at
+            // its column's start: the left-to-right layout, mirrored across the row.
+            val rtl = pageRtl(this)
+            val rowW = r - l
+            fun View.place(x: Int, y: Int, w: Int, h: Int) {
+                val left = if (rtl) rowW - x - w else x
+                layout(left, y, left + w, y + h)
+            }
             val box = (parent as? View)?.width ?: (r - l)
             val avail = box - 2 * pad
             // justify-content: space-around while the days fit; they start at the edge once they overflow.
@@ -653,8 +689,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 var y = pad
                 g.header?.let { h ->
                     // .forecast-day-header: 40 px, 12 px in.
-                    val hx = x.roundToInt() + ctx.px(12f)
-                    h.layout(hx, y, hx + h.measuredWidth, y + h.measuredHeight)
+                    h.place(x.roundToInt() + ctx.px(12f), y, h.measuredWidth, h.measuredHeight)
                     y += h.measuredHeight + ctx.px(4f)
                 }
                 var ix = x.roundToInt()
@@ -662,18 +697,17 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                     val cx = ix + ctx.px(12f)
                     val cw = item.width - ctx.px(24f)
                     var iy = y
-                    item.label.layout(cx, iy, cx + cw, iy + item.label.measuredHeight)
+                    item.label.place(cx, iy, cw, item.label.measuredHeight)
                     iy += item.label.measuredHeight
                     item.picture?.let { p ->
                         iy += ctx.px(4f)
-                        val px = cx + (cw - p.measuredWidth) / 2
-                        p.layout(px, iy, px + p.measuredWidth, iy + p.measuredHeight)
+                        p.place(cx + (cw - p.measuredWidth) / 2, iy, p.measuredWidth, p.measuredHeight)
                         iy += p.measuredHeight + ctx.px(4f)
                     }
                     iy += ctx.px(4f)
-                    item.temp.layout(cx, iy, cx + cw, iy + item.temp.measuredHeight)
+                    item.temp.place(cx, iy, cw, item.temp.measuredHeight)
                     iy += item.temp.measuredHeight + ctx.px(4f)
-                    item.low?.let { lo -> lo.layout(cx, iy, cx + cw, iy + lo.measuredHeight) }
+                    item.low?.let { lo -> lo.place(cx, iy, cw, lo.measuredHeight) }
                     ix += item.width
                 }
                 x += g.width + gap
@@ -694,7 +728,8 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
     internal val secondaryText: String get() = attrText.text.toString()
     internal val temperatureText: String get() = temp.text.toString().trim() + " " + tempUnit.text
     internal val tabCount: Int get() = if (tabs.visibility == VISIBLE) tabs.childCount else 0
-    internal fun selectTab(index: Int) = tabs.getChildAt(index).performClick()
+    /** Taps the tab of the [index]th forecast type (HA's order), wherever the row put it. */
+    internal fun selectTab(index: Int) = tabs.tab(supportedForecasts(state)[index])!!.performClick()
     internal val shownType: String? get() = forecastType
 
     companion object {

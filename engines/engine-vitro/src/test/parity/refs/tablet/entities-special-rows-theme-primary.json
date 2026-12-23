@@ -2,8 +2,9 @@
  "case": "entities-special-rows-theme-primary",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "79ac89912260da8065f93d4c22f601f194522ab8eaf727062aa95fd781e49395",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "a8750d8a46edcd395e919e5e2b3f433c067bd4e780c41e511149eb91ea12f401",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Rows",
    "x": 17,
    "y": 20,
-   "w": 57.73,
+   "w": 57.72,
    "h": 29,
    "size": 24,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Go",
-   "x": 1191.06,
+   "x": 1191.08,
    "y": 125.05,
-   "w": 18.94,
+   "w": 18.92,
    "h": 17,
    "size": 14,
    "weight": 500,
@@ -316,5 +317,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

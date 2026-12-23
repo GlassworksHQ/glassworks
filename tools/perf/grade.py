@@ -44,6 +44,8 @@ SCROLL_LEVELS = RULES["scroll_levels"]
 # Live updates too: good when 95% of changes reach the screen within 150 ms, fluid within 250 ms; premium adds
 # the 60 fps bar on the frames that had a change to draw. Not tap's 100 ms: a live change answers no one's
 # touch on the panel (Clarity v1, docs/perf.md "Why live updates aren't held to 100 ms").
+# A sensor's new number has a bar of its own (rubric 3, 300 and 400 ms): Vitro draws those that come close together in
+# one frame (docs/perf.md "A sensor's number may take longer"). A run that doesn't time them apart is held to the first.
 UPDATE_LEVELS = RULES["update_levels"]
 BELOW = RULES["below"]
 CAMERA_LEVELS = RULES["camera_levels"]
@@ -134,15 +136,23 @@ def scroll_level(stats):
     return BELOW
 
 
+def update_bars(run, lv):
+    """What a level holds one run's changes to: [(p95 ms, the most it may be)], sensors' numbers apart from what
+    switches when the run times them so (rubric 3), else all of them together."""
+    apart = [(run.get(k), lv[bar]) for k, bar in (("numbers_p95_ms", "numbers_p95_max_ms"), ("switches_p95_ms", "latency_p95_max_ms"))
+             if run.get(k) is not None]
+    return apart or [(run["latency_p95_ms"], lv["latency_p95_max_ms"])]
+
+
 def update_level(run):
-    """One run's live-updates level from its change-to-screen p95 (and, for premium, the frames that
+    """One run's live-updates level from its change-to-screen p95s (and, for premium, the frames that
     had a change to draw), or "slow"; None when it wasn't measured."""
     if failed_run(run):
         return BELOW
     if not run or not run.get("latency_n") or run.get("latency_p95_ms") is None:
         return None
     for lv in UPDATE_LEVELS:
-        if run["latency_p95_ms"] > lv["latency_p95_max_ms"]:
+        if any(ms > most for ms, most in update_bars(run, lv)):
             continue
         if "frames_band" in lv and frame_band(run.get("frames")) not in lv["frames_band"]:
             continue
@@ -184,7 +194,7 @@ def camera_level_why(run):
     """(level, why): camera_level, and when the level is open (None, measured), which bar couldn't be
     settled: OPEN_STALLS_NA, OPEN_GOOD_GAP or OPEN_FLUID_TOTAL. why is None otherwise. grade.ts gives
     the same levels; the reasons are the report's."""
-    if not run:
+    if not run or run.get("occluded"):
         return None, None
     if failed_run(run):
         return BELOW, None

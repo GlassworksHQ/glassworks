@@ -49,7 +49,7 @@ object MdiIcons {
 
     /**
      * Parsed glyphs by name, least recently drawn first. Only names that have a glyph of their own: an unknown one
-     * draws the shared fallback ([pathFor]), so a template naming a new icon on every state adds nothing here.
+     * draws one shared path ([pathFor]), so a template naming a new icon on every state adds nothing here.
      */
     private val cache = object : LinkedHashMap<String, Path>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Path>): Boolean = size > GLYPH_CACHE_MAX
@@ -64,7 +64,7 @@ object MdiIcons {
 
     /**
      * True while the warm-up thread parses the catalog. Icon lookups don't wait for it (a startup stall on a slow
-     * panel's UI thread is worse than a moment of fallback glyphs): they draw the built-in glyph, and the views
+     * panel's UI thread is worse than a moment without them): they draw the built-in glyph or nothing, and the views
      * that did are redrawn once the catalog is in ([redrawWhenReady]).
      */
     @Volatile private var loading = false
@@ -234,7 +234,9 @@ object MdiIcons {
             "script" -> if (st == "on") "mdi:script-text-play" else "mdi:script-text"
             "automation" -> if (st == "off") "mdi:robot-off" else "mdi:robot"
             "todo" -> "mdi:clipboard-list"
-            "schedule" -> "mdi:calendar-clock"
+            "schedule", "datetime", "input_datetime" -> "mdi:calendar-clock"
+            "date" -> "mdi:calendar"
+            "time" -> "mdi:clock"
             "timer" -> "mdi:timer-outline"
             "calendar" -> when (st) { "off" -> "mdi:calendar-blank"; "on" -> "mdi:calendar-check"; else -> "mdi:calendar" }
             "alarm_control_panel" -> when (st) {
@@ -324,8 +326,17 @@ object MdiIcons {
         else -> "mdi:weather-cloudy"
     }
 
-    /** Returns the raw 24x24 SVG path data string for [name] (also served to Tier 3 `<ha-icon>` shims). */
-    fun pathDataFor(name: String): String = pathDataOrNull(name) ?: pathDataOrNull("home") ?: PATHS.getValue("home")
+    /** Returns the raw 24x24 SVG path data string for [name], "" for one [drawsNothing] is true of (also served to Tier 3 `<ha-icon>` shims). */
+    fun pathDataFor(name: String): String =
+        pathDataOrNull(name) ?: if (drawsNothing(keyOf(name))) "" else pathDataOrNull(FALLBACK) ?: PATHS.getValue(FALLBACK)
+
+    /**
+     * Whether [key], a name no source has a glyph for, draws nothing: a name MDI doesn't have, as HA's `ha-icon` leaves
+     * its picture empty for one (`src/components/ha-icon.ts`; the list of renamed icons it reads is empty). Also while the
+     * catalog loads, which may still bring it. Another icon set's (`hue:bulb`) stands as the home glyph, since HA draws
+     * it when its pack is loaded (#3350), and so does any name when there is no catalog to say what MDI has.
+     */
+    private fun drawsNothing(key: String): Boolean = ':' !in key && (loading || catalog != null)
 
     /**
      * The path data for [name], or null when no source knows it. [register]ed glyphs win, then the icons HA's
@@ -336,7 +347,7 @@ object MdiIcons {
         return registered[key] ?: HaBrandIcons.PATHS[key] ?: catalog()?.get(key) ?: PATHS[key]
     }
 
-    /** True when [name] (with or without `mdi:`/`hass:`) has a glyph, so callers can fall back before drawing `home`. */
+    /** True when [name] (with or without `mdi:`/`hass:`) has a glyph, so callers can fall back before drawing nothing. */
     fun has(name: String): Boolean = pathDataOrNull(name) != null
 
     /** Every icon name Vitro can draw: the built-in set, the official catalog when loaded, and anything [register]ed. */
@@ -371,9 +382,9 @@ object MdiIcons {
         val catalog = if (reg == null) catalog() else null
         val exact = catalog?.get(key)
         val builtIn = if (reg == null && exact == null) PATHS[key] else null
-        // A name with no glyph anywhere draws home, as the island does: the one home glyph, cached under its own
-        // name, never a copy cached under each unknown name (or a malformed one).
-        if (reg == null && exact == null && builtIn == null && key != FALLBACK) return pathFor(FALLBACK)
+        // A name with no glyph anywhere draws nothing or home ([drawsNothing]), as in the island: one shared path, never
+        // a copy cached under each unknown name (or a malformed one).
+        if (reg == null && exact == null && builtIn == null && key != FALLBACK) return if (drawsNothing(key)) NOTHING else pathFor(FALLBACK)
         val official = exact ?: if (reg == null && builtIn == null) catalog?.get(FALLBACK) else null
         // Official MDI glyphs use SVG's default non-zero fill; the hand-drawn built-ins rely on even-odd holes.
         val path = when {
@@ -424,6 +435,7 @@ object MdiIcons {
 
     /** The glyph a name with none draws. */
     private const val FALLBACK = "home"
+    private val NOTHING = Path()
 
     private fun keyOf(name: String): String = name.trim().lowercase().removePrefix("mdi:").removePrefix("hass:")
 
@@ -742,6 +754,7 @@ object MdiIcons {
         "shield-off" to "M2.8 2.1L1.4 3.5L4.3 6.4C4.1 6.9 4 7.4 4 8V11C4 16.5 7.4 21.4 12 23C13.9 22.3 15.6 21.1 16.9 19.5L20.5 23.1L21.9 21.7L2.8 2.1ZM12 1L5.6 3.8L19.5 17.7C19.8 16.2 20 14.6 20 13V5L12 1Z",
         "checkbox-marked-circle" to "M12 2C6.5 2 2 6.5 2 12C2 17.5 6.5 22 12 22C17.5 22 22 17.5 22 12C22 6.5 17.5 2 12 2ZM10 17L5 12L6.4 10.6L10 14.2L17.6 6.6L19 8L10 17Z",
         "checkbox-blank-circle-outline" to "M12 2C6.5 2 2 6.5 2 12C2 17.5 6.5 22 12 22C17.5 22 22 17.5 22 12C22 6.5 17.5 2 12 2ZM12 4C16.4 4 20 7.6 20 12C20 16.4 16.4 20 12 20C7.6 20 4 16.4 4 12C4 7.6 7.6 4 12 4Z",
+        "backspace" to "M22,3H7C6.31,3 5.77,3.35 5.41,3.88L0,12L5.41,20.11C5.77,20.64 6.31,21 7,21H22A2,2 0 0,0 24,19V5A2,2 0 0,0 22,3M19,15.59L17.59,17L14,13.41L10.41,17L9,15.59L12.59,12L9,8.41L10.41,7L14,10.59L17.59,7L19,8.41L15.41,12",
         "backspace-outline" to "M22 3H7C6.3 3 5.8 3.4 5.4 3.9L0 12L5.4 20.1C5.8 20.6 6.3 21 7 21H22C23.1 21 24 20.1 24 19V5C24 3.9 23.1 3 22 3ZM22 19H7.1L2.4 12L7.1 5H22V19ZM10.4 17L14 13.4L17.6 17L19 15.6L15.4 12L19 8.4L17.6 7L14 10.6L10.4 7L9 8.4L12.6 12L9 15.6L10.4 17Z",
         "minus" to "M19 13H5V11H19V13Z",
         "arrow-left" to "M20 11V13H8L13.5 18.5L12.1 19.9L4.2 12L12.1 4.1L13.5 5.5L8 11H20Z",

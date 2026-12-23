@@ -2,8 +2,9 @@
  "case": "s-feature-numeric-input-style-slider",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "dbe969714d152767ae57c8aeeb3a5d0aded79d2c08d15cf69dc023f1a89e9319",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0ea8965332005738c32e3b1970d8fb413a84d1c62a1eb058ebb19ac594c4b776",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Aquarium Light Level",
    "x": 56,
    "y": 17.61,
-   "w": 138,
+   "w": 134.5,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "40%",
    "x": 56,
    "y": 37,
-   "w": 24.2,
+   "w": 23.47,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -119,5 +120,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

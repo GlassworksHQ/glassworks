@@ -2,8 +2,9 @@
  "case": "view-layout-grid",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d9fb971d63f1e0bfe3e94d5505ceba186aba8f09b6132b416c3c805896138355",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "33120788a6797b8f8f77ff568dbe95d02812e363ed944047f1ded6cede8bb06c",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -52,7 +53,7 @@
    "text": "Hall Lamp",
    "x": 56,
    "y": 12.61,
-   "w": 64.28,
+   "w": 65.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -65,7 +66,7 @@
    "text": "71%",
    "x": 56,
    "y": 32,
-   "w": 23.47,
+   "w": 24.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -78,7 +79,7 @@
    "text": "Porch Lamp",
    "x": 56,
    "y": 12.61,
-   "w": 76.42,
+   "w": 77,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -91,7 +92,7 @@
    "text": "Off",
    "x": 56,
    "y": 32,
-   "w": 17.8,
+   "w": 17.2,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -104,7 +105,7 @@
    "text": "Lamps",
    "x": 17,
    "y": 21,
-   "w": 71.41,
+   "w": 70.56,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -117,7 +118,7 @@
    "text": "Stair Lamp",
    "x": 73,
    "y": 77.59,
-   "w": 67.38,
+   "w": 68,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -130,7 +131,7 @@
    "text": "Desk Lamp",
    "x": 73,
    "y": 125.59,
-   "w": 69.66,
+   "w": 69,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -263,5 +264,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

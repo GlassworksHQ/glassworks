@@ -2,8 +2,10 @@
  "case": "s-mushroom-alarm-control-panel-secondary_info-last-updated",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f8d2dbf2eb639ec7f0a29da53fd0024e49dbbc0e062c8d786f532f03ec9ee576",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "bf755a7c3b69f55581d25ebca19ddd211d947e192cb32fa0376df2a47e79f98b",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -138,5 +140,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "s-tile-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "76dc3fb8252bc90b7472e70f35f9008243d23fb5be64f9f369ff74839b7c32ce",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0021ed8ab01116f0e5cf913bcac662efc1ec967c1300968dc2d5c3c56181cf29",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

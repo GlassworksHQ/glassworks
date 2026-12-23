@@ -4,23 +4,27 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.device.CardTapStep
+import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.RectF
 import android.os.Looper
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.RelativeSizeSpan
+import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.text.Layout
 import android.text.TextPaint
 import android.widget.TextView
-import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.DrawnTextSource
 import dev.glassworks.engine.vitro.cards.HaStateControlToggle
 import dev.glassworks.engine.vitro.testSession
 import dev.glassworks.engine.vitro.useTestSession
@@ -35,18 +39,26 @@ import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
 import org.json.JSONObject
 import org.robolectric.Shadows.shadowOf
 import java.io.Closeable
 import java.io.File
 import java.net.InetSocketAddress
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Date
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.max
+import kotlin.math.roundToLong
 
 /**
  * A text Vitro shows: the view that draws it (a TextView, or an entities row that draws its own, [EntityRowView]), its
@@ -57,8 +69,66 @@ import kotlin.math.max
  * The signed-in user's name, as the corpus's home.json gives HA's page: Vitro's `{{ user }}` then renders what HA's
  * does, so the text compares.
  */
-internal val HOME_USER_NAME: String by lazy {
-    JSONObject(File(ParityFiles.committed, "home.json").readText()).optJSONObject("user")?.optString("name", "")?.ifEmpty { null } ?: "Harness"
+private val home by lazy { JSONObject(File(ParityFiles.committed, "home.json").readText()) }
+internal val HOME_USER_NAME: String by lazy { home.optJSONObject("user")?.optString("name", "")?.ifEmpty { null } ?: "Harness" }
+
+private val fixtureZone by lazy { ZoneId.of(home.getJSONObject("config").getString("time_zone")) }
+
+/** The instant fakehome.py uses for a fixture, in the home's time zone. */
+private val fixtureNowMs by lazy {
+    java.time.LocalDateTime.parse(home.getString("now")).atZone(fixtureZone).toInstant().toEpochMilli()
+}
+
+private val bareSeconds = Regex("""[+-]?\d+(?:\.\d+)?""")
+private val offsetPart = Regex("""(\d+(?:\.\d+)?)([smhdw])""")
+private val unitSeconds = mapOf("s" to 1, "m" to 60, "h" to 3600, "d" to 86400, "w" to 604800)
+
+/** fakehome.py offset(): bare numbers are signed seconds. A duration without a sign is in the past. */
+internal fun fixtureOffsetSeconds(spec: String): Double {
+    val value = spec.trim()
+    if (bareSeconds.matches(value)) return value.toDouble() // Double alone accepts "1d" as one second.
+    var i = if (value.startsWith('+') || value.startsWith('-')) 1 else 0
+    require(i < value.length) { "Empty fixture time offset: $spec" }
+    var seconds = 0.0
+    while (i < value.length) {
+        val part = requireNotNull(offsetPart.matchAt(value, i)) { "Invalid fixture time offset: $spec" }
+        val (amount, unit) = part.destructured
+        seconds += amount.toDouble() * unitSeconds.getValue(unit)
+        i = part.range.last + 1
+    }
+    return if (value.startsWith('+')) seconds else -seconds
+}
+
+private val localDay = Regex("""D([+-]\d+)(?: (\d\d):(\d\d)(?::(\d\d))?)?""")
+private val isoSeconds = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssxxx", Locale.ROOT)
+private val isoMicros = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSSSSxxx", Locale.ROOT)
+
+/** fakehome.py resolve(): D specs are local calendar days. Elapsed offsets produce UTC timestamps. */
+private fun fixtureTime(value: String, nowMs: Long): String {
+    if (!value.startsWith('@')) return value
+    val spec = value.drop(1)
+    val now = Instant.ofEpochMilli(nowMs)
+    localDay.matchEntire(spec)?.let {
+        val (days, hour, minute, second) = it.destructured
+        val day = now.atZone(fixtureZone).toLocalDate().plusDays(days.toLong())
+        if (hour.isEmpty()) return day.toString()
+        val local = day.atTime(hour.toInt(), minute.toInt(), second.toIntOrNull() ?: 0)
+        return local.atOffset(fixtureZone.rules.getOffset(local)).format(isoSeconds)
+    }
+    val micros = (fixtureOffsetSeconds(spec) * 1_000_000).roundToLong()
+    val utc = now.plus(micros, java.time.temporal.ChronoUnit.MICROS).atOffset(ZoneOffset.UTC)
+    return utc.format(if (utc.nano == 0) isoSeconds else isoMicros)
+}
+
+private fun fixtureValue(value: Any, nowMs: Long): Any = when (value) {
+    is JSONObject -> JSONObject().also { out ->
+        for (key in value.keys()) out.put(key, fixtureValue(value.get(key), nowMs))
+    }
+    is JSONArray -> JSONArray().also { out ->
+        for (i in 0 until value.length()) out.put(fixtureValue(value.get(i), nowMs))
+    }
+    is String -> fixtureTime(value, nowMs)
+    else -> value
 }
 
 class VitroText(
@@ -71,6 +141,9 @@ class VitroText(
     val normalized: String,
     val offsets: IntArray,
 )
+
+/** Across, a TextView's own clip ([ParityViews.ownRows]) is left open this far past the view, px. */
+private const val OPEN = 1e6f
 
 /** One Vitro render of a case on a frame. Rectangles are CSS px in the page (the scrolled content). */
 class VitroRender(
@@ -93,6 +166,8 @@ class VitroRender(
      * (`needsFrontend`, frontend-watch.js): on a panel, Vitro opens the card's view in HA's frontend instead.
      */
     val needsFrontend: List<String> = emptyList(),
+    /** Why Vitro handed the case's More Info to HA's dialog ([ParityCase.moreInfoHandoff]), or null: it drew a sheet. */
+    val handedOff: String? = null,
 ) {
     /**
      * The texts slot [i] draws on a canvas (a thermostat dial, a gauge), from the content description those views set
@@ -109,8 +184,8 @@ class VitroRender(
     }
 
     /**
-     * The texts under slot [i]: every visible TextView with text, and the name and state of each entities row that draws
-     * its own ([EntityRowView]). Other canvas-drawn text is in [describedTexts].
+     * The texts under slot [i]: every visible TextView with text, and each canvas-drawn text source ([DrawnTextSource],
+     * shared with device `VitroDump`, #3441). Other canvas-drawn text is in [describedTexts].
      */
     fun texts(i: Int): List<VitroText> = ParityViews.drawnTexts(slotViews[i]).map { (view, d) ->
         val raw = d.text.toString()
@@ -118,6 +193,9 @@ class VitroRender(
         val map = ArrayList<Int>()
         var lastSpace = true
         raw.forEachIndexed { idx, ch ->
+            // A bidi control (the direction mark a layout holds, [ParityViews.laidOutText]) isn't text HA shows: it
+            // stays out of what the reader compares, and the offsets still index the layout (#3076 review).
+            if (ch.isBidiControl()) return@forEachIndexed
             val space = ch.isWhitespace() || ch == ' '
             if (space) {
                 if (!lastSpace) { sb.append(' '); map += idx }
@@ -155,26 +233,86 @@ class VitroRender(
             }.getOrNull()
         } ?: Triple(x0, center - size / 2, center + size / 2)
         val (x1, top, bottom) = box
-        var l = minOf(x0, x1)
-        var r = maxOf(x0, x1)
+        val edges = horizontalBounds(vt, start, end)
+        var l = edges?.first ?: minOf(x0, x1)
+        var r = edges?.second ?: maxOf(x0, x1)
         var t = top
         var b = bottom
+        // Where a scaled or rotated view draws it (#3172).
+        if (ParityViews.transformed(root, vt.view)) {
+            val m = drawn(vt.view, (l * d).toFloat(), (t * d).toFloat(), (r * d).toFloat(), (b * d).toFloat())
+            l = m.left / d; r = m.right / d; t = m.top / d; b = m.bottom / d
+        }
         // What its ancestors let show, as the capture's `showing` cuts HA's run by each ancestor that hides its overflow
         // (a forecast's scroller inside a wider dialog), up to the slot's own view.
         if (clipTo != null) {
-            var child: View = vt.view
-            while (child !== clipTo) {
-                val p = child.parent as? android.view.ViewGroup ?: break
-                if (p.clipChildren) {
-                    val (px, py) = ParityViews.offsetIn(root, p)
-                    l = maxOf(l, px / d); r = minOf(r, (px + p.width) / d)
-                    t = maxOf(t, py / d); b = minOf(b, (py + p.height) / d)
-                }
-                child = p
-            }
+            ancestorClip(vt, clipTo)?.let { c -> l = maxOf(l, c.left / d); r = minOf(r, c.right / d); t = maxOf(t, c.top / d); b = minOf(b, c.bottom / d) }
             if (r <= l || b <= t) return false
         }
         return r - slot.x > 1.0 && l - slot.x < slot.w - 1.0 && b - slot.y > 1.0 && t - slot.y < slot.h - 1.0
+    }
+
+    /**
+     * Whether more than half a CSS px of line [line]'s glyphs shows through the ancestors of [vt] that clip it, up to
+     * [clipTo]: the capture's rule for HA's lines (#2987, `lineBreaks` in lib/texts.mjs). Its glyphs, from its baseline
+     * less the paint's ascent to its descent, not its line box, which a line spacing makes taller.
+     */
+    fun lineGlyphsShow(vt: VitroText, line: Int, clipTo: View?): Boolean {
+        val layout = vt.layout ?: return true
+        val (_, vy) = ParityViews.contentOrigin(root, vt.view)
+        val baseline = vy + vt.originY + layout.getLineBaseline(line)
+        val (vx, _) = ParityViews.contentOrigin(root, vt.view)
+        val glyphs = drawn(vt.view, vx + vt.originX + layout.getLineLeft(line), baseline + vt.paint.ascent(),
+            vx + vt.originX + layout.getLineRight(line), baseline + vt.paint.descent())
+        var t = glyphs.top
+        var b = glyphs.bottom
+        if (clipTo != null) ancestorClip(vt, clipTo)?.let { c -> t = maxOf(t, c.top); b = minOf(b, c.bottom) }
+        return b - t > 0.5f * density
+    }
+
+    /**
+     * [l], [t], [r], [b], in [root]'s px as laid out (each view's place and translation, [ParityViews.offsetIn]), where
+     * [v] draws it: through the scale and rotation of [v] and the views above it, about their pivots (#3172). Unchanged
+     * where none of them is scaled or rotated.
+     */
+    private fun drawn(v: View, l: Float, t: Float, r: Float, b: Float): RectF {
+        if (!ParityViews.transformed(root, v)) return RectF(l, t, r, b)
+        val (ox, oy) = ParityViews.offsetIn(root, v)
+        return ParityViews.drawnRect(root, v, l - ox, t - oy, r - ox, b - oy)
+    }
+
+    /**
+     * What [vt]'s ancestors up to [clipTo] let show of it, in [root]'s px, as Android draws it: a parent that clips its
+     * children cuts each child at the child's own bounds, from the text's view up to [clipTo] itself; a parent with
+     * padding that clips to it (`clipToPadding`, on by default) cuts them at its padded content box; and one with clip
+     * bounds cuts at those, whether it clips its children or not (Markdown's MdBox clips `overflow: hidden` that way,
+     * #2987). A TextView cuts its own text at its padded box, down ([ParityViews.ownRows], #3172), and every box is cut
+     * where it's drawn, scaled or rotated ([ParityViews.drawnRect]). Null where none cuts. Each view is cut at its own
+     * bounds, not its parent's: a date card's flex column
+     * shrinks the date's box below its three lines, and read at the column's bounds the third line, which the box hides,
+     * counted as shown (#3025).
+     */
+    private fun ancestorClip(vt: VitroText, clipTo: View): RectF? {
+        var clip: RectF? = null
+        fun cut(l: Float, t: Float, r: Float, b: Float) {
+            clip = clip?.apply { set(maxOf(left, l), maxOf(top, t), minOf(right, r), minOf(bottom, b)) } ?: RectF(l, t, r, b)
+        }
+        fun cut(v: View, l: Float, t: Float, r: Float, b: Float) =
+            ParityViews.drawnRect(root, v, l, t, r, b).let { cut(it.left, it.top, it.right, it.bottom) }
+        ParityViews.ownRows(vt.view)?.let { (t, b) -> cut(vt.view, -OPEN, t, vt.view.width + OPEN, b) }
+        var child: View = vt.view
+        while (child !== root) {
+            val p = child.parent as? android.view.ViewGroup ?: break
+            if (p.clipChildren) cut(child, 0f, 0f, child.width.toFloat(), child.height.toFloat())
+            // ViewGroup.dispatchDraw clips to the padded box at the view's own place, whatever it has scrolled.
+            if (p.clipToPadding && (p.paddingLeft or p.paddingTop or p.paddingRight or p.paddingBottom) != 0) {
+                cut(p, p.paddingLeft.toFloat(), p.paddingTop.toFloat(), (p.width - p.paddingRight).toFloat(), (p.height - p.paddingBottom).toFloat())
+            }
+            if (child === clipTo) break
+            p.clipBounds?.let { c -> cut(p, c.left.toFloat(), c.top.toFloat(), c.right.toFloat(), c.bottom.toFloat()) }
+            child = p
+        }
+        return clip
     }
 
     /**
@@ -187,15 +325,7 @@ class VitroRender(
         // A line clamp can leave the original text in the view but a shorter string in its layout.
         val end = minOf(last + 1, layout.text.length, layout.getLineEnd(layout.lineCount - 1))
         if (end <= start) return first
-        val bounds = FloatArray(4 * (end - start))
-        layout.fillCharacterBounds(start, end, bounds, 0)
-        var left = Float.POSITIVE_INFINITY
-        for (i in start until end) {
-            val at = (i - start) * 4
-            if (bounds[at + 2] > bounds[at]) left = minOf(left, bounds[at])
-        }
-        val (vx, _) = ParityViews.contentOrigin(root, vt.view)
-        val x = if (left.isFinite()) (vx + vt.originX + left) / density.toDouble() else first.first
+        val x = horizontalBounds(vt, start, end)?.first ?: first.first
         val lastLine = layout.getLineForOffset(end - 1)
         val center = if (layout.getLineForOffset(start) == lastLine) first.second
             else (first.second + textMetrics(vt, layout.getLineStart(lastLine)).second) / 2
@@ -252,6 +382,64 @@ object ParityViews {
      * where its gravity puts the text: a centered name sits half that line in, and only the view's scroll brings it back.
      */
     fun contentOrigin(root: View, v: View): Pair<Float, Float> = offsetIn(root, v).let { (x, y) -> x - v.scrollX to y - v.scrollY }
+
+    /** Whether [v] or a view above it, up to [root], is scaled or rotated: drawn other than where it's laid out (#3172). */
+    fun transformed(root: View, v: View): Boolean {
+        var cur: View? = v
+        while (cur != null && cur !== root) {
+            if (cur.scaleX != 1f || cur.scaleY != 1f || cur.rotation != 0f || cur.rotationX != 0f || cur.rotationY != 0f) return true
+            cur = cur.parent as? View
+        }
+        return false
+    }
+
+    /**
+     * The box [l], [t], [r], [b] in [v]'s own px, in [root]'s where it's drawn: through each view's matrix (its
+     * translation, and its scale and rotation about its pivot), its place, and its parent's scroll, up to [root]; the
+     * bounds of what it covers there. Where nothing is scaled or rotated, [offsetIn] plus the box (#3172).
+     *
+     * Only a box stays a box: a view rotated by other than a quarter turn, or in 3D, would make a clip its bounding box
+     * and count text it hides as shown, so it fails the case instead ("rotated clip not modelled", #3186).
+     */
+    fun drawnRect(root: View, v: View, l: Float, t: Float, r: Float, b: Float): RectF {
+        if (!transformed(root, v)) return offsetIn(root, v).let { (x, y) -> RectF(x + l, y + t, x + r, y + b) }
+        val m = android.graphics.Matrix()
+        var cur: View? = v
+        while (cur != null && cur !== root) {
+            check(cur.rotation % 90f == 0f && cur.rotationX == 0f && cur.rotationY == 0f) {
+                "rotated clip not modelled: ${cur.javaClass.simpleName} is rotated ${cur.rotation}° (${cur.rotationX}° and " +
+                    "${cur.rotationY}° in 3D), so a clip there isn't a box on the screen (#3186)"
+            }
+            m.postConcat(cur.matrix)
+            m.postTranslate(cur.left.toFloat(), cur.top.toFloat())
+            val parent = cur.parent as? View
+            if (parent != null && parent !== root) m.postTranslate(-parent.scrollX.toFloat(), -parent.scrollY.toFloat())
+            cur = parent
+        }
+        return RectF(l, t, r, b).also { m.mapRect(it) }
+    }
+
+    /**
+     * The rows a TextView's own draw lets its text show in, in its own px: TextView.onDraw clips to its padded box, its
+     * top at the view's while it isn't scrolled and its bottom at the view's once it's scrolled to its end, and out by
+     * its shadow. GeckoCutText's line on its CSS line box clips at the view's bounds. Null for a view that isn't a
+     * TextView. Across, the clip readers cut characters themselves (ExactTextClip, an elided line).
+     */
+    fun ownRows(v: View): Pair<Float, Float>? {
+        val tv = v as? TextView ?: return null
+        if (tv is dev.glassworks.engine.vitro.ui.GeckoCutText && tv.lineBoxShiftPx != 0) return 0f to tv.height.toFloat()
+        val layout = tv.layout ?: return null
+        // As TextView.onDraw: how far it scrolls is its layout past its text space, the box less its compound padding;
+        // the extended padding (a maxLines box's room below its lines) is clipped only short of that end.
+        val maxScrollY = layout.height - (tv.height - tv.compoundPaddingTop - tv.compoundPaddingBottom)
+        var top = if (tv.scrollY == 0) 0f else tv.extendedPaddingTop.toFloat()
+        var bottom = (tv.height - if (tv.scrollY == maxScrollY) 0 else tv.extendedPaddingBottom).toFloat()
+        if (tv.shadowRadius != 0f) {
+            top += minOf(0f, tv.shadowDy - tv.shadowRadius)
+            bottom += maxOf(0f, tv.shadowDy + tv.shadowRadius)
+        }
+        return top to bottom
+    }
 
     /** [v]'s top-left in [root]'s content. Nested viewports move text and clip boxes together. */
     fun offsetIn(root: View, v: View): Pair<Float, Float> {
@@ -311,19 +499,33 @@ object ParityViews {
     data class Drawn(val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint)
 
     /**
-     * The texts shown under [slot], in tree order: each visible TextView's ([textViews]), and the name and state of each
-     * visible entities row that draws its own ([EntityRowView]).
+     * The texts shown under [slot], in tree order: each visible TextView's ([textViews]), and every visible view that
+     * draws its own text via [DrawnTextSource] (the same contract device `VitroDump` reads, #3441).
      */
     fun drawnTexts(slot: View): List<Pair<View, Drawn>> = all(slot)
-        .filter { (it is TextView || it is EntityRowView) && it.width > 0 && it.height > 0 && shown(it, slot) }
+        .filter { (it is TextView || it is DrawnTextSource) && it.width > 0 && it.height > 0 && shown(it, slot) }
         .flatMap { v ->
             when (v) {
-                is TextView -> if (v.text.isBlank()) emptyList() else listOf(v to Drawn(v.text, v.layout, v.totalPaddingLeft.toFloat(), v.totalPaddingTop.toFloat(), v.paint))
-                is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
+                // A password's box draws dots, not its text, and the capture reads none there (lib/texts.mjs).
+                is TextView -> if (v.text.isBlank() || v.transformationMethod is PasswordTransformationMethod) emptyList() else listOf(v to Drawn(laidOutText(v), v.layout, v.totalPaddingLeft.toFloat(), v.totalPaddingTop.toFloat(), v.paint))
+                is DrawnTextSource -> v.drawnTexts().filter { it.text.isNotBlank() }
                     .map { v to Drawn(it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint) }
                 else -> emptyList()
             }
         }.toList()
+
+    /**
+     * [v]'s text as its layout holds it, when that's the text behind a direction mark
+     * ([dev.glassworks.engine.vitro.ui.GeckoCutText]'s, which its getText() leaves out); else its text. A reader's
+     * offsets then index the layout: a Hebrew title in a left-to-right page was matched a char early, without its last
+     * letter, the leftmost one, and read 15.7 px right (#3033).
+     */
+    fun laidOutText(v: TextView): CharSequence {
+        val shown = v.layout?.text ?: return v.text
+        val text = v.text
+        return if (shown.length == text.length + 1 && (shown[0] == '\u200e' || shown[0] == '\u200f') &&
+            shown.subSequence(1, shown.length).toString() == text.toString()) shown else text
+    }
 
     /** The views that draw their own text, described for screen readers: shown leaves that aren't TextViews. */
     fun describedViews(slot: View): List<View> = all(slot)
@@ -371,6 +573,9 @@ object ParityViews {
                 out += c
             }
         }
+        frame?.footer?.takeIf { it.visibility == View.VISIBLE && it.shown() }?.card
+            ?.takeIf { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 }
+            ?.let { out += it }
         return out
     }
 }
@@ -407,7 +612,7 @@ private fun panelViewSlots(viewRoot: View): List<View> {
         ?: ((viewRoot as? android.widget.LinearLayout)?.takeIf { it.childCount > 0 }?.let { it.getChildAt(it.childCount - 1) } as? android.widget.FrameLayout)
         ?: return emptyList()
     if (frame is android.widget.ScrollView && frame !is dev.glassworks.engine.vitro.ui.PanelScrollView) return emptyList()
-    return (0 until frame.childCount).map { frame.getChildAt(it) }
+    return (0 until frame.childCount).map { frame.getChildAt(it).let { c -> (c as? dev.glassworks.engine.vitro.ui.PanelWarning)?.card ?: c } }
         .filter { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 }
 }
 
@@ -427,6 +632,8 @@ class FixtureHttp(
     private val restHistory: ((String, String?) -> Pair<Int, String>)? = null,
 ) : Closeable {
     val missing = CopyOnWriteArrayList<String>()
+    /** True once this server has served a 13 MiB `*.oversized.png` fixture for the active case (#3576). */
+    val servedOversized = java.util.concurrent.atomic.AtomicBoolean(false)
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             // As the capture saved it: `%20` stays in the file name (and in imagesHaMissing).
@@ -463,12 +670,13 @@ class FixtureHttp(
             val dir = if (fixture) fixtures!! else assets
             val rel = if (fixture) path.removePrefix(ParityCase.FIXTURE_PREFIX) else path.removePrefix("/")
             val f = File(dir, rel).canonicalFile
-            // A `<name>.oversized.png` fixture, made from `<name>.png` as the fake HA makes it (fakehome.py).
-            val big = if (fixture && path !in haMissing && !f.isFile) ParityFixtures.oversized(dir, rel) else null
+            // A `<name>.oversized.png` fixture, streamed straight from `<name>.png` without allocating 13 MiB (#3576).
+            val big = if (fixture && path !in haMissing && !f.isFile) ParityFixtures.oversizedPlan(dir, rel) else null
             if (big != null) {
+                servedOversized.set(true)
                 ex.responseHeaders.add("Content-Type", "image/png")
                 ex.sendResponseHeaders(200, big.size.toLong())
-                ex.responseBody.use { it.write(big) }
+                java.io.BufferedOutputStream(ex.responseBody, 64 shl 10).use { big.writeTo(it) }
                 return@createContext
             }
             // Contained by path component, not by string prefix: `assets-other/x` isn't inside `assets`.
@@ -501,6 +709,17 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         const val IMAGE_TIMEOUT_MS = 10_000L
 
         /**
+         * Headroom for a case that served a 13 MiB `*.oversized.png` fixture (#3576): Robolectric's
+         * `ShadowNativeBitmapFactory.nativeDecodeStream` reads an `inSampleSize = 1` PNG's 13.6 MiB trailing `vtPd`
+         * chunk through tens of thousands of cold-JIT JNI/shadow `InputStream.read` callbacks (~5–10 s on the first
+         * decode on a busy runner).
+         */
+        const val OVERSIZED_IMAGE_TIMEOUT_MS = 30_000L
+
+        /** [settle]'s wait for a case's own work ([drainPending]): [IMAGE_TIMEOUT_MS], shorter only in a test of the wait. */
+        @Volatile internal var settleTimeoutMs = IMAGE_TIMEOUT_MS
+
+        /**
          * How long a render first waits for picture loads already counted when it starts: one still on the image pool
          * lands within its connect and read timeouts (CardSurface: 5 s and 8 s), and one that never lands never will.
          */
@@ -514,21 +733,30 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         @Volatile internal var lostImageLoads = 0
     }
 
+    /** Runs after each layout pass of the view, as a global layout listener does on the device. */
+    internal var afterLayout: ((View) -> Unit)? = null
+
     fun render(
         case: ParityCase,
         ref: ParityReference?,
         drawBitmap: Boolean = true,
         drawIslands: Boolean = true,
         probeDisabledTaps: Boolean = true,
+        keepServing: Boolean = false,
     ): VitroRender {
         // First, before the case's own state below: loads an earlier case or test left in flight land now, so their late
         // callbacks run under the default display and locale (the last render's `finally` reset them), not this case's.
-        imagesAtStart = landInFlightImages()
+        caseId = case.id
+        landInFlightImages()
+        takeImageFloor()
         // HaDisplay and HaLocale are process-wide: hold the case's display data and its user's language and formats
         // while it renders, and nothing after. The browser's own locale and zone are the harness's (en-US, HA's zone),
         // as capture.mjs gives Chromium.
         HaDisplay.reset()
         HaLocale.reset()
+        // HA's page is captured with `prefers-reduced-motion: reduce` and the device run has animations off.
+        val animatorScale = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
+        dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 0f }
         try {
             // Inside the try: a setup that fails halfway (a bad `requested.domains`) is cleared too.
             shared?.haConfig?.let(HaLocale::applyConfig)
@@ -541,9 +769,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     HaText.install(lang, o.keys().asSequence().associateWith { o.getString(it) })
                 }
             }
-            ref?.display?.let(::applyDisplay)
-            return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps)
+            (if (ref == null) case.frontendFixture else ref.display)?.let(::applyDisplay)
+            return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps, keepServing)
         } finally {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = animatorScale
             HaDisplay.reset()
             HaLocale.reset()
             HaText.reset()
@@ -578,7 +807,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val categories = JSONObject().put("0", "config").put("1", "diagnostic")
         HaDisplay.applyRegistry(JSONObject().put("entity_categories", categories).put("entities", d.optJSONArray("entities") ?: org.json.JSONArray()))
         d.optJSONArray("devices")?.let(HaDisplay::applyDevices)
-        d.optJSONArray("areas")?.let(HaDisplay::applyAreas)
+        // Home Assistant answers with none too: a target waits for all three.
+        HaDisplay.applyAreas(d.optJSONArray("areas") ?: org.json.JSONArray())
         d.optJSONArray("floors")?.let(HaDisplay::applyFloors)
         val requested = d.optJSONObject("requested") ?: JSONObject()
         fun names(key: String) = requested.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
@@ -593,16 +823,29 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     /**
-     * HA's compressed `subscribe_entities` event for a case's `before` states: each entity added (`a`) with its state
+     * HA's compressed `subscribe_entities` event for fixture or `before` states: each entity added (`a`) with its state
      * and attributes, or removed (`r`) when it's `null`.
      */
-    private fun beforeEvent(states: JSONObject): JSONObject {
+    private fun fixtureEvent(states: JSONObject, nowMs: Long? = null): JSONObject {
         val added = JSONObject()
         val removed = org.json.JSONArray()
         for (id in states.keys()) {
             val st = states.optJSONObject(id)
             if (st == null) removed.put(id)
-            else added.put(id, JSONObject().put("s", st.optString("state")).put("a", st.optJSONObject("attributes") ?: JSONObject()))
+            else {
+                val raw = st.optString("state")
+                val attrs = st.optJSONObject("attributes") ?: JSONObject()
+                val state = JSONObject().put("s", raw).put("a", attrs)
+                if (nowMs != null) {
+                    // Only states may be literal @ text (e.g. @standby), as in fakehome.py resolve_state().
+                    state.put("s", runCatching { fixtureTime(raw, nowMs) }.getOrDefault(raw))
+                    state.put("a", fixtureValue(attrs, nowMs))
+                    val now = nowMs / 1000.0
+                    state.put("lc", now + fixtureOffsetSeconds(st.optString("last_changed", "-3600")))
+                    if (st.has("last_updated")) state.put("lu", now + fixtureOffsetSeconds(st.getString("last_updated")))
+                }
+                added.put(id, state)
+            }
         }
         return JSONObject().put("a", added).put("r", removed)
     }
@@ -613,19 +856,22 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         drawBitmap: Boolean,
         drawIslands: Boolean,
         probeDisabledTaps: Boolean,
+        keepServing: Boolean,
     ): VitroRender {
         // Each reference is a fresh HA page: its timeline's generic state colors start over.
         dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
         val store = EntityStore()
+        val clock = ref?.now ?: case.frontendFixture?.let { fixtureNowMs }
         // A transition case draws its first states, then the change (below); any other case draws HA's states.
         val before = ref?.statesBefore
         (before ?: ref?.states)?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", it)) }
         // A reference's states are every one HA's page held for the case's entities: one it had none for doesn't exist
         // in HA, as the first event of the view's subscription tells Vitro on a panel (a tile's "Entity not found").
-        // Without a reference nothing is known, and nothing is missing.
+        // Frontend-only sweeps have no capture. Seed their store for the accessibility walk (#2477).
         if (ref != null) store.markSnapshot(emptySet())
+        else case.frontendFixture?.optJSONObject("states")?.let { store.applyCompressedEvent(fixtureEvent(it, clock)) }
         // A state-change case: the `before` states first ([ParityCase.before]).
-        case.before?.let { store.applyCompressedEvent(beforeEvent(it.getJSONObject("states"))) }
+        case.before?.let { store.applyCompressedEvent(fixtureEvent(it.getJSONObject("states"))) }
         val templates = ref?.templates.orEmpty()
         val asked = CopyOnWriteArrayList<String>()
         val missing = CopyOnWriteArrayList<String>()
@@ -633,6 +879,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // frontend draws (HaRelease), so a reference from an older HA still compares like for like. An island's card
         // reads it on every render too (Mushroom 5.3 draws nothing without it).
         val haConfig = JSONObject((shared?.haConfig ?: JSONObject()).toString()).apply {
+            case.components?.let { put("components", it) }
             (ref?.json?.optString("haVersion")?.takeIf { it.isNotBlank() && it != "?" } ?: shared?.haVersion?.takeIf { it != "?" })
                 ?.let { put("version", it) }
         }
@@ -642,7 +889,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val needsFrontend = CopyOnWriteArrayList<String>()
         // An island's card that reads HA's REST history itself (apexcharts-card, mini-graph-card) gets HA's answer to
         // the same URL from the fixture server; one HA's page never fetched fails the case (ws.unmatched).
-        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp).use { http ->
+        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp).let { http ->
+            currentHttp = http
+            try {
             // A case whose islands are drawn (`islands: true`): every pinned card is a Lovelace resource, as on a panel,
             // and Vitro's own island server and bridge serve its islands, which Chromium draws (ParityIslands).
             val islands = case.islands && drawIslands
@@ -654,11 +903,21 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             view.useTestSession(
                 testSession(
                     haBase = http.base,
+                    // A two-way camera's case (#2880): a WebRTC player that can talk and never plays, as CameraTalkProbe says,
+                    // and the fake's HLS of its still, which plays as HA's does in the host capture (#2967).
+                    cameraPlayers = if (case.cameraCanTalk || case.moreInfoCameraTalk != null) {
+                        dev.glassworks.engine.vitro.camera.CameraPlayers(mapOf(
+                            dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC to dev.glassworks.engine.vitro.device.CameraTalkProbe.webRtc,
+                            dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS to
+                                ParityStillStream.factory(activity, File(root, "fixtures")) { id -> store[id]?.entityPicture },
+                        ))
+                    } else null,
                     store = store,
                     accessToken = { if (islands) ParityIslands.TOKEN else null },
                     islandServer = islandServer,
                     openIslandPage = if (islands) ({ _ -> ParityIslands.page(activity) }) else null,
                     haConfig = { haConfig },
+                    pageStorage = { case.storage },
                     // HA's registries, which an island's card reads as `hass.entities` and `hass.devices` (Bubble Card's
                     // state at the entity's display precision, Mushroom's names): what HA's page had for the case's
                     // entities (the reference's display block), as VitroEngine feeds them to an island on a panel.
@@ -667,15 +926,21 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         main.post { onChange(set) }
                         ({ })
                     }) else ({ _ -> ({ }) }),
-                    // The user HA's page drew for: an administrator, unless the reference says it wasn't one.
-                    haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true) ?: true).put("name", HOME_USER_NAME) },
+                    // The user HA's page drew for (a `user` condition names its id): an administrator, unless the
+                    // reference says it wasn't one.
+                    haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true) ?: true).put("name", HOME_USER_NAME)
+                        .put("id", home.getJSONObject("user").getString("id")) },
                     callService = { domain, service, data, _ -> serviceCalls += "$domain.$service ${data ?: ""}".trim() },
                     // An island whose card draws with HA's elements the page lacks: on a panel its view goes to HA's frontend.
                     needsFrontend = { _, card, tags, _ -> needsFrontend += "${card.type}: ${tags.joinToString()}" },
                     navigate = {},
                     openMoreInfo = {},
                     // HA's REST history, as mini-graph-card read it in HA's page (`rest/history/period` in the reference).
-                    fetchHistory = { ids, hours, done -> ws.restHistory(ids, hours, ref?.now ?: System.currentTimeMillis()) { main.post { done(it) } } },
+                    fetchHistory = { ids, hours, done -> ws.restHistory(ids, hours, clock ?: System.currentTimeMillis()) { main.post { done(it) } } },
+                    fetchHistoryUntil = { ids, hours, endMs, done -> ws.restHistory(ids, hours, endMs) { main.post { done(it) } } },
+                    fetchStateHistory = { id, hours, endMs, value, done ->
+                        ws.restHistory(listOf(id), hours, endMs ?: clock ?: System.currentTimeMillis(), { value }) { main.post { done(it[id].orEmpty()) } }
+                    },
                     callWs = { msg, done ->
                         when {
                             // A service a card calls over the socket (a to-do item's checkbox): what the disabled-control
@@ -688,6 +953,19 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                             // held, the reference's (HA's page keeps them from `subscribe_entities`, never asking).
                             case.panel != null && msg.optString("type") == "get_states" ->
                                 main.post { done(true, statesAnswer(ref?.states), null) }
+                            // The registry entries a calendar card reads its colors from (HA's page reads the whole registry,
+                            // which a reference doesn't keep): the case's own, as the fake HA has them.
+                            msg.optString("type") == "config/entity_registry/get_entries" ->
+                                main.post { done(true, registryOptions(root, case.id), null) }
+                            // One entity's entry, which a card on a page reads (an alarm's default code): the fixture's, as the
+                            // fake HA answers. A More Info case's reference records its own.
+                            msg.optString("type") == "config/entity_registry/get" && ws.find(msg) == null -> {
+                                val entry = registryOptions(root, case.id).optJSONObject(msg.optString("entity_id"))
+                                main.post { if (entry != null) done(true, entry, null) else done(false, null, JSONObject().put("code", "not_found")) }
+                            }
+                            // Whether there's an energy dashboard to link to (HA's page has its panels from the start): as the
+                            // fake HA has it, for a home with its energy set up.
+                            msg.optString("type") == "get_panels" -> main.post { done(true, panels(root, case.id), null) }
                             // HA's icon data, which an island's card asks for itself (Bubble Card resolves an entity's
                             // icon from `frontend/get_icons`): what HA gave the page for the case's domains and
                             // integrations (the reference's display icons), as HA answers the card on a panel.
@@ -703,9 +981,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     // recording like any subscription, which accepts them as HA's page's own (page-subscriptions.json).
                     // A card's own `render_template` (a Mushroom title's subtitle in an island, the updates tile's count):
                     // what HA rendered for the same template, as Vitro's own cards get it ([subscribeTemplate] below),
-                    // and asked for in a collect run alike. One that reads the card's variables isn't answered from there.
+                    // unless the reference records full subscriptions. New Mushroom captures match every
+                    // title and template chip request exactly, even when the field produced no event.
                     subscribeWs = { msg, onEvent, onError ->
-                        val tpl = ParityWs.islandTemplate(msg)
+                        val tpl = ws.templateKey(msg)
                         when {
                             tpl != null -> {
                                 if (tpl !in asked) asked += tpl
@@ -724,7 +1003,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         })
                     },
                     // HA's page drew at the pinned instant (refs/*.json "now"): the graphs' time windows end there too.
-                    now = { ref?.now ?: System.currentTimeMillis() },
+                    now = { clock ?: System.currentTimeMillis() },
                     // The pointer HA's page had: coarse when the capture emulated the frame's touch screen.
                     touch = ref?.json?.optJSONObject("viewport")?.optBoolean("touch", false) ?: false,
                     subscribeTemplate = { tpl, onRendered ->
@@ -735,7 +1014,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     },
                 ),
             )
-            shared?.themes?.let { view.setThemes(ThemeCatalog.parse(it, haConfig.optString("version").takeIf { v -> v.isNotEmpty() })) }
+            // A Talk case (#2880): a page that can talk, as a panel's, whose host grants no microphone.
+            if (case.cameraCanTalk || case.moreInfoCameraTalk != null) view.session?.cameraTalk = dev.glassworks.engine.vitro.camera.CameraTalkPage(ParityTalkHost)
+            // HA's themes, with the case's own (#3438) as the fake HA served them while it captured the case.
+            shared?.themes?.let { view.setThemes(ThemeCatalog.parse(case.themesFor(it), haConfig.optString("version").takeIf { v -> v.isNotEmpty() })) }
             view.setUserTheme(null, case.dark)
             // A panel case (#1736) draws over a view with nothing in it, as the panel opens over whatever was on screen.
             val dash = if (case.panel != null) LovelaceParser.parseDashboard(JSONObject().put("views", org.json.JSONArray().put(JSONObject().put("path", case.id).put("cards", org.json.JSONArray()))))
@@ -749,6 +1031,14 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             var h = frame.pxHeight
             layout(view, w, h)
             settle(view, ref, w, h)
+            // A comparison (`energy_compare`), as the energy date picker's menu asks the card's collection for one.
+            case.energyCompare?.let { mode ->
+                view.session!!.energyCollection(case.card!!.getString("collection_key")).apply {
+                    setCompare(if (mode == "yoy") dev.glassworks.engine.vitro.energy.CompareMode.YOY else dev.glassworks.engine.vitro.energy.CompareMode.PREVIOUS)
+                    refresh()
+                }
+                settle(view, ref, w, h)
+            }
             // A transition case whose reference recorded the states HA's page drew first (`statesBefore`): the
             // entities change as HA's subscription tells it, an entity HA no longer has removed, and the view draws again.
             if (before != null) {
@@ -765,12 +1055,16 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             // A More Info case (#885): the sheet opens over the view, as a tap on the card opens it, at the panel's size
             // (HA's dialog is shot in the window as it shows it). Its surface is the one slot.
             case.moreInfo?.let { id ->
+                // A hand-off case (#1908): what Vitro hands to HA's dialog, at open or once an answer comes (a camera's
+                // capabilities, replayed from HA's page). Only there: elsewhere the view has no frontend to hand off to.
+                val handedOff = ArrayList<Pair<String, String>>()
                 // HA's dialog is captured with `prefers-reduced-motion: reduce` (capture.mjs): Android's equivalent,
                 // "Remove animations", while the sheet draws (a vacuum's robot stands still, as HA's does).
                 val resolver = activity.contentResolver
                 val scale = android.provider.Settings.Global.getFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
                 android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
                 try {
+                    if (case.moreInfoHandoff) view.onMoreInfoInFrontend = { _, entity, reason, _ -> handedOff += entity to reason }
                     view.openMoreInfo(id)
                     settle(view, ref, w, h)
                     // With a reference only: without one (collecting templates) the vacuum has no state, and its view
@@ -781,13 +1075,36 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         ParityViews.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.LightModeButton>()
                             .single { it.isShown && it.contentDescription == label }.performClick()
                         settle(view, ref, w, h)
-                        check(ParityViews.all(sheet).any { it.isShown && it.tag == "tile-feature:light-color" })
-                        ParityViews.all(sheet).filterIsInstance<ScrollView>().single { it.isShown }.apply { scrollTo(0, getChildAt(0).height) }
-                        settle(view, ref, w, h)
+                        // A group's member at the bottom; a single light has none (#3087).
+                        if (store[id]?.attributes?.get("entity_id") is List<*>) {
+                            check(ParityViews.all(sheet).any { it.isShown && it.tag == "tile-feature:light-color" })
+                            ParityViews.all(sheet).filterIsInstance<ScrollView>().single { it.isShown }.apply { scrollTo(0, getChildAt(0).height) }
+                            settle(view, ref, w, h)
+                        }
                     }
                     if (ref != null) case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
+                    // A Talk case (#2880): the sheet's microphone row in the case's state, as HA's dialog is told it.
+                    if (ref != null) case.moreInfoCameraTalk?.let { talk ->
+                        val sheet = view.openSheet ?: error("$id: the camera dialog didn't open")
+                        ParityViews.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.CameraTalkRow>().singleOrNull { it.isShown }
+                            ?.probeMicrophone(dev.glassworks.engine.vitro.device.CameraTalkProbe.state(talk), dev.glassworks.engine.vitro.device.CameraTalkProbe.level(talk))
+                            ?: error("${case.id}: Vitro's camera sheet shows no Talk row")
+                        settle(view, ref, w, h)
+                    }
                 } finally {
                     android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, scale)
+                    // Whatever the open did, the recorder goes with it: no later case's hand-off lands in this list.
+                    if (case.moreInfoHandoff) view.onMoreInfoInFrontend = null
+                }
+                if (case.moreInfoHandoff) {
+                    val reason = handedOff.lastOrNull { it.first == id }?.second
+                    // Checked against the reference's states only: collecting templates (no reference yet) has none,
+                    // and a hand-off can hang on them (an update's BACKUP bit). What the open asked for still counts.
+                    if (ref != null) check(reason != null && view.openSheet == null) {
+                        "${case.id}: Vitro drew its own sheet for $id, where the case says it hands More Info to HA's dialog"
+                    }
+                    return VitroRender(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), frame.density, emptyList(), emptyList(), view,
+                        asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList(), handedOff = reason)
                 }
                 val sheet = view.openSheet ?: error("${case.id}: the More Info sheet didn't open")
                 val surface = sheet.surface
@@ -829,13 +1146,22 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     case.panelSearch?.let { picker.type(it); settle(view, ref, w, h) }
                 }
                 // Template collection has no HA snapshot yet. Filters have no templates and need HA metadata.
-                if (case.panelAction in setOf("filter_types", "filter_types_scrolled", "filter_integrations") && ref != null) {
-                    val label = dev.glassworks.engine.vitro.data.HaText.ui(if (case.panelAction != "filter_integrations")
-                        "ui.components.filter-entity-types.caption" else "ui.panel.config.integrations.caption")
+                val filterKey = when (case.panelAction) {
+                    "filter_types", "filter_types_scrolled" -> "ui.components.filter-entity-types.caption"
+                    "filter_integrations" -> "ui.panel.config.integrations.caption"
+                    "filter_causes" -> "ui.components.logbook.cause_filter.caption"
+                    else -> null
+                }
+                if (filterKey != null && ref != null) {
+                    val label = dev.glassworks.engine.vitro.data.HaText.ui(filterKey)
                     ParityViews.all(panel).first { it.contentDescription == label }.performClick()
                     settle(view, ref, w, h)
-                    val input = ParityViews.all(panel).filterIsInstance<android.widget.EditText>().single()
-                    case.panelSearch?.let { input.requestFocus(); input.setText(it); settle(view, ref, w, h) }
+                    case.panelSearch?.let {
+                        val input = ParityViews.all(panel).filterIsInstance<android.widget.EditText>().single()
+                        input.requestFocus()
+                        input.setText(it)
+                        settle(view, ref, w, h)
+                    }
                     if (case.panelAction == "filter_types_scrolled") {
                         val pane = ParityViews.all(panel).filterIsInstance<dev.glassworks.engine.vitro.panels.SourcesPaneView>().single()
                         ParityViews.all(pane).filterIsInstance<ScrollView>().single().scrollTo(0, h)
@@ -871,10 +1197,21 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 view.draw(c)
                 return b
             }
+            case.cardTap?.takeIf { ref != null }?.let { tap ->
+                val content = scroll?.getChildAt(0) ?: view
+                val card = ParityViews.cardSlots(content, emptyList()).firstOrNull() ?: error("${case.id}: no card to tap")
+                val (x, y) = ParityViews.offsetIn(view, card)
+                val at = tap.point(x.toFloat(), y.toFloat(), card.width.toFloat(), card.height.toFloat())
+                CardTapStep.send(at) { view.dispatchTouchEvent(it) }
+                settle(view, ref, w, h)
+            }
             val islandTexts = HashMap<View, String>()
             val bmp: Bitmap = when {
                 islands -> try {
-                    val (shot, why) = ParityIslands.shoot(view, frame.density, case.dark, relayout = { settle(view, ref, w, h) }, bitmapAfter = ::draw, texts = islandTexts, nowMs = ref?.now)
+                    val (shot, why) = ParityIslands.shoot(
+                        view, frame.density, case.dark, ref,
+                        relayout = { settle(view, ref, w, h) }, bitmapAfter = ::draw, texts = islandTexts,
+                    )
                     shot ?: error("${case.id}: islands: $why")
                 } finally {
                     islandServer?.stop()
@@ -910,6 +1247,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 serviceCalls.toList()
             }.orEmpty()
             return VitroRender(bmp, frame.density, slots, slotViews, view, asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList(), islandTexts, disabledTaps, needsFrontend.distinct())
+            } finally {
+                if (!keepServing) stopServing()
+            }
         }
     }
 
@@ -925,6 +1265,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val panelH = minOf(h, frame.pxHeight)
         overlay.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(panelH, View.MeasureSpec.EXACTLY))
         overlay.layout(0, 0, w, panelH)
+        afterLayout?.invoke(v)
     }
 
     /**
@@ -938,7 +1279,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     private fun hasPendingWork(view: View): Boolean =
-        VitroCardContext.pendingImageLoads.get() > imagesAtStart ||
+        ownImageLoads() > 0 ||
             WebFonts.pending.get() > 0 ||
             GraphWork.pending.get() > 0 ||
             dev.glassworks.engine.vitro.cards.MediaControlCardView.pendingColorExtractions.get() > 0 ||
@@ -959,8 +1300,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     /**
-     * The picture loads counted when this render started that will never be counted down ([lostImageLoads]): [settle]
-     * waits for the count to come back to it, not to 0.
+     * Where this renderer's own picture loads start ([ownImageLoads]): [settle] and [drainPending] wait for those, not
+     * for every load counted in the process.
      *
      * [VitroCardContext.pendingImageLoads] is one count for the whole test process. A load hands its picture back
      * through the main looper, and Robolectric drops a test's pending main-looper messages when the test ends, so a load
@@ -970,8 +1311,48 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
      * ended, or when an earlier case in the same test timed out on it, does land, in this render's looper: a floor taken
      * before it landed would let its count-down stand in for this render's own picture, so it's waited for first
      * ([landInFlightImages]).
+     *
+     * Landing waits only [landingMs], though, and a load can stay in flight longer (a fetch's redirects and timeouts, the
+     * spool's wait): counted as lost, it lands later and its count-down could still stand in for this render's own. So
+     * the floor is by identity: Vitro's loads are named ([ImageLoads]), each with its start, and this renderer's own are
+     * the named ones started since [loadsSince]. Counts a test makes without a name are taken by difference from
+     * [unnamedAtStart].
+     *
+     * The floor is taken when this renderer is made and again when a render starts. A drain with no render first
+     * (A11yCorpusRetentionTest) once took a floor of 0 and waited for every load earlier tests had lost, timing out
+     * with all of them named (#2199, CI run 50015989377).
      */
-    private var imagesAtStart = 0
+    private var loadsSince = 0L
+    private var unnamedAtStart = 0
+
+    private fun unnamedImageLoads(): Int = VitroCardContext.pendingImageLoads.get() - ImageLoads.size
+
+    private fun takeImageFloor() {
+        loadsSince = System.nanoTime()
+        unnamedAtStart = unnamedImageLoads()
+    }
+
+    /** This renderer's own picture loads still in flight: named ones started since its floor, and unnamed counts above it. */
+    private fun ownImageLoads(): Int = ImageLoads.startedSince(loadsSince) + maxOf(0, unnamedImageLoads() - unnamedAtStart)
+
+    init {
+        takeImageFloor()
+    }
+    private var caseId = "parity"
+    @Volatile private var currentHttp: FixtureHttp? = null
+
+    /**
+     * Closes the case's picture server, which [render] leaves open with `keepServing` for a caller that goes on using the
+     * view, and gives the pictures it was asked for and didn't have. A closed server's port is soon another test process's:
+     * the accessibility walk's More Info sheets asked a closed one for their pictures, and the case the comparison was
+     * drawing in the process beside it failed for a picture it never asked for (#3936).
+     */
+    internal fun stopServing(): List<String> {
+        val http = currentHttp ?: return emptyList()
+        currentHttp = null
+        http.close()
+        return http.missing.toList()
+    }
 
     /**
      * Runs the main looper until every picture load already counted has landed, for up to [landingMs] (none of this
@@ -1001,19 +1382,33 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     internal fun drainPending(view: View, timeoutMs: Long = IMAGE_TIMEOUT_MS) {
         // Images load on a pool and reach their card through the main looper: run it until none is in flight, so a
         // late image can't leave a card drawn without its picture or spill into the next case's settle.
-        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        val startedAt = System.nanoTime()
         // Web fonts too: the view draws again in a font once it has arrived, as HA's page swaps it in. And graph
         // data, which statistics charts build and down-sample off the main thread. And a masonry view's cards, which
         // a slow build adds a slice per frame (SlicedBuild): the shot is of the finished view.
         while (hasPendingWork(view)) {
-            if (System.nanoTime() > deadline) {
+            val effectiveTimeoutMs = if (timeoutMs == IMAGE_TIMEOUT_MS && currentHttp?.servedOversized?.get() == true) {
+                OVERSIZED_IMAGE_TIMEOUT_MS
+            } else {
+                timeoutMs
+            }
+            if (System.nanoTime() - startedAt > effectiveTimeoutMs * 1_000_000L) {
                 throw IllegalStateException(
-                    "${VitroCardContext.pendingImageLoads.get() - imagesAtStart} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $timeoutMs ms" +
+                    "$caseId: ${ownImageLoads()} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $effectiveTimeoutMs ms" +
                         (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
-                        (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else ""),
+                        (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else "") +
+                        // Which pictures, from where, since when: the count alone can't say which load hung (#2199).
+                        "; image loads: ${ImageLoads.describe()}",
                 )
             }
-            step(view, 10L)
+            if (ownImageLoads() > 0) {
+                // Delivery is a main-thread post. Advancing virtual time here can start the next
+                // LiveCameraFeed poll while waiting for this snapshot to finish in real time.
+                shadowOf(Looper.getMainLooper()).idle()
+                if (ownImageLoads() > 0) Thread.sleep(10L)
+            } else {
+                step(view, 10L)
+            }
         }
     }
 
@@ -1026,7 +1421,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // Advance virtual looper time without burning wall-clock sleep when no background task is in flight;
         // real async work (images, web fonts, graphs, sliced builds) is polled below.
         repeat(8) { step(view, if (hasPendingWork(view)) 10L else 0L) }
-        drainPending(view)
+        drainPending(view, settleTimeoutMs)
         // The clock shows the instant HA's page was frozen at (refs/*.json "now").
         ref?.let { r -> ParityViews.all(view).filterIsInstance<ClockCardView>().forEach { it.renderAt(Date(r.now)) } }
         shadowOf(Looper.getMainLooper()).idle()
@@ -1059,3 +1454,33 @@ internal fun pinPanelViewport(view: View, width: Int, height: Int) {
         this.height = height
     }
 }
+
+/** A Talk case's page host (#2880): it grants no microphone permission and never hands Assist's microphone over. */
+private object ParityTalkHost : dev.glassworks.engine.PageHost {
+    override fun onPageStart(url: String) {}
+    override fun onPageStop(success: Boolean) {}
+    override fun onFirstPaint() {}
+    override fun onLocationChange(url: String?) {}
+    override fun redirect(url: String): String? = null
+    override fun onContentGone(killed: Boolean) {}
+    override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(false)
+    override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit { ready(false); return {} }
+    override fun trusts(url: String): Boolean = false
+    override fun onConnect(port: dev.glassworks.engine.PagePort) {}
+    override fun onPortMessage(port: dev.glassworks.engine.PagePort, message: org.json.JSONObject) {}
+}
+
+/** Each entity's registry options in case [id]'s fixture (`entities[].op`), as `config/entity_registry/get_entries` gives them. */
+private fun registryOptions(root: java.io.File, id: String): JSONObject {
+    val out = JSONObject()
+    val entities = fixture(root, id)?.optJSONArray("entities") ?: return out
+    for (i in 0 until entities.length()) entities.getJSONObject(i).let { e -> out.put(e.getString("ei"), JSONObject().put("options", e.optJSONObject("op") ?: JSONObject())) }
+    return out
+}
+
+/** The panels the fake HA has beside its dashboards that a card asks for (fakehome.py `panels`). */
+private fun panels(root: java.io.File, id: String): JSONObject =
+    JSONObject().apply { if (fixture(root, id)?.has("energy_prefs") == true) put("energy", JSONObject().put("url_path", "energy")) }
+
+private fun fixture(root: java.io.File, id: String): JSONObject? =
+    java.io.File(root, "corpus/$id.json").takeIf { it.isFile }?.let { JSONObject(it.readText()).optJSONObject("fixture") }

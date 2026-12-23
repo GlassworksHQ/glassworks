@@ -2,8 +2,10 @@
  "case": "x-census-markdown-titled-sections-full-width",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d2081af96d24bfde3732e56ee20829d014cb19bf1d1a99193c52cdd07162d4dd",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "67af97bd6a8c44ac5bb43a907cc0ff532e85bd7142878665c83b682e069edabe",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -16,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 395
+  "height": 400
  },
  "docSize": {
   "width": 960,
@@ -27,7 +29,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 378.88,
+   "h": 383.88,
    "type": "hui-markdown-card"
   }
  ],
@@ -50,7 +52,7 @@
    "clipped": false,
    "text": "This week",
    "x": 17,
-   "y": 73.8,
+   "y": 74.8,
    "w": 91.14,
    "h": 24,
    "size": 20,
@@ -63,7 +65,7 @@
    "clipped": false,
    "text": "Bins out on",
    "x": 57,
-   "y": 117.39,
+   "y": 120.39,
    "w": 69.98,
    "h": 16,
    "size": 14,
@@ -76,7 +78,7 @@
    "clipped": false,
    "text": "Tuesday",
    "x": 130.45,
-   "y": 117.39,
+   "y": 120.39,
    "w": 53.14,
    "h": 16,
    "size": 14,
@@ -89,7 +91,7 @@
    "clipped": false,
    "text": "Window cleaner on Thursday morning",
    "x": 57,
-   "y": 139.78,
+   "y": 142.78,
    "w": 234.34,
    "h": 16,
    "size": 14,
@@ -102,7 +104,7 @@
    "clipped": false,
    "text": "Filter change due",
    "x": 57,
-   "y": 162.17,
+   "y": 165.17,
    "w": 106.88,
    "h": 16,
    "size": 14,
@@ -115,8 +117,8 @@
    "clipped": false,
    "text": "Heating",
    "x": 17,
-   "y": 197.94,
-   "w": 57.58,
+   "y": 201.94,
+   "w": 57.55,
    "h": 19,
    "size": 16.38,
    "weight": 700,
@@ -128,7 +130,7 @@
    "clipped": false,
    "text": "Room",
    "x": 25,
-   "y": 240.81,
+   "y": 245.81,
    "w": 36.89,
    "h": 16,
    "size": 14,
@@ -141,7 +143,7 @@
    "clipped": false,
    "text": "Target",
    "x": 96.88,
-   "y": 240.81,
+   "y": 245.81,
    "w": 40.3,
    "h": 16,
    "size": 14,
@@ -154,7 +156,7 @@
    "clipped": false,
    "text": "Lounge",
    "x": 25,
-   "y": 271.2,
+   "y": 276.2,
    "w": 46.23,
    "h": 16,
    "size": 14,
@@ -167,7 +169,7 @@
    "clipped": false,
    "text": "21 °C",
    "x": 96.88,
-   "y": 271.2,
+   "y": 276.2,
    "w": 33.53,
    "h": 16,
    "size": 14,
@@ -180,7 +182,7 @@
    "clipped": false,
    "text": "Bedroom",
    "x": 25,
-   "y": 301.59,
+   "y": 306.59,
    "w": 56.88,
    "h": 16,
    "size": 14,
@@ -193,7 +195,7 @@
    "clipped": false,
    "text": "18 °C",
    "x": 96.88,
-   "y": 301.59,
+   "y": 306.59,
    "w": 33.53,
    "h": 16,
    "size": 14,
@@ -206,7 +208,7 @@
    "clipped": false,
    "text": "Inside it's 21.42 °C.",
    "x": 17,
-   "y": 342.48,
+   "y": 347.48,
    "w": 118.11,
    "h": 16,
    "size": 14,
@@ -279,9 +281,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

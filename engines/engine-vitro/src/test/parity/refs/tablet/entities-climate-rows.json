@@ -1,0 +1,904 @@
+{
+ "case": "entities-climate-rows",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "32de2a4c32cdfbc5f6aba9e1a4da59886da0838f0f190e18f6e931ffff522c76",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 382,
+  "y": 16,
+  "width": 516,
+  "height": 354
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 390,
+   "y": 24,
+   "w": 500,
+   "h": 337.91,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living room",
+   "x": 73,
+   "y": 31.19,
+   "w": 73,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Heating (Heat)",
+   "x": 318.3,
+   "y": 20,
+   "w": 92.28,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "-",
+   "x": 414.08,
+   "y": 20,
+   "w": 5.44,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Eco",
+   "x": 423,
+   "y": 20,
+   "w": 22.97,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21 °C",
+   "x": 449.47,
+   "y": 20,
+   "w": 33.53,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Currently",
+   "x": 375.14,
+   "y": 42.39,
+   "w": 55.92,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 431.06,
+   "y": 42.39,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "19.5 °C",
+   "x": 437.92,
+   "y": 42.39,
+   "w": 45.08,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bedroom",
+   "x": 73,
+   "y": 83.97,
+   "w": 56.88,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Idle (Heat/Cool)",
+   "x": 308.34,
+   "y": 72.78,
+   "w": 100.22,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "19 °C-24 °C",
+   "x": 412.06,
+   "y": 72.78,
+   "w": 70.94,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Currently",
+   "x": 351.47,
+   "y": 95.17,
+   "w": 55.92,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 407.39,
+   "y": 95.17,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22 °C/ 45%",
+   "x": 414.25,
+   "y": 95.17,
+   "w": 68.75,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Hall",
+   "x": 73,
+   "y": 125.56,
+   "w": 24.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3 hours ago",
+   "x": 73,
+   "y": 147.95,
+   "w": 73.63,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Off",
+   "x": 459.8,
+   "y": 125.56,
+   "w": 19.7,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Currently",
+   "x": 386.69,
+   "y": 147.95,
+   "w": 55.92,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 442.61,
+   "y": 147.95,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "18 °C",
+   "x": 449.47,
+   "y": 147.95,
+   "w": 33.53,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Loft",
+   "x": 73,
+   "y": 187.14,
+   "w": 24.95,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Unavailable",
+   "x": 411.3,
+   "y": 187.14,
+   "w": 71.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Boiler",
+   "x": 73,
+   "y": 237.53,
+   "w": 35.66,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Eco",
+   "x": 423,
+   "y": 226.34,
+   "w": 22.97,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "55 °C",
+   "x": 449.47,
+   "y": 226.34,
+   "w": 33.53,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Currently",
+   "x": 386.69,
+   "y": 248.73,
+   "w": 55.92,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 442.61,
+   "y": 248.73,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "48 °C",
+   "x": 449.47,
+   "y": 248.73,
+   "w": 33.53,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Nursery",
+   "x": 73,
+   "y": 290.31,
+   "w": 48.56,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Humidifying (On)",
+   "x": 298.16,
+   "y": 279.13,
+   "w": 107.59,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "-",
+   "x": 409.25,
+   "y": 279.13,
+   "w": 5.44,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sleep",
+   "x": 418.17,
+   "y": 279.13,
+   "w": 35.34,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "50%",
+   "x": 457.02,
+   "y": 279.13,
+   "w": 25.98,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Currently",
+   "x": 394.23,
+   "y": 301.52,
+   "w": 55.92,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 450.16,
+   "y": 301.52,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "42%",
+   "x": 457.02,
+   "y": 301.52,
+   "w": 25.98,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "climate.bedroom": {
+   "s": "heat_cool",
+   "a": {
+    "current_temperature": 22,
+    "current_humidity": 45,
+    "target_temp_low": 19,
+    "target_temp_high": 24,
+    "temperature": null,
+    "preset_mode": "none",
+    "hvac_action": "idle",
+    "min_temp": 7,
+    "max_temp": 35,
+    "target_temp_step": 0.5,
+    "hvac_modes": [
+     "off",
+     "heat",
+     "cool",
+     "heat_cool"
+    ],
+    "supported_features": 401,
+    "friendly_name": "Bedroom"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "climate.hall": {
+   "s": "off",
+   "a": {
+    "current_temperature": 18,
+    "temperature": null,
+    "hvac_action": "off",
+    "min_temp": 7,
+    "max_temp": 35,
+    "target_temp_step": 0.5,
+    "hvac_modes": [
+     "off",
+     "heat",
+     "cool",
+     "heat_cool"
+    ],
+    "supported_features": 401,
+    "friendly_name": "Hall"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "climate.living_room": {
+   "s": "heat",
+   "a": {
+    "current_temperature": 19.5,
+    "temperature": 21,
+    "preset_mode": "eco",
+    "preset_modes": [
+     "none",
+     "eco"
+    ],
+    "hvac_action": "heating",
+    "min_temp": 7,
+    "max_temp": 35,
+    "target_temp_step": 0.5,
+    "hvac_modes": [
+     "off",
+     "heat",
+     "cool",
+     "heat_cool"
+    ],
+    "supported_features": 401,
+    "friendly_name": "Living room"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "climate.loft": {
+   "s": "unavailable",
+   "a": {
+    "min_temp": 7,
+    "max_temp": 35,
+    "target_temp_step": 0.5,
+    "hvac_modes": [
+     "off",
+     "heat",
+     "cool",
+     "heat_cool"
+    ],
+    "supported_features": 401,
+    "friendly_name": "Loft"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "humidifier.nursery": {
+   "s": "on",
+   "a": {
+    "humidity": 50,
+    "current_humidity": 42,
+    "mode": "sleep",
+    "available_modes": [
+     "normal",
+     "sleep"
+    ],
+    "action": "humidifying",
+    "min_humidity": 20,
+    "max_humidity": 80,
+    "supported_features": 1,
+    "device_class": "humidifier",
+    "friendly_name": "Nursery"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "water_heater.boiler": {
+   "s": "eco",
+   "a": {
+    "current_temperature": 48,
+    "temperature": 55,
+    "min_temp": 30,
+    "max_temp": 70,
+    "operation_list": [
+     "eco",
+     "off"
+    ],
+    "operation_mode": "eco",
+    "supported_features": 3,
+    "friendly_name": "Boiler"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "climate",
+    "humidifier",
+    "water_heater"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "climate": {
+     "_": {
+      "default": "mdi:thermostat",
+      "state_attributes": {
+       "fan_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "auto": "mdi:fan-auto",
+         "diffuse": "mdi:weather-windy",
+         "focus": "mdi:target",
+         "high": "mdi:speedometer",
+         "low": "mdi:speedometer-slow",
+         "medium": "mdi:speedometer-medium",
+         "middle": "mdi:speedometer-medium",
+         "off": "mdi:fan-off",
+         "on": "mdi:fan"
+        }
+       },
+       "hvac_action": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "cooling": "mdi:snowflake",
+         "defrosting": "mdi:snowflake-melt",
+         "drying": "mdi:water-percent",
+         "fan": "mdi:fan",
+         "heating": "mdi:fire",
+         "idle": "mdi:clock-outline",
+         "off": "mdi:power",
+         "preheating": "mdi:heat-wave"
+        }
+       },
+       "preset_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "activity": "mdi:motion-sensor",
+         "away": "mdi:account-arrow-right",
+         "boost": "mdi:rocket-launch",
+         "comfort": "mdi:sofa",
+         "eco": "mdi:leaf",
+         "home": "mdi:home",
+         "sleep": "mdi:bed"
+        }
+       },
+       "swing_horizontal_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:arrow-oscillating-off",
+         "on": "mdi:arrow-expand-horizontal"
+        }
+       },
+       "swing_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "both": "mdi:arrow-all",
+         "horizontal": "mdi:arrow-left-right",
+         "off": "mdi:arrow-oscillating-off",
+         "on": "mdi:arrow-oscillating",
+         "vertical": "mdi:arrow-up-down"
+        }
+       }
+      }
+     }
+    },
+    "humidifier": {
+     "_": {
+      "default": "mdi:air-humidifier",
+      "state": {
+       "off": "mdi:air-humidifier-off"
+      },
+      "state_attributes": {
+       "action": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "drying": "mdi:arrow-down-bold",
+         "humidifying": "mdi:arrow-up-bold",
+         "idle": "mdi:clock-outline",
+         "off": "mdi:power"
+        }
+       },
+       "mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "auto": "mdi:refresh-auto",
+         "away": "mdi:account-arrow-right",
+         "baby": "mdi:baby-carriage",
+         "boost": "mdi:rocket-launch",
+         "comfort": "mdi:sofa",
+         "eco": "mdi:leaf",
+         "home": "mdi:home",
+         "normal": "mdi:water-percent",
+         "sleep": "mdi:power-sleep"
+        }
+       }
+      }
+     }
+    },
+    "water_heater": {
+     "_": {
+      "default": "mdi:water-boiler",
+      "state": {
+       "off": "mdi:water-boiler-off"
+      },
+      "state_attributes": {
+       "operation_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "eco": "mdi:leaf",
+         "electric": "mdi:lightning-bolt",
+         "gas": "mdi:fire-circle",
+         "heat_pump": "mdi:heat-wave",
+         "high_demand": "mdi:finance",
+         "off": "mdi:power",
+         "performance": "mdi:rocket-launch"
+        }
+       }
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.climate.entity_component._.state.auto": "Auto",
+    "component.climate.entity_component._.state.cool": "Cool",
+    "component.climate.entity_component._.state.dry": "Dry",
+    "component.climate.entity_component._.state.fan_only": "Fan only",
+    "component.climate.entity_component._.state.heat": "Heat",
+    "component.climate.entity_component._.state.heat_cool": "Heat/Cool",
+    "component.climate.entity_component._.state.off": "Off",
+    "component.climate.entity_component._.state_attributes.current_humidity.name": "Current humidity",
+    "component.climate.entity_component._.state_attributes.current_temperature.name": "Current temperature",
+    "component.climate.entity_component._.state_attributes.fan_mode.name": "Fan mode",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.auto": "Auto",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.diffuse": "Diffuse",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.focus": "Focus",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.high": "High",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.low": "Low",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.medium": "Medium",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.middle": "Middle",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.off": "Off",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.on": "On",
+    "component.climate.entity_component._.state_attributes.fan_mode.state.top": "Top",
+    "component.climate.entity_component._.state_attributes.fan_modes.name": "Fan modes",
+    "component.climate.entity_component._.state_attributes.humidity.name": "Target humidity",
+    "component.climate.entity_component._.state_attributes.hvac_action.name": "Current action",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.cooling": "Cooling",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.defrosting": "Defrosting",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.drying": "Drying",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.fan": "Fan",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.heating": "Heating",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.idle": "Idle",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.off": "Off",
+    "component.climate.entity_component._.state_attributes.hvac_action.state.preheating": "Preheating",
+    "component.climate.entity_component._.state_attributes.hvac_modes.name": "HVAC modes",
+    "component.climate.entity_component._.state_attributes.max_humidity.name": "Max target humidity",
+    "component.climate.entity_component._.state_attributes.max_temp.name": "Max target temperature",
+    "component.climate.entity_component._.state_attributes.min_humidity.name": "Min target humidity",
+    "component.climate.entity_component._.state_attributes.min_temp.name": "Min target temperature",
+    "component.climate.entity_component._.state_attributes.preset_mode.name": "Preset",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.activity": "Activity",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.away": "Away",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.boost": "Boost",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.comfort": "Comfort",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.eco": "Eco",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.home": "Home",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.none": "None",
+    "component.climate.entity_component._.state_attributes.preset_mode.state.sleep": "Sleep",
+    "component.climate.entity_component._.state_attributes.preset_modes.name": "Presets",
+    "component.climate.entity_component._.state_attributes.swing_horizontal_mode.name": "Horizontal swing mode",
+    "component.climate.entity_component._.state_attributes.swing_horizontal_mode.state.off": "Off",
+    "component.climate.entity_component._.state_attributes.swing_horizontal_mode.state.on": "On",
+    "component.climate.entity_component._.state_attributes.swing_horizontal_modes.name": "Horizontal swing modes",
+    "component.climate.entity_component._.state_attributes.swing_mode.name": "Swing mode",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.both": "Both",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.horizontal": "Horizontal",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.off": "Off",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.on": "On",
+    "component.climate.entity_component._.state_attributes.swing_mode.state.vertical": "Vertical",
+    "component.climate.entity_component._.state_attributes.swing_modes.name": "Swing modes",
+    "component.climate.entity_component._.state_attributes.target_temp_high.name": "Upper target temperature",
+    "component.climate.entity_component._.state_attributes.target_temp_low.name": "Lower target temperature",
+    "component.climate.entity_component._.state_attributes.target_temp_step.name": "Target temperature step",
+    "component.climate.entity_component._.state_attributes.temperature.name": "Target temperature",
+    "component.humidifier.entity_component._.state.off": "Off",
+    "component.humidifier.entity_component._.state.on": "On",
+    "component.humidifier.entity_component._.state_attributes.action.name": "Action",
+    "component.humidifier.entity_component._.state_attributes.action.state.drying": "Drying",
+    "component.humidifier.entity_component._.state_attributes.action.state.humidifying": "Humidifying",
+    "component.humidifier.entity_component._.state_attributes.action.state.idle": "Idle",
+    "component.humidifier.entity_component._.state_attributes.action.state.off": "Off",
+    "component.humidifier.entity_component._.state_attributes.available_modes.name": "Available modes",
+    "component.humidifier.entity_component._.state_attributes.current_humidity.name": "Current humidity",
+    "component.humidifier.entity_component._.state_attributes.humidity.name": "Target humidity",
+    "component.humidifier.entity_component._.state_attributes.max_humidity.name": "Max target humidity",
+    "component.humidifier.entity_component._.state_attributes.min_humidity.name": "Min target humidity",
+    "component.humidifier.entity_component._.state_attributes.mode.name": "Mode",
+    "component.humidifier.entity_component._.state_attributes.mode.state.auto": "Auto",
+    "component.humidifier.entity_component._.state_attributes.mode.state.away": "Away",
+    "component.humidifier.entity_component._.state_attributes.mode.state.baby": "Baby",
+    "component.humidifier.entity_component._.state_attributes.mode.state.boost": "Boost",
+    "component.humidifier.entity_component._.state_attributes.mode.state.comfort": "Comfort",
+    "component.humidifier.entity_component._.state_attributes.mode.state.eco": "Eco",
+    "component.humidifier.entity_component._.state_attributes.mode.state.home": "Home",
+    "component.humidifier.entity_component._.state_attributes.mode.state.normal": "Normal",
+    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "Sleep",
+    "component.humidifier.entity_component.humidifier.name": "Humidifier",
+    "component.water_heater.entity_component._.state.eco": "Eco",
+    "component.water_heater.entity_component._.state.electric": "Electric",
+    "component.water_heater.entity_component._.state.gas": "Gas",
+    "component.water_heater.entity_component._.state.heat_pump": "Heat pump",
+    "component.water_heater.entity_component._.state.high_demand": "High demand",
+    "component.water_heater.entity_component._.state.off": "Off",
+    "component.water_heater.entity_component._.state.performance": "Performance",
+    "component.water_heater.entity_component._.state_attributes.away_mode.name": "Away mode",
+    "component.water_heater.entity_component._.state_attributes.away_mode.state.off": "Off",
+    "component.water_heater.entity_component._.state_attributes.away_mode.state.on": "On",
+    "component.water_heater.entity_component._.state_attributes.current_operation.name": "Current operation",
+    "component.water_heater.entity_component._.state_attributes.current_temperature.name": "Current temperature",
+    "component.water_heater.entity_component._.state_attributes.max_temp.name": "Max target temperature",
+    "component.water_heater.entity_component._.state_attributes.min_temp.name": "Min target temperature",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.name": "Operation mode",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.eco": "Eco",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.electric": "Electric",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.gas": "Gas",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.heat_pump": "Heat pump",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.high_demand": "High demand",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.off": "Off",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.performance": "Performance",
+    "component.water_heater.entity_component._.state_attributes.target_temp_high.name": "Upper target temperature",
+    "component.water_heater.entity_component._.state_attributes.target_temp_low.name": "Lower target temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

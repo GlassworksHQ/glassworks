@@ -2,8 +2,10 @@
  "case": "markdown-cardmod-ellipsis",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "3c1964dd88b080a9dd195294aeb84d06017054244628e761bfd42dd185f69948",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0e880aff3ad14d47bd23a71cf6c74020bdc0315a31a4378ec6d6c912dd65723c",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -89,5 +91,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

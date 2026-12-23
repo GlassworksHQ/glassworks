@@ -12,9 +12,8 @@ import java.time.format.DateTimeFormatter
 
 /**
  * HA's `EnergyData` (src/data/energy.ts, frontend 20261125.1), as far as Vitro reads it: the period ([start], [end]),
- * the preferences and `energy/info`, each energy statistic's periods ([stats]) and the statistics' metadata. The
- * energy dashboard's parts (power, water, compare, fossil) come as further fields with defaults, so a reader of these
- * never changes.
+ * the preferences and `energy/info`, each energy statistic's periods ([stats]) and the statistics' metadata. What only
+ * some cards read ([EnergyPart]) comes as further fields with defaults, there when [parts] says it was asked for.
  */
 class EnergyData(
     val start: Long,
@@ -25,10 +24,42 @@ class EnergyData(
     val statsMetadata: Map<String, JSONObject>,
     /** HA's `gasUnit`: the unit the gas statistics are read in. */
     val gasUnit: String? = null,
+    /** The further parts this data was read with. */
+    val parts: Set<EnergyPart> = emptySet(),
+    /** HA's `waterUnit` ([EnergyPart.WATER]). */
+    val waterUnit: String? = null,
+    /** HA's `co2SignalEntity` ([EnergyPart.FOSSIL]): the sensor of the grid's share of fossil fuel, if there is one. */
+    val co2SignalEntity: String? = null,
+    /** HA's `fossilEnergyConsumption` ([EnergyPart.FOSSIL]): the grid energy made from fossil fuel, by period. */
+    val fossilEnergyConsumption: Map<String, Double>? = null,
+    /** HA's `compareMode`, and the period it's compared with (`startCompare`, `endCompare`), null without one. */
+    val compareMode: CompareMode = CompareMode.NONE,
+    val compared: EnergyRange? = null,
+    /** HA's `statsCompare` ([EnergyPart.COMPARE]): the statistics of the period it's compared with, null without one. */
+    val statsCompare: Map<String, List<StatisticValue>>? = null,
 ) {
+    /**
+     * HA's `combineSources`: whether a type's sources are one, as chosen for the whole collection. Null while nobody has
+     * chosen, and where no type has two.
+     */
+    var combineSources: Boolean? = null
+        internal set
+
+    /** `hasCombinableEnergySources`: whether a type has more than one source. */
+    val combinable: Boolean get() = prefs.sources.distinctBy { it.type }.size < prefs.sources.size
+
     /** `getSummedData` then `computeConsumptionData`: the energy used over the period, HA's `used_total`. */
     fun usedTotal(): Double = EnergySums.consumptionData(EnergySums.summedData(prefs, stats, null).first).first.usedTotal
 }
+
+/**
+ * What HA's energy collection always reads and Vitro's reads once something that shows it subscribes: the energy itself, which
+ * every card shows ([ENERGY]), and what only some do: gas in an energy unit
+ * of its own, water, the grid's share of fossil fuel, the period it's compared with, each source's and device's power (in
+ * [EnergyData.stats], every 5 minutes for a day), and every statistic's entity, for its name. A home summary asks for
+ * none of these.
+ */
+enum class EnergyPart { ENERGY, GAS, WATER, FOSSIL, COMPARE, POWER, NAMES }
 
 /** HA's requests for the energy collection, field for field as HA's `callWS` sends them. */
 object EnergyRequests {
@@ -86,6 +117,21 @@ object EnergyRequests {
         val first = units.firstOrNull()
         if (first != null && first in VOLUME_UNITS && units.all { it == first }) return first
         return if (metricLength) "m³" else "ft³"
+    }
+
+    /** `getEnergyWaterUnit`: the water meters' volume unit when they all agree, else the unit system's (`L`, or `gal`). */
+    fun waterUnit(prefs: EnergyPrefs, meta: Map<String, JSONObject>, stateUnit: (String) -> String?, metricLength: Boolean): String {
+        val units = prefs.sources.filter { it.type == "water" }.map { s -> s.stat("stat_energy_from").let { displayUnit(stateUnit, it, it?.let(meta::get)) } }
+        val first = units.firstOrNull()
+        if (first != null && first in VOLUME_UNITS && units.all { it == first }) return first
+        return if (metricLength) "L" else "gal"
+    }
+
+    /** `getFossilEnergyConsumption(callWS, start, ids, co2, end, period)`: `energy/fossil_energy_consumption`. */
+    fun fossil(start: Long, end: Long?, ids: List<String>, co2: String, period: String): JSONObject {
+        val msg = JSONObject().put("type", "energy/fossil_energy_consumption").put("start_time", isoString(start))
+        if (end != null) msg.put("end_time", isoString(end))
+        return msg.put("energy_statistic_ids", ids.toJson()).put("co2_statistic_id", co2).put("period", period)
     }
 
     /** `energy/get_prefs`. */

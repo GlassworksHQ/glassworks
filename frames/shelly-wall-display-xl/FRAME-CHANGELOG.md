@@ -9,6 +9,17 @@ Assistant's Frame update card shows.
 
 ## [Unreleased]
 
+## [1.1.8] - 2026-12-15
+
+**Glassworks takes the device owner back from Shelly's Stargate app in more cases.**
+
+### Fixed
+- **If Shelly's Stargate app has taken the device owner, the frame agent now also finds it in older owner files,
+  their backups and profile owners,** and hands the panel back to Glassworks. This can take one restart.
+
+This update doesn't stop Stargate on Shelly 2.8.6 from taking the device owner back at boot. That guard is in the boot
+image: run Kiln again to get it.
+
 ## [1.1.5] - 2026-12-13
 
 **Network ADB can be turned on from Manage → Security, for a time you choose.**

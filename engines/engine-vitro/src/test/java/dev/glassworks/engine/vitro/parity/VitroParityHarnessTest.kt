@@ -107,7 +107,7 @@ class VitroParityHarnessTest {
         }
         // Cases and frames that pass the ID checks can still pair up to nothing (a case only for s1, run on tablet).
         if (results.isEmpty()) fail("Vitro parity: the selected cases and frames give no runs (a case runs only on the frames it lists)")
-        if (staged.isNotEmpty() && fatalResults(results, acceptDrift = true).isEmpty()) staged.forEach { (b, r) -> b.write(r) }
+        ParityBaseline.writeStaged(staged)
         if (!ParityFiles.collect) ParityReportWriter.write(outDir, results, haVersion)
         println("Vitro parity: ${results.count { it.status == ParityStatus.MATCH }} match, " +
             "${results.count { it.status == ParityStatus.DRIFT }} known drift, ${results.count { it.status == ParityStatus.OPEN }} open (open.json), ${fatalResults(results, false).size} failing; report: ${File(outDir, "index.html")}")
@@ -217,6 +217,13 @@ internal object ParityHarnessCase {
             if (render.wsUnmatched.isNotEmpty()) {
                 return ParityResult(label, frame, case, ParityStatus.ERROR, null,
                     listOf("Vitro's graph call differs from every call HA made (or the capture predates it): ${render.wsUnmatched.distinct().joinToString(" | ").take(600)}"), notes, null)
+            }
+            // A More Info case Vitro hands to HA's dialog (`more_info_handoff`, #1908): checked to hand off (one that
+            // drew a sheet failed in the render), and its inputs checked above as any case's, with nothing of Vitro's
+            // to compare here. The device run compares HA's dialog in Vitro's frontend tab with GeckoView's.
+            render.handedOff?.let { reason ->
+                return ParityResult(label, frame, case, ParityStatus.MATCH, null, emptyList(),
+                    notes + "Vitro hands More Info to HA's dialog ($reason): the device run compares that dialog", null)
             }
             val structural = ParityCompare.measureStructure(case, ref, render)
             if (structural.slotsHa != structural.slotsVitro) notes += "HA shows ${structural.slotsHa} card slot(s), Vitro ${structural.slotsVitro}"

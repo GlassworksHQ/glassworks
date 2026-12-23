@@ -2,8 +2,9 @@
  "case": "m-tile-vacuum-cleaning",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "359ff6d1e13ac412c041fbe0606cee125c5265ed8625da30285bc7159491d694",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "18d5d6ce0b764270be59661ad72ae4187700a0c85bffa15cd74235fa1b276e4c",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -122,5 +123,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

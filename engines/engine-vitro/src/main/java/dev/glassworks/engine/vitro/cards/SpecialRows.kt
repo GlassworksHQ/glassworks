@@ -20,11 +20,12 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
+import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -209,13 +210,12 @@ internal object SpecialRows {
      * units. `vertical-align: middle` puts the icon's top `(xHeight + height) / 2` over the baseline (`nsLineLayout`,
      * integer division), the x-height rounded to app units as `nsFontMetrics` rounds it.
      */
-    private fun haIconParts(paint: android.graphics.Paint, dp: Float): IntArray {
-        val line = GeckoSnap.lineAu(paint, dp)
+    private fun haIconParts(paint: android.graphics.Paint, dp: Float, line: Int = GeckoSnap.lineAu(paint, dp), iconCss: Float = 24f): IntArray {
         val strutAbove = GeckoSnap.baselineInLine(paint, line, dp)
         val x = android.graphics.Path().also { paint.getTextPath("x", 0, 1, 0f, 0f, it) }
         val bounds = android.graphics.RectF().also { x.computeBounds(it, true) }
         val xHeight = GeckoSnap.au(bounds.height(), dp)
-        val icon = GeckoSnap.au(24f * dp, dp)
+        val icon = GeckoSnap.au(iconCss * dp, dp)
         val iconAbove = (xHeight + icon) / 2
         return intArrayOf(strutAbove, line - strutAbove, iconAbove, icon - iconAbove)
     }
@@ -240,6 +240,29 @@ internal object SpecialRows {
 
     /** [haIconLineAu] in device px. */
     internal fun haIconLinePx(paint: android.graphics.Paint, dp: Float): Float = haIconLineAu(paint, dp).toFloat() / GeckoSnap.perPx(dp)
+
+    /**
+     * state-badge.ts centers ha-state-icon's line inside 40 CSS px. Its inline SVG sits a little below the
+     * line's top (ha-svg-icon.ts, vertical-align: middle). Keep both steps in app units until the row places it.
+     */
+    internal fun badgeIconInsetAu(paint: android.graphics.Paint, dp: Float): Int = iconInsetAu(paint, dp, 40f)
+
+    /**
+     * How far the svg of an `ha-icon` centred in a box [boxCss] CSS px tall sits under the box's top, app units: the
+     * box centres the icon's line ([haIconLineAu]), the svg sits where the line's strut puts it ([offsetAuOf]), both
+     * halved and summed in integer app units as Gecko lays them out. [line] is the strut's line height, app units,
+     * and [iconCss] the svg's size.
+     */
+    internal fun iconInsetAu(paint: android.graphics.Paint, dp: Float, boxCss: Float, line: Int = GeckoSnap.lineAu(paint, dp), iconCss: Float = 24f): Int {
+        val parts = haIconParts(paint, dp, line, iconCss)
+        return (GeckoSnap.au(boxCss * dp, dp) - lineAuOf(parts)) / 2 + offsetAuOf(parts)
+    }
+
+    /** Device pixel offset of the inline SVG when its parent specifies a CSS line height. */
+    internal fun inlineIconTop(paint: android.graphics.Paint, dp: Float, lineCss: Float): Int {
+        val line = GeckoSnap.au(lineCss * dp, dp)
+        return GeckoSnap.snap(offsetAuOf(haIconParts(paint, dp, line)), dp)
+    }
 
     /** How far below the top of `ha-icon`'s line box ([haIconLineAu]) the icon starts, app units. */
     private fun offsetAuOf(parts: IntArray): Int {
@@ -370,13 +393,15 @@ internal object SpecialRows {
         }
         layout.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.halves = listOf(name, value)
+        // A half of half a px more than its view keeps the letter that fits only there (#3882).
+        for (half in layout.halves) half.cutsAtExactBox = true
         return layout
     }
 
     /**
      * `hui-weblink-row`: a link (its `name`, else the URL, in `--primary-color` and underlined, as a link's text is)
-     * after its icon (`mdi:link` by default). A tap opens it as HA's `url` action does: a dashboard path in place, an
-     * address elsewhere.
+     * after its icon (`mdi:link` by default). The panel handles even `new_tab` via its usual URL policy.
+     * Downloads use the camera snapshot notice because saved files would outlive an HA logout.
      */
     private fun weblinkRow(ctx: VitroCardContext, row: EntityRowConfig): View {
         val layout = rowLayout(ctx).apply {
@@ -395,7 +420,11 @@ internal object SpecialRows {
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
         val url = row.raw?.optString("url", "").orEmpty()
-        layout.setGuardedClickListener { ctx.performAction(ActionConfig("url", urlPath = url), null) }
+        val download = row.raw?.opt("download") == true
+        layout.setGuardedClickListener {
+            if (download) ctx.showToast(HaToast.unsupported())
+            else ctx.performAction(ActionConfig("url", urlPath = url), null)
+        }
         // An empty name (`name: ""`) draws no text; the link is still named, by its address.
         VitroAccess.role(layout, A11yRole.BUTTON, label = row.name?.ifEmpty { null } ?: url)
         return layout
@@ -455,6 +484,10 @@ internal object SpecialRows {
         var labels: List<TextView> = emptyList()
 
         override fun fractionalHeight(): Float = measuredHeight.toFloat()
+
+        // As tall as its rows, whatever the card has room for.
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
 
         override fun placeAt(exactTop: Float, top: Int) {
             val dp = ctx.dp
@@ -528,11 +561,11 @@ internal object SpecialRows {
 
     /** `--ha-color-fill-primary-normal-resting`: a filled button's background. */
     private fun fillPrimary(ctx: VitroCardContext): Int =
-        ThemeResolver.parseColor(ctx.theme.vars["ha-color-fill-primary-normal-resting"]) ?: if (ctx.theme.dark) 0xFF002E3E.toInt() else 0xFFDFF3FC.toInt()
+        ctx.theme.color("ha-color-fill-primary-normal-resting")
 
     /** `--ha-color-on-primary-normal`: a filled button's label. */
     private fun onPrimary(ctx: VitroCardContext): Int =
-        ThemeResolver.parseColor(ctx.theme.vars["ha-color-on-primary-normal"]) ?: if (ctx.theme.dark) 0xFF37C8FD.toInt() else 0xFF006787.toInt()
+        ctx.theme.color("ha-color-on-primary-normal")
 
     /** `display: flex; flex-wrap: wrap; gap`: children in lines, each line as tall as its tallest child. */
     private class WrapRow(context: android.content.Context, private val gap: Int) : ViewGroup(context) {
@@ -586,4 +619,7 @@ internal object SpecialRows {
  * GeckoView cuts it ([GeckoCutText]): drawn without the ellipsis, cut, when the box is too narrow for its first letter
  * and the ellipsis, as GeckoView drops a marker that would leave no character before it.
  */
-internal class CutNameText(context: android.content.Context) : GeckoCutText(context)
+internal class CutNameText(context: android.content.Context) : GeckoCutText(context) {
+    // A card's line: in a right-to-left page its paragraph reads from the right, whatever its first letter.
+    init { pageParagraph = true }
+}

@@ -4,12 +4,14 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.view.View
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -31,14 +33,14 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     HaTileLikeCardView(ctx, config.raw.optBoolean("vertical", false)) {
     /** The three cards: their type, icon, color variable, page and HA's keys. */
     enum class Kind(
-        val type: String, val icon: String, val colorVar: String, val defaultColor: String, val page: String,
+        val type: String, val icon: String, val colorVar: String, val page: String,
         val titleKey: String, val countKey: String, val noneKey: String,
     ) {
-        UPDATES("updates", "mdi:package-up", "info-color", "#039be5", "/config/updates",
+        UPDATES("updates", "mdi:package-up", "info-color", "/config/updates",
             "ui.card.updates.title", "ui.card.updates.count_updates", "ui.card.updates.no_updates"),
-        REPAIRS("repairs", "mdi:wrench", "warning-color", "#ffa600", "/config/repairs",
+        REPAIRS("repairs", "mdi:wrench", "warning-color", "/config/repairs",
             "ui.card.repairs.title", "ui.card.repairs.count_issues", "ui.card.repairs.no_issues"),
-        DISCOVERED("discovered-devices", "mdi:devices", "info-color", "#039be5", "/config/integrations/dashboard",
+        DISCOVERED("discovered-devices", "mdi:devices", "info-color", "/config/integrations/dashboard",
             "ui.card.discovered-devices.title", "ui.card.discovered-devices.count_devices", "ui.card.discovered-devices.no_devices"),
     }
 
@@ -53,12 +55,12 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     private val admin: Boolean get() = ctx.haUser().optBoolean("is_admin", false)
 
     init {
-        val color = ThemeResolver.parseColor(ctx.theme.vars[kind.colorVar] ?: kind.defaultColor) ?: ThemeResolver.parseColor(kind.defaultColor)!!
+        val color = ctx.theme.color(kind.colorVar)
         paintIcon(kind.icon, color, withDisc = false)
         // No `tap_action`: the card opens its page (`_handleAction`); a set one runs as usual.
-        val tapRaw = raw.optJSONObject("tap_action")
+        val tapRaw = raw.actionOf("tap_action")
         val tap = if (tapRaw == null) ActionConfig("navigate", navigationPath = kind.page) else ActionConfig.parse(tapRaw, "none")
-        val hold = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
+        val hold = ActionConfig.parse(raw.actionOf("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(raw)
         if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
             isClickable = true
@@ -74,6 +76,23 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
         // HA's registries arrive after the dashboard: the card shows or hides again, and asks HA then. The user itself
         // ([VitroCardContext.watchToken], while attached) may arrive later still.
         observe(EntityStore.DISPLAY_KEY) { render(); askHa() }
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (!vertical) return
+        snapVerticalIcon()
+        val dp = ctx.dp
+        if (secondary.visibility != VISIBLE || primary.visibility != VISIBLE) return
+        if (secondary is GeckoCutText && secondary.lineBoxShiftPx != 0) return
+        // Center the whole column, including the 36 px icon and 10 px gap. The count starts
+        // after the exact 22.4 px title line, before rounding either line to a view height.
+        val info = secondary.parent as View
+        val box = GeckoSnap.au((row.height - row.paddingTop - row.paddingBottom).toFloat(), dp)
+        val above = GeckoSnap.au(46f * dp, dp) + GeckoSnap.lineAu(primary.paint, dp)
+        val countLine = GeckoSnap.au(1.2f * secondary.textSize, dp)
+        val start = (row.paddingTop - info.top) * GeckoSnap.perPx(dp)
+        secondary.baselineAt(GeckoSnap.centeredBaseline(start + above, box - above, countLine, secondary.paint, dp))
     }
 
     /** What [askHa] started, ended on detach; null while the card asks HA nothing. */

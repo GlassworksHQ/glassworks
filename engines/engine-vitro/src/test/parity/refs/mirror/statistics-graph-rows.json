@@ -2,8 +2,9 @@
  "case": "statistics-graph-rows",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "8e0ae2bc97c75b29686dcbd4644b6e24c88298d81789087fa611db4cc76d552b",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "eff3989162c1f6391d0f6ee6c420fff3969d0d60b8d00a7e7a82370dc93ac0c4",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -144,12 +145,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "recorder/get_statistics_metadata",

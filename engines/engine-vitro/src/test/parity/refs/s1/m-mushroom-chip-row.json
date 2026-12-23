@@ -2,8 +2,9 @@
  "case": "m-mushroom-chip-row",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e315726f6803280f17f4a6963838d1304d7061a5b1a8425c4b2e0a8e9286e943",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "edde4c54ba79a8860350d11f4c36665d04114f141059a84e5056ac33c3c23417",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Home",
    "x": 33.39,
    "y": 11.59,
-   "w": 28.94,
+   "w": 28.92,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Away",
-   "x": 113.72,
+   "x": 113.7,
    "y": 11.59,
-   "w": 26.17,
+   "w": 26.16,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -62,7 +63,7 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 191.28,
+   "x": 191.25,
    "y": 11.59,
    "w": 13.52,
    "h": 13,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.4 °C",
-   "x": 256.19,
+   "x": 256.16,
    "y": 11.59,
-   "w": 35.69,
+   "w": 35.67,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Sunny ⸱ 14.2 °C",
-   "x": 343.27,
+   "x": 343.22,
    "y": 11.59,
-   "w": 74.48,
+   "w": 74.11,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -103,7 +104,7 @@
    "text": "Locked",
    "x": 33.39,
    "y": 57.59,
-   "w": 35.19,
+   "w": 35.17,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -401,6 +402,7 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
     "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature",
     "component.weather.entity_component._.state.clear-night": "Clear, night",
     "component.weather.entity_component._.state.cloudy": "Cloudy",
     "component.weather.entity_component._.state.exceptional": "Exceptional",
@@ -437,5 +439,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

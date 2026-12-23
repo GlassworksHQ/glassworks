@@ -26,6 +26,8 @@ val testBuild: String = ((findProperty("s1TestBuild") as String?) ?: System.gete
     .also { if (!Regex("^[0-9a-f]{0,40}$").matches(it)) throw GradleException("S1_TEST_BUILD '$it' must be a commit hash") }
 
 val s1Abi: String by rootProject.extra
+val design = groovy.json.JsonSlurper().parse(file("../design/frame.json")) as Map<*, *>
+val bootScaleFloor = (design["boot"] as Map<*, *>)["scaleFloor"] as Number
 
 android {
     namespace = "dev.glassworks.nspanel_pro_120"
@@ -35,6 +37,7 @@ android {
         versionCode = nspanelVersionCode ?: 1
         versionName = nspanelVersion ?: "0.1.0"
         buildConfigField("String", "TEST_BUILD", "\"$testBuild\"")
+        buildConfigField("float", "BOOT_SCALE_FLOOR", "${bootScaleFloor}f")
         ndk { abiFilters += listOf(s1Abi) }
     }
 
@@ -134,3 +137,8 @@ val checkReleaseSigning by tasks.registering {
     }
 }
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkReleaseSigning) }
+
+// BootRestTest compares the launch window and connecting screen with the boot animation's last frame.
+tasks.withType<Test>().configureEach {
+    inputs.file(repoRoot.file("branding/sonoff-nspanel-pro-120/bootanimation.zip")).withPathSensitivity(PathSensitivity.NONE)
+}

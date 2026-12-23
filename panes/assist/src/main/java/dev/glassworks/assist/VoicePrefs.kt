@@ -4,6 +4,8 @@
 
 package dev.glassworks.assist
 
+import dev.glassworks.voice.CustomWord
+import dev.glassworks.voice.CustomWords
 import dev.glassworks.voice.WakeWord
 import dev.glassworks.voice.WakeWords
 import android.content.SharedPreferences
@@ -38,12 +40,18 @@ class VoicePrefs(private val sp: SharedPreferences) {
             e.apply()
         }
 
+    /** The word added by URL ([CustomWords] keeps its record here), or null. */
+    val customWord: CustomWord? get() = CustomWord.fromJson(sp.getString(CustomWords.KEY, null))
+
+    /** The active word as the library knows it: official, the custom one, or an openWakeWord file. Null for none. */
+    fun parsedWord(): WakeWord? = WakeWords.parse(wakeWord, customWord)
+
     /** openWakeWord's score threshold, for a legacy word. */
     var wakeThreshold: Float
         get() = sp.getFloat(KEY_WAKE_THRESHOLD, 0.5f)
         set(v) = sp.edit().putFloat(KEY_WAKE_THRESHOLD, v).apply()
 
-    /** microWakeWord's probability cutoff set for the active word; until then the model's own. */
+    /** microWakeWord's probability cutoff set for the active word; until then the model's own (a custom word's manifest's). */
     var wakeCutoff: Float
         get() = sp.getFloat(KEY_WAKE_CUTOFF, defaultCutoff())
         set(v) = sp.edit().putFloat(KEY_WAKE_CUTOFF, v).apply()
@@ -54,15 +62,19 @@ class VoicePrefs(private val sp: SharedPreferences) {
      * openWakeWord word, openWakeWord's score threshold ([wakeThreshold]).
      */
     var threshold: Float
-        get() = if (WakeWords.parse(wakeWord) is WakeWord.Legacy) wakeThreshold else wakeCutoff
-        set(v) = if (WakeWords.parse(wakeWord) is WakeWord.Legacy) wakeThreshold = v else wakeCutoff = v
+        get() = if (parsedWord() is WakeWord.Legacy) wakeThreshold else wakeCutoff
+        set(v) = if (parsedWord() is WakeWord.Legacy) wakeThreshold = v else wakeCutoff = v
 
     /** The active word's own threshold: its model's cutoff, or 0.5 for openWakeWord. */
     val defaultThreshold: Float
-        get() = if (WakeWords.parse(wakeWord) is WakeWord.Legacy) 0.5f else defaultCutoff()
+        get() = if (parsedWord() is WakeWord.Legacy) 0.5f else defaultCutoff()
 
     private fun defaultCutoff(): Float {
-        val model = (WakeWords.parse(wakeWord) as? WakeWord.Micro)?.model ?: WakeWords.MICRO.first { it.id == WakeWords.DEFAULT }
+        val model = when (val w = parsedWord()) {
+            is WakeWord.Micro -> w.model
+            is WakeWord.Custom -> w.word.model
+            else -> WakeWords.MICRO.first { it.id == WakeWords.DEFAULT }
+        }
         return model.cutoff
     }
 
@@ -70,6 +82,21 @@ class VoicePrefs(private val sp: SharedPreferences) {
     var wakeSound: Boolean
         get() = sp.getBoolean("wake_sound", true)
         set(v) = sp.edit().putBoolean("wake_sound", v).apply()
+
+    /** Play a chime when a timer finishes. */
+    var timerSound: Boolean
+        get() = sp.getBoolean("timer_sound", true)
+        set(v) = sp.edit().putBoolean("timer_sound", v).apply()
+
+    /** The address of the sound that plays in place of the wake chime ([CustomSound]); "" for the built-in one. */
+    var wakeSoundUrl: String
+        get() = sp.getString("wake_sound_url", null).orEmpty()
+        set(v) = sp.edit().putString("wake_sound_url", v).apply()
+
+    /** The same for the timer chime. */
+    var timerSoundUrl: String
+        get() = sp.getString("timer_sound_url", null).orEmpty()
+        set(v) = sp.edit().putString("timer_sound_url", v).apply()
 
     /** Show the "Listening… / Thinking…" overlay on screen during voice runs. */
     var overlay: Boolean

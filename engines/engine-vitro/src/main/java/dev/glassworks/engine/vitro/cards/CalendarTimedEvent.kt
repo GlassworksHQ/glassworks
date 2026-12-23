@@ -4,11 +4,14 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -33,13 +36,14 @@ import kotlin.math.roundToInt
  */
 internal class CalendarTimedEvent(
     private val ctx: VitroCardContext,
-    color: Int,
+    mark: Drawable,
     private val time: TextView,
     private val title: TextView,
 ) : ViewGroup(ctx.context) {
-    private val dot = View(ctx.context).apply {
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
-    }
+    private val dot = View(ctx.context).apply { background = mark }
+
+    /** How far under this view's whole-px top the event's own is, device px: the day view places it to a fraction. */
+    var exactTop = 0f
     private var timeBox = 0f
     private var titleBox = 0f
 
@@ -48,6 +52,8 @@ internal class CalendarTimedEvent(
         // Each text one line that never wraps (`white-space: nowrap`): a title or a time wider than its box runs on
         // past it and is clipped there, so "PM" never drops to a second line and out of the event's box.
         for (v in listOf(time, title)) {
+            // In the page's direction: a day view's "09:30 - 10:15" reads from the right in Hebrew.
+            (v as? GeckoCutText)?.pageParagraph = true
             v.maxLines = 1
             v.setHorizontallyScrolling(true)
             addView(v)
@@ -59,21 +65,12 @@ internal class CalendarTimedEvent(
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
         setMeasuredDimension(w, h)
-        val tw = time.paint.measureText(time.text.toString())
-        val ttw = title.paint.measureText(title.text.toString())
+        val tw = CssFlex.width(time)
+        val ttw = CssFlex.width(title)
         // What the two texts have: the box less the event's padding, the dot and its margins, the gap and each text's
         // padding (1 + 4 + 8 + 4 before, 2 + 1 + 1 + 1 + 1 + 1 after).
         val avail = w - (TEXT_START + 2f + 4f + 1f) * dp
-        val over = tw + ttw - avail
-        var t = tw
-        var tt = ttw
-        if (over > 0f) {
-            // Flexbox's shrink: each by its flex-shrink times its base size, down to nothing (`overflow: hidden`).
-            val weight = tw + 100f * ttw
-            t = tw - over * tw / weight
-            tt = ttw - over * 100f * ttw / weight
-            if (tt < 0f) { tt = 0f; t = avail.coerceAtLeast(0f) }
-        }
+        val (t, tt) = CssFlex.shrink(floatArrayOf(tw, ttw), CalendarBar.SHRINK, FloatArray(2), avail)
         timeBox = t + 2f * dp
         titleBox = tt + 2f * dp
         val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
@@ -89,14 +86,17 @@ internal class CalendarTimedEvent(
         val dp = ctx.dp
         val w = r - l
         val h = b - t
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         fun place(v: View, x: Float, y: Int) {
-            val left = (if (rtl) w - x - v.measuredWidth else x).roundToInt()
+            val exact = if (rtl) w - x - v.measuredWidth else x
+            val left = exact.roundToInt()
             v.layout(left, y, left + v.measuredWidth, y + v.measuredHeight)
+            // GeckoView draws text at a fraction of a px, and snaps the dot's box.
+            if (v is TextView) v.translationX = exact - left
         }
-        place(dot, 5f * dp, ((h - 8f * dp) / 2f).roundToInt())
+        place(dot, 5f * dp, (exactTop + (h - 8f * dp) / 2f).roundToInt())
         // The line box under the event's and the text row's 1 px of padding, each baseline where GeckoView snaps it.
-        val lineTop = 2f * dp
+        val lineTop = exactTop + 2f * dp
         val x = TEXT_START * dp + dp
         place(time, x, CalendarCardView.moreLinkTop(time, lineTop, time.textSize * 1.6f))
         place(title, x + timeBox + 2f * dp, CalendarCardView.moreLinkTop(title, lineTop, title.textSize * 1.6f))
@@ -105,5 +105,70 @@ internal class CalendarTimedEvent(
     private companion object {
         /** Where the time's box starts, CSS px: the event's padding, the dot and its two margins. */
         const val TEXT_START = 1f + 4f + 8f + 4f
+    }
+}
+
+/**
+ * A day-grid bar (`ha-fc-row-event`) that says when its event is, or sits in the day view: the time ([time], bold; null
+ * without one) and the title on one 1.6 line, 1 px of padding beside each and 2 px between them, shrinking 1 : 100 as
+ * [CalendarTimedEvent]'s do (fullcalendar 7.1.5, `blockEventTimeClass`, `blockEventTitleClass`, `rowEventInnerClass`).
+ * Its padding is where the first text starts and where the last one is cut.
+ */
+internal class CalendarBar(private val ctx: VitroCardContext, val time: TextView?, val title: TextView) : ViewGroup(ctx.context) {
+    /** The line box's top from this view's whole-px top, device px, unrounded. */
+    var lineTop = 0f
+
+    /** Whether the time shows: not on a micro day, nor where the bar goes on from an earlier week. */
+    var timeShown = time != null
+        set(v) {
+            field = v && time != null
+            time?.visibility = if (field) VISIBLE else GONE
+        }
+    private var timeBox = 0f
+
+    init {
+        for (v in listOfNotNull(time, title)) {
+            v.maxLines = 1
+            v.setHorizontallyScrolling(true)
+            addView(v)
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val dp = ctx.dp
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        setMeasuredDimension(w, MeasureSpec.getSize(heightMeasureSpec))
+        val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        // Each text's view is its box less its start padding: Gecko clips it at the end one's outer edge.
+        fun exact(px: Float) = MeasureSpec.makeMeasureSpec(px.roundToInt().coerceAtLeast(0), MeasureSpec.EXACTLY)
+        val room = w - paddingLeft - paddingRight - dp
+        val t = time.takeIf { timeShown }
+        timeBox = 0f
+        var titleWidth = room
+        if (t != null) {
+            val (a, b) = CssFlex.shrink(floatArrayOf(CssFlex.width(t), CssFlex.width(title)), SHRINK, FloatArray(2), room - 4f * dp)
+            timeBox = a + dp
+            titleWidth = b
+            t.measure(exact(timeBox), any)
+        }
+        title.measure(exact(max(0f, titleWidth) + dp), any)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val rtl = pageRtl(this)
+        fun place(v: TextView, start: Float) {
+            val x = if (rtl) r - l - paddingRight - start - v.measuredWidth else paddingLeft + start
+            val left = x.roundToInt()
+            val top = CalendarCardView.moreLinkTop(v, lineTop, v.textSize * 1.6f)
+            v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+            v.translationX = x - left
+        }
+        time?.takeIf { timeShown }?.let { place(it, 0f) }
+        place(title, if (timeShown) timeBox + 3f * ctx.dp else 0f)
+    }
+
+    companion object {
+        /** The time's and the title's `flex-shrink`. */
+        val SHRINK = floatArrayOf(1f, 100f)
     }
 }

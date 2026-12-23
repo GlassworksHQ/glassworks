@@ -8,6 +8,8 @@ import dev.glassworks.engine.vitro.compat.ShortcutDefaults
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -23,20 +25,20 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
     HaTileLikeCardView(ctx, config.raw.optBoolean("vertical", false)) {
     private val raw = config.raw
-    private val tap = ActionConfig.parse(raw.optJSONObject("tap_action"), "none")
-    private val hold = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
-    private val defaults = ShortcutDefaults.of(raw.optJSONObject("tap_action")) ?: ShortcutDefaults.NONE
+    private val tap = ActionConfig.parse(raw.actionOf("tap_action"), "none")
+    private val hold = ActionConfig.parse(raw.actionOf("hold_action"), "none")
+    private val defaults = ShortcutDefaults.of(raw.actionOf("tap_action")) ?: ShortcutDefaults.NONE
 
     // hui-shortcut-card: `fixedInfoHeight = layout === "grid" && grid_options.rows !== "auto"`.
     override val fixedInfoHeight: Boolean
         get() = ctx.cardLayout == "grid" && raw.optJSONObject("grid_options")?.opt("rows") != "auto"
 
     init {
-        val color = HaStateColor.cssColor(ctx, raw.optString("color", "").ifEmpty { null }) ?: ctx.theme.primaryColor
-        val label = raw.optString("label", "").ifEmpty { null } ?: defaultLabel()
-        val description = raw.optString("description", "").ifEmpty { null }
+        val color = HaStateColor.cssColor(ctx, raw.truthyText("color")) ?: ctx.theme.primaryColor
+        val label = raw.truthyText("label") ?: defaultLabel()
+        val description = raw.truthyText("description")
         setLines(label, description)
-        paintIcon(raw.optString("icon", "").ifEmpty { null } ?: defaultIcon(), color, withDisc = false)
+        paintIcon(raw.truthyText("icon") ?: defaultIcon(), color, withDisc = false)
         val doubleTap = ActionConfig.doubleTap(raw)
         if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
             isClickable = true
@@ -47,6 +49,11 @@ class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
             VitroAccess.role(this, A11yRole.BUTTON)
             contentDescription = label
         }
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (vertical) snapVerticalIcon()
     }
 
     private fun defaultLabel(): String = when (defaults.kind) {

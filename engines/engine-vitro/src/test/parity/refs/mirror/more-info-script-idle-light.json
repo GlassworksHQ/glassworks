@@ -1,0 +1,219 @@
+{
+ "case": "more-info-script-idle-light",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "d1a90d812ed4ae35819a728e4733d8230b063dc330b92b4e99aa5743572060d5",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 720,
+  "height": 1240
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 720,
+   "h": 1232,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Goodnight",
+   "x": 60,
+   "y": 22,
+   "w": 93,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Idle",
+   "x": 331.05,
+   "y": 92,
+   "w": 57.91,
+   "h": 42,
+   "size": 36,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Never",
+   "x": 338.81,
+   "y": 142.19,
+   "w": 42.38,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Cancel",
+   "x": 179.53,
+   "y": 237.78,
+   "w": 42.92,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(189, 189, 189)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Run",
+   "x": 530.84,
+   "y": 237.78,
+   "w": 24.31,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "script.goodnight": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Goodnight",
+    "mode": "single",
+    "current": 0,
+    "last_triggered": null
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "script.goodnight",
+    "pl": "script",
+    "en": "Goodnight"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "script"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "script": {
+     "_": {
+      "default": "mdi:script-text",
+      "state": {
+       "on": "mdi:script-text-play"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.script.entity_component._.state.off": "Off",
+    "component.script.entity_component._.state.on": "On",
+    "component.script.entity_component._.state_attributes.current.name": "Running automations",
+    "component.script.entity_component._.state_attributes.last_action.name": "Last action",
+    "component.script.entity_component._.state_attributes.last_triggered.name": "Last triggered",
+    "component.script.entity_component._.state_attributes.max.name": "Max running scripts",
+    "component.script.entity_component._.state_attributes.mode.name": "Run mode",
+    "component.script.entity_component._.state_attributes.mode.state.parallel": "Parallel",
+    "component.script.entity_component._.state_attributes.mode.state.queued": "Queued",
+    "component.script.entity_component._.state_attributes.mode.state.restart": "Restart",
+    "component.script.entity_component._.state_attributes.mode.state.single": "Single"
+   },
+   "entity": {}
+  }
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "script.goodnight"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "script.goodnight",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-script-goodnight",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Goodnight",
+    "platform": "script",
+    "translation_key": null,
+    "unique_id": "goodnight",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}

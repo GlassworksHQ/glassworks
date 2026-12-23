@@ -2,8 +2,9 @@
  "case": "s-mushroom-chips-base",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2089a68466b9d049e418963c5ca00199a11f1503fa24c458b08a3e7f39ae70d0",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7b5bed8c38d969aa6bf167ca74be85795d0b635903da2e0703c7d32b93ebdabc",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -185,5 +186,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

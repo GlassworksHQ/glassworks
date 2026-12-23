@@ -1,0 +1,547 @@
+{
+ "case": "todo-list-display-order",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d483505cfd996648d3db247abb6a811b2db3fbb9d576ff3e339ec6705f4ddc8e",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 1257
+ },
+ "docSize": {
+  "width": 960,
+  "height": 1289
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 1241,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "By due date",
+   "x": 17,
+   "y": 21,
+   "w": 121.64,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Active",
+   "x": 17,
+   "y": 96.41,
+   "w": 39.23,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Task 2",
+   "x": 65,
+   "y": 150.41,
+   "w": 40.84,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Tomorrow",
+   "x": 83,
+   "y": 171.8,
+   "w": 54.66,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "apple pie",
+   "x": 65,
+   "y": 231.98,
+   "w": 56.28,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "In 3 days",
+   "x": 83,
+   "y": 253.38,
+   "w": 47.64,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Task 10",
+   "x": 65,
+   "y": 313.56,
+   "w": 48.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Next week",
+   "x": 83,
+   "y": 334.95,
+   "w": 55.58,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Buy milk",
+   "x": 65,
+   "y": 387.14,
+   "w": 52.69,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Completed",
+   "x": 17,
+   "y": 455.33,
+   "w": 68.34,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Clean sink",
+   "x": 65,
+   "y": 510.53,
+   "w": 64.17,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10 hours ago",
+   "x": 83,
+   "y": 531.92,
+   "w": 69.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Wipe stove",
+   "x": 65,
+   "y": 584.11,
+   "w": 68.2,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Alphabetical",
+   "x": 17,
+   "y": 645.5,
+   "w": 129.06,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Active",
+   "x": 17,
+   "y": 720.91,
+   "w": 39.23,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "apple pie",
+   "x": 65,
+   "y": 774.91,
+   "w": 56.28,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "In 3 days",
+   "x": 83,
+   "y": 796.3,
+   "w": 47.64,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Buy milk",
+   "x": 65,
+   "y": 848.48,
+   "w": 52.69,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Task 2",
+   "x": 65,
+   "y": 902.88,
+   "w": 40.84,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Tomorrow",
+   "x": 83,
+   "y": 924.27,
+   "w": 54.66,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Task 10",
+   "x": 65,
+   "y": 984.45,
+   "w": 48.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Next week",
+   "x": 83,
+   "y": 1005.84,
+   "w": 55.58,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Completed",
+   "x": 17,
+   "y": 1079.83,
+   "w": 68.34,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Clean sink",
+   "x": 65,
+   "y": 1135.03,
+   "w": 64.17,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10 hours ago",
+   "x": 83,
+   "y": 1156.42,
+   "w": 69.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Wipe stove",
+   "x": 65,
+   "y": 1208.61,
+   "w": 68.2,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "todo.chores": {
+   "s": "4",
+   "a": {
+    "friendly_name": "Chores",
+    "supported_features": 14
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "todo"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "todo": {
+     "_": {
+      "default": "mdi:clipboard-list"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "todo/item/subscribe",
+    "entity_id": "todo.chores"
+   },
+   "events": [
+    {
+     "items": [
+      {
+       "summary": "Task 10",
+       "uid": "item-1",
+       "status": "needs_action",
+       "due": "2026-11-17",
+       "description": null
+      },
+      {
+       "summary": "Buy milk",
+       "uid": "item-2",
+       "status": "needs_action",
+       "due": null,
+       "description": null
+      },
+      {
+       "summary": "Task 2",
+       "uid": "item-3",
+       "status": "needs_action",
+       "due": "2026-11-13",
+       "description": null
+      },
+      {
+       "summary": "apple pie",
+       "uid": "item-4",
+       "status": "needs_action",
+       "due": "2026-11-15",
+       "description": null
+      },
+      {
+       "summary": "Wipe stove",
+       "uid": "item-5",
+       "status": "completed",
+       "due": null,
+       "description": null
+      },
+      {
+       "summary": "Clean sink",
+       "uid": "item-6",
+       "status": "completed",
+       "due": "2026-11-11",
+       "description": null
+      }
+     ]
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "todo/item/subscribe",
+    "entity_id": "todo.chores"
+   },
+   "events": [
+    {
+     "items": [
+      {
+       "summary": "Task 10",
+       "uid": "item-1",
+       "status": "needs_action",
+       "due": "2026-11-17",
+       "description": null
+      },
+      {
+       "summary": "Buy milk",
+       "uid": "item-2",
+       "status": "needs_action",
+       "due": null,
+       "description": null
+      },
+      {
+       "summary": "Task 2",
+       "uid": "item-3",
+       "status": "needs_action",
+       "due": "2026-11-13",
+       "description": null
+      },
+      {
+       "summary": "apple pie",
+       "uid": "item-4",
+       "status": "needs_action",
+       "due": "2026-11-15",
+       "description": null
+      },
+      {
+       "summary": "Wipe stove",
+       "uid": "item-5",
+       "status": "completed",
+       "due": null,
+       "description": null
+      },
+      {
+       "summary": "Clean sink",
+       "uid": "item-6",
+       "status": "completed",
+       "due": "2026-11-11",
+       "description": null
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

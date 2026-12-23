@@ -1,0 +1,68 @@
+{
+ "title": "HA's empty-state card with theme icon_color, outlined appearance, and all five button variants",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "empty-state",
+  "icon": "mdi:home-assistant",
+  "icon_color": "primary-text",
+  "title": "Button styles",
+  "content": "Outlined and variant buttons.",
+  "buttons": [
+   {
+    "text": "Outlined",
+    "appearance": "outlined",
+    "variant": "brand",
+    "tap_action": {
+     "action": "none"
+    }
+   },
+   {
+    "text": "Neutral",
+    "appearance": "outlined",
+    "variant": "neutral",
+    "tap_action": {
+     "action": "none"
+    }
+   },
+   {
+    "text": "Success",
+    "appearance": "filled",
+    "variant": "success",
+    "tap_action": {
+     "action": "none"
+    }
+   },
+   {
+    "text": "Warning",
+    "appearance": "outlined",
+    "variant": "warning",
+    "icon": "mdi:alert",
+    "tap_action": {
+     "action": "none"
+    }
+   },
+   {
+    "text": "Danger",
+    "appearance": "accent",
+    "variant": "danger",
+    "tap_action": {
+     "action": "none"
+    }
+   },
+   {
+    "text": "Plain",
+    "appearance": "plain",
+    "variant": "danger",
+    "tap_action": {
+     "action": "none"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

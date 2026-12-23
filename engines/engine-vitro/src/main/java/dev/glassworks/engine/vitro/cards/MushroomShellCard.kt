@@ -18,9 +18,15 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
@@ -130,6 +136,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
      * icon and no info), whose actions alone fill it with `--spacing` all around.
      */
     protected val controlHeight = if (horizontal || appearance.noContent) 36f else 42f
+    /** `--control-spacing`, the gap between the controls: 12 px, or `--spacing` where [controlHeight] is the icon's. */
+    protected val controlGap = if (horizontal || appearance.noContent) 10f else 12f
     /** The control rows, stacked under the header. */
     protected val controls = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val hideName = appearance.primaryInfo == "none"
@@ -173,23 +181,28 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             if (vertical) {
                 primary.gravity = Gravity.CENTER
                 secondary.gravity = Gravity.CENTER
+                (primary as? GeckoCutText)?.centreExactly = true
+                (secondary as? GeckoCutText)?.centreExactly = true
+            } else if (rtlByHand(primary)) {
+                primary.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
+                secondary.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
             }
             addView(primary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(secondary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         // mushroom-state-item: the shape and the info. With `layout: horizontal` it and the actions are flex: 1
         // halves of the row, so a long title truncates at the middle as in HA. `layout: vertical` stacks the shape
-        // over the info (`.container.vertical { flex-direction: column }`), both centered, `--spacing` apart.
-        val stateItem = LinearLayout(ctx.context).apply {
+        // over the info (`.container.vertical { flex-direction: column }`), both centered, `--spacing` apart, as an icon alone is.
+        val stateItem = MirrorLinearLayout(ctx.context).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             clipChildren = false
             // Its own end padding (horizontal) mustn't cut the badge either.
             clipToPadding = false
-            gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
+            gravity = if (vertical || appearance.noInfo) Gravity.CENTER else Gravity.CENTER_VERTICAL
             // `icon_type: none`: mushroom-state-item draws no icon box.
             if (appearance.iconType != "none") {
                 // The shape, and Mushroom's badge on its top right (16 px, 3 px past the shape's edge).
-                addView(FrameLayout(ctx.context).apply {
+                addView(MirrorFrameLayout(ctx.context).apply {
                     clipChildren = false
                     clipToPadding = false
                     addView(shape, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -209,7 +222,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             // info box in a 400 px card).
             if (horizontal) setPadding(ctx.px(10f), 0, ctx.px(10f), 0)
         }
-        val header = LinearLayout(ctx.context).apply {
+        val header = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // mushroom-badge-icon sits 3 px past the shape (`top: -3px; right: -3px`), into this padding: drawn there,
@@ -224,7 +237,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             // padding (`--control-spacing`) in a border box, so the halves split what that padding leaves: the state
             // item is (width - 10) / 2 wide and the slider starts 5 px left of the middle. A margin, which the weights
             // share out after, is that padding here.
-            if (horizontal) addView(controls, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(10f) })
+            if (horizontal) addView(controls, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (rtlByHand(controls)) leftMargin = ctx.px(10f) else marginEnd = ctx.px(10f) })
         }
         if (hideName) primary.visibility = GONE
         if (hideState) secondary.visibility = GONE
@@ -254,9 +267,14 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         }
 
         isClickable = true
-        setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), defaultTapAction), eid) }
-        bindHoldAction(cardHoldAction(config.raw, eid), eid)
-        bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
+        val actions = MushroomActions.ofCard(config.type, config.raw)
+        setGuardedClickListener { ctx.performAction(actions.tap, eid) }
+        bindHoldAction(actions.hold, eid)
+        bindDoubleTapAction(actions.doubleTap, eid)
+        // With its name hidden there's nothing on screen that says which entity this is: TalkBack is told, as it asks.
+        if (hideName) VitroAccess.role(this, A11yRole.BUTTON, name = {
+            listOfNotNull(nameText(shownState), secondary.text.takeIf { !hideState }).filter { it.isNotBlank() }.joinToString(", ")
+        })
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         config.raw.optJSONObject("icon_tap_action")?.let { ActionConfig.parse(it) }?.let { iconTap ->
             shape.isClickable = true
@@ -302,6 +320,16 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (!vertical || appearance.noContent) return
+        val slot = shape.parent as? View ?: return
+        val item = slot.parent as View
+        val header = item.parent as View
+        val below = container.height - header.height
+        snapMushroomIcon(shapeIcon, badge, ctx.dp, (height - below - item.height) / 2f)
+    }
+
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
         val sp = mod.fontSizeSp ?: return
         val scaled = ctx.scaledSp(sp)
@@ -311,12 +339,6 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         secondary.textSize = sub
         secondary.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
     }
-
-    /**
-     * The card's `tap_action` when its config sets none: MushroomBaseCard's `setConfig` (`utils/base-card.ts:55-65`)
-     * gives `more-info`; a card whose own `setConfig` gives another (the humidifier's `toggle`) overrides it.
-     */
-    protected open val defaultTapAction: String get() = "more-info"
 
     /** Subscribes to the card's entity (or renders once without one). Call last in the subclass `init`. */
     protected fun start() {
@@ -369,7 +391,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             return
         }
         controls.visibility = GONE
+        // renderNotFound's own info: the id over "Entity not found", whatever the card hides.
         primary.text = eid.orEmpty()
+        primary.visibility = VISIBLE
         secondary.visibility = VISIBLE
         secondary.text = "Entity not found"
         shapePicture.visibility = GONE
@@ -415,11 +439,11 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     protected abstract fun render(s: EntityState?)
 
     /**
-     * Tints the shape icon: [color] at full strength on a 20% disc while [active], else Mushroom's `.shape.disabled`
+     * Tints the shape icon: [color] at full strength on a disc of it at [disc] while [active], else Mushroom's `.shape.disabled`
      * ([setShapeDisabled]): every card's `renderIcon` sets `.disabled=${!active}` (`isActive`, `isAvailable` for
      * the lock), whose `--icon-color-disabled` and `--shape-color-disabled` no inline color reaches.
      */
-    protected fun setShape(iconName: String, color: Int, active: Boolean) {
+    protected fun setShape(iconName: String, color: Int, active: Boolean, disc: Float = 0.2f) {
         if (!active) {
             setShapeDisabled(iconName)
             return
@@ -434,7 +458,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             } else {
                 shape = GradientDrawable.OVAL
             }
-            setColor(CardSurface.withAlpha(tint, 0.2f))
+            setColor(CardSurface.withAlpha(tint, disc))
         }
     }
 
@@ -508,8 +532,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         val relative = when (info) {
             // Mushroom's `state` info: a timestamp sensor's, a button's or a scene's state relative, as its other cards draw it.
             "state" -> dev.glassworks.engine.vitro.ui.TimestampText.MUSHROOM
-            "last-changed" -> lastChangedRelative
-            "last-updated" -> lastUpdatedRelative
+            "last-changed" -> dev.glassworks.engine.vitro.ui.TimestampText.LAST_CHANGED
+            "last-updated" -> dev.glassworks.engine.vitro.ui.TimestampText.LAST_UPDATED
             else -> noRelative
         }
         val otherwise = when (info) {
@@ -521,14 +545,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         view.visibility = if (info == "none" || view.text.isNullOrEmpty()) GONE else VISIBLE
     }
 
-    // One instance each, so a line's ticker carries on from one state to the next (TimestampText.show).
+    // One instance, so a line's ticker carries on from one state to the next (TimestampText.show).
     private val noRelative: (EntityState, Long) -> String? = { _, _ -> null }
-    private val lastChangedRelative: (EntityState, Long) -> String? = { st, now ->
-        HaRelativeTime.format((st.lastChanged * 1000).toLong(), now, capitalize = true)
-    }
-    private val lastUpdatedRelative: (EntityState, Long) -> String? = { st, now ->
-        HaRelativeTime.format((st.lastUpdated * 1000).toLong(), now, capitalize = true)
-    }
 
     /** Shows Mushroom's badge on the shape: [icon] (white) on a [color] disc; null hides it. */
     protected fun setBadge(icon: String?, color: Int) {
@@ -559,6 +577,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         HaHorizontalSliderView(ctx, color, onCommit = onCommit).apply {
             mushroom = true
             inactiveColor = mushroomDisabled
+            slideAfter = { mushroomSlideAfter(ctx, config.raw) }
         }
 
     /** A new horizontal control row in [controls]. */
@@ -650,7 +669,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
  * A row of Mushroom controls whose gaps are CSS's: a button registered in [gapBefore] keeps its gap only after another
  * button the row shows, as `mushroom-button-group` spaces the buttons Mushroom renders and no others.
  */
-internal class GapRow(context: Context) : LinearLayout(context) {
+internal class GapRow(context: Context) : MirrorLinearLayout(context) {
     val gapBefore = java.util.WeakHashMap<View, Int>()
 
     /**
@@ -672,24 +691,24 @@ internal class GapRow(context: Context) : LinearLayout(context) {
      */
     var geckoBox: (() -> DoubleArray?)? = null
 
-    /** The shown cells' snapped (left, right) in content px, when [geckoBox] applies to them; else null. */
-    private fun snappedCells(): List<Pair<View, Pair<Int, Int>>>? {
+    private data class Cell(val view: View, val left: Int, val right: Int, val center: Double)
+
+    /** Snap the button edges once, retaining the unsnapped center for the glyph. */
+    private fun snappedCells(w: Int = measuredWidth): List<Cell>? {
         val box = geckoBox?.invoke() ?: return null
         val cells = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
         if (cells.isEmpty()) return null
         val weights = cells.map { (it.layoutParams as LayoutParams).let { lp -> if (lp.width == 0) lp.weight else 0f } }
         if (weights.any { it <= 0f } || weights.any { it != weights[0] }) return null
-        val origin = box[0]
-        val exactWidth = measuredWidth - paddingLeft - paddingRight + box[1]
-        val gap = box[2]
-        val share = ((exactWidth - gap * (cells.size - 1)) / cells.size).coerceAtLeast(0.0)
-        var x = origin
+        val origin = box[0]; val gap = box[2]; val rtl = rtlByHand(this)
+        val room = (w - paddingLeft - paddingRight + box[1] - gap * (cells.size - 1)).coerceAtLeast(0.0)
         return cells.mapIndexed { i, c ->
-            if (i > 0) x += gap
-            val left = kotlin.math.floor(x + 0.5).toInt()
-            x += share
-            val right = kotlin.math.floor(x + 0.5).toInt()
-            c to (left to right)
+            // Adding repeated thirds loses the half-pixel tie at 324 CSS px; mirror fractional edges before snapping.
+            val start = origin + i * gap
+            val rawL = start + room * i / cells.size; val rawR = start + room * (i + 1) / cells.size
+            val left = if (rtl) w - paddingLeft - rawR else rawL
+            val right = if (rtl) w - paddingLeft - rawL else rawR
+            Cell(c, floor(left + 0.5).toInt(), floor(right + 0.5).toInt(), (left + right) / 2)
         }
     }
 
@@ -708,8 +727,8 @@ internal class GapRow(context: Context) : LinearLayout(context) {
         }
         shrinkToFit(widthMeasureSpec)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        snappedCells()?.forEach { (c, edges) ->
-            val w = edges.second - edges.first
+        snappedCells()?.forEach { (c, left, right) ->
+            val w = right - left
             if (c.measuredWidth != w) {
                 c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(c.measuredHeight, MeasureSpec.EXACTLY))
             }
@@ -718,8 +737,11 @@ internal class GapRow(context: Context) : LinearLayout(context) {
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        snappedCells()?.forEach { (c, edges) ->
-            c.layout(paddingLeft + edges.first, c.top, paddingLeft + edges.second, c.bottom)
+        val rtl = rtlByHand(this)
+        snappedCells(r - l)?.forEach { (c, left, right, center) ->
+            val lx = if (rtl) left else paddingLeft + left
+            c.layout(lx, c.top, lx + right - left, c.bottom)
+            c.snapMushroomButtonGlyph(center, if (rtl) lx else left)
         }
     }
 
@@ -743,6 +765,16 @@ internal class GapRow(context: Context) : LinearLayout(context) {
             if (lp.width != want) c.layoutParams = lp.apply { width = want }
         }
     }
+}
+
+/** MdiIconView floors its inset inside the snapped button. Center its glyph on the original
+ * fractional box without moving the hit target. [center] and [snappedLeft] share an origin. */
+internal fun View.snapMushroomButtonGlyph(center: Double, snappedLeft: Int) {
+    val icon = (this as? FrameLayout)?.getChildAt(0) as? MdiIconView ?: return
+    if (icon.glyphPx <= 0f) return
+    val inset = floor((icon.width - icon.glyphPx) / 2f).toInt()
+    val x = (center - icon.glyphPx / 2).roundToInt() - snappedLeft - inset
+    icon.offsetLeftAndRight(x - icon.left)
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -15,12 +15,14 @@ base_firmware|-1684920788|TextSensorEntity|Base firmware|mdi:chip||DIAGNOSTIC|au
 base_power|-1903019258|SensorEntity|Base power|mdi:flash|power|NONE|authOnly=false|options=|eventTypes=
 base_protection|349729978|TextSensorEntity|Base protection|mdi:shield-alert-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 base_relay_1|1844124898|SwitchEntity|Base relay 1|mdi:light-switch|switch|NONE|authOnly=false|options=|eventTypes=
+base_relay_1_name|-211773564|TextEntity|Base relay 1 name|mdi:rename||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 block_aqara_cloud|1672593875|SwitchEntity|Block Aqara cloud|mdi:cloud-off-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 bluetooth_advertisements|-116549064|SensorEntity|Bluetooth advertisements|mdi:bluetooth-audio||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 bluetooth_proxy|1860802466|SwitchEntity|Bluetooth proxy|mdi:bluetooth||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 bluetooth_proxy_status|-602386831|TextSensorEntity|Bluetooth proxy status|mdi:bluetooth-settings||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 cpu_temperature|577453544|SensorEntity|CPU temperature||temperature|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 cpu_usage|-1945155459|SensorEntity|CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=
+custom_wake_word_url|-1591985414|TextEntity|Custom wake word URL|mdi:link-variant||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -75,6 +77,8 @@ thread_join_ha|1683967752|ButtonEntity|Join Home Assistant's Thread network|mdi:
 thread_leave|1345396097|ButtonEntity|Leave Thread network|mdi:link-variant-off||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 time_zone|-1564830261|TextEntity|Time zone|mdi:map-clock||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 time_zone_status|-1288740378|TextSensorEntity|Time zone status|mdi:clock-check-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
+timer_sound|-40080578|SwitchEntity|Timer sound|mdi:timer-alert-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+timer_sound_url|-977411772|TextEntity|Timer sound URL|mdi:music-note-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 update_status|971991635|TextSensorEntity|Update status|mdi:update||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 uptime|-54133543|SensorEntity|Uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 video|-822539412|SwitchEntity|Video|mdi:play-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -84,6 +88,7 @@ voice|2140916217|SwitchEntity|Voice|mdi:microphone-message||CONFIG|authOnly=true
 voice_overlay|1110557810|SwitchEntity|Voice overlay|mdi:message-badge-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 voice_status|-1830052708|TextSensorEntity|Voice status|mdi:microphone-message||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 wake_sound|-735348603|SwitchEntity|Wake sound|mdi:bell-ring-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+wake_sound_url|-2054994369|TextEntity|Wake sound URL|mdi:music-note-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 wake_word_threshold|949390898|NumberEntity|Wake word threshold|mdi:account-voice||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 wall_base|1607671203|SwitchEntity|Wall base|mdi:light-switch||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 web_content_processes|-1448158443|SensorEntity|Web content processes|mdi:tab||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -111,13 +116,16 @@ base_firmware|-1684920788|TextSensorEntity|Base firmware|mdi:chip||DIAGNOSTIC|au
 base_power|-1903019258|SensorEntity|Base power|mdi:flash|power|NONE|authOnly=false|options=|eventTypes=
 base_protection|349729978|TextSensorEntity|Base protection|mdi:shield-alert-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 base_relay_1|1844124898|SwitchEntity|Base relay 1|mdi:light-switch|switch|NONE|authOnly=false|options=|eventTypes=
+base_relay_1_name|-211773564|TextEntity|Base relay 1 name|mdi:rename||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 base_relay_2|1827347279|SwitchEntity|Base relay 2|mdi:light-switch|switch|NONE|authOnly=false|options=|eventTypes=
+base_relay_2_name|-2090363469|TextEntity|Base relay 2 name|mdi:rename||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 block_aqara_cloud|1672593875|SwitchEntity|Block Aqara cloud|mdi:cloud-off-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 bluetooth_advertisements|-116549064|SensorEntity|Bluetooth advertisements|mdi:bluetooth-audio||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 bluetooth_proxy|1860802466|SwitchEntity|Bluetooth proxy|mdi:bluetooth||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 bluetooth_proxy_status|-602386831|TextSensorEntity|Bluetooth proxy status|mdi:bluetooth-settings||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 cpu_temperature|577453544|SensorEntity|CPU temperature||temperature|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 cpu_usage|-1945155459|SensorEntity|CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=
+custom_wake_word_url|-1591985414|TextEntity|Custom wake word URL|mdi:link-variant||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -172,6 +180,8 @@ thread_join_ha|1683967752|ButtonEntity|Join Home Assistant's Thread network|mdi:
 thread_leave|1345396097|ButtonEntity|Leave Thread network|mdi:link-variant-off||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 time_zone|-1564830261|TextEntity|Time zone|mdi:map-clock||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 time_zone_status|-1288740378|TextSensorEntity|Time zone status|mdi:clock-check-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
+timer_sound|-40080578|SwitchEntity|Timer sound|mdi:timer-alert-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+timer_sound_url|-977411772|TextEntity|Timer sound URL|mdi:music-note-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 update_status|971991635|TextSensorEntity|Update status|mdi:update||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 uptime|-54133543|SensorEntity|Uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 video|-822539412|SwitchEntity|Video|mdi:play-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -181,6 +191,7 @@ voice|2140916217|SwitchEntity|Voice|mdi:microphone-message||CONFIG|authOnly=true
 voice_overlay|1110557810|SwitchEntity|Voice overlay|mdi:message-badge-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 voice_status|-1830052708|TextSensorEntity|Voice status|mdi:microphone-message||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 wake_sound|-735348603|SwitchEntity|Wake sound|mdi:bell-ring-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+wake_sound_url|-2054994369|TextEntity|Wake sound URL|mdi:music-note-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 wake_word_threshold|949390898|NumberEntity|Wake word threshold|mdi:account-voice||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 wall_base|1607671203|SwitchEntity|Wall base|mdi:light-switch||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 web_content_processes|-1448158443|SensorEntity|Web content processes|mdi:tab||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -209,14 +220,18 @@ base_firmware|-1684920788|TextSensorEntity|Base firmware|mdi:chip||DIAGNOSTIC|au
 base_power|-1903019258|SensorEntity|Base power|mdi:flash|power|NONE|authOnly=false|options=|eventTypes=
 base_protection|349729978|TextSensorEntity|Base protection|mdi:shield-alert-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 base_relay_1|1844124898|SwitchEntity|Base relay 1|mdi:light-switch|switch|NONE|authOnly=false|options=|eventTypes=
+base_relay_1_name|-211773564|TextEntity|Base relay 1 name|mdi:rename||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 base_relay_2|1827347279|SwitchEntity|Base relay 2|mdi:light-switch|switch|NONE|authOnly=false|options=|eventTypes=
+base_relay_2_name|-2090363469|TextEntity|Base relay 2 name|mdi:rename||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 base_relay_3|1810569660|SwitchEntity|Base relay 3|mdi:light-switch|switch|NONE|authOnly=false|options=|eventTypes=
+base_relay_3_name|1357244402|TextEntity|Base relay 3 name|mdi:rename||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 block_aqara_cloud|1672593875|SwitchEntity|Block Aqara cloud|mdi:cloud-off-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 bluetooth_advertisements|-116549064|SensorEntity|Bluetooth advertisements|mdi:bluetooth-audio||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 bluetooth_proxy|1860802466|SwitchEntity|Bluetooth proxy|mdi:bluetooth||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 bluetooth_proxy_status|-602386831|TextSensorEntity|Bluetooth proxy status|mdi:bluetooth-settings||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 cpu_temperature|577453544|SensorEntity|CPU temperature||temperature|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 cpu_usage|-1945155459|SensorEntity|CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=
+custom_wake_word_url|-1591985414|TextEntity|Custom wake word URL|mdi:link-variant||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -271,6 +286,8 @@ thread_join_ha|1683967752|ButtonEntity|Join Home Assistant's Thread network|mdi:
 thread_leave|1345396097|ButtonEntity|Leave Thread network|mdi:link-variant-off||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 time_zone|-1564830261|TextEntity|Time zone|mdi:map-clock||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 time_zone_status|-1288740378|TextSensorEntity|Time zone status|mdi:clock-check-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
+timer_sound|-40080578|SwitchEntity|Timer sound|mdi:timer-alert-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+timer_sound_url|-977411772|TextEntity|Timer sound URL|mdi:music-note-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 update_status|971991635|TextSensorEntity|Update status|mdi:update||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 uptime|-54133543|SensorEntity|Uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 video|-822539412|SwitchEntity|Video|mdi:play-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -280,6 +297,7 @@ voice|2140916217|SwitchEntity|Voice|mdi:microphone-message||CONFIG|authOnly=true
 voice_overlay|1110557810|SwitchEntity|Voice overlay|mdi:message-badge-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 voice_status|-1830052708|TextSensorEntity|Voice status|mdi:microphone-message||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 wake_sound|-735348603|SwitchEntity|Wake sound|mdi:bell-ring-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+wake_sound_url|-2054994369|TextEntity|Wake sound URL|mdi:music-note-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 wake_word_threshold|949390898|NumberEntity|Wake word threshold|mdi:account-voice||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 wall_base|1607671203|SwitchEntity|Wall base|mdi:light-switch||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 web_content_processes|-1448158443|SensorEntity|Web content processes|mdi:tab||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -307,6 +325,7 @@ bluetooth_proxy|1860802466|SwitchEntity|Bluetooth proxy|mdi:bluetooth||CONFIG|au
 bluetooth_proxy_status|-602386831|TextSensorEntity|Bluetooth proxy status|mdi:bluetooth-settings||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 cpu_temperature|577453544|SensorEntity|CPU temperature||temperature|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 cpu_usage|-1945155459|SensorEntity|CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=
+custom_wake_word_url|-1591985414|TextEntity|Custom wake word URL|mdi:link-variant||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -361,6 +380,8 @@ thread_join_ha|1683967752|ButtonEntity|Join Home Assistant's Thread network|mdi:
 thread_leave|1345396097|ButtonEntity|Leave Thread network|mdi:link-variant-off||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 time_zone|-1564830261|TextEntity|Time zone|mdi:map-clock||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 time_zone_status|-1288740378|TextSensorEntity|Time zone status|mdi:clock-check-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
+timer_sound|-40080578|SwitchEntity|Timer sound|mdi:timer-alert-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+timer_sound_url|-977411772|TextEntity|Timer sound URL|mdi:music-note-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 update_status|971991635|TextSensorEntity|Update status|mdi:update||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 uptime|-54133543|SensorEntity|Uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 video|-822539412|SwitchEntity|Video|mdi:play-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -370,6 +391,7 @@ voice|2140916217|SwitchEntity|Voice|mdi:microphone-message||CONFIG|authOnly=true
 voice_overlay|1110557810|SwitchEntity|Voice overlay|mdi:message-badge-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 voice_status|-1830052708|TextSensorEntity|Voice status|mdi:microphone-message||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 wake_sound|-735348603|SwitchEntity|Wake sound|mdi:bell-ring-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+wake_sound_url|-2054994369|TextEntity|Wake sound URL|mdi:music-note-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 wake_word_threshold|949390898|NumberEntity|Wake word threshold|mdi:account-voice||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 wall_base|1607671203|SwitchEntity|Wall base|mdi:light-switch||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 web_content_processes|-1448158443|SensorEntity|Web content processes|mdi:tab||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -397,6 +419,7 @@ bluetooth_proxy|1860802466|SwitchEntity|Bluetooth proxy|mdi:bluetooth||CONFIG|au
 bluetooth_proxy_status|-602386831|TextSensorEntity|Bluetooth proxy status|mdi:bluetooth-settings||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 cpu_temperature|577453544|SensorEntity|CPU temperature||temperature|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 cpu_usage|-1945155459|SensorEntity|CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=
+custom_wake_word_url|-1591985414|TextEntity|Custom wake word URL|mdi:link-variant||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom|eventTypes=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -451,6 +474,8 @@ thread_join_ha|1683967752|ButtonEntity|Join Home Assistant's Thread network|mdi:
 thread_leave|1345396097|ButtonEntity|Leave Thread network|mdi:link-variant-off||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 time_zone|-1564830261|TextEntity|Time zone|mdi:map-clock||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 time_zone_status|-1288740378|TextSensorEntity|Time zone status|mdi:clock-check-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
+timer_sound|-40080578|SwitchEntity|Timer sound|mdi:timer-alert-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+timer_sound_url|-977411772|TextEntity|Timer sound URL|mdi:music-note-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 update_status|971991635|TextSensorEntity|Update status|mdi:update||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 uptime|-54133543|SensorEntity|Uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=
 video|-822539412|SwitchEntity|Video|mdi:play-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -460,6 +485,7 @@ voice|2140916217|SwitchEntity|Voice|mdi:microphone-message||CONFIG|authOnly=true
 voice_overlay|1110557810|SwitchEntity|Voice overlay|mdi:message-badge-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 voice_status|-1830052708|TextSensorEntity|Voice status|mdi:microphone-message||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 wake_sound|-735348603|SwitchEntity|Wake sound|mdi:bell-ring-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
+wake_sound_url|-2054994369|TextEntity|Wake sound URL|mdi:music-note-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 wake_word_threshold|949390898|NumberEntity|Wake word threshold|mdi:account-voice||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 wall_base|1607671203|SwitchEntity|Wall base|mdi:light-switch||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 web_content_processes|-1448158443|SensorEntity|Web content processes|mdi:tab||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault

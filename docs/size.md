@@ -50,7 +50,8 @@ Classes a pane alone uses outside its own package are listed with it, so its tot
 Assist's, and `frame/TimeZoneKeeper` (used only by `TimeZonePane`) is the time zone pane's. A class nothing matches is the core's, so a pane that moves code out of its package
 without saying so here looks smaller than it is.
 
-A new pane needs an entry in `parts.json` (a test checks every pane in the code has one), and a new
+A new pane needs an entry in `parts.json` (a test checks every pane in the code has one), with its `frames` when not
+every frame's app ships it: a report notes a pane it finds no code for only on the frames meant to have it. A new
 dependency is the core's until `parts.json` says otherwise.
 
 ## The assets lint
@@ -130,7 +131,9 @@ comment updated in place. It runs after PR checks, from the default branch, with
 comment, and never runs the pull request's code: it reads only the artifacts' numbers, renders them
 with the default branch's `apksize.py render` (the S1's report, then generic Android's, one section
 each), and
-comments only on the pull request whose head is the commit that run built. That is the
+comments only on the pull request whose head is the commit that run built. The comment runs
+`apksize.py render --compact`, hiding unchanged parts and changes smaller than 1 kB so PR threads stay
+readable (failing budget checks still show the full table, and the job summary always has every row). That is the
 `workflow_run` pattern, so it works for pull requests from forks, whose own runs get no write token.
 `pull_request_target` would give the pull request's code a write token, and a job summary alone isn't
 on the pull request's page. A workflow that runs on `workflow_run` takes effect from the default

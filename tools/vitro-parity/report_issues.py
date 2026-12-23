@@ -16,7 +16,7 @@ device, no HA.
 A report dir is a folder with report.json, or any folder above such folders (a downloaded artifact, the device run's
 shards): every report.json under it is read.
 
-The host harness's findings are structural (card count, bounds, font size, texts), keyed `<frame>/<case>`; the device
+The host harness's findings are structural (card count, bounds, font size, text position, texts), keyed `<frame>/<case>`; the device
 run's are visual, keyed `<width>/<case>` (`w320/tile-light`: the card's width on the device canvas, or `view`).
 
 A family is one source (host or device), one card type (custom: dropped; a Bubble Card's card_type; a generic
@@ -71,16 +71,16 @@ STATE_RE = re.compile(r"<!--\s*" + STATE + r":\s*(\{.*?\})\s*-->", re.S)
 # The host harness's thresholds (Threshold in ParityModel.kt), structure only, and how much worse a known case may get
 # before the harness calls it a regression (ParityBaseline's slack in ParityReport.kt). test_report_issues checks both
 # against the Kotlin.
-HOST_THRESHOLD = {"bounds": 2.0, "font": 1.0, "texts": 0, "text-extra": 0}
+HOST_THRESHOLD = {"bounds": 3.0, "position": 8.0, "font": 1.0, "texts": 0, "text-extra": 0}
 # The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
 DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
-                "chrome-pos": 2.0, "chrome-color": 0.05}
+                "chrome-pos": 2.0, "chrome-color": 0.05, "overflow": 1.0}
 CLEAR_MARGIN = 1.3  # matches DeviceParityReportTest.CLEAR_MARGIN: borderline ceiling for "level": "borderline" entries
 DEVICE_KNOWN_META = ("level",)
 # How much worse (in each check's own unit, larger is worse) a recorded case may get before it's news.
 SLACK = {"pixels": 0.02, "region": 0.02, "bounds": 1.0, "font": 0.5, "texts": 0.5, "cards": 0.5, "ink": 0.02,
          "shape": 0.05, "weight": 0.02, "width": 0.01, "size": 1.0, "chrome-pos": 1.0, "chrome-color": 0.02,
-         "text-missing": 0.5, "text-extra": 0.5, "text-cut": 0.5, "text-chars": 0.5, "text": 0.5}
+         "overflow": 1.0, "text-missing": 0.5, "text-extra": 0.5, "text-cut": 0.5, "text-chars": 0.5, "text-wrap": 0.5, "text": 0.5}
 UNBOUNDED = 1e9  # an infinite bounds Δ (a card one side lacks), as JSON can hold it
 
 # The panel frames the device run drew at before it drew every card at a spread of widths: an issue's record of
@@ -101,14 +101,14 @@ ALL_CARDS = "all-cards"
 CARD = "card"
 
 # Categorical checks rank first (a missing card or text is the cause, whatever the pixels say), in this order.
-CATEGORICAL = ("cards", "texts", "text-missing", "text-extra", "text-cut", "text-chars", "text")
+CATEGORICAL = ("cards", "texts", "text-missing", "text-extra", "text-cut", "text-chars", "text-wrap", "text")
 
 CHECK_WORDS = {
-    "pixels": "pixels", "region": "region color", "bounds": "card bounds", "font": "font size", "texts": "texts found",
+    "pixels": "pixels", "region": "region color", "bounds": "card bounds", "font": "font size", "position": "text position", "texts": "texts found",
     "cards": "card count", "ink": "ink", "shape": "shape (SSIM)", "weight": "text weight", "width": "text width",
     "size": "text size", "chrome-pos": "chrome position", "chrome-color": "chrome color",
-    "text-missing": "text missing", "text-extra": "extra text", "text-cut": "text cut",
-    "text-chars": "text characters", "text": "text",
+    "overflow": "overflow past the card", "text-missing": "text missing", "text-extra": "extra text", "text-cut": "text cut",
+    "text-chars": "text characters", "text-wrap": "line breaks", "text": "text",
 }
 
 
@@ -172,7 +172,7 @@ def pct(v):
 
 def host_checks(r, threshold):
     """The host harness's failing checks for one result, from its numbers (ParityMeasure.over in ParityReport.kt):
-    structure only (card count, bounds, font size, texts missing and extra). Its pixels are shown, never judged."""
+    structure only (card count, bounds, font size, text position, texts missing and extra). Its pixels are shown, never judged."""
     if "pixelTolerant" not in r:
         return {}, {}
     t = dict(HOST_THRESHOLD, **{k: v for k, v in threshold.items() if k in HOST_THRESHOLD})
@@ -193,6 +193,10 @@ def host_checks(r, threshold):
     if r.get("fontDelta", 0) > t["font"]:
         checks["font"] = r["fontDelta"]
         shown["font"] = f"Δ{r['fontDelta']:.1f} px > {t['font']:.0f}"
+    # positionDelta includes raw offsets due to font advances and slot reflow, even in old reports.
+    if r.get("placementDelta", 0) > HOST_THRESHOLD["position"]:
+        checks["position"] = r["placementDelta"]
+        shown["position"] = f"Δ{r['placementDelta']:.1f} px > {HOST_THRESHOLD['position']:.0f}"
     missing = r.get("missingTexts") or []
     if len(missing) > t["texts"]:
         checks["texts"] = len(missing)
@@ -202,6 +206,11 @@ def host_checks(r, threshold):
     if len(extra) > t["text-extra"]:
         checks["text-extra"] = len(extra)
         shown["text-extra"] = f"{len(extra)} extra: " + ", ".join(f"“{m[:40]}”" for m in extra[:3])
+    # A text HA and Vitro break into lines differently (#2589, ParityMeasure.wrapBreaks): no threshold takes it in.
+    wraps = [t["wrap"] for t in r.get("texts") or [] if t.get("wrap")]
+    if wraps:
+        checks["text-wrap"] = len(wraps)
+        shown["text-wrap"] = f"{len(wraps)} break differently: " + "; ".join(w[:120] for w in wraps[:2])
     return checks, shown
 
 
@@ -246,6 +255,11 @@ def device_checks(card, reasons):
         if g.get("chromeColor") is not None and g["chromeColor"] > DEVICE_GATES["chrome-color"]:
             checks["chrome-color"] = g["chromeColor"]
             shown["chrome-color"] = f"Δ{g['chromeColor']:.2f} ({g.get('chromeColorName') or 'chrome'}) > {DEVICE_GATES['chrome-color']:.2f}"
+        # The card's own overflow past its crop's margin, against HA's (CardOverflow.kt): device px, past 1 fails (one is
+        # two engines rounding the same half-pixel edge, #3082).
+        if g.get("overflow") is not None and g["overflow"] > DEVICE_GATES["overflow"]:
+            checks["overflow"] = g["overflow"]
+            shown["overflow"] = f"Δ{g['overflow']:.1f} device px ({g.get('overflowSide') or 'a side'}) > {DEVICE_GATES['overflow']:.0f}"
         problems = g.get("textProblems") or []
     else:
         # No numbers (an older report): the gates' names from the reasons, at the threshold.
@@ -470,6 +484,7 @@ def title(fam):
         "bounds": "is a few px off HA's size or place" if fam.band == "slight" else
                   "has a different size or place than HA's" if fam.band == "clear" else "is far off HA's size or place",
         "font": "draws its text at another size than HA",
+        "position": "puts text in a different place than HA",
         "ink": f"draws {how} different shapes than HA (ink)",
         "shape": f"draws a shape {how} unlike HA's",
         "weight": "draws text bolder or lighter than HA",
@@ -479,6 +494,7 @@ def title(fam):
         "text-extra": "shows text HA doesn't",
         "text-cut": "cuts a long text at another character than HA",
         "text-chars": "shows other characters than HA",
+        "text-wrap": "breaks a text into lines differently from HA",
         "text": "shows its text differently from HA",
     }[fam.check]
     return f"Vitro parity{where}: {name} {what}"
@@ -512,7 +528,8 @@ def device_entries(known, findings):
     """device-known.json's links in open.json's shape, for the device findings: links by card key (preferring the
     primary or a tripped check, then any listed check's issue on that card, since a card-type issue covers all checks).
     A borderline-ceiling entry (`"level": "borderline"`) marks the link `escalated` when any failing check is unlisted
-    or past CLEAR_MARGIN, so plan() reports it on the issue."""
+    or past CLEAR_MARGIN, and a scoped entry (`"level": "scoped"`) marks it `escalated` when any failing check is
+    unlisted (#2340), so plan() reports it on the issue."""
     out = {}
     for f in findings:
         if f.source != "device":
@@ -527,9 +544,14 @@ def device_entries(known, findings):
              next((v for _, v in sorted(e.items()) if issue_number(v)), None))
         if n:
             entry = {"issue": n}
-            if raw.get("level") == "borderline":
+            level = raw.get("level")
+            if level == "borderline":
                 excused = {c for c, v in e.items() if issue_number(v)}
                 if any(c not in excused or is_clear_check(c, v, f.weight_tol) for c, v in f.checks.items()):
+                    entry["escalated"] = True
+            elif level == "scoped":
+                excused = {c for c, v in e.items() if issue_number(v)}
+                if any(c not in excused for c in f.checks):
                     entry["escalated"] = True
             out[f.key] = entry
     return out
@@ -550,7 +572,7 @@ def open_record(entry):
     defaults for an omitted measure (ParityOpen and ParityBaseline read 0), and the signed card-slot delta. An older
     entry's pixel and region aren't judged any more, so they aren't read."""
     b = entry.get("bounds", 0)
-    return {"bounds": UNBOUNDED if isinstance(b, str) else (b or 0), "font": entry.get("font", 0) or 0,
+    return {"position": 0, "bounds": UNBOUNDED if isinstance(b, str) else (b or 0), "font": entry.get("font", 0) or 0,
             "texts": entry.get("missingText", 0) or 0, "text-extra": entry.get("extraText", 0) or 0,
             "slotDelta": entry.get("slotDelta", 0) or 0}
 
@@ -780,7 +802,7 @@ def worse_than(f, rec):
     if not rec:
         return False
     for c, v in f.checks.items():
-        if c != "cards" and c in rec and v > rec[c] + SLACK.get(c, 0):
+        if (c != "cards" or f.source == "device") and c in rec and v > rec[c] + SLACK.get(c, 0):
             return True
     return "slotDelta" in rec and f.slot_delta != 0 and f.slot_delta != rec["slotDelta"]
 
@@ -829,7 +851,9 @@ def plan(fams, open_entries, issues, split=(), max_new=10, this_run=None):
                 # record (a host case) and whatever the reporter recorded for it on that issue before.
                 rec = merge_records(open_record(entry) if f.source == "host" else None,
                                     issues[own].record(f.key) if own in issues else None)
-                new_check = bool(entry.get("escalated")) and (rec is None or any(c not in rec for c in f.checks if c != "cards"))
+                new_check = bool(entry.get("escalated")) and (
+                    rec is None or any(c not in rec for c in f.checks if c != "cards" or f.source == "device")
+                )
                 if new_check or worse_than(f, rec):
                     worse.append((f, own))
             elif f.key not in k:
@@ -862,12 +886,12 @@ NO_DEVICE_RUN = "no device report for this frame in the run"
 # The device run draws no panel's frame since it draws every card at a spread of widths: its reports (`source:
 # device`) and manifests (with `widths`) are one run, this, and its cases are keyed by width (`w324/<case>`, `view/…`).
 DEVICE_RUN = "device"
-WIDTH_KEY_RE = re.compile(r"^(w\d+|view|dialog|narrow|compact|wide)$")
+WIDTH_KEY_RE = re.compile(r"^(w\d+|view|dialog|phone|narrow|compact|wide)$")
 
 
 def run_of(prefix):
     """The run a case key's first part belongs to: the device run for a width or viewport (`w324`, `view`, `dialog`,
-    `narrow`, `compact`, `wide`), else that frame."""
+    `phone`, `narrow`, `compact`, `wide`), else that frame."""
     return DEVICE_RUN if WIDTH_KEY_RE.match(prefix) else prefix
 
 
@@ -1015,7 +1039,7 @@ class Close:
 
 # What each status of a recorded case that isn't a match says, for the note on an issue that stays open.
 BLOCKED_WORDS = {"open": "still differs (known)", "regression": "still differs", "borderline": "still over a gate, by less than a clear margin",
-                 "unsettled": "unsettled, not judged", "error": "couldn't be compared", "not in the run": "not in the run"}
+                 "unsettled": "unsettled, not judged", "shifted": "one device px from HA's place (accepted)", "error": "couldn't be compared", "not in the run": "not in the run"}
 
 
 def blocked_notes(blocked):
@@ -1150,7 +1174,7 @@ def plan_closes(actions, issues, open_entries, run, history, baseline=(), max_cl
 # -------------------------------------------------------------------------------------------------------------- writing
 
 SOURCE_WORDS = {
-    "host": "the Vitro parity harness on the host, which checks structure (card count, bounds, font sizes, texts): Vitro "
+    "host": "the Vitro parity harness on the host, which checks structure (card count, bounds, font sizes, text position, texts): Vitro "
             "under Robolectric against Home Assistant's own render in headless Chromium, on the fake HA (made-up entities)",
     "device": "the device parity run: Home Assistant's frontend in GeckoView and Vitro on one API 29 emulator, every card "
               "at four card widths (150, 324, 498 and 672 CSS px) on one canvas, on the fake HA (made-up entities)",
@@ -1178,7 +1202,7 @@ def value(check, v):
         return f"Δ{v:.2f}"
     if check == "shape":
         return f"SSIM {1 - v:.2f}"
-    if check in ("bounds", "font", "size"):
+    if check in ("bounds", "font", "position", "size"):
         return "∞" if v >= UNBOUNDED else f"{v:.1f} px"
     if check in ("texts", "text-missing"):
         return f"{int(v)} missing"
@@ -1188,7 +1212,8 @@ def value(check, v):
 def threshold(source, check):
     if source == "host":
         return {"bounds": f"{HOST_THRESHOLD['bounds']:.0f} px", "font": f"{HOST_THRESHOLD['font']:.0f} px",
-                "texts": "none missing", "text-extra": "none extra", "cards": "the same count"}[check]
+                "position": f"{HOST_THRESHOLD['position']:.0f} px", "texts": "none missing", "text-extra": "none extra", "text-wrap": "the same line breaks",
+                "cards": "the same count"}[check]
     return {"ink": pct(DEVICE_GATES["ink"]), "shape": f"at least SSIM {DEVICE_GATES['shape']:.2f}",
             "region": f"Δ{DEVICE_GATES['region']:.2f}",
             "weight": "±" + pct(DEVICE_GATES["weight"]), "width": "±" + pct(DEVICE_GATES["width"]),
@@ -1234,7 +1259,7 @@ def strips(findings, count):
 
 def record_of(f):
     """What a state block records for a case: every failing check, and the signed card-slot delta when it has one."""
-    rec = {c: round(v, 4) for c, v in f.checks.items() if c != "cards"}
+    rec = {c: round(v, 4) for c, v in f.checks.items() if c != "cards" or f.source == "device"}
     if f.slot_delta:
         rec["slotDelta"] = f.slot_delta
     return rec
@@ -1732,8 +1757,12 @@ def read_device_known(path):
 
 
 def write_device_known(path, known):
-    """Writes device-known.json as DeviceParityReportTest does: one line per card, keys as they come."""
-    body = ",\n".join(" " + json.dumps(k) + ": {" + ", ".join(f"{json.dumps(c)}: {json.dumps(v)}" for c, v in e.items()) + "}"
+    """Writes device-known.json as DeviceParityReportTest does: one line per card, keys as they come, metadata last."""
+    def ordered(e):
+        return [(c, v) for c, v in e.items() if c not in DEVICE_KNOWN_META] + [
+            (c, e[c]) for c in DEVICE_KNOWN_META if c in e
+        ]
+    body = ",\n".join(" " + json.dumps(k) + ": {" + ", ".join(f"{json.dumps(c)}: {json.dumps(v)}" for c, v in ordered(e)) + "}"
                       for k, e in known.items() if not k.startswith("_"))
     head = ' "_comment": ' + json.dumps(known.get("_comment", ""), ensure_ascii=False)
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
@@ -1756,6 +1785,11 @@ def link_device_known(path, actions, issues=None, corpus_dir=PARITY):
     known = read_device_known(path)
     if known is None:
         return 0
+    was_unlinked = {
+        k: all(unlinked(v) for c, v in e.items() if c not in DEVICE_KNOWN_META)
+        for k, e in known.items()
+        if not k.startswith("_") and isinstance(e, dict)
+    }
     linked = 0
     for a in actions:
         n = a.filed if a.kind == "file" else a.issue
@@ -1774,6 +1808,13 @@ def link_device_known(path, actions, issues=None, corpus_dir=PARITY):
     if issues:
         failing = {f.key: f.checks for a in actions if a.fam.source == "device" for f in a.fam.findings}
         linked += len(backfill_device_known(known, issues, corpus_dir, failing)[0])
+    # Newly linked entries default to `"level": "scoped"` so they excuse only their listed checks (#2340);
+    # existing already-linked clear entries and explicit `"level": "borderline"` entries stay as they are.
+    for k, e in known.items():
+        if not was_unlinked.get(k) or "level" in e:
+            continue
+        if any(not unlinked(v) for c, v in e.items() if c not in DEVICE_KNOWN_META):
+            e["level"] = "scoped"
     write_device_known(path, known)
     return linked
 

@@ -23,9 +23,6 @@ class MushroomHumidifierCardView(ctx: VitroCardContext, config: CardConfig) : Mu
     private val showControl = config.raw.optBoolean("show_target_humidity_control", false)
     private var slider: HaHorizontalSliderView? = null
 
-    // humidifier-card.ts:74-84 setConfig: `tap_action: toggle` unless the config sets one.
-    override val defaultTapAction: String get() = "toggle"
-
     init {
         if (showControl) {
             // controls/humidifier-humidity-control.ts:38-51: a mushroom-slider from `min_humidity || 0` to

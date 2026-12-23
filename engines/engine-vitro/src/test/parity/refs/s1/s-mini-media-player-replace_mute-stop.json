@@ -3,7 +3,8 @@
  "frame": "s1",
  "source": "fakeha",
  "pngSha256": "166e848ab5200b0dc646953f57ddceb437121d45f79a8893d5d997161896eb5a",
- "haVersion": "2026.12.0b2",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -200,9 +201,29 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

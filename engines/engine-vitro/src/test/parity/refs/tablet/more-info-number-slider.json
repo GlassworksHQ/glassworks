@@ -2,8 +2,9 @@
  "case": "more-info-number-slider",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "ba2b663664b7c1f18967832e4519d8e23e54605d32a1ab025688edd0350926b6",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "647e5dc08c669cb269684911f3de8a4de3cb6e11ab9bc7c8a165a457872017a6",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -29,7 +30,8 @@
    "w": 580,
    "h": 676.39,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -304,6 +306,58 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "number.kitchen_speaker_volume"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-kitchen-speaker",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "number.kitchen_speaker_volume",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-number-kitchen_speaker_volume",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Volume",
+    "platform": "esphome",
+    "translation_key": null,
+    "unique_id": "number.kitchen_speaker_volume",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "history/stream",

@@ -168,6 +168,9 @@ class HaDashboardClient(
          */
         fun onDashboardRefused(urlPath: String?) {}
 
+        /** Someone saved the dashboard at [urlPath] (null: the default one), on screen or not (`lovelace_updated`). */
+        fun onDashboardEdited(urlPath: String?) {}
+
         /**
          * Home Assistant has said, on this connection, who the user is and which panels they have ([mayOpen] answers
          * from what it said), after any config that waited for it went to [onDashboardConfig] or [onDashboardRefused].
@@ -293,6 +296,9 @@ class HaDashboardClient(
     /** The signed-in HA user from `auth/current_user` (`id`, `name`, `is_admin`, ...); empty until it arrives. */
     val currentUser: JSONObject get() = metadata.currentUser
 
+    /** [currentUser]'s `id` while a connection that has named the user lasts; [currentUser] keeps the last one's record. */
+    val knownUserId: String? get() = metadata.knownUserId
+
     /**
      * `lovelace/dashboards/list` as Home Assistant last answered it on this connection, for the panel's Dashboard select
      * ([Listener.onDashboards]); null until it has, or when it refused. Who may open which is [mayOpen]'s.
@@ -364,6 +370,13 @@ class HaDashboardClient(
         entities.followEntities(entityIds, first, additive)
 
     /**
+     * Follows [entityIds] beside the page's until the returned handle is called (a More Info dialog's group members):
+     * those nothing else follows, in one `subscribe_entities` of their own, on this connection and the next ones. Then it
+     * ends, and the states only it brought leave the store. Any thread.
+     */
+    fun followWhile(entityIds: Set<String>): () -> Unit = entities.followWhile(entityIds)
+
+    /**
      * Asks now for [entityIds]' missing display data (state words, icons), as their snapshot would, for More Info of an
      * entity outside the dashboard's (#1744). True while their words are on their way (connected, still missing). Any thread.
      */
@@ -410,6 +423,11 @@ class HaDashboardClient(
 
     internal fun callServiceWithOutcome(
         domain: String, service: String, serviceData: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit,
+    ) = callServiceWithError(domain, service, serviceData, target) { outcome, _ -> done(outcome) }
+
+    /** [callServiceWithOutcome] with HA's error object beside a refusal, for a dialog that shows it in place. */
+    internal fun callServiceWithError(
+        domain: String, service: String, serviceData: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome, JSONObject?) -> Unit,
     ) {
         val msg = JSONObject().put("type", "call_service").put("domain", domain).put("service", service)
         if (serviceData != null) msg.put("service_data", serviceData)
@@ -419,10 +437,10 @@ class HaDashboardClient(
             val lost = error == null || isTransportError(res)
             // HA counts a restart or core update that takes the connection with it as successful.
             if (res.optBoolean("success", false) || (lost && ServiceCallFailure.willDisconnect(domain, service, serviceData))) {
-                done(ServiceCallOutcome.ACCEPTED)
+                done(ServiceCallOutcome.ACCEPTED, null)
                 return
             }
-            done(if (lost) ServiceCallOutcome.UNKNOWN else ServiceCallOutcome.REFUSED)
+            done(if (lost) ServiceCallOutcome.UNKNOWN else ServiceCallOutcome.REFUSED, error.takeIf { !lost })
             if (!closed.get()) reportServiceFailure(domain, service, if (lost) null else error)
         }
         // Not queued (no connection): the caller hears it now, so an optimistic write rolls back.
@@ -455,45 +473,25 @@ class HaDashboardClient(
         if (sent <= 0) tell(null)
     }
 
+    private val history = HistoryReads(transport)
+
     /**
-     * Fetches numeric history points for [entityIds] over the last [hoursToShow] hours, once, with
-     * `history/history_during_period`: the whole window in one answer. (`history/stream`'s first event can leave out
-     * a change the recorder hasn't committed yet, which only a later catch-up event carries.) A failed request calls
-     * nothing back.
+     * Fetches numeric history points for [entityIds] over the last [hoursToShow] hours, once ([HistoryReads]). It asks up to a
+     * minute from now: a panel whose clock is behind Home Assistant's still gets the newest change.
      */
     fun fetchHistory(entityIds: List<String>, hoursToShow: Int = 24, onPoints: (Map<String, List<HistoryPoint>>) -> Unit) {
-        if (entityIds.isEmpty()) return
         val nowMs = VitroClock.now()
-        val startMs = nowMs - hoursToShow.coerceAtLeast(1) * 3_600_000L
-        val msg = JSONObject()
-            .put("type", "history/history_during_period")
-            .put("entity_ids", JSONArray(entityIds))
-            .put("start_time", formatIsoUtc(startMs))
-            .put("end_time", formatIsoUtc(nowMs + 60_000L))
-            .put("minimal_response", true)
-            .put("no_attributes", true)
-            .put("significant_changes_only", false)
-        transport.request(msg) { res ->
-            if (!res.optBoolean("success", false)) return@request
-            val statesObj = res.optJSONObject("result") ?: return@request
-            val out = LinkedHashMap<String, List<HistoryPoint>>()
-            val keys = statesObj.keys()
-            while (keys.hasNext()) {
-                val eid = keys.next()
-                val arr = statesObj.optJSONArray(eid) ?: continue
-                val pts = ArrayList<HistoryPoint>(arr.length())
-                val numericOnly = eid.startsWith("sensor.") || eid.startsWith("number.") || eid.startsWith("input_number.")
-                for (i in 0 until arr.length()) {
-                    val p = arr.optJSONObject(i) ?: continue
-                    val raw = if (p.has("s")) p.opt("s") else p.opt("state")
-                    val text = raw?.toString()?.trim().orEmpty()
-                    val value = text.toDoubleOrNull() ?: if (!numericOnly) parseBinaryState(text) else null
-                    if (value != null) pts += HistoryPoint(pointTime(p), value)
-                }
-                if (pts.isNotEmpty()) out[eid] = pts
-            }
-            onPoints(out)
-        }
+        history.fetch(entityIds, nowMs - hoursToShow.coerceAtLeast(1) * 3_600_000L, nowMs + 60_000L, onPoints)
+    }
+
+    /** [fetchHistory] for the [hours] before [endMs]: a graph whose window ends with the day or the hour. */
+    fun fetchHistoryUntil(entityIds: List<String>, hours: Int, endMs: Long, onPoints: (Map<String, List<HistoryPoint>>) -> Unit) =
+        history.fetch(entityIds, endMs - hours.coerceAtLeast(1) * 3_600_000L, endMs, onPoints)
+
+    /** [fetchHistory], or [fetchHistoryUntil] with an [endMs], of one entity whose states [value] reads ([HistoryReads.fetchStates]). */
+    fun fetchStateHistory(entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, onPoints: (List<HistoryPoint>) -> Unit) {
+        val end = endMs ?: VitroClock.now()
+        history.fetchStates(entityId, end - hours.coerceAtLeast(1) * 3_600_000L, endMs ?: (end + 60_000L), value, onPoints)
     }
 
     /**
@@ -511,21 +509,6 @@ class HaDashboardClient(
                 onForecast(ev.optJSONArray("forecast")?.let(ForecastDay::parseList).orEmpty())
             }
         }, {})
-    }
-
-    private fun parseBinaryState(state: String): Double? = when (state.lowercase(java.util.Locale.ROOT)) {
-        "on", "open", "opening", "home", "unlocked", "playing", "heating", "cooling", "active", "detected", "true" -> 1.0
-        "off", "closed", "closing", "not_home", "away", "locked", "idle", "paused", "standby", "clear", "false" -> 0.0
-        else -> null
-    }
-
-    /** Time of a history point: `lu`/`lc` (compressed, epoch seconds) or `last_updated`/`last_changed` (ISO or epoch). */
-    private fun pointTime(p: JSONObject): Double {
-        for (key in arrayOf("lu", "lc", "last_updated", "last_changed")) {
-            val t = EntityStore.parseTimestamp(p.opt(key))
-            if (t > 0.0) return t
-        }
-        return 0.0
     }
 
     /**
@@ -787,11 +770,5 @@ class HaDashboardClient(
          */
         fun connectLongLived(url: String, upgradeTimeoutMs: Int = UPGRADE_TIMEOUT_MS): HaSocket =
             HaWsTransport.connectLongLived(url, upgradeTimeoutMs)
-
-        private fun formatIsoUtc(epochMs: Long): String {
-            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
-            fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
-            return fmt.format(java.util.Date(epochMs))
-        }
     }
 }

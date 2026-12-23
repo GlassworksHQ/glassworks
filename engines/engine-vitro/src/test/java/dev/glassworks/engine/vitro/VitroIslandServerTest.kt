@@ -530,6 +530,23 @@ class VitroIslandServerTest {
     }
 
     @Test
+    fun aRefusedRequestDoesNotLogTheConfiguredPath() {
+        island.stop()
+        val logs = CopyOnWriteArrayList<String>()
+        island = VitroIslandServer(session = { null to null }, log = { logs += it })
+        val base = island.ensureStarted()
+        // Exercise the local island origin with the same HTTP client as the proxy refusal tests.
+        for (path in listOf("/private-room/private-picture", "/favicon.ico?private")) {
+            assertEquals(403, get(base + path, capability = false).code)
+        }
+        // IslandEndToEndTest distinguishes the browser's favicon request from a refused resource.
+        assertTrue(logs.toString(), "refused: no capability (GET /favicon.ico)" in logs)
+        assertTrue(logs.toString(), "refused: no capability (GET /…)" in logs)
+        assertEquals(logs.toString(), 2, logs.count { "GET /… -> 403" in it })
+        assertTrue(logs.toString(), logs.none { "private" in it })
+    }
+
+    @Test
     fun theProxyRefusesACallerWithoutTheCapability() {
         // Any app on the device can reach loopback: without the capability it never gets the panel's token spent for it.
         val base = island.ensureStarted()

@@ -157,19 +157,33 @@ class VisualParityWave2Test {
 
     @Test
     fun bothCardsAreTierTwo() {
-        // bar-card 3.2.0's options Vitro draws stay native with its script a resource or not; one it doesn't (the
-        // change animation) goes to the island when the script is there.
+        // bar-card 3.2.0's options Vitro draws stay native with its script a resource or not; one it doesn't
+        // (entity_row) goes to the island when the script is there.
         val bar = "custom:bar-card"
         assertEquals("$bar is Tier 2", CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "$bar"}"""), dev.glassworks.engine.vitro.compat.IslandScripts.of(emptyList())))
         assertEquals("$bar with its script", CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "$bar", "entity": "sensor.x"}""")))
-        assertEquals("$bar animated", CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "$bar", "entity": "sensor.x", "animation": {"state": "on"}}""")))
+        assertEquals("$bar animated", CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "$bar", "entity": "sensor.x", "animation": {"state": "on"}}""")))
+        assertEquals("$bar entity_row", CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "$bar", "entity": "sensor.x", "entity_row": true}""")))
         // modern-circular-gauge 0.15.0's standard ring is drawn natively, its script a resource or not.
         val gauge = """{"type": "custom:modern-circular-gauge", "entity": "sensor.x"}"""
         assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(card(gauge)))
-        assertEquals(31, CardRouter.NATIVE_HACS_TYPES.size)
+        assertEquals(33, CardRouter.NATIVE_HACS_TYPES.size)
     }
 
     // ---- Mirror polish: clock zone and alignment, icons, markdown images, chip card-mod, to-do limits ----
+
+    @Test
+    fun aBlankClockFormatKeepsTheUsersTwelveHourClock() {
+        val locale = dev.glassworks.engine.vitro.data.HaLocale
+        try {
+            locale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "en", timeFormat = "12"), notify = false)
+            val blank = ClockCardView(context(), card("""{"type":"clock","time_format":null,"time_zone":"UTC"}"""))
+            blank.renderAt(java.util.Date.from(java.time.Instant.parse("2026-11-12T20:00:00Z")))
+            assertEquals("8:00", blank.renderedTime)
+        } finally {
+            locale.reset()
+        }
+    }
 
     @Test
     fun clockFormatsInHomeAssistantsTimeZoneWhenTheUserPicksIt() {
@@ -189,6 +203,12 @@ class VisualParityWave2Test {
             )
             la.renderAt(instant)
             assertEquals(laFmt.format(instant), la.renderedTime)
+            val blank = ClockCardView(
+                context(haConfig = JSONObject().put("time_zone", "America/Los_Angeles")),
+                card("""{"type": "clock", "time_format": "12", "time_zone": null}"""),
+            )
+            blank.renderAt(instant)
+            assertEquals(la.renderedTime, blank.renderedTime)
             val utc = ClockCardView(context(haConfig = JSONObject().put("time_zone", "UTC")), card("""{"type": "clock", "time_format": "12"}"""))
             utc.renderAt(instant)
             assertEquals(utcFmt.format(instant), utc.renderedTime)

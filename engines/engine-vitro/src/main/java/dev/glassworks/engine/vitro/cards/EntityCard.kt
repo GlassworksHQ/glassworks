@@ -13,26 +13,23 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaDisplay
-import dev.glassworks.engine.vitro.data.HaDuration
-import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.enablePressFeedback
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.bindHoldAction
-import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.StateDraws
+import dev.glassworks.engine.vitro.ui.bindHaActions
 
 /**
  * Native HA `entity` card (`hui-entity-card`), and the `sensor` card, which is an entity card with a graph footer
@@ -59,10 +56,18 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
+    init {
+        // In a right-to-left page HA's browser cuts a line at its left edge: a number loses its first digits.
+        for (t in listOf(nameView, valueView, unitView)) (t as? GeckoCutText)?.pageParagraph = true
+    }
+    /** `.info`: the value and its unit. */
+    private val info: LinearLayout
+    private var unitFirst = false
     private val footerConfig: JSONObject? =
         if (config.type == "sensor") GraphFooterView.sensorFooter(config.raw)
-        else config.raw.optJSONObject("footer")?.takeIf { it.optString("type") == "graph" }
-    private val footer: GraphFooterView? = footerConfig?.let { GraphFooterView(ctx, it) }
+        else config.raw.optJSONObject("footer")
+    private val footer: View? = footerConfig?.let { EntitiesHeaderFooter.entityFooter(ctx, it) { id, cb -> observe(id, cb) } }
+    private val graph: GraphFooterView? = footer as? GraphFooterView
 
     /** HA pins the footer to the bottom only in a sections grid (`layout === "grid"`), where the card fills its slot. */
     private val fixedFooter = footer != null && ctx.cardLayout == "grid"
@@ -70,7 +75,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     /** The graph footer's redraw waits while the card does ([paused]). */
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
-        footer?.setPaused(paused)
+        graph?.setPaused(paused)
     }
 
     /**
@@ -91,17 +96,22 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
 
     init {
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        val header = LinearLayout(ctx.context).apply {
+        val header = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), 0)
             addView(nameView, LinearLayout.LayoutParams(0, ctx.px(40f), 1f))
-            addView(iconView, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)))
+            // hui-entity-card's .icon inherits the body font on a 40px line. ha-svg-icon
+            // aligns to the baseline minus half the x-height, independently of the title.
+            addView(iconView, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply {
+                gravity = Gravity.TOP
+                topMargin = SpecialRows.inlineIconTop(EntityRowView.paint(ctx), ctx.dp, 40f)
+            })
         }
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.info`: baseline-aligned value and unit, line-height 1.2, 4 px up into the header's padding.
         valueView.setLineSpacing(0f, 1f)
-        val info = object : LinearLayout(ctx.context) {
+        val info = object : MirrorLinearLayout(ctx.context) {
             // `.info` is a flex row whose children (`.info > * { overflow: hidden }`) shrink in proportion to their
             // widths when the value and its unit don't fit: "Unkno…" keeps its "°C" (hui-entity-card.ts:370-391).
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -113,7 +123,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
                     val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
                     valueView.measure(free, heightMeasureSpec)
                     unitView.measure(free, heightMeasureSpec)
-                    val avail = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - valueLp.marginEnd
+                    val avail = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - valueLp.marginEnd - unitLp.marginEnd
                     val basis = floatArrayOf(valueView.measuredWidth.toFloat(), unitView.measuredWidth.toFloat())
                     if (basis.sum() > avail) {
                         val w = PlantReadingsRow.flexShrink(basis, floatArrayOf(0f, 0f), avail.toFloat())
@@ -127,12 +137,13 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             orientation = LinearLayout.HORIZONTAL
             isBaselineAligned = true
             setPadding(ctx.px(16f), 0, ctx.px(16f), ctx.px(16f))
-            // `.first-part { margin-right: 4px }` sits on the value, with a unit after it or none (this card always puts
-            // the unit last): a 115.7 px "Unknown" in the 116.7 px that 150 px leaves is cut to "Unkno…" in the 112.7 px
+            // `.first-part { margin-right: 4px }` sits on the value, with a unit after it or none (on the unit when
+            // it comes first, [placeUnit]): a 115.7 px "Unknown" in the 116.7 px that 150 px leaves is cut to "Unkno…" in the 112.7 px
             // the margin leaves (hui-entity-card.ts:241, :401-405, frontend 20261125.1).
             addView(valueView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 0f).apply { marginEnd = ctx.px(4f) })
             addView(unitView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
+        this.info = info
         lineBox(valueView, 28f)
         lineBox(unitView, 16f)
         // `ha-card`: a column with `justify-content: space-between` over the header, `.info` and `.footer` (an empty
@@ -146,21 +157,35 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         if (footer != null && !fixedFooter) col.addView(footer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(col, LayoutParams(MATCH_PARENT, if (spaced) MATCH_PARENT else WRAP_CONTENT))
         if (footer != null && fixedFooter) addView(footer, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        // `.with-fixed-footer .footer { position: absolute; bottom: 0 }`: a picture taller than the card, or buttons on more
+        // rows than it has room for, run out over its top.
+        if (footer != null && graph == null && fixedFooter) {
+            clipChildren = false
+            clipToPadding = false
+        }
 
         val eid = config.entity
         isClickable = true
-        setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info"), eid) }
-        bindHoldAction(ActionConfig.parse(config.raw.optJSONObject("hold_action"), "more-info"), eid)
-        bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
+        bindHaActions(ctx, config.raw, eid, defaultTap = "more-info", defaultHold = "none")
         enablePressFeedback()
         // hui-entity-card (and the sensor card, its subclass): hui-warning instead of the card while the entity doesn't exist.
-        if (eid != null) observe(eid) { s -> if (!showEntityNotFound(eid, s)) update(s) } else render(null)
+        if (eid != null) observe(eid, { StateDraws.mayWait(config) }) { s -> if (!showEntityNotFound(eid, s)) update(s) } else render(null)
     }
 
     /** A state change: only what's inside the card changes ([render]), so [local] lays out only the card. */
     private fun update(s: EntityState?) {
         val l = local
         if (l == null) render(s) else l.run { render(s) }
+    }
+
+    /** Puts the unit before the value ("$" 12.50) or after it, `.first-part`'s 4 px after whichever comes first. */
+    private fun placeUnit(first: Boolean) {
+        if (first == unitFirst) return
+        unitFirst = first
+        (valueView.layoutParams as LinearLayout.LayoutParams).marginEnd = if (first) 0 else ctx.px(4f)
+        (unitView.layoutParams as LinearLayout.LayoutParams).marginEnd = if (first) ctx.px(4f) else 0
+        info.removeView(unitView)
+        info.addView(unitView, if (first) 0 else 1)
     }
 
     /** A line box of `--ha-line-height-condensed` (1.2) around [tv]'s [sizeCss] px text, as `.info` sets it. */
@@ -190,7 +215,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         val cfg = config.raw.text("color").orEmpty().trim()
         if (cfg.isNotEmpty() && cfg != "state") {
             if (!s.isActive) return null
-            return ThemeResolver.parseColor(ctx.theme.vars["$cfg-color"]) ?: MushroomColors.parse(cfg, ctx.theme)
+            return HaStateColor.cssColor(ctx, cfg)
         }
         if (s.state == "unavailable") return unavailableIconColor()
         // A domain HA doesn't color by state (a plain sensor; a battery sensor is) has no state color.
@@ -216,16 +241,24 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             ?: if (unavailable) unavailableIconColor() else ctx.theme.stateIconColor
         iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), iconColor)
         val (value, unit) = valueAndUnit(config.raw, s, ctx.haConfig())
+        placeUnit(s != null && unitComesFirst(config.raw, s))
         valueView.setTextIfChanged(value)
         unitView.setTextIfChanged(unit)
         val unitVisibility = if (unit.isEmpty()) GONE else VISIBLE
         if (unitView.visibility != unitVisibility) unitView.visibility = unitVisibility
         // The footer takes the card's color only when the card sets `color` and has one (HA's `--accent-color`
         // override); otherwise, on every render, the theme's accent.
-        footer?.color = color?.takeIf { config.raw.text("color") != null } ?: ctx.theme.accentColor
+        graph?.color = color?.takeIf { config.raw.text("color") != null } ?: ctx.theme.accentColor
     }
 
     companion object {
+        /** `valueFromParts(formatEntityStateToParts)`: the state without its unit ([EntityState.stateParts]). */
+        fun stateValue(s: EntityState): String = s.stateParts().value
+
+        /** hui-entity-card's `unitFirst`: money whose language writes the currency first, unless the card names a unit or attribute. */
+        fun unitComesFirst(raw: JSONObject, s: EntityState): Boolean =
+            s.deviceClass == "monetary" && !raw.has("attribute") && raw.text("unit").isNullOrEmpty() && s.stateParts().unitFirst
+
         /**
          * HA's entity card value: with an `attribute` key (an empty one too), `ha-attribute-value hide-unit` (the
          * attribute's value without its unit, or "Unknown" when the entity has no such attribute), else the state; the
@@ -233,21 +266,6 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
          * `unit`, else the attribute's (or the state's) own (hui-entity-card.ts, compute_entity_unit_display.ts,
          * ha-attribute-value.ts, frontend 20261125.1). [haConfig]: HA's config, for an attribute's unit system.
          */
-        /**
-         * formatEntityStateToParts' value part, never with the unit. On HA's numeric path (the entity's own unit, a
-         * state class or a number domain, compute_state_display.ts): a number as HA formats it, else the state as it is.
-         * Off it: the translated state ("On"), a number-like one untouched ("01234").
-         */
-        fun stateValue(s: EntityState): String {
-            if (!s.numericDisplay) return s.plainState()
-            val n = HaFormat.jsNumber(s.state)
-            // A blank state too: `Number("")` is 0, and formatNumber("") is "0".
-            if (n != null && !n.isNaN()) {
-                return HaDisplay.formatState(s.state, HaDisplay.displayPrecision(s.entityId), (s.attributes["step"] as? Number)?.toDouble())
-            }
-            return s.state
-        }
-
         fun valueAndUnit(raw: JSONObject, s: EntityState?, haConfig: JSONObject = JSONObject()): Pair<String, String> {
             if (s == null) return "–" to ""
             val unitCfg = raw.text("unit").orEmpty()
@@ -278,15 +296,11 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             // formatted duration ("2h 30m") when HaDuration formats it, else stateValue(s) with no unit ("42", "12",
             // "-1.5"; #1761).
             if (s.deviceClass == "duration" && !s.isUnavailable) {
-                val formatted = s.unit?.let { HaDuration.format(s.state, it, HaDisplay.displayPrecision(s.entityId)) }
-                return (formatted ?: stateValue(s)) to ""
-            }
-            val unit = unitCfg.ifEmpty { s.unit.orEmpty() }
-            if (unit.isNotEmpty() && !s.isUnavailable) {
-                return stateValue(s) to unit
+                return stateValue(s) to ""
             }
             // formatEntityStateToParts: HA's formatEntityState, without the tile's extras ("On", not "65%").
-            return s.plainState() to ""
+            val parts = s.stateParts()
+            return parts.value to if (s.isUnavailable) "" else unitCfg.ifEmpty { parts.unit.orEmpty() }
         }
     }
 }

@@ -2,8 +2,10 @@
  "case": "picture-glance-camera-live",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b329dda7a36000e1570e0000317f555e091135cd9fcc116e8b93ef68e83ff845",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "d04a5af63c421e962b68b9735b79d5e8ca8e80aea7e61e6e68b4855b7452ccbb",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -162,6 +164,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "camera/capabilities",

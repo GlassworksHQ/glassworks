@@ -2,8 +2,9 @@
  "case": "modern-circular-gauge",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "dd3b1ec6c2c1a677a0c2f12cc7a2e841d79d3fff2ee42b231a073aa00eccbe2a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0ba880f40d3ee190b0f35a342d72910a5fe96368c890289cb31f87a40be5f2ee",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -131,9 +132,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -18,7 +18,13 @@ import sys
 import urllib.request
 
 # A release tag: an app line's, a frame's or a library's (docs/releasing.md). Anything else is refused before use.
-TAG = re.compile(r'^(?:[a-z0-9][a-z0-9/-]*)?v[0-9]+\.[0-9]+\.[0-9]+$')
+# A frame id may hold a dot (frames/lululemon-mirror-1.1/v1.1.6): without it here, that frame's releases were never
+# posted (2026-12-14). tools/release/test/test_frame_ids.py runs every real frame's tag through this.
+TAG = re.compile(r'^(?:[a-z0-9][a-z0-9./-]*)?v[0-9]+\.[0-9]+\.[0-9]+$')
+
+
+def is_release_tag(tag):
+    return bool(TAG.match(tag)) and '..' not in tag and '//' not in tag
 
 # Discord allows 4096 characters in an embed's description. Keep the post short and link the rest.
 MAX_NOTES = 1500
@@ -62,7 +68,7 @@ def valid_webhook(url):
 
 
 def main(tag):
-    if not TAG.match(tag) or '..' in tag or '//' in tag:
+    if not is_release_tag(tag):
         sys.exit(f'::error::{tag!r} is not a release tag')
     out = subprocess.run(
         ['gh', 'release', 'view', tag, '-R', os.environ['GITHUB_REPOSITORY'],

@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.GapCardSpec
+import dev.glassworks.engine.vitro.ui.LayoutBreakSpec
 import dev.glassworks.engine.vitro.ui.MushroomEmptyCardSpec
 
 /**
@@ -29,11 +31,34 @@ internal object CardSpecs {
         DateCardSpec,
         DiscoveredDevicesCardSpec,
         EmptyStateCardSpec,
+        EnergyCarbonConsumedGaugeCardSpec,
+        EnergyCompareCardSpec,
+        EnergyUsageGraphCardSpec,
+        EnergySolarGraphCardSpec,
+        EnergyGasGraphCardSpec,
+        EnergyWaterGraphCardSpec,
+        EnergyDevicesDetailGraphCardSpec,
+        EnergyDevicesGraphCardSpec,
+        PowerSourcesGraphCardSpec,
+        EnergySourcesTableCardSpec,
+        EnergyGridBalanceCardSpec,
+        EnergySankeyCardSpec,
+        PowerSankeyCardSpec,
+        WaterSankeyCardSpec,
+        GasSankeyCardSpec,
+        WaterFlowSankeyCardSpec,
+        GasFlowSankeyCardSpec,
+        EnergyDateSelectionCardSpec,
+        EnergyDistributionCardSpec,
+        EnergyGridNeutralityGaugeCardSpec,
+        EnergySelfSufficiencyGaugeCardSpec,
+        EnergySolarConsumedGaugeCardSpec,
         EntitiesCardSpec,
         EntityButtonCardSpec,
         EntityCardSpec,
         EntityFilterCardSpec,
         ErrorCardSpec,
+        GapCardSpec,
         GaugeCardSpec,
         GlanceCardSpec,
         GridCardSpec,
@@ -43,6 +68,7 @@ internal object CardSpecs {
         HorizontalStackCardSpec,
         HumidifierCardSpec,
         IframeCardSpec,
+        LayoutBreakSpec,
         LayoutCardSpec,
         LegacyWeatherCardSpec,
         LightCardSpec,

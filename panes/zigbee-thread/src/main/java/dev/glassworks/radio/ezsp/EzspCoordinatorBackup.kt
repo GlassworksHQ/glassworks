@@ -63,8 +63,16 @@ object EzspCoordinatorBackup {
             val stateBefore = ezsp.command(Ezsp.NETWORK_STATE).firstOrNull()?.toInt()?.and(0xFF) ?: Ezsp.NO_NETWORK
             var formed = stateBefore == Ezsp.JOINED_NETWORK
             if (!formed) {
-                val init = ezsp.command(Ezsp.NETWORK_INIT, Ezsp.Writer().u16(0).build())
-                    .firstOrNull()?.toInt()?.and(0xFF) ?: -1
+                val result = ezsp.command(Ezsp.NETWORK_INIT, Ezsp.Writer().u16(0).build())
+                // EZSP 14 migrated EmberStatus to a four-byte sl_status_t.
+                val init = if (proto >= 14) {
+                    if (result.size != 4) throw EzspException("truncated networkInit status")
+                    when (Ezsp.Reader(result).u32()) {
+                        0 -> Ezsp.SUCCESS
+                        0x17 -> Ezsp.NOT_JOINED
+                        else -> throw EzspException("networkInit failed")
+                    }
+                } else result.firstOrNull()?.toInt()?.and(0xFF) ?: -1
                 when (init) {
                     Ezsp.SUCCESS -> {
                         val until = System.currentTimeMillis() + 10_000

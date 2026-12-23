@@ -1,0 +1,278 @@
+{
+ "title": "Two small devices side by side, whose names move off each other and wrap again",
+ "card": {
+  "type": "energy-devices-graph",
+  "modes": [
+   "pie"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.grid_high": {
+    "state": "2111.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid high tariff"
+    }
+   },
+   "sensor.pump": {
+    "state": "409.00",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Pump"
+    }
+   },
+   "sensor.a": {
+    "state": "10.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "A"
+    }
+   },
+   "sensor.b": {
+    "state": "10.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "B"
+    }
+   }
+  },
+  "history": {
+   "sensor.grid_high": {
+    "points": [
+     [
+      "-20h",
+      "2110.00"
+     ],
+     [
+      "-578m",
+      "2110.00"
+     ],
+     [
+      "-518m",
+      "2110.00"
+     ],
+     [
+      "-458m",
+      "2110.00"
+     ],
+     [
+      "-398m",
+      "2110.30"
+     ],
+     [
+      "-338m",
+      "2110.80"
+     ],
+     [
+      "-278m",
+      "2111.00"
+     ],
+     [
+      "-218m",
+      "2111.00"
+     ],
+     [
+      "-158m",
+      "2111.00"
+     ],
+     [
+      "-98m",
+      "2111.10"
+     ],
+     [
+      "-38m",
+      "2111.50"
+     ]
+    ]
+   },
+   "sensor.pump": {
+    "points": [
+     [
+      "-20h",
+      "400.00"
+     ],
+     [
+      "-578m",
+      "400.90"
+     ],
+     [
+      "-518m",
+      "401.80"
+     ],
+     [
+      "-458m",
+      "402.70"
+     ],
+     [
+      "-398m",
+      "403.60"
+     ],
+     [
+      "-338m",
+      "404.50"
+     ],
+     [
+      "-278m",
+      "405.40"
+     ],
+     [
+      "-218m",
+      "406.30"
+     ],
+     [
+      "-158m",
+      "407.20"
+     ],
+     [
+      "-98m",
+      "408.10"
+     ],
+     [
+      "-38m",
+      "409.00"
+     ]
+    ]
+   },
+   "sensor.a": {
+    "points": [
+     [
+      "-20h",
+      "10.00"
+     ],
+     [
+      "-578m",
+      "10.05"
+     ],
+     [
+      "-518m",
+      "10.10"
+     ],
+     [
+      "-458m",
+      "10.15"
+     ],
+     [
+      "-398m",
+      "10.20"
+     ],
+     [
+      "-338m",
+      "10.25"
+     ],
+     [
+      "-278m",
+      "10.30"
+     ],
+     [
+      "-218m",
+      "10.35"
+     ],
+     [
+      "-158m",
+      "10.40"
+     ],
+     [
+      "-98m",
+      "10.45"
+     ],
+     [
+      "-38m",
+      "10.50"
+     ]
+    ]
+   },
+   "sensor.b": {
+    "points": [
+     [
+      "-20h",
+      "10.00"
+     ],
+     [
+      "-578m",
+      "10.05"
+     ],
+     [
+      "-518m",
+      "10.10"
+     ],
+     [
+      "-458m",
+      "10.15"
+     ],
+     [
+      "-398m",
+      "10.20"
+     ],
+     [
+      "-338m",
+      "10.25"
+     ],
+     [
+      "-278m",
+      "10.30"
+     ],
+     [
+      "-218m",
+      "10.35"
+     ],
+     [
+      "-158m",
+      "10.40"
+     ],
+     [
+      "-98m",
+      "10.45"
+     ],
+     [
+      "-38m",
+      "10.50"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_high",
+     "stat_energy_to": null,
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null
+    }
+   ],
+   "device_consumption": [
+    {
+     "stat_consumption": "sensor.pump",
+     "name": "Heat pump"
+    },
+    {
+     "stat_consumption": "sensor.a",
+     "name": "Kühlschrank"
+    },
+    {
+     "stat_consumption": "sensor.b",
+     "name": "Wäschetrockner"
+    }
+   ],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

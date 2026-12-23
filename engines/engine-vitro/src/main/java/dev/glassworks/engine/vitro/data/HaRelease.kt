@@ -52,6 +52,18 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A vertical tile (and a Mushroom 5 card) straight in a sections grid reserves its info block (`fixedInfoHeight`), and vertical tiles use 8 px side padding. */
     TILE_FIXED_INFO_HEIGHT(2026, 8),
 
+    /** A light group's members get a color slider while its More Info is in color mode; before, no control. */
+    LIGHT_GROUP_MEMBER_COLOR(2026, 11),
+
+    /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
+    STATE_BADGE_PICTURE_CORNERS(2026, 11),
+
+    /**
+     * `formatEntityName` with no name builds one from the registries: the device and the entity's own name, or the own
+     * name alone where the entity has an area of its own. Before, the friendly name.
+     */
+    DEFAULT_NAME_FROM_REGISTRY(2026, 11),
+
     /** Line charts' down-sampling keeps a frame's last value, and the sensor card's graph holds a quiet stretch flat. */
     GRAPH_DOWN_SAMPLING(2026, 12),
 
@@ -61,8 +73,14 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A timeline state without a state color takes the theme's `--state-<domain>[-<device class>]-<state>-color`. */
     TIMELINE_THEME_COLORS(2026, 12),
 
-    /** A cover without a position keeps its open button; doors and gates get door and gate icons; an awning opens down. */
+    /**
+     * Covers without a position keep their open button. Doors and gates get distinct icons, awnings open down,
+     * and cover row buttons honor the entity's custom tilt endpoints.
+     */
     COVER_BUTTONS(2026, 12),
+
+    /** The `cover-tilt-position` tile slider's slat gradient follows `coverTiltOpenness` and flips in RTL; before, a fixed ramp. */
+    COVER_TILT_GRADIENT(2026, 12),
 
     /** `--state-cover-active-color` is blue; before, purple. */
     COVER_ACTIVE_COLOR(2026, 12),
@@ -79,6 +97,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** The media control card shows Stop for a paused player that can't play. */
     MEDIA_CARD_PAUSED_STOP(2026, 12),
 
+    /** A narrow media control card gives Pause and Stop the play button's 50 px (2026.11's selector missed both). */
+    MEDIA_CARD_NARROW_PAUSE_STOP(2026, 12),
+
     /** A media player's More Info has a row of secondary controls with Stop. */
     MEDIA_MORE_INFO_STOP(2026, 12),
 
@@ -94,9 +115,22 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A gauge's single level starts at `min`; before, at 0. */
     GAUGE_LEVEL_FROM_MIN(2026, 12),
 
-    /** The weather card's high and low count a 0°. */
-    WEATHER_EXTREMA(2026, 12),
+    /** A gauge segment's color goes through HA's `computeCssColor` (theme color names); before, raw CSS. */
+    GAUGE_SEGMENT_THEME_COLOR(2026, 12),
 
     /** `update/release_notes` takes the user's `language` (an older HA refuses the key). */
     RELEASE_NOTES_LANGUAGE(2026, 12),
+
+    /**
+     * A camera's badge says whether its stream is live (Live, Connecting, Unavailable, Disconnected) instead of naming
+     * the protocol and the one it upgrades to, and the stream info dialog says why an unavailable or disconnected camera
+     * doesn't stream.
+     */
+    CAMERA_STREAM_STATE(2026, 12),
+
+    /** An unavailable camera's picture is HA's camera placeholder, and no picture is asked for until it's back. */
+    CAMERA_PLACEHOLDER(2026, 12),
+
+    /** A camera's More Info in the bottom sheet fills the sheet with its player, the picture fitted inside. */
+    CAMERA_MORE_INFO_FILL(2026, 12),
 }

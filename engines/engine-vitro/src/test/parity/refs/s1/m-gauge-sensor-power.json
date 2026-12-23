@@ -2,8 +2,10 @@
  "case": "m-gauge-sensor-power",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6929bab79619eb9a579638ac343bfdab1d92d09fd7934f696696cc1d5c150c82",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "f7d657793831bc09c76e7603ab121eacb21e8b2be46586663e7011740f90bcf4",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -36,9 +38,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1,235 W",
-   "x": 187.52,
+   "x": 187.54,
    "y": 101.77,
-   "w": 124.95,
+   "w": 124.92,
    "h": 41,
    "size": 16,
    "weight": 400,
@@ -119,9 +121,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

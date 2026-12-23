@@ -20,48 +20,44 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.bindHoldAction
-import dev.glassworks.engine.vitro.ui.A11yRole
-import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.HaGridSize
-
-private const val HEAT_COLOR = 0xFFFF6F22.toInt()
-private const val COOL_COLOR = 0xFF2196F3.toInt()
-private const val OFF_COLOR = 0xFF757575.toInt()
+import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 
 /**
  * Native HA `thermostat` (`hui-thermostat-card`), and through [HumidifierCardView] `humidifier`
- * (`hui-humidifier-card`, laid out the same): a 270° dial, and a mode bar for Mushroom's climate card.
+ * (`hui-humidifier-card`, laid out the same): a 270° dial, and HA's card features under it ([CardFeaturesBox]).
  */
-open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
+open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), LaysOutFromOriginY {
     /** A humidifier's card: HA's humidity control in the dial, humidifier.set_humidity. */
     private val humid = config.entity?.startsWith("humidifier.") == true
     // The thermostat's and humidifier's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap`
-    // (hui-thermostat-card.ts:226-236, hui-humidifier-card.ts:216-226).
+    // (hui-thermostat-card.ts:226-236, hui-humidifier-card.ts:216-226), in the page's direction: an English name too long
+    // for its line on a Hebrew page keeps its end, "…hermostat" (#3027).
     private val titleView = graphLabel(ctx, 16f, ctx.theme.primaryTextColor, cut = true).apply {
+        (this as GeckoCutText).pageParagraph = true
+        // GeckoView sets it with "fi" as two letters, as it does a glance card's lines. Joined they're a px narrower, and a
+        // cut title kept the space before its "…" (w150/rtl-he-humidifier-features: "… Humidifier", #3586).
+        cssNoOptionalLigatures()
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
     private val dial = ThermostatDialView(ctx, if (humid) "%" else temperatureUnit(ctx))
-    private val modeBar = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        val inset = ctx.px(4f)
-        setPadding(inset, inset, inset, inset)
-        background = GradientDrawable().apply {
-            cornerRadius = 12f * ctx.dp
-            setColor(if (ctx.theme.dark) MODE_BAR_DARK else MODE_BAR_LIGHT)
-        }
-    }
-    private var modes: List<String> = emptyList()
-    private val modeButtons = ArrayList<Pair<FrameLayout, MdiIconView>>()
-    private var currentMode: String? = null
+    /** What each of the card's `features` does on a new state. */
+    private val featureBinders = ArrayList<(EntityState?) -> Unit>()
+
+    /** `hui-card-features`, only with `features` in the config (`features?.length`). */
+    private val features: CardFeaturesBox? = config.entity?.let { cardFeaturesBox(stateControlFeatureHost(ctx, featureBinders) { sub -> renewing(sub) }, config, it) }
+
     private var steppers: View? = null
     private var stepButtons: Pair<View, View>? = null
     private var hasTarget = false
@@ -75,7 +71,6 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     }
 
     private val dialFrame = FrameLayout(ctx.context)
-    private var showModes = false
 
     /** The title's gravity now: centered, or from the start while the name overflows ([measureCard]). */
     private var shownTitleGravity = Gravity.CENTER
@@ -132,14 +127,16 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             // `.title { text-align: center; text-overflow: ellipsis }`: a name that overflows its line isn't centered
             // but starts at the line's start, as any overflowing line does, cut with "…" after the last letter that fits.
             val titleRoom = w - 2 * ctx.px(12f) - 2 * ctx.px(18f)
-            val titleGravity = if (titleView.paint.measureText(titleView.text.toString()) > titleRoom) Gravity.START or Gravity.CENTER_VERTICAL
+            val start = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+            val titleGravity = if (titleView.paint.measureText(titleView.text.toString()) > titleRoom) start or Gravity.CENTER_VERTICAL
                 else Gravity.CENTER
             if (titleGravity != shownTitleGravity) {
                 shownTitleGravity = titleGravity
                 titleView.gravity = titleGravity
             }
             val fixed = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
-            val bar = if (showModes) ctx.px(66f) else 0
+            // As the features show now: a binder that hides one asks for this measure.
+            val bar = features?.heightNow ?: 0
             val containerH = if (fixed) {
                 val titleRow = (header.layoutParams as? LinearLayout.LayoutParams)?.height ?: ctx.px(48f)
                 (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom - titleRow - bar).coerceAtLeast(0)
@@ -172,17 +169,19 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
+    /** The features' icons round from the card's exact top ([ReadsTileOriginY]), here and for a new fraction alone. */
+    override fun layOutFromOriginY() { features?.readTrendGraphOrigins(this) }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        layOutFromOriginY()
+    }
+
     init {
-        // hui-thermostat-card: a 48 px title row over the 262 px dial; the mode bar only when its feature is set
-        // (Mushroom's climate card: when `hvac_modes` is).
-        showModes = if (config.type == "thermostat") {
-            config.raw.optJSONArray("features")?.let { a -> (0 until a.length()).any { a.optJSONObject(it)?.optString("type") == "climate-hvac-modes" } } == true
-        } else {
-            config.raw.has("hvac_modes")
-        }
+        // hui-thermostat-card: a 48 px title row over the 262 px dial, the features under it.
         val col = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ctx.px(12f), 0, ctx.px(12f), if (showModes) ctx.px(12f) else 0)
+            setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
             // The dial's container spans the card and clips only at the card's edges (`.container { overflow:
             // hidden }`): a small dial's ring and glow reach into the 12 px padding.
             clipToPadding = false
@@ -207,7 +206,8 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
 
         // Dial, with the outlined − and + in the opening at its bottom.
         dialFrame.addView(dial, LayoutParams(MATCH_PARENT, ctx.px(262f), Gravity.CENTER_VERTICAL))
-        val steppers = LinearLayout(ctx.context).apply {
+        // A flex row: + on the left in a right-to-left page.
+        val steppers = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
@@ -240,18 +240,21 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             leftMargin = -ctx.px(12f); rightMargin = -ctx.px(12f)
         })
 
-        if (showModes) col.addView(modeBar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(46f)).apply { topMargin = ctx.px(8f) })
+        // As wide as the card, with its own 12 px at the sides.
+        features?.let { col.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { leftMargin = -ctx.px(12f); rightMargin = -ctx.px(12f) }) }
         this.steppers = steppers
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `top: 0; right: 0` of ha-card's padding box: the card's own corner, inside its border.
-        addView(dots, LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.END or Gravity.TOP))
+        // `inset-inline-end: 0`: the left one in a right-to-left page.
+        addView(dots, LayoutParams(ctx.px(48f), ctx.px(48f), (if (pageRtl(this)) Gravity.LEFT else Gravity.RIGHT) or Gravity.TOP))
 
         if (eid != null) {
-            bindHoldAction(holdFor(config.raw, eid), eid)
             // A water heater sets its tank through its own domain's service, and has no heat/cool range.
             val waterHeater = eid.startsWith("water_heater.")
             dial.waterHeater = waterHeater
             dial.humidifier = humid
+            dial.inCard = true
+            dial.currentAsPrimary = config.raw.optBoolean("show_current_as_primary")
             dial.onCommit = commit@{ target ->
                 if (humid) {
                     // ha-state-control-humidifier-humidity: humidifier.set_humidity with the target, a whole number
@@ -268,68 +271,84 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 val s = ctx.store[eid]
                 // Only while the store still holds a single target: not after HA moved to a range (its state, not the
                 // dial's last bind), and not for an entity the store no longer has.
-                if (s == null || ClimateTargets.of(s.attributes).value == null) return@commit
+                if (s == null || s.state == "unavailable" || ClimateTargets.of(s.attributes).value == null) return@commit
                 ctx.callOptimistic(ClimateTargets.withValue(s, target), domain, "set_temperature",
                     JSONObject().put("entity_id", eid).put("temperature", target))
             }
-            dial.onRangeCommit = { handle, low, high ->
+            dial.onRangeCommit = commit@{ handle, low, high ->
                 // Finished against the entity as the store holds it now: HA's newer other end wins.
                 val s = ctx.store[eid]
+                if (s?.state == "unavailable") return@commit
                 ClimateTargets.rangeToSend(handle, low, high, s)?.let { (lo, hi) ->
                     ctx.callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(eid, lo, hi))
                 }
             }
             dial.onSelect = { styleSteppers() }
+            dial.refresh = { bindDial(ctx.store[eid]) }
             observe(eid) { s ->
                 // hui-thermostat-card and hui-humidifier-card: hui-warning instead of the card while the entity doesn't exist.
-                if (showEntityNotFound(eid, s)) return@observe
-                setTitle(config.name(s) ?: s?.displayName ?: eid)
-                if (humid) {
-                    bindHumidifier(s)
+                // Its features go with it (told there's no entity): they come back on what HA has then.
+                if (showEntityNotFound(eid, s)) {
+                    featureBinders.forEach { it(null) }
                     return@observe
                 }
-                val attrs = s?.attributes.orEmpty()
-                val mode = s?.state ?: "off"
-                val action = attrs["hvac_action"] as? String
-                val unit = temperatureUnit(ctx)
-                val targets = ClimateTargets.of(attrs).let { if (waterHeater) it.copy(low = null, high = null) else it }
-                dial.bind(
-                    min = (attrs["min_temp"] as? Number)?.toDouble() ?: 7.0,
-                    max = (attrs["max_temp"] as? Number)?.toDouble() ?: 35.0,
-                    step = ClimateTargets.stepOf(attrs, unit),
-                    current = (attrs["current_temperature"] as? Number)?.toDouble(),
-                    target = targets.value,
-                    mode = mode,
-                    action = action,
-                    // HA's formatEntityState: "Unavailable" and "Unknown" are the frontend's own words.
-                    stateLabel = s?.let { if (it.isUnavailable) it.formattedState() else HaDisplay.stateLabel(it) }
-                        ?: mode.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) },
-                    low = targets.low,
-                    high = targets.high,
-                    hvacModes = (attrs["hvac_modes"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty(),
-                )
+                setTitle(config.name(s) ?: s?.displayName ?: eid)
+                featureBinders.forEach { it(s) }
                 // HA shows the steppers only while there's a target (or a range) to step, and only at the dial's
                 // large size.
-                hasTarget = s?.state != "unavailable" && (targets.value != null || targets.isRange)
+                hasTarget = bindDial(s)
                 showSteppers()
                 styleSteppers()
-                val list = (attrs["hvac_modes"] as? List<*>)?.mapNotNull { it?.toString() }?.takeIf { it.isNotEmpty() }
-                    ?: listOf("off", "heat", "cool")
-                renderModes(list, mode, eid)
             }
         }
+    }
+
+    /** The dial alone, on [s]; true while it has a target (or a range). */
+    private fun bindDial(s: EntityState?): Boolean {
+        if (humid) return bindHumidifier(s)
+        val attrs = s?.attributes.orEmpty()
+        val mode = s?.state ?: "off"
+        dial.label = if (dial.waterHeater) null else actionLabel(s, "hvac_action")
+        val targets = ClimateTargets.of(attrs).let { if (dial.waterHeater) it.copy(low = null, high = null) else it }
+        dial.bind(
+            min = (attrs["min_temp"] as? Number)?.toDouble() ?: 7.0,
+            max = (attrs["max_temp"] as? Number)?.toDouble() ?: 35.0,
+            step = ClimateTargets.stepOf(attrs, temperatureUnit(ctx)),
+            current = (attrs["current_temperature"] as? Number)?.toDouble(),
+            target = targets.value,
+            mode = mode,
+            action = attrs["hvac_action"] as? String,
+            // HA's formatEntityState: "Unavailable" and "Unknown" are the frontend's own words.
+            stateLabel = s?.let { if (it.isUnavailable) it.formattedState() else HaDisplay.stateLabel(it) }
+                ?: mode.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) },
+            low = targets.low,
+            high = targets.high,
+            hvacModes = (attrs["hvac_modes"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty(),
+        )
+        return s?.state != "unavailable" && (targets.value != null || targets.isRange)
+    }
+
+    /**
+     * The dial's label while [attribute]'s action runs (off aside), in HA's words for the page's language
+     * (`formatEntityAttributeValue`). Null for the dial's own label: no action, or HA's words not there yet.
+     */
+    private fun actionLabel(s: EntityState?, attribute: String): String? {
+        val action = s?.attributes?.get(attribute) as? String ?: return null
+        if (action == "off" || s.state == "unavailable") return null
+        return HaStateDisplay.attributeValue(s, attribute, action, ctx.haConfig()).takeIf { it != action }
     }
 
     /**
      * HA's humidity control: `min_humidity`..`max_humidity` (0..100), `target_humidity_step` (1), the target while the
      * humidifier is available, `current_humidity`, and a dehumidifier's slider filling to the end.
      */
-    private fun bindHumidifier(s: EntityState?) {
+    private fun bindHumidifier(s: EntityState?): Boolean {
         val attrs = s?.attributes.orEmpty()
         val state = s?.state ?: "unavailable"
         fun num(key: String) = (attrs[key] as? Number)?.toDouble()
         val target = num("humidity")?.takeIf { state != "unavailable" }
         dial.dehumidifier = attrs["device_class"] == "dehumidifier"
+        dial.label = actionLabel(s, "action")
         dial.bind(
             min = num("min_humidity") ?: 0.0,
             max = num("max_humidity") ?: 100.0,
@@ -340,12 +359,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             action = attrs["action"] as? String,
             stateLabel = s?.formattedState().orEmpty(),
         )
-        hasTarget = target != null
-        showSteppers()
-        stepButtons?.let { (minus, plus) ->
-            minus.contentDescription = "Lower target humidity"
-            plus.contentDescription = "Raise target humidity"
-        }
+        return target != null
     }
 
     /**
@@ -353,8 +367,12 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
      * temperature") and outlined in its color (heat for the low end, cool for the high one) while the thermostat is on.
      */
     private fun styleSteppers() {
-        if (humid) return
         val (minus, plus) = stepButtons ?: return
+        if (humid) {
+            minus.contentDescription = "Lower target humidity"
+            plus.contentDescription = "Raise target humidity"
+            return
+        }
         val handle = dial.selected.takeIf { dial.isRange }
         val outline = handle?.let { dial.handleColor(it) } ?: ctx.theme.secondaryTextColor
         for ((view, sign) in listOf(minus to -1, plus to 1)) {
@@ -363,67 +381,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         }
     }
 
-    /** HA's segmented hvac-mode bar: one icon per mode, the current one filled in its mode color. */
-    private fun renderModes(list: List<String>, current: String, eid: String) {
-        if (list != modes) {
-            modes = list
-            modeBar.removeAllViews()
-            modeButtons.clear()
-            for (m in list) {
-                val icon = MdiIconView(ctx.context)
-                val cell = FrameLayout(ctx.context).apply {
-                    isClickable = true
-                    applyHaRipple(this, 10f * ctx.dp, ctx.theme.dark)
-                    contentDescription = m.replace('_', ' ')
-                    // ha-control-select: one radio per mode, checked on the current one.
-                    VitroAccess.role(this, A11yRole.RADIO) { m == currentMode }
-                    addView(icon, LayoutParams(ctx.px(22f), ctx.px(22f), Gravity.CENTER))
-                    setGuardedClickListener {
-                        ctx.callService("climate", "set_hvac_mode", JSONObject().put("entity_id", eid).put("hvac_mode", m), null)
-                    }
-                }
-                modeBar.addView(cell, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                modeButtons += cell to icon
-            }
-        }
-        currentMode = current
-        list.forEachIndexed { i, m ->
-            val (cell, icon) = modeButtons[i]
-            val active = m == current
-            cell.background = if (active) {
-                GradientDrawable().apply {
-                    cornerRadius = 10f * ctx.dp
-                    setColor(modeColor(m))
-                }
-            } else {
-                null
-            }
-            icon.setIcon(modeIcon(m), if (active) Color.WHITE else ctx.theme.primaryTextColor)
-        }
-    }
-
-    private fun modeColor(mode: String): Int = when (mode) {
-        "heat" -> HEAT_COLOR
-        "cool" -> COOL_COLOR
-        "off" -> OFF_COLOR
-        else -> ctx.theme.primaryColor
-    }
-
     companion object {
-        private const val MODE_BAR_LIGHT = 0xFFF4F4F4.toInt()
-        private const val MODE_BAR_DARK = 0xFF2A2A2A.toInt()
-
-        /** HA's hvac-mode icons. */
-        fun modeIcon(mode: String): String = when (mode) {
-            "off" -> "mdi:power"
-            "heat" -> "mdi:fire"
-            "cool" -> "mdi:snowflake"
-            "heat_cool", "auto" -> "mdi:thermostat"
-            "dry" -> "mdi:water"
-            "fan_only" -> "mdi:fan"
-            else -> "mdi:thermostat"
-        }
-
         /** HA's names for the − and + (`ui.components.climate-control.*`): the target, or one end of a range. */
         internal fun stepperLabel(sign: Int, handle: ClimateHandle?): String {
             val verb = if (sign > 0) "Increase" else "Decrease"

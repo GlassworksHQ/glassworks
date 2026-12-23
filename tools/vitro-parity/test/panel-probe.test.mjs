@@ -70,10 +70,26 @@ function setupPanel({
     },
   });
   globalThis.document = new Node([ha, panel]);
-  globalThis.window = {};
+  globalThis.window = { innerWidth: 800, innerHeight: 600 };
   globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
-  return { btn, tp, ha, filterInt, panel };
+  return { btn, tp, ha, filterInt, panel, combo };
 }
+
+test('Activity opens Causes once, waits for its list and never requires a search field', () => {
+  const { panel } = setupPanel({ tag: 'ha-panel-logbook' });
+  const summary = new El('#summary');
+  const causes = new El('ha-filter-logbook-causes', { shadow: [new El('ha-expansion-panel', { shadow: [summary] })] });
+  panel.shadowRoot.children.push(causes);
+  const poll = () => panelState({ panel: '/logbook', panelAction: 'filter_causes' });
+  assert.ok(poll().pending > 0);
+  assert.ok(poll().pending > 0);
+  causes.expanded = true;
+  assert.ok(poll().pending > 0);
+  causes.shadowRoot.children.push(new El('ha-list-selectable', { children: [new El('ha-list-item-option')] }));
+  assert.equal(poll().pending, 0);
+  assert.equal(poll().pending, 0);
+  assert.equal(summary.clicks, 1);
+});
 
 for (const action of ['filter_types', 'filter_integrations']) {
   function setupFilter(expanded = false) {
@@ -246,7 +262,7 @@ test('logbook panel waits for entity_component translations and refreshes lit-vi
     },
   });
   globalThis.document = new Node([ha, panel]);
-  globalThis.window = {};
+  globalThis.window = { innerWidth: 800, innerHeight: 600 };
   globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
 
   // state.default.on alone is not enough while entity_component door/light translations are still loading.
@@ -261,8 +277,149 @@ test('logbook panel waits for entity_component translations and refreshes lit-vi
   assert.notStrictEqual(virt.items, initialItems, 'replaces lit-virtualizer.items reference so rows re-format');
   assert.deepEqual(virt.items, initialItems);
 
-  const r3 = panelState({ panel: '/logbook' });
-  assert.equal(r3.pending, 0, 'settles on the next probe after lit-virtualizer refresh');
+  assert.ok(panelState({ panel: '/logbook' }).pending > 0, 'a populated virtualizer must mount its rows');
+  const raw = new El('span', { classes: ['value'], props: { textContent: 'on' } });
+  virt.children.push(new El('ha-logbook-entry', { shadow: [raw], props: { item: initialItems[0], hass: ha.hass } }));
+  assert.equal(panelState({ panel: '/logbook' }).pending, 0, 'the row has no state object to translate');
+});
+
+test('an off-screen Activity list needs no mounted rows until it enters the viewport', () => {
+  const { panel } = setupPanel({ tag: 'ha-panel-logbook', formatEntityState: () => 'On' });
+  const virt = new El('lit-virtualizer', { props: { items: [{ entity_id: 'light.kitchen', state: 'on' }] } });
+  panel.shadowRoot.children.push(new El('ha-logbook-renderer', { shadow: [virt] }));
+  const probe = () => panelState({ panel: '/logbook' }).pending;
+  const bounds = { x: 0, y: window.innerHeight, width: 200, height: 40 };
+  virt.getBoundingClientRect = () => bounds;
+  assert.equal(probe(), 0);
+  bounds.y = 0;
+  assert.ok(probe() > 0);
+  assert.ok(probe() > 0);
+  bounds.x = -bounds.width;
+  assert.equal(probe(), 0);
+});
+
+function activityEntry(item, text) {
+  const value = new El('span', { classes: ['value'], props: { textContent: text } });
+  const renders = [];
+  const row = new El('ha-logbook-entry', { shadow: [value], props: {
+    item, hass: {}, updateComplete: Promise.resolve(true),
+    requestUpdate() {
+      this.updateComplete = new Promise((resolve) => renders.push({ hass: this.hass, resolve }));
+    },
+  } });
+  return { row, renders, value };
+}
+
+const timestamp = '2026-01-01T00:00:00Z';
+for (const [item, label] of [
+  [{ entity_id: 'button.bell', state: timestamp }, 'Pressed'],
+  [{ entity_id: 'event.remote', state: timestamp, attributes: { event_type: 'double_press' } }, 'Double press'],
+  [{ entity_id: 'input_number.temperature', state: '21.0' }, '21.0'],
+  [{ entity_id: 'automation.morning', message: 'triggered' }, 'Triggered'],
+  [{ entity_id: 'light.kitchen', state: 'on' }, 'On'],
+  [{ entity_id: 'light.kitchen', state: 'off' }, 'Off'],
+]) {
+  test(`Activity waits for HA to render ${label} on the second mounted row (#2381)`, async () => {
+    const current = { ...item, attributes: item.entity_id.startsWith('input_number.') ? { step: 1 } : {} };
+    const formatted = [];
+    const { panel, ha } = setupPanel({
+      tag: 'ha-panel-logbook', states: { [item.entity_id]: current },
+      formatEntityState: (s) => {
+        formatted.push(s.entity_id);
+        return s.entity_id === 'light.gw_state_probe' ? 'On' : s.state;
+      },
+    });
+    const first = activityEntry({ entity_id: 'light.removed', state: 'on' }, 'on');
+    first.row.hass = ha.hass;
+    const { row, renders, value } = activityEntry(item, item.state ?? '');
+    panel.shadowRoot.children.push(first.row, row);
+    const probe = () => panelState({ panel: '/logbook' }).pending;
+    assert.ok(probe() > 0);
+    assert.equal(row.hass, ha.hass);
+    assert.equal(renders[0].hass, ha.hass, 'request the render after assigning the localized snapshot');
+    await Promise.resolve();
+    assert.ok(probe() > 0, 'the new updateComplete is still outstanding');
+    assert.equal(value.textContent, item.state ?? '', 'only HA writes the row');
+    value.textContent = label;
+    renders[0].resolve(true);
+    await row.updateComplete;
+    assert.equal(probe(), 0);
+    assert.equal(probe(), 0);
+    assert.equal(value.textContent, label);
+    assert.ok(!formatted.includes(item.entity_id), 'the probe never predicts the event label');
+    assert.equal(first.renders.length, 0);
+    assert.equal(renders.length, 1);
+  });
+}
+
+test('a recycled Activity row that keeps the old hass remains pending even with the right text', async () => {
+  const item = { entity_id: 'light.kitchen', state: 'on' };
+  const { panel } = setupPanel({
+    tag: 'ha-panel-logbook', states: { [item.entity_id]: item }, formatEntityState: () => 'On',
+  });
+  const { row } = activityEntry(item, 'On');
+  const stale = row.hass;
+  Object.defineProperty(row, 'hass', { get: () => stale, set() {} });
+  row.requestUpdate = () => { row.updateComplete = Promise.resolve(true); };
+  panel.shadowRoot.children.push(row);
+  const probe = () => panelState({ panel: '/logbook' }).pending;
+  assert.ok(probe() > 0);
+  await row.updateComplete;
+  assert.ok(probe() > 0);
+});
+
+test('an older Activity render cannot settle a newer hass assignment', async () => {
+  const { panel, ha } = setupPanel({ tag: 'ha-panel-logbook', formatEntityState: () => 'On' });
+  const { row, renders } = activityEntry({ entity_id: 'automation.morning' }, '');
+  panel.shadowRoot.children.push(row);
+  const probe = () => panelState({ panel: '/logbook' }).pending;
+  assert.ok(probe() > 0);
+  ha.hass = { ...ha.hass };
+  assert.ok(probe() > 0);
+  assert.equal(row.hass, ha.hass);
+  renders[0].resolve(true);
+  await Promise.resolve();
+  assert.ok(probe() > 0);
+  row.isUpdatePending = true;
+  renders[1].resolve(false);
+  await row.updateComplete;
+  assert.ok(probe() > 0, 'Lit scheduled another update');
+  row.isUpdatePending = false;
+  assert.equal(probe(), 0);
+});
+
+test('Activity waits for an unupgraded row and keeps a rejected render pending', async () => {
+  const { panel, ha } = setupPanel({ tag: 'ha-panel-logbook', formatEntityState: () => 'On' });
+  const row = new El('ha-logbook-entry');
+  panel.shadowRoot.children.push(row);
+  const probe = () => panelState({ panel: '/logbook' }).pending;
+  assert.ok(probe() > 0);
+  assert.equal(row.hass, undefined, 'do not shadow the reactive property before upgrade');
+  row.requestUpdate = () => { row.updateComplete = Promise.reject(new Error('render failed')); };
+  assert.ok(probe() > 0);
+  assert.equal(row.hass, ha.hass);
+  await assert.rejects(row.updateComplete, /render failed/);
+  assert.ok(probe() > 0);
+});
+
+test('capture hides the Add target caret without blurring or changing the search', () => {
+  for (const query of ['', 'office']) {
+    const { combo } = setupPanel({ rows: 1 });
+    const input = new El('input', { props: {
+      style: {}, value: query, blur() { assert.fail('picker lost focus'); },
+    } });
+    const field = new El('ha-input-search', { shadow: [new El('ha-input', { shadow: [input] })] });
+    combo.shadowRoot.children.push(field);
+    const opts = { panel: '/history', panelAction: 'add_target', panelSearch: query };
+    panelState(opts);
+    assert.equal(input.style.caretColor, undefined);
+    window.__gwPanelSearchedAt = performance.now() - 1000;
+    const capture = panelState({ ...opts, freeze: true });
+    assert.equal(input.style.caretColor, 'transparent');
+    assert.equal(input.value, query);
+    assert.equal(capture.pickerOpen, true);
+    assert.equal(capture.pending, 0);
+  }
 });
 
 test('zero-result search keeps picker open without staying pending or re-clicking Add target', () => {

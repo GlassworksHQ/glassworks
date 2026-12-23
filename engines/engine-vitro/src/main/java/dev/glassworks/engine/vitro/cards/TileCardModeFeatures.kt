@@ -13,7 +13,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.data.EntityState
@@ -21,6 +20,8 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
@@ -48,7 +49,8 @@ internal class SelectMenuControl(
 ) {
     fun bind(ctx: VitroCardContext, text: String, unavailable: Boolean, iconName: String? = null) {
         val fg = if (unavailable) disabledColor(ctx) else ctx.theme.primaryTextColor
-        valueView.setTextIfChanged(if (unavailable) "" else text)
+        // `ha-control-select-menu` only disables itself while unavailable: the value the caller passes stays, greyed.
+        valueView.setTextIfChanged(text)
         valueView.setTextColor(fg)
         if (leadingIcon != null && iconName != null) leadingIcon.setIcon(iconName, fg)
         arrowIcon.setIcon("mdi:menu-down", fg)
@@ -61,16 +63,31 @@ internal fun buildSelectMenuControl(
     ctx: VitroCardContext,
     hasLeadingIcon: Boolean,
     label: String,
-    onTap: (View) -> Unit,
+    onTap: (HaSelectMenuBox) -> Unit,
 ): SelectMenuControl {
     val valueView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
+        // `.select-anchor { text-align: left }` is physical: the value stays on the left of its box in a right-to-left page.
+        if (rtlByHand(this)) gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
     }
     var leading: MdiIconView? = null
     lateinit var arrow: MdiIconView
-    val box = HaSelectMenuBox(ctx.context, featureFill(ctx)).apply {
+    // `.select-anchor` is a flex row: the icon on the right in a right-to-left page and the arrow on the left (#3104).
+    val box = object : HaSelectMenuBox(ctx.context, featureFill(ctx)), ReadsTileOriginY {
+        private val insets = FeatureIconInsets(ctx)
+
+        // `.icon` is a flex box, so its icon is in the row's middle whatever draws it.
+        override fun readOriginY(card: View) {
+            for (i in 0 until childCount) (getChildAt(i) as? MdiIconView)?.let { insets.place(it, card, this) }
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            mirrorChildren(this)
+        }
+    }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPaddingRelative(ctx.px(if (hasLeadingIcon) 10f else 20f), 0, ctx.px(10f), 0)
@@ -85,7 +102,7 @@ internal fun buildSelectMenuControl(
         addView(valueView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
         addView(arrow, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(10f) })
-        setGuardedClickListener { v -> if (v.isEnabled) onTap(v) }
+        setGuardedClickListener { if (isEnabled) onTap(this) }
     }
     return SelectMenuControl(box, leading, valueView, arrow)
 }
@@ -248,7 +265,7 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
  * `code_format` is set and no `default_code` exists in the entity registry (`callProtectedLockService`).
  */
 internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
-    val group = ButtonGroup(ctx)
+    val group = ButtonGroup(ctx, guardTap = true, absorbDisabled = true)
     var detached = false
     var requestGen = 0
     renewingSubscription {
@@ -370,14 +387,7 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
         val cur = ctx.store[entityId] ?: return@buildSelectMenuControl
         if (cur.state == "unavailable") return@buildSelectMenuControl
         val opts = filtered(cur)
-        if (opts.isEmpty()) return@buildSelectMenuControl
-        val popup = PopupMenu(ctx.context, anchor)
-        opts.forEachIndexed { i, opt -> popup.menu.add(0, i, i, optionLabel(cur, opt)) }
-        popup.setOnMenuItemClickListener { item ->
-            opts.getOrNull(item.itemId)?.let(::pickOption)
-            true
-        }
-        popup.show()
+        anchor.showOptions(ctx.theme, opts.map { it to optionLabel(cur, it) }, cur.state, ::pickOption)
     }
     featureBinders += { s ->
         val ok = s != null && (s.domain == "select" || s.domain == "input_select")
@@ -397,7 +407,7 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
  * `ha-control-select` (`style: icons`, default) or `ha-control-select-menu` (`style: dropdown`) with the current
  * mode's icon (falling back to `mdi:thermostat` when no option matches).
  */
-internal fun TileCardView.buildClimateHvacModesFeature(cfg: JSONObject?, entityId: String): View {
+internal fun FeatureHost.buildClimateHvacModesFeature(cfg: JSONObject?, entityId: String): View {
     val style = cfg?.optString("style", "").orEmpty().ifEmpty { "icons" }
     val configured = cfg?.optJSONArray("hvac_modes")?.let { a -> (0 until a.length()).map { a.optString(it) } }
 
@@ -421,14 +431,8 @@ internal fun TileCardView.buildClimateHvacModesFeature(cfg: JSONObject?, entityI
             val cur = ctx.store[entityId] ?: return@buildSelectMenuControl
             if (cur.state == "unavailable") return@buildSelectMenuControl
             val modes = hvacModeOptions(cur, configured)
-            if (modes.isEmpty()) return@buildSelectMenuControl
-            val popup = PopupMenu(ctx.context, anchor)
-            modes.forEachIndexed { i, m -> popup.menu.add(0, i, i, HaDisplay.stateLabel(cur.copy(state = m)) ?: m) }
-            popup.setOnMenuItemClickListener { item ->
-                modes.getOrNull(item.itemId)?.let(::pickMode)
-                true
-            }
-            popup.show()
+            val labels = modes.map { it to (HaDisplay.stateLabel(cur.copy(state = it)) ?: it) }
+            anchor.showOptions(ctx.theme, labels, cur.state, ::hvacModeIcon, ::pickMode)
         }
         featureBinders += { s ->
             val supported = s != null && s.domain == "climate"

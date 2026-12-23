@@ -2,8 +2,9 @@
  "case": "logbook",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "fb3b1b8f8b88afe45e7b833619b2ddc27fd3bc5b6ea8c9dec2e67a61623b9e06",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "166ac694d01b552dc587e248f5202f02cce271bbef5c019a666cf0d7868e7667",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -300,6 +301,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/auth/list"

@@ -2,9 +2,13 @@ package dev.glassworks.auth
 
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.manage.HaGateway
 import dev.glassworks.manage.HaUser
+import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("auth")
 
 /**
  * Home Assistant for the Manage page's sign-in and the dashboard sign-in row: the token endpoint,
@@ -31,7 +35,7 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
                 if (m.optString("type") != "result" || m.optInt("id", -1) != 1) continue
                 if (!m.optBoolean("success", false)) return null
                 val u = m.optJSONObject("result") ?: return null
-                return HaUser(u.optString("name").ifEmpty { "Home Assistant user" }, u.optBoolean("is_admin", false))
+                return HaUser(u.optString("name").ifEmpty { T("auth.user.ha") }, u.optBoolean("is_admin", false))
             }
         } catch (_: Exception) {
             return null
@@ -82,15 +86,145 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             DashboardOptions.fromJson(list, includeAdmin = isAdmin)
         }
 
+    /** One short-lived socket, one config at a time. get_panels applies per-user overrides absent from the dashboard list. */
+    internal fun checkDashboards(
+        base: String, token: String, paths: List<String>, current: () -> Boolean, publish: (String, Int) -> Unit,
+        plan: (userId: String, resources: JSONArray, config: JSONObject) -> Int?,
+    ) {
+        val start = System.nanoTime()
+        fun active() = System.nanoTime() - start < 10_000_000_000L && current()
+        if (!active()) return
+        try {
+            signedIn<Unit>(base, token, current = ::active) { ws, _ ->
+                var id = 0
+                fun read(type: String, path: String? = null): Any? {
+                    if (!active()) return null
+                    ws.send(JSONObject().put("id", ++id).put("type", type).put("url_path", path).toString())
+                    val text = ws.receive() ?: return null
+                    if (text.length > 512 * 1024 || !active()) return null
+                    val reply = JSONObject(text)
+                    if (reply.optString("type") != "result" || reply.optInt("id") != id || !reply.optBoolean("success")) return null
+                    return reply.opt("result")
+                }
+                val user = read("auth/current_user") as? JSONObject ?: return@signedIn Unit
+                val userId = (user.opt("id") as? String)?.takeIf { it.isNotBlank() } ?: return@signedIn Unit
+                val panels = read("get_panels") as? JSONObject ?: return@signedIn Unit
+                val resources = read("lovelace/resources") as? JSONArray ?: return@signedIn Unit
+                for (path in paths) {
+                    val panel = panels.optJSONObject(path) ?: continue
+                    if (panel.optString("component_name") != "lovelace") continue
+                    if (panel.optBoolean("require_admin") && !user.optBoolean("is_admin")) continue
+                    if (!active()) break
+                    val config = read("lovelace/config", path) as? JSONObject ?: continue
+                    val count = try { plan(userId, resources, config) } catch (_: Exception) { null }
+                    if (count != null && active()) publish(path, count)
+                }
+            }
+        } catch (_: StackOverflowError) {
+            // Deeply nested JSON can exhaust the parser's stack. Leave the remaining dashboards unchecked.
+        }
+    }
+
+    /** HA media-source identifiers stay in Core. The shard gets a handle scoped to the listing. */
+    internal fun photos(base: String, token: String, folder: String): List<Pair<String, String>>? =
+        signedIn(base, token) { ws, _ ->
+            val request = JSONObject().put("type", "media_source/browse_media").put("media_content_id", folder)
+            val answer = ask(ws, 1, request)?.takeIf { it.optBoolean("success") } ?: return@signedIn null
+            val children = answer.optJSONObject("result")?.optJSONArray("children") ?: return@signedIn null
+            buildList {
+                for (i in 0 until children.length()) {
+                    val item = children.optJSONObject(i) ?: continue
+                    if (item.optString("media_class") == "image") {
+                        add(item.optString("media_content_id") to item.optString("title"))
+                    }
+                }
+            }
+        }
+
+    /**
+     * The states of ESPHome `sensor` entities whose state starts with [prefix]: a shard's published peer values on the
+     * other panels ([dev.glassworks.shard.PeerDirectory]). Only ESPHome's: another integration that can make a sensor
+     * with a chosen state (an MQTT client through discovery) never counts. The platform comes from the entity
+     * registry's display list, which any signed-in user may read; when it can't be read, nothing is listed rather than
+     * trusting the states alone. Nothing else of HA's states leaves this call.
+     */
+    internal fun peerStates(base: String, token: String, prefix: String): List<String>? =
+        signedIn(base, token) { ws, _ ->
+            val registry = ask(ws, 1, JSONObject().put("type", "config/entity_registry/list_for_display"))
+                ?.takeIf { it.optBoolean("success") }?.optJSONObject("result")?.optJSONArray("entities") ?: return@signedIn null
+            val esphome = HashSet<String>()
+            for (i in 0 until registry.length()) {
+                val e = registry.optJSONObject(i) ?: continue
+                if (e.optString("pl") == "esphome") esphome += e.optString("ei")
+            }
+            val answer = ask(ws, 2, JSONObject().put("type", "get_states"))?.takeIf { it.optBoolean("success") } ?: return@signedIn null
+            val states = answer.optJSONArray("result") ?: return@signedIn null
+            buildList {
+                for (i in 0 until states.length()) {
+                    val s = states.optJSONObject(i) ?: continue
+                    val id = s.optString("entity_id")
+                    val state = s.optString("state")
+                    if (id.startsWith("sensor.") && id in esphome && state.startsWith(prefix)) add(state)
+                }
+            }
+        }
+
+    /**
+     * Every entity's id and name (its friendly_name, or the id when it has none), for a shard setting's entity picker
+     * (`Setting.EntityPicker`): what the owner picks from, never their states. Only well-formed ids
+     * (`domain.object_id`, lowercase letters, digits and underscores) are listed, each name at most [MAX_NAME] characters.
+     * Null when Home Assistant didn't answer.
+     */
+    internal fun entityNames(base: String, token: String): List<Pair<String, String>>? =
+        signedIn(base, token) { ws, _ ->
+            val answer = ask(ws, 1, JSONObject().put("type", "get_states"))?.takeIf { it.optBoolean("success") } ?: return@signedIn null
+            val states = answer.optJSONArray("result") ?: return@signedIn null
+            buildList {
+                for (i in 0 until states.length()) {
+                    val s = states.optJSONObject(i) ?: continue
+                    val id = s.optString("entity_id").takeIf { ENTITY_ID.matches(it) } ?: continue
+                    val name = s.optJSONObject("attributes")?.optString("friendly_name").orEmpty().trim().ifEmpty { id }
+                    add(id to name.take(MAX_NAME))
+                }
+            }
+        }
+
+    /** Resolve only a previously listed image. HA's resolve_media has no target size parameter. */
+    internal fun resolvePhoto(base: String, token: String, id: String): String? =
+        signedIn(base, token) { ws, _ ->
+            val request = JSONObject().put("type", "media_source/resolve_media").put("media_content_id", id)
+            val result = ask(ws, 1, request)?.takeIf { it.optBoolean("success") }?.optJSONObject("result")
+            result?.takeIf { it.optString("mime_type").startsWith("image/") }?.optString("url")
+        }
+
+    /** The profile's answer to [profileLanguage]: [tag] is null when the profile has no language saved. */
+    data class ProfileLanguage(val tag: String?)
+
+    /**
+     * The HA user's profile language (`frontend/get_user_data` key `language`, its `language`), as HA's frontend reads
+     * it (docs/i18n.md). Null when HA didn't answer; a [ProfileLanguage] with no tag when the profile has none, which
+     * means the browser's language, on a panel the Android one. HA's server-wide `language` is never read.
+     */
+    fun profileLanguage(haBase: String, accessToken: String): ProfileLanguage? =
+        signedIn(haBase, accessToken) { ws, _ ->
+            val m = ask(ws, 1, JSONObject().put("type", "frontend/get_user_data").put("key", "language")) ?: return@signedIn null
+            if (!m.optBoolean("success", false)) return@signedIn null
+            val value = m.optJSONObject("result")?.optJSONObject("value")
+            ProfileLanguage(value?.takeUnless { it.isNull("language") }?.optString("language")?.trim()?.takeIf { it.isNotEmpty() })
+        }
+
     /**
      * [body] on a websocket signed in with [token]; null when HA didn't answer. When HA refuses the token itself, the
      * answer is [refusedMeans] (a token HA no longer takes is as good as deleted), else null.
      */
-    private fun <T> signedIn(haBase: String, token: String, refusedMeans: T? = null, body: (HaSocket, JSONObject) -> T?): T? {
+    private fun <T> signedIn(
+        haBase: String, token: String, refusedMeans: T? = null, current: () -> Boolean = { true },
+        body: (HaSocket, JSONObject) -> T?,
+    ): T? {
         val url = HaThreadClient.websocketUrl(haBase) ?: return null
         val ws = try { connect(url) } catch (e: Exception) { return null }
         try {
-            if (next(ws)?.optString("type") != "auth_required") return null
+            if (next(ws)?.optString("type") != "auth_required" || !current()) return null
             ws.send(JSONObject().put("type", "auth").put("access_token", token).toString())
             val auth = next(ws) ?: return null
             return when (auth.optString("type")) {
@@ -115,4 +249,12 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
     }
 
     private fun next(ws: HaSocket): JSONObject? = ws.receive()?.let(::JSONObject)
+
+    private companion object {
+        /** An entity id as Home Assistant makes them: `domain.object_id`. */
+        val ENTITY_ID = Regex("^[a-z0-9_]+\\.[a-z0-9_]+$")
+
+        /** The longest name an entity picker shows. */
+        const val MAX_NAME = 120
+    }
 }

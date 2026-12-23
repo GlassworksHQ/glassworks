@@ -2,8 +2,10 @@
  "case": "s-home-summary-summary-persons",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "46acae2f2dacce8f8b402cb8cf37aa8a323d59d5af8e9fa9552bfeaa906a1683",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "ae8bcf7be1dc0caa900f88f2c08b5bd7550bbea135cf22e7794f54445263508f",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +40,7 @@
    "text": "Presence",
    "x": 56,
    "y": 12.61,
-   "w": 60.81,
+   "w": 59.42,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +53,7 @@
    "text": "No one home",
    "x": 56,
    "y": 32,
-   "w": 77.41,
+   "w": 75.89,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -205,5 +207,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

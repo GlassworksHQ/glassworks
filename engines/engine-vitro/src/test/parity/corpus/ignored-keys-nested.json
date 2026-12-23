@@ -1,0 +1,82 @@
+{
+  "title": "Keys nothing reads, nested or old: HA draws the same cards without them",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "vertical-stack",
+    "cards": [
+      {
+        "type": "entities",
+        "show_header_toggle": false,
+        "entities": [
+          {
+            "entity": "light.hall",
+            "toggle": true
+          },
+          {
+            "entity": "sensor.power",
+            "tap_action": "more-info"
+          }
+        ]
+      },
+      {
+        "type": "markdown",
+        "content": "Plain **text**",
+        "name": "Old name",
+        "show_name": true,
+        "entity": "light.hall"
+      },
+      {
+        "type": "glance",
+        "style": "ha-card { background: red; }",
+        "entities": [
+          {
+            "entity": "light.hall",
+            "show_name": false,
+            "tap_action": "toggle"
+          },
+          "light.desk"
+        ]
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "sensor.power": {
+        "state": "42",
+        "last_changed": "-40m",
+        "attributes": {
+          "friendly_name": "Power",
+          "unit_of_measurement": "W",
+          "device_class": "power",
+          "state_class": "measurement"
+        }
+      },
+      "light.hall": {
+        "state": "on",
+        "last_changed": "-40m",
+        "attributes": {
+          "friendly_name": "Hall lamp",
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": "onoff",
+          "supported_features": 0
+        }
+      },
+      "light.desk": {
+        "state": "off",
+        "last_changed": "-40m",
+        "attributes": {
+          "friendly_name": "Desk lamp",
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": null,
+          "supported_features": 0
+        }
+      }
+    }
+  }
+}

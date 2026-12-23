@@ -2,8 +2,9 @@
  "case": "modern-circular-gauge-segments",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "2779a4e3b0049115d43d978c4d90143e2708f1700479898e43d2197419ecf0d4",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "cbe8424d1c21318cef2842654a872dcabba30fc048fd18bb24e1a0e7c615e148",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living Room Sensor CO2",
-   "x": 45.39,
+   "x": 44.92,
    "y": 219,
-   "w": 155.2,
+   "w": 156.14,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1,150",
-   "x": 37.48,
+   "x": 37.46,
    "y": 88.2,
-   "w": 131,
+   "w": 131.28,
    "h": 63,
    "size": 24,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "ppm",
-   "x": 172.52,
+   "x": 173.09,
    "y": 98.49,
-   "w": 36,
+   "w": 35.45,
    "h": 20,
    "size": 7.92,
    "weight": 400,
@@ -132,9 +133,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.carbon_dioxide.name": "Carbon dioxide"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

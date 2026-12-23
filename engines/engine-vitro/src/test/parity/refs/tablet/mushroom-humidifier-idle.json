@@ -2,8 +2,9 @@
  "case": "mushroom-humidifier-idle",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "234874e34cd9ebea7cfd2fa06c75307e388a2493ef463fe0c7209b6151ed3a53",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "b5c6d183c451a865153e6896b308ee6e3eb8b9d8873a3ea3e0657a49873e2b29",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Bedroom Humidifier",
    "x": 56,
    "y": 12,
-   "w": 130.81,
+   "w": 128.27,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "On ⸱ 41%",
    "x": 56,
    "y": 31,
-   "w": 52.2,
+   "w": 48.58,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -165,9 +166,29 @@
     "component.humidifier.entity_component._.state_attributes.mode.state.eco": "Eco",
     "component.humidifier.entity_component._.state_attributes.mode.state.home": "Home",
     "component.humidifier.entity_component._.state_attributes.mode.state.normal": "Normal",
-    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "Sleep"
+    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "Sleep",
+    "component.humidifier.entity_component.humidifier.name": "Humidifier"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "t-feature-cover-open-close-unavailable-to-available",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "91a5d24de368b8a6c6d2f493ca8b67fa48a39d7f70fb4240ba00153560bd6416",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "715ce2bcd4af7326b96efcbc6a9a8c9f347041f505c3500735eabb337d4cade1",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -156,7 +157,8 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind"
    },
    "entity": {}
   }
@@ -176,5 +178,24 @@
  "controls": {
   "total": 6,
   "enabled": 6
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -16,10 +16,13 @@
  * Node imports each module from where the Turbopack runtime would. Reads .next; writes only that
  * temporary folder, and removes it.
  *
+ * And it checks what each page carries of the site's cached data. A build worker sends all its pages back as one
+ * string, so a few MB on every docs page passes the 512 MB a string can hold, and the build hangs (issue 3597).
+ *
  *   npm run check:trace -w site
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -114,6 +117,11 @@ console.log(JSON.stringify(failed));
 `;
 
 const bad = [];
+const MOST = 1_000_000;
+for (const f of walk(app).filter((f) => f.endsWith(".meta"))) {
+  const { size } = statSync(f);
+  if (size > MOST) bad.push(`${relative(app, f)}: ${(size / 1e6).toFixed(1)} MB of cached data; cache only what the page needs (src/lib/docs/index.ts)`);
+}
 const externals = new Set();
 try {
   ROUTES.forEach((route, i) => {

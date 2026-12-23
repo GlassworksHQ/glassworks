@@ -2,8 +2,10 @@
  "case": "m-weather-current-weather-rainy",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b31ac32cdc10338dcb4007eae0b165ebec2d3de579af8c919c825adc8fe8585f",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "8b39bd0aa44c47476f62fd23ccea151c59e1f5763a126bac19e2dae2eecddf69",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -202,5 +204,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

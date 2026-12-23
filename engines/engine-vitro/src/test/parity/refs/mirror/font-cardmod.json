@@ -2,8 +2,9 @@
  "case": "font-cardmod",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "64295fef37c05586a9e67799a68c7d9c82d2737ea2251d0c7104082187da78ca",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "458429f00a91bbaf0602688b1a7c0974b90a30f0e757fddd296476455a769e48",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -182,5 +183,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

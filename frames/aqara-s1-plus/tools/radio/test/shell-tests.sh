@@ -922,7 +922,11 @@ timeout 120 env GWA_ONCE=25 GWA_SLEEP=0 GW_BOOT="$TB" GW_BUNDLE="$CUR" /system/b
 check "a backup failing for 25 passes isn't counted: no 'giving up', the agent goes on" test $? != 124 -a -z "$(grep 'giving up' "$T/log")"
 check "...still waiting, with the reason" has "$(prop sys.glassworks.radio.status)" "error zigbee_router: no complete backup of the zigbeed NVM (/data full?): router waits"
 : > "$T/setprop.log"; LOOPS=60 helper GWA_SLEEP=0.2 & AG=$!
-sleep 4; rm -f "$T/cp-nvm"; wait $AG
+# The space comes back only once the first attempt has failed for it ('router waits'), so the same process has to
+# retry. A fixed `sleep 4` raced a slow host: under QEMU the agent hadn't tried yet, so its first attempt found the
+# space back and nothing was retried (#3293's run 50709880352). 60 s at most, or until the agent ends.
+i=0; until grep -q 'router waits' "$T/setprop.log" || ! kill -0 $AG 2>/dev/null || [ $i -ge 600 ]; do sleep 0.1; i=$((i + 1)); done
+rm -f "$T/cp-nvm"; wait $AG
 check "space again in the same process: the backup is retried" grep -q 'router waits' "$T/setprop.log"
 check "...then the bridge starts" test "$(grep -c 'TCP-LISTEN:6639' "$T/bridge.log")" = 1
 check "...status ok" has "$(prop sys.glassworks.radio.status)" "ok zigbee_router"
@@ -2093,7 +2097,14 @@ check "disabled in Magisk: said so" test "$st" = "off: the module is disabled in
 rm -f "$AM/disable"; st=$(aa GWA_AA_LIVE="$AA/adbd" GWA_MAGISK_BB="$AA/magisk/none")
 check "Magisk loads no modules here: said so" has "$st" "off: Magisk loads no modules here"
 echo stopped > "$T/props/init.svc.adbd"
-aa GWA_AA_LIVE="$AA/adbd.fixed" >/dev/null; sleep 5
+aa GWA_AA_LIVE="$AA/adbd.fixed" >/dev/null
+# The watch removes the module, remembers it and says so in the background, a few seconds on: until it has, not a fixed
+# `sleep 5`, which a slow (emulated) host can outrun. 60 s at most.
+aa_failed() {
+  test ! -e "$AM" -a -e /data/s1kiosk/radio/adbd-auth-failed || return 1
+  case "$(prop sys.glassworks.adb.auth)" in *"error: the patched adbd didn't run"*) return 0 ;; esac; return 1
+}
+until_ aa_failed
 check "the patched adbd mounted but not running: the module goes" test ! -e "$AM"
 check "...remembered, root 0600" test "$(stat -c %a:%u /data/s1kiosk/radio/adbd-auth-failed)" = 600:0
 check "...and said" has "$(prop sys.glassworks.adb.auth)" "error: the patched adbd didn't run"
@@ -2263,6 +2274,8 @@ printf '#!/bin/sh\nexit 1\n' | w "$T/bin/cmd"; rm -rf "$T/rb" "$T/modules" /t/ov
 # header and cpio entries, padded with zeros to the partition), a fake boot_patch.sh and a busybox that is sh. The
 # real patch-ramdisk.sh (the FEL install's patch) and the real writer run against them. The boot partition is a file.
 echo "--- glassworks_bootwriter.sh"
+check "every boot writer and agent message keeps its English record and log" \
+  /system/bin/sh "$R/frames/aqara-s1-plus/tools/radio/test/bootwriter-messages.sh"
 BW=/tbw; rm -rf "$BW"; mkdir -p "$BW/apk/lib/armeabi-v7a" "$BW/apk/assets"
 bash "$R/frames/aqara-s1-plus/tools/root/bootwriter-files.sh" "$BW/files" >/dev/null
 cp "$TB/otbr-agent" "$TB/ot-ctl" "$BW/" 2>/dev/null || { printf 'otbr' > "$BW/otbr-agent"; printf 'otctl' > "$BW/ot-ctl"; }
@@ -2419,7 +2432,7 @@ bwrun() { # env...: one writer run, as the bundle's helper starts it
     GWB_MAGISK_SHA256="$MAPK_SHA" GWB_MAGISK_SIZE="$MAPK_SIZE" GWB_NEED_KB=1024 GWB_BUNDLE_VERSION=40400 GWB_MAGISK_WAIT=0 \
     GWB_REBOOT="$T/bin/fake-reboot" "$@" /system/bin/sh "$BW/files/glassworks_bootwriter.sh" >/dev/null 2>&1
 }
-bwpub() { cut -d' ' -f1 /data/glassworks-pub/boot-writer 2>/dev/null; }
+bwpub() { head -n 1 /data/glassworks-pub/boot-writer 2>/dev/null | cut -d' ' -f1; }
 same_boot() { cmp -s "$BDEV" "$T/boot-before.img"; }
 
 bw_reset; bwrun
@@ -2643,7 +2656,7 @@ b = open(sys.argv[1], "rb").read().rstrip(b"\0").decode()
 skip = ("overlay.d/sbin/glassworks_verify", "overlay.d/sbin/glassworks_loader.sh", "overlay.d/sbin/glassworks_frame.sh",
         "overlay.d/sbin/glassworks_bundle.keys")
 print("\n".join(l for l in b.split("\n") if not (l.startswith("entry ") and l.split(" ")[1] in skip)))' "$1"; }
-reason() { cut -d' ' -f3- /data/glassworks-pub/boot-writer 2>/dev/null; }
+reason() { head -n 1 /data/glassworks-pub/boot-writer 2>/dev/null | cut -d' ' -f3-; }
 
 bu_reset; burun; rec_=$(reason)
 check "a loader image: written, read back, restarted once" test "$(bwpub)/$(wc -l < /t/reboots 2>/dev/null)" = restarting/1

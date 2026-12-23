@@ -63,5 +63,8 @@
     "name": "Robot"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow"
+ ]
 }

@@ -2,8 +2,10 @@
  "case": "m-weather-forecast-weather-clear-night",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b14369f46f966d47cb9b98281841302742ff4ed361d6df70f524cd49e47762f1",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "f06bb9b4669a8171bce0f7c867af5307e2a8097ae7432a9109af9d76aa7836d4",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -555,6 +557,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "weather/subscribe_forecast",

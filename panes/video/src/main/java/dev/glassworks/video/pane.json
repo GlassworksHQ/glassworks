@@ -5,6 +5,6 @@
   "requires": [
     "speaker"
   ],
-  "status": "alpha",
+  "status": "stable",
   "docs": "docs/video.md"
 }

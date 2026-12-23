@@ -118,6 +118,9 @@ object HaLocale {
     fun addListener(l: () -> Unit) { listeners += l }
     fun removeListener(l: () -> Unit) { listeners -= l }
 
+    /** How many listeners hear it: tests. */
+    internal val listenerCount: Int get() = listeners.size
+
     /** Back to the browser's defaults: a new connection, or tests. */
     fun reset() {
         zoneLock.locked { deviceZone = null }
@@ -143,6 +146,12 @@ object HaLocale {
 
     /** True once the profile has set the language; until then it is the browser's. */
     @Volatile private var languageFromProfile = false
+
+    /**
+     * The language the HA user's profile set, once it has (a frontend language: "de", "pt-BR"), else null: until then
+     * [current]'s is the browser's. The panel's own words follow it (VitroEngine.watchLanguage).
+     */
+    val profileLanguage: String? get() = if (languageFromProfile) current.language else null
 
     /**
      * HA's frontend told which languages it has ([HaFrontend.languages]): a language still the browser's is matched
@@ -211,10 +220,19 @@ object HaLocale {
      * server's when the browser's isn't a known IANA zone), else HA's own, else the panel's.
      */
     fun timeZone(locale: FrontendLocale = current): TimeZone {
-        val server = serverTimeZone?.let { TimeZone.getTimeZone(it) }
-        if (locale.timeZone == "local" || server == null) return deviceTimeZone()
-        return server
+        val server = serverTimeZone
+        return if (locale.timeZone == "local" || server == null) deviceTimeZone() else zoneOf(server)
     }
+
+    /**
+     * HA's own zone by its id, kept as [deviceTimeZone]'s is and for the same reason: `TimeZone.getTimeZone` copies the
+     * zone on every call, and every date and time shown asks (#3889). Kept with the id it was read for, so another
+     * [serverTimeZone] is another zone at the next use, whoever set it. Shared: like the device's, nothing may change it.
+     */
+    private fun zoneOf(id: String): TimeZone =
+        serverZone?.takeIf { it.first == id }?.second ?: TimeZone.getTimeZone(id).also { serverZone = id to it }
+
+    @Volatile private var serverZone: Pair<String, TimeZone>? = null
 
     /** The panel's language as HA's `getLocalLanguage` would pick it from `navigator.languages`, else English. */
     fun deviceLanguage(): String = findAvailableLanguage(browserTag(deviceLocale())) ?: "en"

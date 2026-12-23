@@ -58,6 +58,9 @@ on:
 permissions:
   contents: read
 
+env:
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
+
 jobs:
   plan:
     runs-on: ubuntu-24.04
@@ -121,6 +124,12 @@ jobs:
               >> "$GITHUB_STEP_SUMMARY"
           done
 
+      # The official shard catalog (#2483) ships in every app: each released shard's .gwp must be the bytes and the
+      # key the catalog pins, and no shard release may be the repo's latest (docs/releasing.md, "3e. Official shards").
+      # Before the builds, so an app is never built with a catalog its releases don't match.
+      - name: The official shard catalog against the shard releases
+        run: python3 tools/release/check_shard_catalog.py --release
+
   inputs:
     needs: plan
     if: needs.plan.outputs.sign == 'true'
@@ -171,7 +180,7 @@ jobs:
     if: needs.plan.outputs.sign == 'true'
     # 26.04: OpenSSL 3.5, the first with SLH-DSA, for frames whose bundles are hybrid-signed (#1430)
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 90  # arm64 OTBR and firmware builds run under QEMU before loading keys
     environment: radio-signing
     env:
       VERSION: ${{ inputs.version }}
@@ -257,16 +266,18 @@ jobs:
             { echo "::error::no platform android.jar under $ANDROID_HOME"; exit 1; }
           frames/aqara-s1-plus/tools/radio/hotspot-name/build.sh "$RUNNER_TEMP/radio-in"
 
-      # Built before any signing keys are written to disk: static musl aarch64 serial bridge for the NSPanel Pro 120.
+      # Built before any signing keys are written to disk: static musl aarch64 serial bridge for the NSPanel Pro frames.
       # Uses Ubuntu's own qemu-user + qemu-user-binfmt (no third-party Actions in sign-bundle) with the pinned Alpine 3.20 image.
-      - name: NSPanel Pro 120 serial bridge (aarch64)
-        if: contains(format(' {0} ', env.FRAMES), ' sonoff-nspanel-pro-120 ')
+      - name: NSPanel Pro radio hosts and application images (aarch64)
+        if: contains(format(' {0} ', env.FRAMES), ' sonoff-nspanel-pro-120 ') || contains(format(' {0} ', env.FRAMES), ' sonoff-nspanel-pro-gen2 ')
         run: |
           if ! docker run --rm --platform linux/arm64/v8 arm64v8/alpine:3.20@sha256:45e09956dc667c5eff3583c9d94830261fb1ca0be10a0a7db36266edf5de9e1d uname -m >/dev/null 2>&1; then
             sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user qemu-user-binfmt >/dev/null
             sudo systemctl restart systemd-binfmt 2>/dev/null || true
           fi
           frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64 --out "$RUNNER_TEMP/nspanel-bridge"
+          case " $FRAMES " in *" sonoff-nspanel-pro-120 "*) python3 frames/sonoff-nspanel-pro-120/tools/radio/pins.py --fetch "$RUNNER_TEMP/nspanel-radio" ;; esac
+          case " $FRAMES " in *" sonoff-nspanel-pro-gen2 "*) python3 frames/sonoff-nspanel-pro-gen2/tools/radio/pins.py --fetch "$RUNNER_TEMP/nspanel-gen2-radio" ;; esac
 
       - name: The bundle key
         env:
@@ -326,7 +337,8 @@ jobs:
             pq=()
             [ -n "$keyring" ] && pq=(PQ_KEY="$RUNNER_TEMP/bundle-pq.pem" KEYRING="$keyring")
             extra=()
-            [ "$id" = sonoff-nspanel-pro-120 ] && extra=(BRIDGE_BIN="$RUNNER_TEMP/nspanel-bridge/glassworks_serial_bridge-aarch64")
+            [ "$id" = sonoff-nspanel-pro-120 ] && extra=(RADIO_DIR="$RUNNER_TEMP/nspanel-radio" BRIDGE_BIN="$RUNNER_TEMP/nspanel-bridge/glassworks_serial_bridge-aarch64")
+            [ "$id" = sonoff-nspanel-pro-gen2 ] && extra=(RADIO_DIR="$RUNNER_TEMP/nspanel-gen2-radio" BRIDGE_BIN="$RUNNER_TEMP/nspanel-bridge/glassworks_serial_bridge-aarch64")
             env SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" "${pq[@]}" "${extra[@]}" \
               "$script" "$VERSION" "$RUNNER_TEMP/radio-bundle.pem" "$out" \
               "$RUNNER_TEMP/radio-in" "$RUNNER_TEMP/sisdk" "$pub"
@@ -396,7 +408,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -515,7 +529,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -573,7 +589,7 @@ jobs:
             # A privileged system app's permissions (the Mirror, #198), as generic-test-build.yml checks.
             # The NSPanel app isn't one: its root side installs updates and restarts (frame agent), so it asks for WRITE_SECURE_SETTINGS alone.
             perms="INSTALL_PACKAGES REBOOT WRITE_SECURE_SETTINGS"
-            case "$LINE" in sonoff-nspanel-pro-120) perms=WRITE_SECURE_SETTINGS ;; esac
+            case "$LINE" in sonoff-nspanel-pro-120|sonoff-nspanel-pro-gen2) perms=WRITE_SECURE_SETTINGS ;; esac
             for perm in $perms; do
               grep -q "^uses-permission: name='android.permission.$perm'" <<< "$badging" || { echo "::error::$apk doesn't ask for $perm"; exit 1; }
             done

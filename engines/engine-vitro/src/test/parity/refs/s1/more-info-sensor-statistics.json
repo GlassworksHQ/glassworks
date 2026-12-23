@@ -2,8 +2,9 @@
  "case": "more-info-sensor-statistics",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b8cc7b4886dbc70b865ab1a31f2aebd0edf64d5bcca091236b9f90ffa5a1c37f",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "4a642b4278c353bd9bef4fcaba1c199be6c880813cd5faca78b27cb8a8f433f4",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -29,7 +30,8 @@
    "w": 960,
    "h": 432,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -39,7 +41,7 @@
    "text": "Study ▸ Study Desk Sensor",
    "x": 56,
    "y": 18,
-   "w": 165.83,
+   "w": 165.44,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -206,12 +208,65 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.illuminance.name": "Illuminance"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "sensor.study_desk_illuminance"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-study-desk-sensor",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "sensor.study_desk_illuminance",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-sensor-study_desk_illuminance",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Illuminance",
+    "platform": "esphome",
+    "translation_key": null,
+    "unique_id": "sensor.study_desk_illuminance",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "recorder/get_statistics_metadata",

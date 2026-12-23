@@ -2,8 +2,9 @@
  "case": "m-tile-lock-locked",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d61f80406703516fa1e06d7c801e7e4c692793e2039129c2e938a3478e19f1df",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "9696b6c0f3a878188a16e63286f72d2d2e84b3f89b188eded2ea0ed4c0fc570f",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -125,5 +126,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

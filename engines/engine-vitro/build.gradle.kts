@@ -3,6 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import java.net.URI
+import java.util.zip.CRC32
 
 // Vitro: experimental native Android Lovelace rendering engine for Glassworks.
 // Runs directly on Android 6+ (minSdk 23, including the lululemon Studio Mirror) with zero GeckoView
@@ -19,6 +20,8 @@ android {
         // The device parity run (src/androidTest, DeviceParityRun): tools/vitro-parity/device.mjs drives it on an
         // emulator, through `am instrument`. A plain connectedAndroidTest skips it (no `control` argument).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // What an app that shrinks has to keep: the package name VitroSentinel reads, MdStyle's fields (consumer-rules.pro).
+        consumerProguardFiles("consumer-rules.pro")
     }
     // Robolectric reads the bundled icon catalog (src/main/assets/vitro-mdi.tsv.gz) through context.assets.
     testOptions { unitTests.isIncludeAndroidResources = true }
@@ -79,6 +82,27 @@ tasks.withType<Test>().configureEach {
     systemProperty("user.country", "US")
     // CI's app-tests shards (pr.yml): the engine-vitro shard leaves out the classes engine-vitro-parity runs with --tests.
     (findProperty("vitroTestsExclude") as String?)?.split(',')?.forEach { filter.excludeTestsMatching(it) }
+    // CI's app-tests shards (pr.yml): split the remaining test classes across n runners by CRC-32 of the top-level
+    // class name (keeping nested classes with their outer class). IslandEndToEndTest is pinned to shard 0 so only
+    // shard 0 needs Playwright, Chromium, and community cards.
+    (findProperty("vitroTestsShard") as String?)?.takeIf { it.isNotBlank() }?.let { raw ->
+        val parts = raw.split('/').map { it.trim().toIntOrNull() ?: error("vitroTestsShard '$raw' must be i/n with 0 <= i < n") }
+        require(parts.size == 2 && parts[1] >= 1 && parts[0] in 0 until parts[1]) {
+            "vitroTestsShard '$raw' must be i/n with 0 <= i < n"
+        }
+        val (index, total) = parts
+        inputs.property("vitroTestsShard", "$index/$total")
+        exclude { element ->
+            if (element.isDirectory || !element.path.endsWith(".class")) return@exclude false
+            val name = element.path.replace('/', '.').removeSuffix(".class").substringBefore('$')
+            val shard = if (name.endsWith(".IslandEndToEndTest")) {
+                0
+            } else {
+                (CRC32().apply { update(name.toByteArray(Charsets.UTF_8)) }.value % total).toInt()
+            }
+            shard != index
+        }
+    }
     // A unit test never reaches the network: HTTP and HTTPS to any host but this computer go to a closed port on
     // loopback and fail at once. FakeHaServer.BASE (192.0.2.10, a documentation address) or a card's CDN would
     // otherwise hold an image-pool thread for its whole timeout, and the load would land in a later test (D28).
@@ -111,6 +135,10 @@ tasks.withType<Test>().configureEach {
     inputs.property("vitroIslandE2e", System.getenv("GW_VITRO_ISLAND_E2E") ?: "")
     // ClarityStatsTest holds Vitro's Clarity harness to the web harness's cases.
     inputs.file(rootProject.file("tools/perf/test/stats-cases.json")).withPropertyName("clarityStatsCases")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // DeviceActionDialogReportTest reads the device runner's source (androidTest, not a unit test input otherwise): a
+    // change to how it waits for a capture's frame runs that test again (#2806).
+    inputs.file("src/androidTest/java/dev/glassworks/engine/vitro/device/DeviceParityRun.kt").withPropertyName("vitroDeviceRunner")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     val options = mapOf(
         "vitroParityOut" to "vitro.parity.out",

@@ -1,0 +1,934 @@
+{
+ "case": "calendar-month-failed",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "19cec1e048452dd2b83fd1df921a97b8b21b1235c9bf96f6292a2f6280bbbd11",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 102,
+  "y": 16,
+  "width": 516,
+  "height": 520
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 504,
+   "type": "hui-calendar-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Calendar",
+   "x": 17,
+   "y": 17,
+   "w": 95.17,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Could not retrieve events for calendars",
+   "x": 57,
+   "y": 65.75,
+   "w": 244.03,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "November 2026",
+   "x": 17,
+   "y": 118.17,
+   "w": 170,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today",
+   "x": 30,
+   "y": 171.05,
+   "w": 37.25,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sun",
+   "x": 33.95,
+   "y": 210.05,
+   "w": 19.8,
+   "h": 11,
+   "size": 10,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "uppercase"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Mon",
+   "x": 101.2,
+   "y": 210.05,
+   "w": 22.73,
+   "h": 11,
+   "size": 10,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "uppercase"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Tue",
+   "x": 172.09,
+   "y": 210.05,
+   "w": 18.41,
+   "h": 11,
+   "size": 10,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "uppercase"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Wed",
+   "x": 239.58,
+   "y": 210.05,
+   "w": 20.88,
+   "h": 11,
+   "size": 10,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "uppercase"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Thu",
+   "x": 308.81,
+   "y": 210.05,
+   "w": 19.84,
+   "h": 11,
+   "size": 10,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "uppercase"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Fri",
+   "x": 380.06,
+   "y": 210.05,
+   "w": 14.78,
+   "h": 11,
+   "size": 10,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "uppercase"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sat",
+   "x": 446.92,
+   "y": 210.05,
+   "w": 18.48,
+   "h": 11,
+   "size": 10,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "uppercase"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1",
+   "x": 40.48,
+   "y": 229.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2",
+   "x": 109.2,
+   "y": 229.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3",
+   "x": 177.92,
+   "y": 229.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "4",
+   "x": 246.64,
+   "y": 229.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "5",
+   "x": 315.36,
+   "y": 229.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "6",
+   "x": 384.08,
+   "y": 229.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "7",
+   "x": 452.8,
+   "y": 229.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "8",
+   "x": 40.48,
+   "y": 279.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "9",
+   "x": 109.2,
+   "y": 279.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10",
+   "x": 174.55,
+   "y": 279.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "11",
+   "x": 243.27,
+   "y": 279.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12",
+   "x": 311.98,
+   "y": 280.36,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "+5 more",
+   "x": 298.48,
+   "y": 311.95,
+   "w": 40.5,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "13",
+   "x": 380.7,
+   "y": 279.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "+2 more",
+   "x": 367.2,
+   "y": 311.95,
+   "w": 40.5,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "14",
+   "x": 449.42,
+   "y": 279.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "+2 more",
+   "x": 435.92,
+   "y": 311.95,
+   "w": 40.5,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "15",
+   "x": 37.11,
+   "y": 324.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "16",
+   "x": 105.83,
+   "y": 324.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "17",
+   "x": 174.55,
+   "y": 324.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "18",
+   "x": 243.27,
+   "y": 324.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "19",
+   "x": 311.98,
+   "y": 324.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "20",
+   "x": 380.7,
+   "y": 324.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21",
+   "x": 449.42,
+   "y": 324.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22",
+   "x": 37.11,
+   "y": 369.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "23",
+   "x": 105.83,
+   "y": 369.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "24",
+   "x": 174.55,
+   "y": 369.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "25",
+   "x": 243.27,
+   "y": 369.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "26",
+   "x": 311.98,
+   "y": 369.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "27",
+   "x": 380.7,
+   "y": 369.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "28",
+   "x": 449.42,
+   "y": 369.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "29",
+   "x": 37.11,
+   "y": 414.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "30",
+   "x": 105.83,
+   "y": 414.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1",
+   "x": 177.92,
+   "y": 414.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(111, 111, 111)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2",
+   "x": 246.64,
+   "y": 414.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(111, 111, 111)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3",
+   "x": 315.36,
+   "y": 414.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(111, 111, 111)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "4",
+   "x": 384.08,
+   "y": 414.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(111, 111, 111)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "5",
+   "x": 452.8,
+   "y": 414.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(111, 111, 111)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "6",
+   "x": 40.48,
+   "y": 459.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(111, 111, 111)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "7",
+   "x": 109.2,
+   "y": 459.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(111, 111, 111)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "8",
+   "x": 177.92,
+   "y": 459.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(111, 111, 111)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "9",
+   "x": 246.64,
+   "y": 459.95,
+   "w": 6.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(111, 111, 111)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10",
+   "x": 311.98,
+   "y": 459.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(111, 111, 111)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "11",
+   "x": 380.7,
+   "y": 459.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(111, 111, 111)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12",
+   "x": 449.42,
+   "y": 459.95,
+   "w": 13.48,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(111, 111, 111)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "calendar.family": {
+   "s": "on",
+   "a": {
+    "message": "Recycling pickup",
+    "all_day": true,
+    "start_time": "2026-11-12 00:00:00",
+    "end_time": "2026-11-13 00:00:00",
+    "location": "",
+    "description": "Blue bin out the night before",
+    "friendly_name": "Family"
+   },
+   "lc": 1794488280,
+   "lu": 1794488280
+  },
+  "calendar.work": {
+   "s": "on",
+   "a": {
+    "message": "Planning",
+    "all_day": false,
+    "start_time": "2026-11-12 08:30:00",
+    "end_time": "2026-11-12 09:15:00",
+    "location": "",
+    "description": "",
+    "friendly_name": "Work"
+   },
+   "lc": 1794488280,
+   "lu": 1794488280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "Family"
+   },
+   {
+    "ei": "calendar.work",
+    "pl": "local_calendar",
+    "en": "Work"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "calendar"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "calendar": {
+     "_": {
+      "default": "mdi:calendar",
+      "state": {
+       "off": "mdi:calendar-blank",
+       "on": "mdi:calendar-check"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.calendar.entity_component._.state.off": "Off",
+    "component.calendar.entity_component._.state.on": "On",
+    "component.calendar.entity_component._.state_attributes.all_day.name": "All day",
+    "component.calendar.entity_component._.state_attributes.all_day.state.false": "No",
+    "component.calendar.entity_component._.state_attributes.all_day.state.true": "Yes",
+    "component.calendar.entity_component._.state_attributes.description.name": "Description",
+    "component.calendar.entity_component._.state_attributes.end_time.name": "End time",
+    "component.calendar.entity_component._.state_attributes.location.name": "Location",
+    "component.calendar.entity_component._.state_attributes.message.name": "Message",
+    "component.calendar.entity_component._.state_attributes.start_time.name": "Start time"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "calendar/event/subscribe",
+    "entity_id": "calendar.family",
+    "start": "2026-11-01T05:00:00.000Z",
+    "end": "2026-12-13T06:00:00.000Z"
+   },
+   "events": [
+    {
+     "events": [
+      {
+       "description": null,
+       "location": null,
+       "all_day": true,
+       "summary": "Autumn break",
+       "start": "2026-11-12",
+       "end": "2026-11-15"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": true,
+       "summary": "Recycling pickup",
+       "start": "2026-11-12",
+       "end": "2026-11-13"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "Bring the signed permission slip and a packed lunch for the museum trip",
+       "start": "2026-11-12T10:00:00-06:00",
+       "end": "2026-11-12T14:30:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "Night train to the coast",
+       "start": "2026-11-12T21:30:00-06:00",
+       "end": "2026-11-14T07:15:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "Dentist",
+       "start": "2026-11-12T16:00:00-06:00",
+       "end": "2026-11-12T16:45:00-06:00",
+       "status": "tentative"
+      }
+     ]
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "calendar/event/subscribe",
+    "entity_id": "calendar.work",
+    "start": "2026-11-01T05:00:00.000Z",
+    "end": "2026-12-13T06:00:00.000Z"
+   },
+   "events": [],
+   "error": {
+    "code": "not_found",
+    "message": "Calendar not found"
+   }
+  }
+ ]
+}

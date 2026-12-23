@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.roundToInt
 
 /**
@@ -31,6 +32,8 @@ internal class CalendarHeader(
     private val next: View,
     private val today: TextView,
     private val group: View,
+    /** How far its exact top sits from its view's, device px: everything in it is placed from there. Read as it lays out. */
+    private val shift: () -> Float = { 0f },
 ) : ViewGroup(ctx.context) {
     private val dp = ctx.dp
     private val btn = ctx.px(32f)
@@ -96,8 +99,9 @@ internal class CalendarHeader(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val a = MeasureSpec.getSize(widthMeasureSpec).toFloat()
         val text = title.text.toString()
-        val maxContent = title.paint.measureText(text)
-        val minContent = text.split(' ').maxOfOrNull { title.paint.measureText(it) } ?: 0f
+        // Its exact widths, 165.35 px for "November" at 1.5x: the buttons start there, and `Paint.measureText` rounds it to 166.
+        val maxContent = CssFlex.width(title)
+        val minContent = text.split(' ').maxOfOrNull { CssFlex.width(title, it) } ?: 0f
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val b = MeasureSpec.makeMeasureSpec(btn, MeasureSpec.EXACTLY)
         prev.measure(b, b)
@@ -181,10 +185,11 @@ internal class CalendarHeader(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
+        val from = shift()
         fun place(v: View, x: Float, y: Float) {
             val left = (if (rtl) w - x - v.measuredWidth else x).roundToInt()
-            val top = y.roundToInt()
+            val top = (from + y).roundToInt()
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
         // The title's first line at its exact top (the h1's margin, when the title is the row's tallest): its baseline
@@ -226,5 +231,28 @@ internal class CalendarHeader(
         /** The wide header's view toggles (`ha-button-toggle-group`, three buttons), measured in GeckoView. */
         const val WIDE_GROUP = 138f
         const val BUTTON_SPACE = 3.47f
+    }
+}
+
+/**
+ * One line of `white-space: nowrap` text: the [line] as wide as its text, from the padding's start, running on past
+ * this box (and the card's edge, which cuts it) when it's wider.
+ */
+internal class NoWrapLine(private val line: TextView) : ViewGroup(line.context) {
+    init {
+        addView(line)
+        clipChildren = false
+        clipToPadding = false
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        line.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), paddingTop + line.measuredHeight + paddingBottom)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val w = line.measuredWidth
+        val left = if (pageRtl(this)) r - l - paddingStart - w else paddingLeft
+        line.layout(left, paddingTop, left + w, paddingTop + line.measuredHeight)
     }
 }

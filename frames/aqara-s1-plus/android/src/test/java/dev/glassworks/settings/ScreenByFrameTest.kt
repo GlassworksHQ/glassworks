@@ -98,11 +98,12 @@ class ScreenByFrameTest {
         assertEquals(ScreenHardware(Presence.Sensor(ranged = true), light = true, touch = true, autoRotate = false), hardware(AqaraS1Plus()))
         val (rows, html) = screen(AqaraS1Plus())
         assertEquals(
-            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE),
+            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"),
             rows.titles(),
         )
-        assertEquals("Uses the presence sensor", rows.wake().detail)
-        for (s in listOf("Uses the presence sensor", "Sensor's current setting", "Follows the room's light")) assertTrue(s, s in html)
+        assertEquals("", rows.wake().detail)
+        assertTrue("its readings, on the Manage page too", "Right now" in html && "Someone near: no" in html)
+        assertTrue("Sensor's current setting" in html)
         val (deviceRows, deviceHtml) = page(AqaraS1Plus(), "device")
         assertTrue(AqaraS1Plus.SETTINGS_TITLE in deviceRows.titles())
         assertTrue(AqaraS1Plus.SETTINGS_TITLE in deviceHtml)
@@ -111,7 +112,7 @@ class ScreenByFrameTest {
         prefs.autoBrightness = false
         val (manualRows, manualHtml) = screen(AqaraS1Plus())
         assertEquals(
-            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE),
+            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"),
             manualRows.titles(),
         )
         assertTrue(CoreSettings.BRIGHTNESS_TITLE in manualHtml)
@@ -120,7 +121,10 @@ class ScreenByFrameTest {
     @Test fun aTabletWithNothingShowsNoPresenceLightOrRange() {
         val (rows, html) = screen(generic())
         assertEquals(ScreenHardware(Presence.None, light = false, touch = true, autoRotate = false), hardware(generic()))
-        assertEquals(listOf("Turn off when idle", CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
+        assertEquals(listOf("Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"), rows.titles())
+        val detail = "Open the starting view only if an idle timeout is set"
+        assertEquals(detail, rows.filterIsInstance<SettingsItem.Switch>().single().detail)
+        assertTrue(detail in html)
         for (s in listOf("someone's near", "Presence range", "presence sensor", CoreSettings.AUTO_BRIGHTNESS_TITLE, "room's light")) assertFalse(s, s in html)
         val (deviceRows, deviceHtml) = page(generic(), "device")
         assertTrue(SettingsMenu.ANDROID_TITLE in deviceRows.titles())
@@ -132,7 +136,7 @@ class ScreenByFrameTest {
         sensor(Sensor.TYPE_LIGHT, "Ambient Light")
         assertEquals(ScreenHardware(Presence.Sensor(ranged = false), light = true, touch = true, autoRotate = false), hardware(generic()))
         val (rows, html) = screen(generic())
-        assertEquals(listOf(CoreSettings.WAKE_TITLE, "Turn off when idle", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
+        assertEquals(listOf(CoreSettings.WAKE_TITLE, "Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"), rows.titles())
         assertEquals("Uses the proximity sensor", rows.wake().detail)
         assertTrue("Uses the proximity sensor" in html)
         assertFalse("Presence range" in html)
@@ -225,6 +229,20 @@ class ScreenByFrameTest {
         assertEquals("presence from its camera, as on a tablet", "camera", (rows.first() as SettingsItem.Link).section)
     }
 
+    @Test fun returnToDashboardIsOnByDefaultAndCanBeTurnedOffWithoutChangingTheTimeout() {
+        prefs.screenMode = "presence"
+        prefs.idleOffSec = 60
+        val (rows, html) = screen(generic())
+        val title = "Return to dashboard when idle"
+        val toggle = rows.filterIsInstance<SettingsItem.Switch>().single { it.title == title }
+        assertTrue(title in html)
+        assertTrue(toggle.value())
+        toggle.save(false) {}
+        assertFalse(screen(generic()).first.filterIsInstance<SettingsItem.Switch>().single { it.title == title }.value())
+        assertEquals("presence", prefs.screenMode)
+        assertEquals(60, prefs.idleOffSec)
+    }
+
     @Test fun withoutPresenceTurnOffWhenIdleIsTheScreensOnlyOnOff() {
         // Home Assistant's Screen mode "always" keeps the screen on: the row says Never, and a choice puts the mode back.
         prefs.screenMode = "always"; prefs.idleOffSec = 300
@@ -265,8 +283,8 @@ class ScreenByFrameTest {
     @Test fun aScreenLockIsAnAmberNoteOnThePanelAndOnManage() {
         lock(true)
         val (rows, html) = screen(generic())
-        assertEquals(listOf("Turn off when idle", CoreSettings.LOCK_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
-        val note = rows.filterIsInstance<SettingsItem.Info>().single()
+        assertEquals(listOf("Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.LOCK_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"), rows.titles())
+        val note = rows.filterIsInstance<SettingsItem.Info>().single { it.title() == CoreSettings.LOCK_TITLE }
         assertTrue("amber, as the Device page's Silent updates", note.fixable())
         assertEquals("a fresh panel stays on (#522): only the lock is left to fix", CoreSettings.LOCK_ALWAYS_ON, note.detail())
         assertTrue(html, """<span class="fix">${CoreSettings.LOCK_ALWAYS_ON}</span>""" in html)
@@ -281,7 +299,7 @@ class ScreenByFrameTest {
         sensor(Sensor.TYPE_PROXIMITY, "vi5300 Proximity Sensor")
         prefs.screenMode = "presence"; prefs.idleOffSec = 300
         val rows = screen(AqaraS1Plus()).first
-        assertEquals(CoreSettings.LOCK_TURNS_OFF, rows.filterIsInstance<SettingsItem.Info>().single().detail())
+        assertEquals(CoreSettings.LOCK_TURNS_OFF, rows.filterIsInstance<SettingsItem.Info>().single { it.title() == CoreSettings.LOCK_TITLE }.detail())
     }
 
     private fun notifications(on: Boolean) = shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(on)

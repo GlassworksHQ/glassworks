@@ -124,7 +124,11 @@ class ButtonCardTalkBackTest {
             """{"action": "perform-action"}""",
             """{"action": "call-service"}""",
             """{"action": "none"}""",
+            // No action in it, a map or a text: handleAction runs nothing.
+            "{}",
+            "\"toggle\"",
         )) {
+            assertTrue(tap, hidden(button("""{"type": "button", "hold_action": $tap, "double_tap_action": $tap}""")))
             assertTrue(tap, hidden(button("""{"type": "button", "tap_action": $tap, "hold_action": {"action": "none"}}""")))
         }
     }

@@ -2,8 +2,9 @@
  "case": "mushroom-media-off-power",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "a716248e59590d0acd39e541a291f81b4df5c78836d7416ec1f468a9440dbe2b",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7db180fff4811d0bdafc962dec4afa475d63ce92fe71687fe1c1127bc8e6abe6",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Living Room Speaker",
    "x": 56,
    "y": 17,
-   "w": 135.91,
+   "w": 134.14,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Off ⸱ 31%",
    "x": 56,
    "y": 36,
-   "w": 53.61,
+   "w": 50.69,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -182,9 +183,29 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

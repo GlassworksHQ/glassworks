@@ -26,6 +26,8 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.rtlByHand
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.showRelativeOr
@@ -44,26 +46,32 @@ import kotlin.math.roundToInt
  */
 internal object EntityRowSupport {
     /** How an entity row's right-hand end is drawn. */
-    enum class RowMode {
-        STATIC_TOGGLE,
-        DYNAMIC_TOGGLE,
-        GROUP,
+    enum class RowMode(
+        /** A toggle at its end; with [comesAndGoes], only in some states, and the state's text in the others. */
+        val switches: Boolean = false, val comesAndGoes: Boolean = false,
+        /** Two lines of text at its end ([EventEndBox]). */
+        val twoLines: Boolean = false,
+    ) {
+        STATIC_TOGGLE(switches = true),
+        DYNAMIC_TOGGLE(switches = true, comesAndGoes = true),
+        GROUP(switches = true, comesAndGoes = true),
+        VALVE(switches = true, comesAndGoes = true),
         PLAIN_STATE,
         SIMPLE_ENTITY,
         TIMER,
         UPDATE,
-        EVENT,
+        EVENT(twoLines = true),
+        CLIMATE(twoLines = true),
+        HUMIDIFIER(twoLines = true),
         ATTRIBUTE,
     }
 
     private val STATIC_TOGGLE_DOMAINS = setOf(
-        "light", "switch", "input_boolean", "fan", "automation", "humidifier", "siren",
+        "light", "switch", "input_boolean", "fan", "automation", "siren",
     )
     private val DYNAMIC_TOGGLE_DOMAINS = setOf("remote", "vacuum", "alert")
     private val STATES_OFF = setOf("closed", "locked", "off")
     private val TOGGLE_SHOWN_STATES = setOf("on", "off", "unavailable", "unknown")
-    /** Matches U+202F before AM/PM (non-digit) so numeric thousands separators ("1\u202F249 W") stay non-breaking. */
-    val AMPM_NNBSP = Regex("\u202F(?!\\d)")
 
     private val SECONDARY_SUBSTITUTIONS = mapOf(
         "last-changed" to "last_changed",
@@ -78,6 +86,7 @@ internal object EntityRowSupport {
         "attribute" -> RowMode.ATTRIBUTE
         "simple-entity" -> RowMode.SIMPLE_ENTITY
         "toggle-entity" -> RowMode.DYNAMIC_TOGGLE
+        EntityRowConfig.SLIDER_ROW -> RowMode.PLAIN_STATE
         else -> when (rowCfg.entity.substringBefore('.')) {
             in STATIC_TOGGLE_DOMAINS -> RowMode.STATIC_TOGGLE
             in DYNAMIC_TOGGLE_DOMAINS -> RowMode.DYNAMIC_TOGGLE
@@ -85,6 +94,10 @@ internal object EntityRowSupport {
             "timer" -> RowMode.TIMER
             "update" -> RowMode.UPDATE
             "event" -> RowMode.EVENT
+            "valve" -> RowMode.VALVE
+            // "Temporary. Once climate is rewritten, water heater should get its own row." (create-row-element.ts)
+            "climate", "water_heater" -> RowMode.CLIMATE
+            "humidifier" -> RowMode.HUMIDIFIER
             else -> RowMode.PLAIN_STATE
         }
     }
@@ -142,6 +155,23 @@ internal object EntityRowSupport {
     /** `hui-toggle-entity-row.ts:40`: toggle shown only for `on`, `off`, `unavailable`, `unknown`; state text otherwise. */
     fun isToggleStateShown(s: EntityState?): Boolean = s == null || s.state in TOGGLE_SHOWN_STATES
 
+    /** Whether [mode]'s row shows its toggle while the entity is [s]: a valve's while it's open or closed, not on its way (`hui-valve-entity-row.ts`). */
+    fun showsSwitch(store: EntityStore, mode: RowMode, s: EntityState?): Boolean = when (mode) {
+        RowMode.STATIC_TOGGLE -> true
+        RowMode.DYNAMIC_TOGGLE -> isToggleStateShown(s)
+        RowMode.GROUP -> groupCanToggle(store, s)
+        RowMode.VALVE -> s == null || s.state == "open" || s.state == "closed" || s.isUnavailable
+        else -> false
+    }
+
+    /** What `ha-entity-toggle` calls its switch. */
+    fun toggleLabel(name: CharSequence?): String = haUi("ui.components.entity.entity-toggle.toggle", "Toggle {name}", "name" to name)
+
+    /** What HA calls a button that turns [name] on or off. */
+    fun turnLabel(name: CharSequence?, on: Boolean): String =
+        if (on) haUi("ui.components.entity.entity-toggle.turn_on", "Turn {name} on", "name" to name)
+        else haUi("ui.components.entity.entity-toggle.turn_off", "Turn {name} off", "name" to name)
+
     /** `ha-entity-toggle.ts:18`: checked when defined and not in `STATES_OFF`, `unavailable`, or `unknown`. */
     fun isToggleChecked(s: EntityState?): Boolean =
         s != null && s.state !in STATES_OFF && s.state != "unavailable" && s.state != "unknown"
@@ -187,29 +217,21 @@ internal object EntityRowSupport {
     }
 
     /**
-     * `ha-entity-toggle.ts:111-125`: calls `homeassistant.turn_on`/`turn_off` for `group`,
-     * `<domain>.turn_on`/`turn_off` for `alert`/`remote`/`vacuum` and non-TOGGLE_DOMAINS, and preserves
-     * `ActionConfig("toggle")` for existing `TOGGLE_DOMAINS` (`light`, `switch`, etc.).
+     * `ha-entity-toggle`'s `_callService` for its switch: `getToggleAction`'s service for the domain, `homeassistant`'s for a
+     * group. Not `valve.toggle` or `light.toggle`: a valve that only opens or only closes has none, and a light HA has lost
+     * track of could go the other way.
      */
-    fun toggleRowEntity(ctx: VitroCardContext, entityId: String, current: EntityState?) {
+    fun toggleRowEntity(ctx: VitroCardContext, entityId: String, current: EntityState?) = turnRowEntity(ctx, entityId, on = !isToggleChecked(current))
+
+    /** Turns [entityId] on or off with the command itself, never a `toggle`: HA would take that from a state we may not have. */
+    fun turnRowEntity(ctx: VitroCardContext, entityId: String, on: Boolean, answered: (Boolean) -> Unit = {}) {
         val domain = entityId.substringBefore('.')
-        if (domain in VitroCardContext.TOGGLE_DOMAINS) {
-            ctx.performAction(ActionConfig("toggle"), entityId)
-            return
-        }
-        val turnOn = !isToggleChecked(current)
-        val serviceDomain = if (domain == "group") "homeassistant" else domain
-        val service = when (domain) {
-            "button", "input_button" -> "press"
-            "scene" -> "turn_on"
-            else -> if (turnOn) "turn_on" else "turn_off"
-        }
-        val flipped = if (current != null && current.state in setOf("on", "off")) {
-            current.copy(state = if (turnOn) "on" else "off")
-        } else {
-            null
-        }
-        ctx.callOptimistic(flipped, serviceDomain, service, JSONObject().put("entity_id", entityId))
+        val current = ctx.store[entityId]
+        val flipped = current?.takeIf { it.state == "on" || it.state == "off" }?.copy(state = if (on) "on" else "off")
+        ctx.callOptimistic(
+            flipped, if (domain == "group") "homeassistant" else domain, ToggleCommands.toggleAction(domain, on),
+            JSONObject().put("entity_id", entityId), answered = answered,
+        )
     }
 
     /**
@@ -236,7 +258,7 @@ internal object EntityRowSupport {
                     HaStateDisplay.Display(s.plainState(), null)
                 }
             }
-            RowMode.DYNAMIC_TOGGLE, RowMode.GROUP -> HaStateDisplay.Display(s.plainState(), null)
+            RowMode.DYNAMIC_TOGGLE, RowMode.GROUP, RowMode.VALVE, RowMode.CLIMATE, RowMode.HUMIDIFIER -> HaStateDisplay.Display(s.plainState(), null)
             RowMode.ATTRIBUTE -> attributeRowDisplay(rowCfg, s, nowMs, haConfig)
             RowMode.PLAIN_STATE, RowMode.STATIC_TOGGLE, RowMode.EVENT -> {
                 val isSensorTs = s.domain == "sensor" && s.deviceClass in setOf("timestamp", "uptime")
@@ -287,7 +309,7 @@ internal object EntityRowSupport {
      * CSS breaks them. A no-break space (HaFormat.blankBeforeUnit, before a state's unit) isn't whitespace here, so a
      * number and its unit stay one word.
      */
-    private fun textWrapWidths(tv: TextView): Pair<Int, Int> {
+    fun textWrapWidths(tv: TextView): Pair<Int, Int> {
         val t = tv.text ?: ""
         val p = tv.paint
         val full = ceil(Layout.getDesiredWidth(t, p).toDouble()).toInt()
@@ -349,11 +371,12 @@ internal object EntityRowSupport {
             textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR)
         } else {
             // hui-generic-entity-row.ts:221-223: `.value { direction: ltr }` + `.state { text-align: var(--float-end) }`.
-            // Android maps Gravity.END directly to ALIGN_OPPOSITE (right for LTR text), so set physical LEFT in RTL.
+            // Android maps Gravity.END directly to ALIGN_OPPOSITE (right for LTR text), so set physical LEFT in a
+            // right-to-left page ([pageRtl], #3104).
             object : TextView(ctx.context) {
                 override fun onRtlPropertiesChanged(layoutDirection: Int) {
                     super.onRtlPropertiesChanged(layoutDirection)
-                    gravity = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) Gravity.LEFT else Gravity.END
+                    gravity = if (pageRtl(this)) Gravity.LEFT else Gravity.END
                 }
             }.apply {
                 val scaled = ctx.scaledSp(14f)
@@ -365,7 +388,12 @@ internal object EntityRowSupport {
         }
         return tv.apply {
             maxLines = 1
-            gravity = if (alignStart) Gravity.START else if (layoutDirection == View.LAYOUT_DIRECTION_RTL) Gravity.LEFT else Gravity.END
+            // The state's box runs from the page's start: the right in a right-to-left page, which Android's START doesn't know.
+            gravity = when {
+                alignStart -> if (rtlByHand(this)) Gravity.RIGHT else Gravity.START
+                pageRtl(this) -> Gravity.LEFT
+                else -> Gravity.END
+            }
             if (!alignStart) textDirection = View.TEXT_DIRECTION_LTR
             // Greedy line breaking matches CSS/GeckoView and [EntityRowView] when a row value wraps.
             breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
@@ -477,40 +505,6 @@ internal object EntityRowSupport {
         })
     }
 
-    private class AttributeAffixBox(
-        ctx: VitroCardContext,
-        prefixText: String?,
-        valView: TextView,
-        suffixText: String?,
-        inputRow: Boolean,
-        spacePx: Int,
-    ) : LinearLayout(ctx.context) {
-        val views = ArrayList<TextView>(3)
-
-        init {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            // hui-generic-entity-row.ts:121-125, 221-223: non-input domains sit inside `.value { direction: ltr }`.
-            if (!inputRow) layoutDirection = LAYOUT_DIRECTION_LTR
-            prefixText?.let { p ->
-                val pv = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; text = p }
-                views += pv
-                addView(pv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    if (!inputRow && !p.last().isWhitespace()) marginEnd = spacePx
-                })
-            }
-            views += valView
-            addView(valView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            suffixText?.let { sf ->
-                val sv = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; text = sf }
-                views += sv
-                addView(sv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    if (!inputRow && !sf.first().isWhitespace()) marginStart = spacePx
-                })
-            }
-        }
-    }
-
     /** HA's `DOMAINS_INPUT_ROW` (`common/const.ts:58`): domains whose `hui-generic-entity-row` slots directly in flex `.row`. */
     private val DOMAINS_INPUT_ROW = setOf(
         "automation", "button", "cover", "date", "datetime", "fan", "group", "humidifier", "input_boolean",
@@ -523,20 +517,35 @@ internal object EntityRowSupport {
     /** `state-badge.ts:141-155`: entity picture when set and no `icon` override is configured on the row. */
     fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? {
         if (rowCfg.icon != null || s == null) return null
-        return (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture
+        val url = (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture ?: return null
+        // `cameraUrlWithWidthHeight(imageUrl, 80, 80)`.
+        return if (s.domain == "camera") "$url&width=80&height=80" else url
     }
 
-    /** `state-badge.ts:210`: `update` badges have `has-no-radius` (square); others are circular (`border-radius: 50%`). */
-    fun isSquareBadge(entityId: String): Boolean = entityId.substringBefore('.') == "update"
+    private val BRAND_URL = Regex("(https?://[^/]+)?/api/brands/.*|https://brands\\.home-assistant\\.io/.*")
+    private val BRAND_IMAGE = Regex("/(?=(icon|logo)(@2x)?\\.png($|[?#]))")
 
-    /** Draws a 40×40 cover-scaled `state-badge` image (circular or square) directly on a row's Canvas. */
+    /** HA's `darkBrandUrl`: a brand's image (an `update`'s picture) in the variant for a dark theme; any other URL as it is. */
+    fun darkBrandUrl(url: String): String = if (BRAND_URL.matches(url)) BRAND_IMAGE.replaceFirst(url, "/dark_") else url
+
+    /**
+     * A `state-badge` picture's corners, CSS px (`getClass`): none for an `update`, 8% of its 40 px for a `media_player`
+     * (`has-media-image`), `--ha-picture-border-radius`'s 12 for the rest (`has-image`).
+     */
+    fun badgeCorners(entityId: String): Float = when (entityId.substringBefore('.')) {
+        "update" -> 0f
+        "media_player" -> 3.2f
+        else -> 12f
+    }
+
+    /** Draws a 40×40 cover-scaled `state-badge` image, its corners rounded ([badgeCorners]), on its owner's Canvas. */
     class RowBadgePicture(private val owner: View, private val onChanged: () -> Unit = {}) {
         /** Whether the row's icon gives way to the picture: only once one has come ([onChanged] says when it changes). */
         val hidesIcon: Boolean get() = bitmap != null
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         var url: String? = null
             private set
-        private var square = false
+        private var corners = 0f
         private var bitmap: Bitmap? = null
         /** The picture being fetched, if one is, and the card it's for (to ask again once the row is back on screen). */
         private var loading: String? = null
@@ -547,13 +556,14 @@ internal object EntityRowSupport {
             // A load waiting for a hidden row to show never reports back once the row goes off screen: asked again on its return.
             owner.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewDetachedFromWindow(v: View) { loading = null }
-                override fun onViewAttachedToWindow(v: View) { val c = lastCtx; val u = url; if (c != null && u != null) bind(c, u, square) }
+                override fun onViewAttachedToWindow(v: View) { val c = lastCtx; val u = url; if (c != null && u != null) bind(c, u, corners) }
             })
         }
 
-        /** [newUrl] as the row's picture; its icon, never a blank badge, until one comes ([PictureFallback]: none for a minute after a failure). */
-        fun bind(ctx: VitroCardContext, newUrl: String?, isSquare: Boolean) {
-            square = isSquare
+        /** [picture] as the row's picture; its icon, never a blank badge, until one comes ([PictureFallback]: none for a minute after a failure). */
+        fun bind(ctx: VitroCardContext, picture: String?, corners: Float) {
+            val newUrl = if (ctx.theme.dark) picture?.let(::darkBrandUrl) else picture
+            this.corners = corners
             lastCtx = ctx
             if (newUrl != url) {
                 url = newUrl
@@ -587,22 +597,15 @@ internal object EntityRowSupport {
             if (paint.shader == null || shaderSize != size) {
                 val shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
                 val scale = maxOf(size / b.width.toFloat(), size / b.height.toFloat())
-                shader.setLocalMatrix(Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate((size - b.width * scale) / 2f, (size - b.height * scale) / 2f)
-                })
+                // From its top left: state-badge's `background-size: cover` names no position.
+                shader.setLocalMatrix(Matrix().apply { setScale(scale, scale) })
                 paint.shader = shader
                 shaderSize = size
             }
             canvas.save()
             canvas.translate(left.toFloat(), top.toFloat())
-            if (square) {
-                canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint)
-            } else {
-                // `state-badge.ts` `.has-image`: `--ha-picture-border-radius` (`--ha-border-radius-lg`, 12 px).
-                val r = 12f * owner.resources.displayMetrics.density
-                canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), r, r, paint)
-            }
+            val r = corners * owner.resources.displayMetrics.density
+            canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), r, r, paint)
             canvas.restore()
             return true
         }
@@ -746,54 +749,5 @@ internal object EntityRowSupport {
                 whatView.visibility = View.GONE
             }
         })
-    }
-
-    private class EventEndBox(
-        private val ctx: VitroCardContext,
-        private val whenView: TextView,
-        private val whatView: TextView,
-    ) : LinearLayout(ctx.context) {
-        init {
-            orientation = VERTICAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            addView(whenView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
-            addView(whatView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END })
-        }
-
-        fun applyWrap(content: Int, dp: Float) {
-            val (wFull, wWidest) = textWrapWidths(whenView)
-            val (tFull, tWidest) = if (whatView.visibility != GONE) textWrapWidths(whatView) else 0 to 0
-            val full = max(wFull, tFull)
-            val widest = max(wWidest, tWidest)
-            val target = shrinkEndWidth(content, dp, full, widest)
-            val cap = if (target < full) target else Int.MAX_VALUE
-            whenView.maxWidth = cap
-            whatView.maxWidth = cap
-        }
-
-        fun exactHeight(): Float {
-            val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
-            var lines = whenView.lineCount.coerceAtLeast(1)
-            if (whatView.visibility != GONE) lines += whatView.lineCount.coerceAtLeast(1)
-            return lines * linePx
-        }
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
-            var totalH = 0
-            for (tv in listOf(whenView, whatView)) {
-                if (tv.visibility == GONE) continue
-                val cssH = (tv.lineCount.coerceAtLeast(1) * linePx).roundToInt()
-                if (tv.measuredHeight != cssH) {
-                    tv.measure(
-                        MeasureSpec.makeMeasureSpec(tv.measuredWidth, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(cssH, MeasureSpec.EXACTLY),
-                    )
-                }
-                totalH += cssH
-            }
-            setMeasuredDimension(measuredWidth, resolveSize(totalH, heightMeasureSpec))
-        }
     }
 }

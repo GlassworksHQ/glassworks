@@ -2,8 +2,10 @@
  "case": "m-button-binary-sensor-door-open",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "bcb5a905097380a8abab99db96a6613d9df1eb1774cfc6ba4f3b7ecd2c528104",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "620bac56ed6d34b48da7ff7689f1feb88ed34791d5b608d69f73cbd1d8a34e1e",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -103,10 +105,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

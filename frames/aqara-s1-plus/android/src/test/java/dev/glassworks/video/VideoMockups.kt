@@ -14,6 +14,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.MotionEvent
+import android.view.SurfaceView
 import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.frame.Input
@@ -96,10 +97,10 @@ class VideoMockups {
         }
         root.addView(o, FrameLayout.LayoutParams(-1, -1))
         Mockup.show(root)
-        // The picture: a drawn stand-in on the surface.
-        val surface = o.getChildAt(0)
-        surface.background = BitmapDrawable(a.resources, footage())
         o.update(state)
+        // The picture: a drawn stand-in on the surface, which the overlay makes when something first plays.
+        (0 until o.childCount).map(o::getChildAt).filterIsInstance<SurfaceView>().firstOrNull()
+            ?.background = BitmapDrawable(a.resources, footage())
         now = clock
         Mockup.layout(root, w, h)
         Mockup.idle()

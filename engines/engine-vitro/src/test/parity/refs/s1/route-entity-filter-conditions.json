@@ -2,8 +2,9 @@
  "case": "route-entity-filter-conditions",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "5ddbcff1a8a33ba6de1695930c7cb61f5865364af49b414bedfceb1b11b95cff",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7745903a3bcac49ae0aa710e9982153445f68d538a1b447141e4c6ff3117666d",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -193,5 +194,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

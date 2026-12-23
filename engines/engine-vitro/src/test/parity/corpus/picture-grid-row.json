@@ -1,0 +1,55 @@
+{
+  "title": "Picture cards beside a taller one in a grid's rows: the picture covers the card (#3724)",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "grid",
+    "columns": 2,
+    "square": false,
+    "cards": [
+      {
+        "type": "picture-entity",
+        "entity": "light.porch",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAAQCAIAAACnc2VHAAAAO0lEQVR42u3SAQ0AAAjDsGvBEx6RiQ9oUgXLMl1wRiTA0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaD5ZRD3R8XuZIVYAAAAASUVORK5CYII="
+      },
+      {
+        "type": "picture-glance",
+        "title": "Porch",
+        "image": "/local/vitro-harness-fixtures/images/album.png",
+        "entities": [
+          "light.porch"
+        ]
+      },
+      {
+        "type": "picture-glance",
+        "title": "Porch",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAAQCAIAAACnc2VHAAAAO0lEQVR42u3SAQ0AAAjDsGvBEx6RiQ9oUgXLMl1wRiTA0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaD5ZRD3R8XuZIVYAAAAASUVORK5CYII=",
+        "entities": [
+          "light.porch"
+        ]
+      },
+      {
+        "type": "picture-entity",
+        "entity": "light.porch",
+        "image": "/local/vitro-harness-fixtures/images/album.png"
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "light.porch": {
+        "state": "on",
+        "last_changed": "-20m",
+        "attributes": {
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": "onoff",
+          "friendly_name": "Porch",
+          "supported_features": 0
+        }
+      }
+    }
+  }
+}

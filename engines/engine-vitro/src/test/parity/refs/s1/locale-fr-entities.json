@@ -2,8 +2,9 @@
  "case": "locale-fr-entities",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1ba86c5b45685cc8e19bf72db70a2df27ad2380a1871ff30070b17aef6749647",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0c1faca25e9abcd1d64abf586b9b3ef4237b4023191ac5dc0ae70eecbfd46b12",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -488,6 +489,7 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Désactivé",
     "component.binary_sensor.entity_component._.state.on": "Activé",
+    "component.binary_sensor.entity_component.door.name": "Porte",
     "component.binary_sensor.entity_component.door.state.off": "Fermé",
     "component.binary_sensor.entity_component.door.state.on": "Ouvert",
     "component.input_boolean.entity_component._.state.off": "Désactivé",
@@ -534,7 +536,11 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Mesure",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Mesure d'angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total en augmentation"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total en augmentation",
+    "component.sensor.entity_component.humidity.name": "Humidité",
+    "component.sensor.entity_component.power.name": "Puissance",
+    "component.sensor.entity_component.pressure.name": "Pression",
+    "component.sensor.entity_component.temperature.name": "Température"
    },
    "entity": {
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Boucle de couleur"
@@ -545,5 +551,24 @@
   "language": "fr",
   "number_format": "space_comma",
   "time_format": "24"
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

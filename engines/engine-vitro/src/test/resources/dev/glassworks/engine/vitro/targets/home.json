@@ -1,0 +1,366 @@
+{
+ "about": "A made-up home and targets in it. `expected` is what Home Assistant's own resolver gives (tools/vitro-parity/target-oracle.mjs).",
+ "areas": [
+  {
+   "area_id": "kitchen",
+   "name": "Kitchen",
+   "floor_id": "ground",
+   "labels": [
+    "cozy"
+   ]
+  },
+  {
+   "area_id": "hall",
+   "name": "Hall",
+   "floor_id": "ground",
+   "labels": []
+  },
+  {
+   "area_id": "office",
+   "name": "Office",
+   "floor_id": "upstairs",
+   "labels": []
+  },
+  {
+   "area_id": "attic",
+   "name": "Attic",
+   "floor_id": null,
+   "labels": []
+  }
+ ],
+ "devices": [
+  {
+   "id": "lamp",
+   "name": "Lamp",
+   "area_id": "kitchen",
+   "parent_device_id": null,
+   "labels": []
+  },
+  {
+   "id": "hub",
+   "name": "Hub",
+   "area_id": "office",
+   "parent_device_id": null,
+   "labels": [
+    "bridge"
+   ]
+  },
+  {
+   "id": "strip",
+   "name": "Strip",
+   "area_id": null,
+   "parent_device_id": "hub",
+   "labels": []
+  },
+  {
+   "id": "plug",
+   "name": "Plug",
+   "area_id": "kitchen",
+   "parent_device_id": "hub",
+   "labels": []
+  },
+  {
+   "id": "fan",
+   "name": "Fan",
+   "area_id": "attic",
+   "parent_device_id": null,
+   "labels": [
+    "noisy"
+   ]
+  },
+  {
+   "id": "fan-part",
+   "name": "Fan part",
+   "area_id": null,
+   "parent_device_id": "fan",
+   "labels": []
+  },
+  {
+   "id": "unnamed",
+   "name": null,
+   "area_id": "hall",
+   "parent_device_id": null,
+   "labels": []
+  },
+  {
+   "id": "stray",
+   "name": "Stray",
+   "area_id": null,
+   "parent_device_id": null,
+   "labels": []
+  }
+ ],
+ "entities": [
+  {
+   "ei": "light.lamp",
+   "di": "lamp"
+  },
+  {
+   "ei": "sensor.lamp_power",
+   "di": "lamp",
+   "ai": "office"
+  },
+  {
+   "ei": "sensor.lamp_hidden",
+   "di": "lamp",
+   "hb": true
+  },
+  {
+   "ei": "sensor.lamp_signal",
+   "di": "lamp",
+   "ec": 1
+  },
+  {
+   "ei": "switch.hub",
+   "di": "hub"
+  },
+  {
+   "ei": "light.strip",
+   "di": "strip"
+  },
+  {
+   "ei": "switch.plug",
+   "di": "plug"
+  },
+  {
+   "ei": "binary_sensor.plug_door",
+   "di": "plug",
+   "ai": "hall"
+  },
+  {
+   "ei": "fan.attic",
+   "di": "fan"
+  },
+  {
+   "ei": "sensor.fan_part",
+   "di": "fan-part"
+  },
+  {
+   "ei": "binary_sensor.hall",
+   "di": "unnamed"
+  },
+  {
+   "ei": "sensor.stray",
+   "di": "stray",
+   "lb": [
+    "noisy"
+   ]
+  },
+  {
+   "ei": "light.alone"
+  },
+  {
+   "ei": "light.kitchen_alone",
+   "ai": "kitchen"
+  },
+  {
+   "ei": "scene.cozy",
+   "lb": [
+    "cozy",
+    "noisy"
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "what": "an entity, and one that is not in the registry",
+   "target": {
+    "entity_id": [
+     "light.alone",
+     "light.gone"
+    ]
+   },
+   "expected": [
+    "light.alone",
+    "light.gone"
+   ]
+  },
+  {
+   "what": "an area: its devices, less the entities placed elsewhere, and a child device placed in it",
+   "target": {
+    "area_id": "kitchen"
+   },
+   "expected": [
+    "light.kitchen_alone",
+    "light.lamp",
+    "sensor.lamp_hidden",
+    "sensor.lamp_signal",
+    "switch.plug"
+   ]
+  },
+  {
+   "what": "an area with a parent device: the child without an area is in it, the one placed elsewhere is not",
+   "target": {
+    "area_id": [
+     "office"
+    ]
+   },
+   "expected": [
+    "light.strip",
+    "sensor.lamp_power",
+    "switch.hub"
+   ]
+  },
+  {
+   "what": "an area of an entity whose device is elsewhere",
+   "target": {
+    "area_id": "hall"
+   },
+   "expected": [
+    "binary_sensor.hall",
+    "binary_sensor.plug_door"
+   ]
+  },
+  {
+   "what": "a device: with its child devices, and entities placed elsewhere",
+   "target": {
+    "device_id": "hub"
+   },
+   "expected": [
+    "binary_sensor.plug_door",
+    "light.strip",
+    "switch.hub",
+    "switch.plug"
+   ]
+  },
+  {
+   "what": "a child device alone",
+   "target": {
+    "device_id": [
+     "strip"
+    ]
+   },
+   "expected": [
+    "light.strip"
+   ]
+  },
+  {
+   "what": "a device and the area it is in: named wins, so its entity placed elsewhere counts",
+   "target": {
+    "device_id": "lamp",
+    "area_id": "kitchen"
+   },
+   "expected": [
+    "light.kitchen_alone",
+    "light.lamp",
+    "sensor.lamp_hidden",
+    "sensor.lamp_power",
+    "sensor.lamp_signal",
+    "switch.plug"
+   ]
+  },
+  {
+   "what": "a floor",
+   "target": {
+    "floor_id": "ground"
+   },
+   "expected": [
+    "binary_sensor.hall",
+    "binary_sensor.plug_door",
+    "light.kitchen_alone",
+    "light.lamp",
+    "sensor.lamp_hidden",
+    "sensor.lamp_signal",
+    "switch.plug"
+   ]
+  },
+  {
+   "what": "a label of an area and an entity",
+   "target": {
+    "label_id": "cozy"
+   },
+   "expected": [
+    "light.kitchen_alone",
+    "light.lamp",
+    "scene.cozy",
+    "sensor.lamp_hidden",
+    "sensor.lamp_signal",
+    "switch.plug"
+   ]
+  },
+  {
+   "what": "a label of a device: its child devices do not have it",
+   "target": {
+    "label_id": [
+     "noisy"
+    ]
+   },
+   "expected": [
+    "fan.attic",
+    "scene.cozy",
+    "sensor.stray"
+   ]
+  },
+  {
+   "what": "everything at once, each entity once",
+   "target": {
+    "entity_id": "light.lamp",
+    "device_id": [
+     "stray"
+    ],
+    "area_id": [
+     "attic"
+    ],
+    "floor_id": "upstairs",
+    "label_id": "cozy"
+   },
+   "expected": [
+    "fan.attic",
+    "light.kitchen_alone",
+    "light.lamp",
+    "light.strip",
+    "scene.cozy",
+    "sensor.fan_part",
+    "sensor.lamp_hidden",
+    "sensor.lamp_power",
+    "sensor.lamp_signal",
+    "sensor.stray",
+    "switch.hub",
+    "switch.plug"
+   ]
+  },
+  {
+   "what": "nothing Home Assistant has",
+   "target": {
+    "device_id": "gone",
+    "area_id": "gone",
+    "floor_id": "gone",
+    "label_id": "gone"
+   },
+   "expected": []
+  },
+  {
+   "what": "a labeled parent device: a child in a targeted area comes through the area only",
+   "target": {
+    "label_id": "bridge",
+    "area_id": "kitchen"
+   },
+   "expected": [
+    "light.kitchen_alone",
+    "light.lamp",
+    "sensor.lamp_hidden",
+    "sensor.lamp_signal",
+    "switch.hub",
+    "switch.plug"
+   ]
+  },
+  {
+   "what": "a labeled parent device alone: its children don't have the label",
+   "target": {
+    "label_id": "bridge"
+   },
+   "expected": [
+    "switch.hub"
+   ]
+  },
+  {
+   "what": "a floor without areas, and an area without anything",
+   "target": {
+    "floor_id": [
+     "cellar"
+    ]
+   },
+   "expected": []
+  }
+ ]
+}

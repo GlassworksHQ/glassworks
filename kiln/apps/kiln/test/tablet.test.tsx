@@ -2,7 +2,7 @@
 // /android/tablet (#403, part 3): Glassworks from the tablet's own browser. Which screen comes first, which build
 // and APK it offers through Kiln's release route, "not out yet" before a release, and every demo screen with at
 // most one ember button.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { identifyBrowser } from '@glassworks/generic-android-installer';
 import { BROWSERS } from '@glassworks/generic-android-installer/browsers';
 import type { ReactNode } from 'react';
@@ -12,6 +12,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 
 import { abiFor, buildFor, download, firstScreen, loadRelease, rail, SETTINGS_LINKS, type Line, type Release } from '../src/device/onDevice/model';
 import { TABLET_DEMOS, TabletPage, TabletScreens, tabletDemo, type TabletDemo } from './android-frame';
+import { KilnI18n } from '../src/i18n/KilnI18n';
 import { ApkDownload } from '../src/components/ApkDownload';
 import { lookOf } from '../src/device/onDevice/OnDevicePage';
 import { FRAMES, RENDERS } from '../src/frames/catalog';
@@ -156,6 +157,17 @@ describe('the screens', () => {
     expect(document.querySelector('.kv')?.textContent).toContain('Galaxy Tab A8 (SM-X200)');
   });
 
+  it('uses the German short name and dative on the tablet page', async () => {
+    using languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de']);
+    const demo = tabletDemo('computer')!;
+    render(<KilnI18n><TabletScreens on={demo.on} load={demo.load} /></KilnI18n>);
+    expect(screen.getByText('On the tablet, open')).toBeTruthy();
+    expect(await screen.findByText('Öffne auf dem Tablet')).toBeTruthy();
+    expect(heading()).toBe('App herunterladen');
+    // The title is set in an effect, which can run after the text is found.
+    await waitFor(() => expect(document.title).toBe('Android-Tablet · Kiln'));
+  });
+
   it('retries a failed release lookup and an unavailable ABI without changing the chosen build', async () => {
     const lines = { generic: 'generic-android', legacy: 'generic-android-legacy' };
     const load = vi.fn<(line: string) => Promise<Release>>()
@@ -208,20 +220,25 @@ describe('the screens', () => {
     expect(document.body.textContent).not.toMatch(/(32|64)-bit/);
     expect(screen.getByText('let us know').tagName).toBe('BUTTON'); // the device report sheet (test/report-form.test.tsx)
     cleanup();
-    // the same tablet in Chrome, which hides it: the 64-bit build, and the 32-bit one under "App not installed"
+    // the same tablet in Chrome, which hides it: the 64-bit build, and the 32-bit one right under it (issue 3070)
     render(<TabletScreens on={on('GALAXY_TAB_A_2016')} start="get" load={async () => rel('generic-android')} />);
     expect((await screen.findByText('Download')).getAttribute('href')).toContain('arm64-v8a');
-    expect(screen.getByText('download the other build').getAttribute('href')).toContain('armeabi-v7a');
+    expect(screen.getByText('Get the 32-bit build').getAttribute('href')).toContain('armeabi-v7a');
   });
 
-  it('Get where the browser says nothing at all: the 64-bit build, and the other one only if Android refuses it', async () => {
+  it('Get where the browser says nothing at all: the 64-bit build, and the 32-bit one in plain sight for "App not installed"', async () => {
     await show('get-unsure');
     expect(screen.getByText('Download').getAttribute('href')).toContain('glassworks-generic-android-arm64-v8a-1.0.0.apk');
-    expect(embers()).toEqual(['Download']);
-    const other = screen.getByText('download the other build');
+    expect(embers()).toEqual(['Download']); // still one main button: the 32-bit build is the fallback, not a choice
+    expect(screen.getByText('Android said “App not installed”?')).toBeTruthy();
+    expect(document.body.textContent).toContain('Some tablets only run 32-bit apps');
+    const other = screen.getByRole('link', { name: 'Get the 32-bit build' });
+    expect(other.className).toBe('btn ghost');
     expect(other.getAttribute('href')).toContain('glassworks-generic-android-armeabi-v7a-1.0.0.apk');
     expect(other.getAttribute('download')).toBe('glassworks-generic-android-armeabi-v7a-1.0.0.apk');
-    expect(document.body.textContent).not.toMatch(/(32|64)-bit/);
+    // the Install step points at it, and the report comes after it
+    expect(document.body.textContent).toContain('If Android says “App not installed”, get the 32-bit build above. If that one won\'t install either, let us know.');
+    expect(screen.getByText('let us know').tagName).toBe('BUTTON');
   });
 
   it('a release without the build Kiln picked: says so, offers nothing else', async () => {

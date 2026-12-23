@@ -17,6 +17,8 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.camera.CameraStreamVideoSize
 import dev.glassworks.engine.vitro.camera.CameraVideoBudget
+import dev.glassworks.engine.vitro.cards.CameraStatus
+import dev.glassworks.engine.vitro.cards.CameraStreamError
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -171,7 +173,8 @@ class LiveCameraFeedTest {
         },
     )
 
-    private fun context(store: EntityStore, kinds: Set<CameraStreamKind> = setOf(WEB_RTC, HLS, MJPEG)) = VitroCardContext(
+    private fun context(store: EntityStore, kinds: Set<CameraStreamKind> = setOf(WEB_RTC, HLS, MJPEG), version: String? = null) = VitroCardContext(
+        haConfig = { JSONObject().apply { version?.let { put("version", it) } } },
         context = activity,
         haBase = "http://192.0.2.10:8123",
         store = store,
@@ -472,9 +475,39 @@ class LiveCameraFeedTest {
     }
 
     @Test
-    fun aFailedCapabilitiesRequestIsAskedAgainNotKept() {
+    fun theDialogDropsMjpegWhenItChoosesHlsEvenBeforeTheVideoDraws() {
+        capabilitiesOk = false
+        val host = FrameLayout(activity)
+        val still = View(activity)
+        val f = LiveCameraFeed(context(store(), kinds = setOf(HLS, MJPEG)), "camera.porch", { null },
+            host = host, foreground = true, still = still) {}
+        var badge: CameraStatus? = null
+        f.onStreamStatus = { badge = it }
+        f.start()
+        idle()
+        val mjpeg = live(MJPEG)
+        mjpeg.frame()
+        idle()
+        assertEquals(MJPEG, f.shownKind)
+        capabilitiesOk = true
+        capabilities = JSONObject().put("frontend_stream_types", JSONArray().put("hls"))
+        ShadowLooper.idleMainLooper(LiveCameraFeed.CAPABILITIES_RETRY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(mjpeg.closed)
+        assertEquals(listOf(HLS), f.runningKinds)
+        assertEquals(View.VISIBLE, still.visibility)
+        assertEquals(CameraStatus(HLS, connecting = true), badge)
+        live(HLS).frame()
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = false), badge)
+        f.stop()
+    }
+
+    @Test
+    fun aCardRetriesFailedCapabilitiesAndKeepsMjpegUntilVideoDraws() {
         capabilitiesOk = false
         val f = feed(context(store(), kinds = setOf(HLS, MJPEG)))
+        var badge: CameraStatus? = null
+        f.onStreamStatus = { badge = it }
         f.start()
         idle()
         // MJPEG at once, as before.
@@ -491,10 +524,12 @@ class LiveCameraFeedTest {
         // MJPEG stays on screen until HLS draws (no blank meanwhile), then goes.
         assertEquals(listOf(MJPEG, HLS), f.runningKinds)
         assertEquals(MJPEG, f.shownKind)
+        assertEquals(CameraStatus(MJPEG, connecting = false, upgrading = HLS), badge)
         live(HLS).frame()
         idle()
         assertEquals(listOf(HLS), f.runningKinds)
         assertEquals(HLS, f.shownKind)
+        assertEquals(CameraStatus(HLS, connecting = false), badge)
         // HA's answer is kept now: started again, the camera doesn't ask.
         f.stop()
         f.start()
@@ -936,6 +971,70 @@ class LiveCameraFeedTest {
         ctx,
         LovelaceParser.parseCard(JSONObject("""{"type": "picture-entity", "entity": "camera.porch", "camera_view": "live"$extra}""")),
     )
+
+    /** A camera that goes unavailable and comes back, with no player or connection event, moves the badge (CodeRabbit r4981119119). */
+    @Test
+    fun theStatusFollowsTheCamerasAvailabilityWithNoStreamEvent() {
+        capabilitiesOk = false
+        val s = store()
+        val f = LiveCameraFeed(context(s, kinds = setOf(MJPEG)), "camera.porch", { null },
+            host = FrameLayout(activity), foreground = true, still = View(activity)) {}
+        var badge: CameraStatus? = null
+        f.onStreamStatus = { badge = it }
+        f.start()
+        idle()
+        live(MJPEG).frame()
+        idle()
+        assertEquals(CameraStatus(MJPEG, connecting = false), badge)
+        s.putLocal(EntityState("camera.porch", "unavailable", mapOf("supported_features" to 2)))
+        idle()
+        assertEquals("unavailable", badge?.connection)
+        s.putLocal(EntityState("camera.porch", "streaming", mapOf("supported_features" to 2)))
+        idle()
+        assertEquals(CameraStatus(MJPEG, connecting = false), badge)
+        f.stop()
+    }
+
+    /**
+     * Back from unavailable with a new picture, an auto camera card asks for it at once, not after the 10 s snapshot
+     * poll: the feed's first snapshot reads the picture the camera came back with (CodeRabbit r4981119141).
+     */
+    @Test
+    fun aCameraBackFromUnavailableAsksForItsNewPictureAtOnce() {
+        fun cam(state: String, pic: String?) = EntityState("camera.porch", state,
+            mapOf<String, Any?>("supported_features" to 0) + (pic?.let { mapOf("entity_picture" to it) } ?: emptyMap()))
+        val s = EntityStore().apply { putLocal(cam("idle", "/api/camera_proxy/camera.porch?token=before")) }
+        val c = PictureCardView(context(s),
+            LovelaceParser.parseCard(JSONObject("""{"type": "picture-glance", "camera_image": "camera.porch", "entities": []}""")))
+        val asked = ArrayList<String>()
+        c.feedForTests!!.snapshotsForTests = { asked += it }
+        activity.setContentView(c)
+        showWindow(activity.window.decorView)
+        idle()
+        assertEquals("the first picture, at once", listOf("/api/camera_proxy/camera.porch?token=before"), asked)
+        s.putLocal(cam("unavailable", null))
+        idle()
+        assertTrue(c.placeholderShownForTests)
+        s.putLocal(cam("idle", "/api/camera_proxy/camera.porch?token=after"))
+        idle() // the looper's clock stays put: no poll comes due
+        assertEquals("the picture it came back with, before the next poll", "/api/camera_proxy/camera.porch?token=after", asked.lastOrNull())
+        activity.setContentView(View(activity))
+    }
+
+    /** HA's placeholder for an unavailable camera's picture comes with 2026.12 (HaChange.CAMERA_PLACEHOLDER). */
+    @Test
+    fun anUnavailableCamerasPlaceholderComesWith2026_12() {
+        for ((version, shown) in listOf("2026.11.3" to false, "2026.12.2" to true, null to true)) {
+            val s = EntityStore().apply { putLocal(EntityState("camera.porch", "unavailable", mapOf("supported_features" to 2))) }
+            val c = PictureCardView(context(s, version = version),
+                LovelaceParser.parseCard(JSONObject("""{"type": "picture-glance", "camera_image": "camera.porch", "entities": []}""")))
+            activity.setContentView(c)
+            showWindow(activity.window.decorView)
+            idle()
+            assertEquals(version ?: "the newest", shown, c.placeholderShownForTests)
+        }
+        activity.setContentView(View(activity))
+    }
 
     @Test
     fun homeAreaCameraUsesOnlyStillsEvenWithAStreamAvailable() {
@@ -1564,9 +1663,61 @@ class LiveCameraFeedTest {
     // ---- Hidden and off-screen cameras (#799 C6, C7; G L4)
 
     @Test
+    fun badgeWaitsForANewHlsFrameAfterResumingAFallback() {
+        val f = feed(context(store()))
+        var badge: CameraStatus? = null
+        f.onStreamStatus = { badge = it }
+        f.start()
+        idle()
+        live(WEB_RTC).fail()
+        idle()
+        val hls = live(HLS)
+        hls.frame()
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = false), badge)
+        f.setActive(false)
+        f.setActive(true)
+        idle()
+        assertTrue(live(HLS) === hls)
+        assertEquals(CameraStatus(HLS, connecting = true), badge)
+        hls.frame()
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = false), badge)
+    }
+
+    @Test
+    fun badgeUpdatesWhenAResumedPlayerReportsARenderedFrame() {
+        val f = feed(context(store(), kinds = setOf(HLS)))
+        var badge: CameraStatus? = null
+        f.onStreamStatus = { badge = it }
+        f.start()
+        idle()
+        val hls = live(HLS)
+        hls.frame()
+        idle()
+        f.setActive(false)
+        f.setActive(true)
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = true), badge)
+        hls.rendered()
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = false), badge)
+        // Reattaching the output after scrolling back into view also needs a current picture.
+        f.setOnScreen(false)
+        f.setOnScreen(true)
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = true), badge)
+        hls.rendered()
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = false), badge)
+    }
+
+    @Test
     fun aPlayerThatKeepsNothingWorthKeepingIsClosedWhenHiddenAndOpenedAgainOnShow() {
         closesWhenHiddenFor += WEB_RTC
         val f = feed(context(store()))
+        var badge: CameraStatus? = null
+        f.onStreamStatus = { badge = it }
         f.start()
         idle()
         val rtc = live(WEB_RTC)
@@ -1581,6 +1732,10 @@ class LiveCameraFeedTest {
         // A new one, straight to WebRTC (it had video): no HLS beside it.
         assertEquals(listOf(WEB_RTC), f.runningKinds)
         assertTrue(live(WEB_RTC) !== rtc)
+        assertEquals(CameraStatus(WEB_RTC, connecting = true), badge)
+        live(WEB_RTC).frame()
+        idle()
+        assertEquals(CameraStatus(WEB_RTC, connecting = false), badge)
         assertEquals(1, CameraVideoBudget.inUse)
     }
 
@@ -1811,7 +1966,7 @@ class LiveCameraFeedTest {
         live(WEB_RTC).listener!!.onError("start_failed: webrtc_offer_failed: rtsp://user:secret@192.0.2.7/stream")
         idle()
         val lines = org.robolectric.shadows.ShadowLog.getLogsForTag("VitroCamera").map { it.msg }
-        assertEquals(listOf("camera.porch: web_rtc fell back (start_failed: webrtc_offer_failed)"), lines)
-        assertEquals("error", LiveCameraFeed.codeOf("Something: else"))
+        assertEquals(listOf("camera.…: web_rtc fell back (start_failed: webrtc_offer_failed)"), lines)
+        assertEquals("error", CameraStreamError.codeOf("Something: else"))
     }
 }

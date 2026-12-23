@@ -125,6 +125,21 @@ class SetupPhoneTest {
         assertEquals(rect(Mockup.label(s, "Continue")).centerY(), rect(Mockup.label(s, "Use another network")).centerY())
     }
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun keyboardResizeKeepsTheAddressFieldAndStepStripInPortrait() {
+        val s = screen(model(SetupFlow.HA).copy(haUrl = null), 750, 1334)
+        val address = views(s).filterIsInstance<android.widget.EditText>().single { it.isShown }
+        address.requestFocus()
+        val width = address.width
+        // adjustResize leaves a shorter window with the same screen configuration.
+        for (h in listOf(600, 1334)) {
+            Mockup.layout(s, 750, h)
+            assertEquals(LinearLayout.HORIZONTAL, views(s).filterIsInstance<GroupedRail>().single().orientation)
+            assertEquals(width, address.width)
+            assertTrue(address.isFocused)
+        }
+    }
+
     @Test fun uprightTheStepsRunAcrossTheTop() {
         val rail = views(screen(steps[1].first, 720, 1280)).filterIsInstance<GroupedRail>().single()
         assertEquals(LinearLayout.HORIZONTAL, rail.orientation)
@@ -161,6 +176,38 @@ class SetupPhoneTest {
         assertEquals(rect(card("Voice")).top, rect(card("Music")).top)
     }
 
+    /**
+     * A 720x720 square touch panel (Shelly Wall Display X1i at 240 dpi -> w480dp h408dp after Android's system bars)
+     * uses the compact stacked layout even though Android reports land with screenHeightDp < screenWidthDp.
+     */
+    @Test
+    @Config(qualifiers = "w480dp-h408dp-land-hdpi")
+    fun squarePanelUsesCompactStackedLayout() {
+        val s = screen(steps[3].first, 720, 720) // Scan to sign in (with QR code)
+        assertEquals(LinearLayout.HORIZONTAL, views(s).filterIsInstance<GroupedRail>().single().orientation)
+        val title = heading(s, steps[3].second)
+        assertFalse("title cut short", cut(title))
+        assertTrue("title stays wide beside the QR (${title.width}px)", title.width > 300)
+        assertEquals(30f, title.textSize / s.resources.displayMetrics.scaledDensity, 0.01f)
+        val qr = views(s).filterIsInstance<android.widget.ImageView>().single { it.isShown }
+        assertTrue("QR code is completely visible without scrolling: ${rect(qr)}", whole(qr) && rect(s).contains(rect(qr)))
+    }
+
+    @Test
+    @Config(qualifiers = "w480dp-h408dp-land-hdpi")
+    fun periodicRefreshKeepsStepStripScrollAndViews() {
+        val m = steps[3].first
+        val s = screen(m, 720, 720)
+        val rail = views(s).filterIsInstance<GroupedRail>().single()
+        val strip = rail.parent as android.widget.HorizontalScrollView
+        val firstRow = rail.getChildAt(0)
+        strip.scrollTo(0, 0)
+        s.render(m)
+        Mockup.idle()
+        assertEquals("periodic refresh does not yank strip scroll back", 0, strip.scrollX)
+        assertTrue("periodic refresh reuses unchanged rail rows", rail.getChildAt(0) === firstRow)
+    }
+
     /** The S1's own size is no phone: its steps in a column, its heading at full size, no scroll around the card's text. */
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-hdpi")
@@ -169,6 +216,8 @@ class SetupPhoneTest {
         assertEquals(LinearLayout.VERTICAL, views(s).filterIsInstance<GroupedRail>().single().orientation)
         val title = heading(s, steps[1].second)
         assertEquals(45f, title.textSize / s.resources.displayMetrics.scaledDensity, 0.01f)
-        assertTrue("no scroll around the card's text", generateSequence(title as View) { it.parent as? View }.none { it is ScrollView })
+        // The card's text is in a scroll on every screen now (#2130), but on the S1 it fits: nothing to scroll.
+        val scroll = generateSequence(title as View) { it.parent as? View }.filterIsInstance<ScrollView>().single()
+        assertFalse("the card's text fits the S1 without scrolling", scroll.canScrollVertically(1) || scroll.canScrollVertically(-1))
     }
 }

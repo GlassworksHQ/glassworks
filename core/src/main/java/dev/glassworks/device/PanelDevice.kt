@@ -23,6 +23,8 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.PanelEvent
+import dev.glassworks.pane.PanelSignals
+import dev.glassworks.pane.VoiceMicrophone
 import dev.glassworks.pane.forEachPane
 import dev.glassworks.pane.stopAll
 import dev.glassworks.screen.ScreenHardware
@@ -92,6 +94,9 @@ class PanelDevice(
     )
 
     companion object {
+        /** Home Assistant's media player on the panel, by name among the panel's players ([PanelSignals]). */
+        const val SPEAKER_PLAYER = "speaker"
+
         /**
          * The MAC for a chip [serial]. The salt is the device's identity, not branding: a new one gives every panel a new
          * MAC and HA a new device, so it keeps the old app's name (#527).
@@ -212,11 +217,23 @@ class PanelDevice(
     private lateinit var coreEntities: List<ApiEntity>
     private val voicePlayer = ExoAudioPlayer(context, "voice", AudioAttributes.USAGE_ASSISTANT)
     private val mediaPlayer = ExoAudioPlayer(context, "media", AudioAttributes.USAGE_MEDIA)
+
+    /** Home Assistant's media player on the panel, for a shard ([PanelSignals]): it plays a URL, so no track text. */
+    private val speakerPlaying = PanelSignals.Player {
+        PanelSignals.Playing(when {
+            mediaPlayer.isPlaying -> PanelSignals.Playing.State.PLAYING
+            mediaPlayer.isPaused -> PanelSignals.Playing.State.PAUSED
+            else -> PanelSignals.Playing.State.IDLE
+        })
+    }
     private var chimePlayer: TtsPlayer? = null
     /** The master volume: Home Assistant's *Speaker* volume and mute set it, whichever panes are on. */
     private val volume = runtime.volume(ctx)
     /** The features that add entities and react to the panel (Sendspin, voice, timers, ...); built in [initEntities]. */
     @Volatile private var panes: List<Pane> = emptyList()
+
+    /** The shards that are on, run like panes: started after them, stopped before them. */
+    @Volatile private var shards: List<Pane> = emptyList()
     /**
      * App updates from GitHub Releases (docs/releasing.md); the "App update" entity. runCatching:
      * the update thread may still report while [stop] has already shut [exec] down.
@@ -263,9 +280,13 @@ class PanelDevice(
         screen.removeListener(screenListener)
         HaAuth.removeListener(authListener)
         Dashboards.removeListener(dashboardsListener)
-        // Panes first, while esphome-main still runs: the wall base's thread can still post to it.
+        // Shards first, then panes, while esphome-main still runs: the wall base's thread can still post to it.
+        val shardsGone = shards
+        runtime.extensions?.forget(shardsGone)
+        shards = emptyList()
+        val shardsInterrupted = shardsGone.stopAll()
         val gone = panes
-        val interrupted = gone.stopAll()
+        val interrupted = gone.stopAll() || shardsInterrupted
         panes = emptyList()
         // A newer device may have published its own already.
         if (runtime.panes === gone) runtime.panes = emptyList()
@@ -279,6 +300,7 @@ class PanelDevice(
         mdns.stop()
         synchronized(lifecycle) { server.also { server = null } }?.stop()
         updates.stop()
+        PanelSignals.removePlayer(SPEAKER_PLAYER, speakerPlaying)
         voicePlayer.release()
         mediaPlayer.release()
         chimePlayer?.release()
@@ -302,6 +324,7 @@ class PanelDevice(
         if (synchronized(lifecycle) { stopped }) return
         val mac = stableMac()
         val name = frame.nodeName(mac) ?: run { EspHomeLog.w("No ESPHome node name for MAC '$mac': the device isn't announced"); return }
+        frame.onNodeName(name)
         // HA keys its entry and entity unique ids by the MAC, so a new node name keeps both (docs/esphome.md#names).
         val id = DeviceIdentity(
             name = name,
@@ -319,7 +342,12 @@ class PanelDevice(
         if (!unlessStopped { initEntities(id); acquireLocks() }) return
         applyVolume()
         if (!unlessStopped { volume.onChange = volumeListener }) return
-        mediaPlayer.onStateChanged = { exec.execute { server?.publishStates() } }
+        mediaPlayer.onStateChanged = {
+            exec.execute { server?.publishStates() }
+            PanelSignals.playerChanged()
+        }
+        // Under the lifecycle lock: a stop that already ran never leaves it registered, released.
+        if (!unlessStopped { PanelSignals.addPlayer(SPEAKER_PLAYER, speakerPlaying) }) return
         voicePlayer.onStateChanged = {
             host?.onVoicePlaying?.invoke(voicePlayer.isPlaying)
             exec.execute { server?.publishStates() }
@@ -327,6 +355,11 @@ class PanelDevice(
 
         for ((pane, s) in switches) EspHomeLog.i("Pane $pane ${if (s.on) "on" else "off"}")
         panes.forEachPane("start") { pane -> unlessStopped { if (isOn(pane)) { pane.start(); started += pane.id } } }
+        // Shards after the panes, each guarded like one; their entities join the list once they've started.
+        if (shards.isNotEmpty()) {
+            shards.forEachPane("start") { shard -> unlessStopped { shard.start() } }
+            unlessStopped { rebuildEntities() }
+        }
         if (!unlessStopped { updates.start() }) return
         startServerWhenKeyed(SystemClock.elapsedRealtime())
         unlessStopped {
@@ -365,8 +398,12 @@ class PanelDevice(
         // A pane the frame lacks the hardware for (CantRun) isn't built: no entities, nothing started.
         val cantRun = runtime.paneDefinitions(ctx).filterIsInstance<CantRun>().map { it.id }.toSet()
         val host = Host(paneContext, cantRun).also { host = it }
-        panes = buildPanes(host).filter { it.id !in cantRun }
-        runtime.panes = panes
+        val devicePanes = buildPanes(host).filter { it.id !in cantRun }
+        panes = devicePanes
+        runtime.panes = devicePanes
+        shards = runtime.extensions?.panes(
+            paneContext, { this.identity }, devicePanes.firstNotNullOfOrNull { it as? VoiceMicrophone },
+        ).orEmpty()
         // The screen's entities the device can back (#476), from the facts its settings and the Manage page show;
         // every pane's on/off, also while the pane is off. Android gives the app its sensor list once, so this holds
         // until the app starts again.
@@ -385,8 +422,21 @@ class PanelDevice(
 
     // ------------------------------------------------------------------ dashboard select
 
-    private fun assemble(): List<ApiEntity> =
-        EntityRegistry(panes).assemble(coreEntities + listOfNotNull(dockedEntity.takeIf { hasDockedEntity() }) + dashboardSelect(dashboardRebuild.applied()))
+    private fun assemble(): List<ApiEntity> {
+        val own = EntityRegistry(panes).assemble(coreEntities + listOfNotNull(dockedEntity.takeIf { hasDockedEntity() }) + dashboardSelect(dashboardRebuild.applied()))
+        if (shards.isEmpty()) return own
+        // A shard's entities are in its own namespace (ShardEntities); one that still meets the panel's is left out,
+        // with that shard's other entities, so a shard can never take the panel's entity list down.
+        val taken = own.mapTo(HashSet()) { it.objectId }
+        val fromShards = shards.flatMap { shard ->
+            val list = shard.entities()
+            if (list.any { it.objectId in taken }) {
+                EspHomeLog.w("Shard ${shard.id.removePrefix("shard_")}'s entities clash with the panel's; left out")
+                emptyList()
+            } else list.also { l -> l.forEach { taken += it.objectId } }
+        }
+        return own + fromShards
+    }
 
     private fun hasDockedEntity() = Docked.hasEntity(frame.dock, prefs.dockSeen)
 
@@ -534,7 +584,10 @@ class PanelDevice(
         EspHomeLog.i(if (k == null) "API key removed in the panel settings" else "API key set in the panel settings (fingerprint ${NoiseKeys.fingerprint(k)})")
     }
 
-    private fun emit(event: PanelEvent) = panes.forEachPane("onEvent") { it.onEvent(event) }
+    private fun emit(event: PanelEvent) {
+        panes.forEachPane("onEvent") { it.onEvent(event) }
+        shards.forEachPane("onEvent") { it.onEvent(event) }
+    }
 
     /** esphome-main thread. */
     private fun onPrefChanged(key: String?) {
@@ -674,7 +727,16 @@ class PanelDevice(
         ),
         SelectEntity(
             "screen_mode", "Screen mode", "mdi:monitor-eye", options = listOf("presence", "always"),
-            get = { prefs.screenMode }, set = { prefs.screenMode = it },
+            get = { prefs.screenMode },
+            set = { mode ->
+                val changed = prefs.screenMode != mode
+                prefs.screenMode = mode
+                // Only a transition wakes the panel, and only a screen that is off, as the panel's own switch does: a
+                // screensaver stays up (#2929). Replaying "always" must respect a later screen-off.
+                if (changed && mode == "always") ui {
+                    if (prefs.screenMode == "always" && !screen.screenOn) screen.wake("screen mode")
+                }
+            },
         ),
         // On by default, with Max auto brightness: Home Assistant's night mode (the Panel night mode blueprint, #473) sets both.
         // A timeout above 0 puts the screen mode back to presence, as the panel's own "Turn off when idle" row does:
@@ -856,7 +918,7 @@ class PanelDevice(
         voicePlayer.setVolume(g)
         mediaPlayer.setVolume(g)
         synchronized(this) { chimePlayer }?.setVolume(g)
-        emit(PanelEvent.VolumeGain(g))
+        emit(PanelEvent.VolumeGain(g, if (volume.muted) 0f else volume.level))
     }
 
     /**

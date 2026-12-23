@@ -2,8 +2,10 @@
  "case": "more-info-activity-binary-sensor",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "1543d7c4a66bad122d2fb50da51f1bc5507d2f0b99f37f593b255c84b5def3f0",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "fce568303acf17629c9e8708bb656d39a91c6e027dd18e439e4bd2d82944c5d4",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -28,7 +30,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -152,6 +155,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 720,
+    "h": 250
+   },
    "text": "Today · November 12, 2026",
    "x": 24,
    "y": 323,
@@ -165,6 +174,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 720,
+    "h": 250
+   },
    "text": "Closed",
    "x": 60,
    "y": 353.69,
@@ -178,6 +193,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 720,
+    "h": 250
+   },
    "text": "9:30:00 AM",
    "x": 603.22,
    "y": 354.88,
@@ -191,6 +212,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 720,
+    "h": 250
+   },
    "text": "Open",
    "x": 60,
    "y": 393.69,
@@ -204,6 +231,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 720,
+    "h": 250
+   },
    "text": "9:28:00 AM",
    "x": 603.2,
    "y": 394.88,
@@ -217,6 +250,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 720,
+    "h": 250
+   },
    "text": "Closed",
    "x": 60,
    "y": 433.69,
@@ -230,6 +269,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 720,
+    "h": 250
+   },
    "text": "7:13:00 AM",
    "x": 603.22,
    "y": 434.88,
@@ -243,6 +288,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 720,
+    "h": 250
+   },
    "text": "Open",
    "x": 60,
    "y": 474.19,
@@ -256,6 +307,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 720,
+    "h": 250
+   },
    "text": "7:08:00 AM",
    "x": 603.2,
    "y": 475.38,
@@ -269,6 +326,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 720,
+    "h": 250
+   },
    "text": "Yesterday · November 11, 2026",
    "x": 24,
    "y": 521.39,
@@ -282,6 +345,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 720,
+    "h": 250
+   },
    "text": "Closed",
    "x": 60,
    "y": 552.08,
@@ -295,35 +364,15 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 720,
+    "h": 250
+   },
    "text": "9:18:00 PM",
    "x": 603.47,
    "y": 553.27,
-   "w": 60.53,
-   "h": 14,
-   "size": 12,
-   "weight": 400,
-   "color": "rgb(155, 155, 155)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Open",
-   "x": 60,
-   "y": 592.58,
-   "w": 32.63,
-   "h": 16,
-   "size": 14,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "9:08:00 PM",
-   "x": 603.47,
-   "y": 593.77,
    "w": 60.53,
    "h": 14,
    "size": 12,
@@ -389,6 +438,7 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
@@ -396,6 +446,58 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "binary_sensor.front_door_contact"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-front-door",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "binary_sensor.front_door_contact",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-binary_sensor-front_door_contact",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Contact",
+    "platform": "zha",
+    "translation_key": null,
+    "unique_id": "binary_sensor.front_door_contact",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "history/stream",

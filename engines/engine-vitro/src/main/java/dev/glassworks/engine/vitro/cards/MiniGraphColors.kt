@@ -24,13 +24,26 @@ internal class MiniGraphColors(
     /**
      * `computeColor(state, i)` (`main.js:670-693`): the entity's own `color`, else its threshold color for [state] (the
      * threshold below it, blended toward the one above), else its `line_color`.
+     * One the page can't make out, a variable no theme sets say, fills black there, as an SVG does without a `fill`.
      */
-    fun color(state: String?, i: Int): Int {
-        config.entities.getOrNull(i)?.color?.let { c -> resolve(c)?.let { return it } }
-        thresholdColor(jsNumber(state))?.let { return it }
-        val lc = config.lineColors
-        return (lc.getOrNull(i)?.let(resolve) ?: lc.firstOrNull()?.let(resolve)) ?: 0xFF000000.toInt()
+    fun of(state: String?, i: Int): Int = of(jsNumber(state), i)
+
+    /** [of] for a value on the graph. */
+    fun of(value: Double, i: Int): Int = (if (byThresholds(i)) thresholdColor(value) else fixed.getOrNull(i)) ?: BLACK
+
+    /** Whether the page can make out entity [i]'s color: a text of one it can't keeps its own, and a point has no outline. */
+    fun known(i: Int): Boolean = byThresholds(i) || fixed.getOrNull(i) != null
+
+    private fun byThresholds(i: Int) = config.thresholds.isNotEmpty() && config.entities.getOrNull(i)?.color == null
+
+    /** `entities[i].color || line_color[i] || line_color[0]`, resolved once, on whichever thread asks first: a graph asks for one a point. */
+    private val fixed: List<Int?> by lazy {
+        config.entities.mapIndexed { i, e ->
+            (e.color ?: config.lineColors.getOrNull(i)?.ifEmpty { null } ?: config.lineColors.firstOrNull())?.let(resolve)
+        }
     }
+    private val stops: List<Int?> by lazy { config.thresholds.map { resolve(it.color) } }
+    private val stopRgba: List<DoubleArray> by lazy { stops.map(::rgba) }
 
     /** The threshold part of `computeColor` for a numeric state (`Number(inState) || 0`). */
     fun thresholdColor(value: Double): Int? {
@@ -42,10 +55,10 @@ internal class MiniGraphColors(
         val c2 = if (index >= 1) th[index - 1] else null
         return if (c1 != null && c2 != null) {
             val factor = (c2.value - state) / (c2.value - c1.value)
-            interpolateRgb(rgba(c2.color), rgba(c1.color), factor)
+            interpolateRgb(stopRgba[index - 1], stopRgba[index], factor)
         } else {
             // `index ? last : first`: -1 (no threshold below the state) is truthy too.
-            resolve(if (index != 0) th.last().color else th[0].color)
+            if (index != 0) stops.last() else stops[0]
         }
     }
 
@@ -65,23 +78,25 @@ internal class MiniGraphColors(
             val prev = th.getOrNull(index - 1)
             if (stop.value > max && next != null) {
                 val factor = (max - next.value) / (stop.value - next.value)
-                color = interpolateRgb(rgba(next.color), rgba(stop.color), factor)
+                color = interpolateRgb(stopRgba[index + 1], stopRgba[index], factor)
             } else if (stop.value < min && prev != null) {
                 val factor = (prev.value - min) / (prev.value - stop.value)
-                color = interpolateRgb(rgba(prev.color), rgba(stop.color), factor)
+                color = interpolateRgb(stopRgba[index - 1], stopRgba[index], factor)
             }
             val offset = if (scale <= 0) 0.0 else (max - stop.value) * (100 / scale)
-            GradientStop(color ?: resolve(stop.color) ?: 0xFF000000.toInt(), offset)
+            GradientStop(color ?: stops[index] ?: BLACK, offset)
         }
     }
 
     /** d3-color's parse of a threshold color as its four channels (0–255, opacity 0–1); NaN where d3 has none. */
-    private fun rgba(css: String): DoubleArray {
-        val c = resolve(css) ?: return doubleArrayOf(Double.NaN, Double.NaN, Double.NaN, Double.NaN)
+    private fun rgba(color: Int?): DoubleArray {
+        val c = color ?: return doubleArrayOf(Double.NaN, Double.NaN, Double.NaN, Double.NaN)
         return doubleArrayOf(((c shr 16) and 0xFF).toDouble(), ((c shr 8) and 0xFF).toDouble(), (c and 0xFF).toDouble(), ((c ushr 24) and 0xFF) / 255.0)
     }
 
     companion object {
+        private const val BLACK = 0xFF000000.toInt()
+
         /**
          * d3-interpolate's `interpolateRgb(a, b)(t)` (gamma 1), formatted as d3-color's `rgb()` formats it: each
          * channel rounded and clamped, the opacity clamped (NaN is 1).
@@ -118,7 +133,7 @@ internal class MiniGraphColors(
         private val PREFIX = Regex("""^[+-]?(Infinity|(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)""")
 
         /**
-         * `computeState(inState)` (`main.js:726-763`) without a `state_map` or `value_factor`: the value rounded to
+         * `computeState(inState)` (`main.js:726-763`) of a number no `state_map` names, without a `value_factor`: the value rounded to
          * [decimals] (or to 2 places, shown with up to 3), as `Intl.NumberFormat(language)` writes it. A state that
          * isn't a number comes out as "NaN", as the card shows it.
          */

@@ -12,15 +12,23 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.VacuumCleanAreasView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardScope
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.ViewBuildTag
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroSession
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -60,6 +68,9 @@ class MoreInfoVacuumCleanAreasTest {
     private var entryAnswer: String? = null
     private var held: ((Boolean, Any?, JSONObject?) -> Unit)? = null
 
+    /** How Home Assistant answers `vacuum.clean_area`: it takes it. */
+    private var service: ((ServiceCallOutcome, JSONObject?) -> Unit) -> Unit = { it(ServiceCallOutcome.ACCEPTED, null) }
+
     @After fun forget() = HaDisplay.reset()
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -78,14 +89,15 @@ class MoreInfoVacuumCleanAreasTest {
             "supported_features" to features, "friendly_name" to "Robot",
             "fan_speed" to "standard", "fan_speed_list" to listOf("quiet", "standard"),
         )))
-        val ctx = VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        val session = VitroSession(
+            haBase = FakeHaServer.BASE, store = store,
             accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> calls += "$d.$s" to data },
+            callServiceWithError = { d, s, data, _, done -> calls += "$d.$s" to data; service(done) },
             callWs = { msg, done -> answer(msg, done) },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             haUser = { JSONObject().put("id", "u1").put("is_admin", admin) },
         )
+        val ctx = VitroCardContext(session, CardScope(context = activity, theme = ThemeResolver.resolve(ThemeCatalog(), true), build = ViewBuildTag(emptyList())))
         return MoreInfoSheet(ctx) {}.also {
             it.inFrontend = { _, view, _ -> handedOff += view }
             it.show(ID)
@@ -210,6 +222,64 @@ class MoreInfoVacuumCleanAreasTest {
         assertTrue("back, not close", all(s).any { shown(it) && it.contentDescription == "Back to info" })
     }
 
+    @Test
+    @Config(qualifiers = "w1080dp-h1280dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theTwoFloorDialogSnapsTheCardsAndFooterToGeckosEdges() {
+        val sheet = sheet().openAreas()
+        sheet.sizeTo(1620, 1920)
+        val areas = all(sheet).filterIsInstance<VacuumCleanAreasView>().single()
+        // GeckoView at 1.5x, two floors with one grid row each. The 1 CSS px borders occupy one device px.
+        val first = sheet.bounds(sheet.areaCard("Kitchen"))
+        val second = sheet.bounds(sheet.areaCard("Office"))
+        val footer = sheet.bounds(areas.footer)
+        assertEquals(listOf(228, 386, 453, 611, 683, 792),
+            listOf(first.top, first.bottom, second.top, second.bottom, footer.top, sheet.surface.bottom))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theEmptyStatesLinesAreGeckoViewsNormalLines() {
+        mapping = emptyList()
+        admin = true
+        val texts = all(sheet().openAreas()).filterIsInstance<TextView>()
+        val title = texts.single { it.text.toString() == "No areas mapped" }
+        val text = texts.single { it.text.startsWith("Map your vacuum") }
+        // #2908: HA's `<p>`s are on `line-height: normal` lines. At 2x GeckoView gives a 14 CSS px Roboto line 37 device px
+        // (HA's reference has the paragraph's two lines 18 CSS px apart), and the 16 px title its own normal line.
+        val fm = title.paint.fontMetrics
+        assertEquals(CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, title.textSize)[0].toInt(), measuredHeight(title, 420 * 2))
+        assertEquals(2, measuredHeight(text, 420 * 2).let { text.lineCount })
+        assertEquals(74, measuredHeight(text, 420 * 2))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theEmptyStateIs420CssPxOfTextInsideItsPadding() {
+        mapping = emptyList()
+        admin = true
+        val s = sheet().openAreas()
+        s.sizeTo(1280 * 2, 800 * 2)
+        val text = all(s).filterIsInstance<TextView>().single { it.text.startsWith("Map your vacuum") }
+        // `.empty { max-width: 420px; padding: 32px 16px }`, content-box: the text gets the whole 420 px (#2908).
+        assertEquals(420 * 2, text.width)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theEmptyStatesConfigureCogIs18Px() {
+        mapping = emptyList()
+        admin = true
+        val configure = all(sheet().openAreas()).filterIsInstance<HaButton>().single { shown(it) }
+        val cog = all(configure).filterIsInstance<MdiIconView>().single { shown(it) }
+        // `.empty ha-button { --mdc-icon-size: 18px }` (#2908): not ha-icon's 24 px.
+        val lp = cog.layoutParams
+        assertEquals(listOf(18 * 2, 18 * 2), listOf(lp.width, lp.height))
+    }
+
     private fun measuredHeight(view: View, width: Int): Int {
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
@@ -311,6 +381,72 @@ class MoreInfoVacuumCleanAreasTest {
         val s = sheet().openAreas()
         s.named("Configure area mapping").performClick()
         assertEquals(listOf("settings"), handedOff)
+    }
+
+    // #3657: `_startCleaning` waits for Home Assistant.
+
+    /** The clean-areas view with Office picked and "Start cleaning" tapped, Home Assistant's answer still to come. */
+    private fun starting(): Pair<MoreInfoSheet, (ServiceCallOutcome, JSONObject?) -> Unit> {
+        lateinit var answer: (ServiceCallOutcome, JSONObject?) -> Unit
+        service = { answer = it }
+        val s = sheet().openAreas()
+        s.areaCard("Office").performClick()
+        s.named("Start cleaning (1)").performClick()
+        idle()
+        return s to answer
+    }
+
+    @Test
+    fun startCleaningWaitsForTheAnswerAndSendsOnce() {
+        val (s, answer) = starting()
+        val start = s.named("Start cleaning (1)")
+        assertFalse("off while the call is on its way", start.isEnabled)
+        assertTrue("still open", "Kitchen" in s.texts())
+        start.performClick()
+        s.areaCard("Hall").performClick()
+        assertFalse("another pick doesn't turn it back on", s.named("Start cleaning (2)").isEnabled)
+        assertEquals(1, calls.size)
+        answer(ServiceCallOutcome.ACCEPTED, null)
+        idle()
+        assertTrue("back to the main view", "By area" in s.texts())
+    }
+
+    @Test
+    fun aRefusedStartKeepsTheViewOpenAndSaysWhy() {
+        val (s, answer) = starting()
+        answer(ServiceCallOutcome.REFUSED, JSONObject().put("code", "home_assistant_error").put("message", "The dustbin is full"))
+        idle()
+        assertTrue(s.texts().toString(), "The dustbin is full" in s.texts())
+        // `_error` takes the place of the areas and the footer, and a registry change doesn't bring them back.
+        HaDisplay.applyAreas(JSONArray("""[{"area_id": "office", "name": "Study", "floor_id": "first"}]"""))
+        store.putLocal(store[ID]!!.copy(state = "error"))
+        idle()
+        assertTrue("The dustbin is full" in s.texts())
+        assertFalse(s.texts().any { it == "Office" || it == "Study" || it == "By area" || it.startsWith("Start cleaning") })
+    }
+
+    @Test
+    fun aStartWhoseConnectionWasLostSaysSoToo() {
+        val (s, answer) = starting()
+        answer(ServiceCallOutcome.UNKNOWN, null)
+        idle()
+        assertTrue(s.texts().toString(), "Failed to start cleaning" in s.texts())
+    }
+
+    @Test
+    fun anAnswerAfterGoingBackClosesNothing() {
+        for (outcome in listOf(ServiceCallOutcome.ACCEPTED, ServiceCallOutcome.REFUSED)) {
+            val (s, answer) = starting()
+            s.named(HaText.ui("ui.dialogs.more_info_control.back_to_info")).performClick()
+            idle()
+            assertTrue("By area" in s.texts())
+            // The view opened again is another one: the first one's answer isn't its own.
+            s.openAreas()
+            answer(outcome, JSONObject().put("message", "Too late"))
+            idle()
+            assertTrue(s.texts().toString(), "Kitchen" in s.texts())
+            assertFalse("Too late" in s.texts())
+        }
     }
 
     @Test

@@ -134,6 +134,9 @@ KEEP_FOR = {"card:weather-forecast": {"forecast_type"}, "feature:numeric-input":
             # without `item_tap_action: toggle` a row tap opens HA's item dialog, which Vitro hands to HA's frontend
             "card:todo-list": {"item_tap_action"}, "card:shopping-list": {"item_tap_action"}}
 
+# A target HA draws with another's code and options, and Vitro too: its minimal config is swept, the options are the other's.
+SAME_CODE = {"card:gas-sankey": "card:water-sankey", "card:gas-flow-sankey": "card:water-flow-sankey"}
+
 LIGHT, SWITCH = ("light", "on-dimmed"), ("switch", "on")
 
 
@@ -192,7 +195,19 @@ def bases():
         "card:picture": "picture", "card:picture-entity": "picture-entity", "card:picture-glance": "picture-glance",
         "card:picture-elements": "picture-elements", "card:area": "area", "card:plant-status": "plant-status",
         "card:shortcut": "shortcut", "card:alert": "alert", "card:home-summary": "home-summary", "card:custom:auto-entities": "auto-entities",
-        "card:custom:layout-card": "layout-card",
+        "card:custom:layout-card": "layout-card", "card:energy-distribution": "energy-distribution-grid",
+        "card:energy-grid-neutrality-gauge": "energy-grid-neutrality-gauge",
+        "card:energy-self-sufficiency-gauge": "energy-self-sufficiency-gauge",
+        "card:energy-solar-consumed-gauge": "energy-solar-consumed-gauge",
+        "card:energy-carbon-consumed-gauge": "energy-carbon-consumed-gauge",
+        "card:energy-date-selection": "energy-date-selection", "card:energy-usage-graph": "energy-usage-graph",
+        "card:energy-solar-graph": "energy-solar-graph", "card:energy-gas-graph": "energy-gas-graph",
+        "card:energy-water-graph": "energy-water-graph-light", "card:energy-devices-graph": "energy-devices-graph",
+        "card:energy-devices-detail-graph": "energy-devices-detail-graph", "card:power-sources-graph": "power-sources-graph",
+        "card:energy-sources-table": "energy-sources-table", "card:energy-grid-balance": "energy-grid-balance",
+        "card:energy-sankey": "energy-sankey", "card:power-sankey": "power-sankey",
+        "card:water-sankey": "water-sankey", "card:gas-sankey": "gas-sankey",
+        "card:water-flow-sankey": "water-flow-sankey", "card:gas-flow-sankey": "gas-flow-sankey",
     }.items():
         card, fx, expect = hand(case_id)
         if target == "card:shopping-list":
@@ -222,6 +237,7 @@ def bases():
         "row:buttons": ({"type": "buttons", "entities": [E(*LIGHT), E(*SWITCH)]}, [LIGHT, SWITCH]),
         "row:conditional": ({"type": "conditional", "conditions": [{"entity": E(*SWITCH), "state": "on"}], "row": {"entity": E(*LIGHT)}}, [LIGHT, SWITCH]),
         "row:divider": ({"type": "divider"}, []),
+        "row:custom:slider-entity-row": ({"type": "custom:slider-entity-row", "entity": E(*LIGHT)}, [LIGHT]),
     }
     for target, (row, pairs) in rows.items():
         b[target] = mat({"type": "entities", "entities": [row]}, *pairs)
@@ -233,8 +249,16 @@ def bases():
         "feature:select-options": ({"type": "select-options"}, ("select", "option")),
         "feature:numeric-input": ({"type": "numeric-input", "style": "buttons"}, ("number", "value")),
         "feature:climate-hvac-modes": ({"type": "climate-hvac-modes"}, ("climate", "heat-cool")),
+        "feature:climate-fan-modes": ({"type": "climate-fan-modes"}, ("climate", "modes")),
+        "feature:climate-preset-modes": ({"type": "climate-preset-modes"}, ("climate", "modes")),
+        "feature:climate-swing-modes": ({"type": "climate-swing-modes"}, ("climate", "modes")),
+        "feature:climate-swing-horizontal-modes": ({"type": "climate-swing-horizontal-modes"}, ("climate", "modes")),
         "feature:target-temperature": ({"type": "target-temperature"}, ("climate", "heat")),
+        "feature:target-humidity": ({"type": "target-humidity"}, ("humidifier", "on")),
+        "feature:humidifier-toggle": ({"type": "humidifier-toggle"}, ("humidifier", "on")),
+        "feature:humidifier-modes": ({"type": "humidifier-modes"}, ("humidifier", "on")),
         "feature:cover-position": ({"type": "cover-position"}, ("cover", "open-position")),
+        "feature:cover-position-favorite": ({"type": "cover-position-favorite"}, ("cover", "open-position")),
         "feature:light-color": ({"type": "light-color"}, ("light", "on-color")),
         "feature:light-color-temp": ({"type": "light-color-temp"}, ("light", "on-ct")),
         "feature:alarm-modes": ({"type": "alarm-modes"}, ("alarm_control_panel", "disarmed")),
@@ -245,12 +269,37 @@ def bases():
     }
     for target, (feat, pair) in features.items():
         b[target] = mat({"type": "tile", "entity": E(*pair), "features": [feat]}, pair)
+    fan_fx = view_fixture("tile-fan-features")
+    for feat_type in ("fan-direction", "fan-oscillate", "fan-preset-modes"):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": "fan.bedroom_tower", "features": [{"type": feat_type}]},
+            copy.deepcopy(fan_fx),
+            {"fan.bedroom_tower": "on"},
+        )
+    cover_tilt_fx = view_fixture("tile-cover-tilt-features")
+    for feat_type in ("cover-tilt", "cover-tilt-position", "cover-tilt-favorite"):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": "cover.venetian_blinds", "features": [{"type": feat_type}]},
+            copy.deepcopy(cover_tilt_fx),
+            {"cover.venetian_blinds": "open"},
+        )
+    valve_fx = view_fixture("tile-valve-features")
+    for feat_type in ("valve-open-close", "valve-position", "valve-position-favorite"):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": "valve.garden_main", "features": [{"type": feat_type}]},
+            copy.deepcopy(valve_fx),
+            {"valve.garden_main": "open"},
+        )
     chips = {
         "chip:entity": ({"type": "entity", "entity": E(*LIGHT)}, [LIGHT]),
         "chip:template": ({"type": "template", "entity": E(*LIGHT), "content": "Reading"}, [LIGHT]),
         "chip:weather": ({"type": "weather", "entity": E("weather", "sunny")}, [("weather", "sunny")]),
         "chip:action": ({"type": "action"}, []),
         "chip:spacer": ({"type": "spacer"}, []),
+        "chip:light": ({"type": "light", "entity": E("light", "on-color")}, [("light", "on-color")]),
+        "chip:alarm-control-panel": ({"type": "alarm-control-panel", "entity": E("alarm_control_panel", "armed-away")}, [("alarm_control_panel", "armed-away")]),
+        "chip:back": ({"type": "back"}, []),
+        "chip:menu": ({"type": "menu"}, []),
     }
     for target, (chip, pairs) in chips.items():
         b[target] = mat({"type": "custom:mushroom-chips-card", "chips": [chip]}, *pairs)
@@ -324,6 +373,9 @@ FIELD_SAMPLES = {
     ("card:custom:bubble-card", "scrolling_effect"): False,
     ("card:custom:bubble-card", "use_accent_color"): True,
     ("card:custom:bubble-card", "force_icon"): True,
+    # components/slider: read with no literal to compare with (FIELD_CONTEXT makes the button a slider)
+    ("card:custom:bubble-card", "invert_slider_value"): True,
+    ("card:custom:bubble-card", "slider_fill_orientation"): "right",
     # hui-entity-filter-card.ts: the card the matching entities go to, over its `entities` base
     ("card:entity-filter", "card"): {"type": "glance"},
     # hui-image.ts: a picture per state and a CSS filter per state, keyed by the state of the card's `entity`
@@ -354,9 +406,14 @@ FIELD_SAMPLES = {
     # HA's tile features: the modes, controls and commands each shows instead of its defaults (the base climate has
     # off, heat, cool and heat_cool; the base player plays and supports every control; the base vacuum every command)
     ("feature:climate-hvac-modes", "hvac_modes"): ["heat", "off"],
+    ("feature:humidifier-modes", "modes"): ["eco"],
     ("feature:alarm-modes", "modes"): ["armed_home", "disarmed"],
     ("feature:media-player-playback", "controls"): ["media_play_pause", "media_stop", "volume_mute", "shuffle"],
     ("feature:vacuum-commands", "commands"): ["start_pause", "clean_spot", "locate"],
+    # hui-thermostat-card.ts: a feature its editor offers (the base climate has off and heat)
+    ("card:thermostat", "features"): [{"type": "climate-hvac-modes"}],
+    # hui-humidifier-card.ts: the feature HA's card picker adds to every new one
+    ("card:humidifier", "features"): [{"type": "humidifier-toggle"}],
     # hui-alarm-panel-card.ts: the buttons instead of the ones the entity supports
     ("card:alarm-panel", "states"): ["arm_away", "arm_night"],
     # hui-sensor-card.ts: the line graph's limits (the base reads about 1017 hPa; FIELD_CONTEXT draws the graph)
@@ -426,14 +483,18 @@ SUB_SAMPLES = {
     ("card:custom:layout-card", "layout", "reflow"): True,
     ("card:custom:layout-card", "layout", "rtl"): True,
     ("card:custom:layout-card", "layout", "width"): 200,
-    # the picture cards: an image given as a media selection ({media_content_id}) rather than a path; the base's own
-    # picture, so it draws as the base does, and the album for the dark theme's picture the base doesn't set
-    ("card:picture", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
-    ("card:picture-entity", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
-    ("card:picture-glance", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
-    ("card:picture-elements", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
+    # the picture cards: an image given as a media selection ({media_content_id}) rather than a path; use album.png so
+    # the rendered image differs from each card's favicon base and proves the object form is loaded (#3353)
+    ("card:picture", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
+    ("card:picture-entity", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
+    ("card:picture-glance", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
+    ("card:picture-elements", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
     ("card:picture-elements", "dark_mode_image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
 }
+
+# Two tiles with a colored `box-shadow` of their own.
+SHADOWED_TILES = [{"type": "tile", "entity": e, "card_mod": {"style": "ha-card { box-shadow: 0 0 6px 2px rgba(255,120,0,0.6); }"}}
+                  for e in (E("light", "on-dimmed"), E("switch", "on"))]
 
 # Other fields an arm's path needs besides its own, by (target, field, key) (key None for the whole field): `"unset"`
 # drops one. A field of its own here is the base its key joins instead of the base config's value.
@@ -456,20 +517,35 @@ FIELD_WITH = {
     ("card:logbook", "target", None): {"entities": "unset"},
     ("card:logbook", "target", "entity_id"): {"entities": "unset"},
     ("card:entity-filter", "conditions", None): {"state_filter": "unset"},
+    # stack-in-card.ts _updateStyle: a kept box-shadow is the cards' own, and HA's default theme has none
+    ("card:custom:stack-in-card", "keep", "box_shadow"): {"cards": SHADOWED_TILES},
     # hui-area-card.ts: exclude_entities is read only for the alert and sensor classes asked for, so it leaves out the
     # area's motion sensor (FIELD_ENTITIES) from the motion alert the alert_classes case draws
     ("card:area", "exclude_entities", None): {"alert_classes": ["motion"]},
 }
 
+BUBBLE_SLIDER = {"button_type": "slider", "show_state": True}
+
 # Other fields every arm of a field is drawn with, by (target, field), where the field changes the drawing only in their
 # presence: its arm left out, drawn with them too, is then the case its other arms compare with (unchanged_drawings).
 FIELD_CONTEXT = {
+    # entity-chip.ts only displays the configured name when computeInfoDisplay selects it (#2389).
+    ("chip:entity", "name"): {"content_info": "name"},
+    ("chip:light", "name"): {"content_info": "name"},
+    ("chip:alarm-control-panel", "name"): {"content_info": "name"},
     # state-content.js legacyStateContent: show_attribute shows `attribute`, and nothing without one
     ("card:custom:bubble-card", "show_attribute"): {"attribute": "brightness"},
-    # text-scrolling.js: scrolling_effect only changes a name too long for its line (scrolls, or wraps to two lines)
-    ("card:custom:bubble-card", "scrolling_effect"): {"name": f"Ceiling Light Over The Desk In The {matrix.LONG_ROOM}"},
+    # text-scrolling.js: the same name must overflow even on the widest device card to exercise both layouts.
+    ("card:custom:bubble-card", "scrolling_effect"): {
+        "name": f"Ceiling Light Over The Desk In The {matrix.LONG_ROOM} Between The Bookshelves And The East Window",
+    },
     # icon.js getImage: force_icon draws the icon instead of the entity's picture, and the base light has none
     ("card:custom:bubble-card", "force_icon"): {"entity": E("person", "picture")},
+    # components/slider: only a slider reads these, on a light that has a color and a white, or on a cover
+    **{("card:custom:bubble-card", f): dict(BUBBLE_SLIDER, entity=E("light", "on-color")) for f in (
+        "allow_light_slider_to_0", "hue_force_saturation", "invert_slider_value", "light_slider_type", "light_transition_time", "max_value",
+        "min_value", "slider_fill_orientation", "slider_value_position", "step", "tap_to_slide")},
+    ("card:custom:bubble-card", "cover_slider_type"): dict(BUBBLE_SLIDER, entity=E("cover", "open-position")),
     # hui-sensor-card.ts: limits are read only for `graph: line`
     ("card:sensor", "limits"): {"graph": "line"},
     # hui-image.ts: the state keys are the card's `entity`'s state (FIELD_SAMPLES)
@@ -523,7 +599,7 @@ BEHAVIOR_FIELDS = {
     ("card:custom:bubble-card", "button_action"),
 }
 
-# A chip that draws, next to a chip that draws nothing (an entity or weather chip with no entity), so the chips card has
+# A chip that draws, next to a chip that draws nothing (a chip of an entity with no entity), so the chips card has
 # something to compare: the case checks that the empty chip leaves no trace.
 CHIP_NEIGHBOR = {"type": "action"}
 
@@ -597,7 +673,19 @@ BEHAVIOR = re.compile(r"(^|_)(tap|hold|double_tap)_action$")
 # Android's org.json, as the text "null" (`optString`). So each string field Vitro claims gets one more arm, `null`
 # (`s-<target>-<field>-null`), and HA's drawing of it is the spec. The targets it runs on, by glob: the families whose
 # references have been captured so far. Widen it a family at a time (each new case needs its HA reference).
-NULL_AXIS = ("card:tile", "card:entity", "card:button", "card:heading", "row:*")
+NULL_AXIS = (
+    "card:tile", "card:entity", "card:button", "card:heading", "row:*",
+    "card:custom:mushroom-*", "chip:*",
+    "card:clock", "card:date",
+    "card:custom:mini-media-player",
+    "card:light", "card:thermostat", "card:humidifier", "card:alarm-panel", "card:media-control",
+    "card:weather-forecast", "card:gauge", "card:sensor", "card:plant-status", "card:entity-button",
+    "card:alert", "card:empty-state", "card:home-summary", "card:shortcut",
+    "card:picture", "card:picture-elements", "card:picture-entity", "card:picture-glance",
+    "card:shopping-list",
+    "card:entities", "card:glance", "card:toggle-group", "card:grid", "card:history-graph", "card:logbook",
+    "card:calendar", "card:todo-list", "card:statistic", "card:statistics-graph",
+)
 NULL_ARM = {"value": None, "from": ["#1866: a YAML key left empty reaches the card as JSON null"]}
 
 
@@ -608,8 +696,8 @@ def null_arm(target, field, spec, claimed):
 
 # Cases whose HA render the capture couldn't take, by id, with why: their arms have no case.
 UNCAPTURED = {
-    "s-shopping-list-entity-unset": "HA's shopping-list card without an entity showed no card within the capture's wait",
     "s-bubble-card_type-pop-up": "a Bubble Card pop-up draws nothing until it opens",
+    "s-layout-layout_type-unset": "HA 2026.11 and later draw it blank, and Vitro draws HA 2026.10's masonry columns (#3369)",
 }
 
 
@@ -630,10 +718,20 @@ def join_fixture(fx, expect, pairs, area=None):
     return cfx, dict(expect or {}, **{e: sfx["states"][e]["state"] for e in eids})
 
 
+def read_by_other_bubble_card(target, card, spec):
+    """The Bubble Card types that alone read a field ("pop-up"), or None when the base's own type or shared code reads it
+    too. `custom:bubble-card` is one element for all of them, each `card_type` with its files in src/cards/<type>, so such
+    a field changes nothing on the base. The open pop-up is drawn by the device run's `bubble-pop-up-*` cases."""
+    if target != "card:custom:bubble-card":
+        return None
+    types = {m.group(1) if (m := re.match(r"src/cards/([\w-]+)/", r)) else None for r in spec.get("reads") or [None]}
+    return None if None in types or card.get("card_type") in types else " and ".join(sorted(types))
+
+
 def draws_nothing(target, card):
     """A config HA (and Vitro) draws as nothing at all, so the capture has no card to crop: a chips card with no
     chips, a mod-card without `card:` (empty transparent `<ha-card modcard>`), or a chip whose one chip is a spacer or
-    an entity or weather chip with no entity (Mushroom renders no chip). Found by the capture of 2026-11-28."""
+    an entity, weather, light or alarm chip with no entity (Mushroom renders no chip). Found by the capture of 2026-11-28."""
     if target == "card:custom:mushroom-chips-card":
         return not card.get("chips")
     if target == "card:custom:mod-card":
@@ -644,7 +742,8 @@ def draws_nothing(target, card):
 
 
 def chip_draws_nothing(chip):
-    return chip.get("type") == "spacer" or (chip.get("type") in ("entity", "weather") and not chip.get("entity"))
+    return chip.get("type") == "spacer" or (
+        chip.get("type") in ("entity", "weather", "light", "alarm-control-panel") and not chip.get("entity"))
 
 
 def plan(native=None):
@@ -674,6 +773,13 @@ def plan(native=None):
         if expect:
             case["expect"] = expect
         case["card"] = card
+        # On a cold load HA's lazy upgrade clears the list picked by the first render (#2431).
+        # Visit the explicit list first. Keep the state it will pick in the measured case's replay.
+        if target == "card:shopping-list" and card.get("entity") is None:
+            explicit = base[target][0]
+            entity = explicit["entity"]
+            case["warmup_card"] = explicit
+            case["expect"] = {entity: fx["states"][entity]["state"]}
         case["fixture"] = fx
         cases[cid] = case
         by_config[key] = cid
@@ -699,11 +805,27 @@ def plan(native=None):
                     arms.append({"target": target, "field": f, "arm": a["value"], "claimed": f in claimed, "skip": "HA draws nothing for its minimal config: no card to compare"})
             continue
         base_case[target] = add(target, f"{target}: minimal config (branch sweep)", card, fx, expect, [{"field": None, "arm": "base"}])
+        if target in SAME_CODE:
+            for f, spec in sorted(fields.items()):
+                for a in spec["arms"]:
+                    arms.append({"target": target, "field": f, "arm": a["value"], "claimed": f in claimed, "skip": f"covered by {SAME_CODE[target]}'s: one class in HA and one in Vitro"})
+            continue
         for f, spec in sorted(fields.items()):
-            for a in spec["arms"] + ([NULL_ARM] if null_arm(target, f, spec, claimed) else []):
+            values = list(spec["arms"])
+            # Mushroom defaults content_info with ??, but its enum omits the empty string that hides the label.
+            if (target, f) == ("chip:entity", "content_info") and not any(a["value"] == "" for a in values):
+                values.append({"value": "", "from": ["#2389: entity-chip.ts computeInfoDisplay"]})
+            if null_arm(target, f, spec, claimed):
+                values.append(NULL_ARM)
+            for a in values:
                 rec = {"target": target, "field": f, "arm": a["value"], "claimed": f in claimed}
                 if BEHAVIOR.search(f) or spec["kind"] == "action" or ((target, f) in BEHAVIOR_FIELDS and a["value"] != "$unset"):
                     rec["skip"] = "behavior: changes what a tap does, not the drawing"
+                    arms.append(rec)
+                    continue
+                other = read_by_other_bubble_card(target, card, spec)
+                if other:
+                    rec["skip"] = f"only Bubble's {other} reads it, and the base is a {card['card_type']}: it would draw the base"
                     arms.append(rec)
                     continue
                 obj = inner(target, card)
@@ -771,6 +893,11 @@ def plan(native=None):
                     cfx.setdefault("display", {}).setdefault("entities", []).append(copy.deepcopy(reg))
                     if not str(st["state"]).startswith("@"):
                         cexpect = dict(cexpect, **{eid: st["state"]})
+                # Mushroom's default name comes from the device and entity registry. The matrix light's
+                # friendly_name is identical, so leave it out to distinguish the two paths (#2389).
+                if target == "chip:entity" and o.get("content_info") == "name" and o.get("name") is None:
+                    cfx = copy.deepcopy(cfx)
+                    cfx["states"][o["entity"]]["attributes"].pop("friendly_name", None)
                 # an arm on one key of an object is named by that key, not by the base's keys it joined
                 label = {k: value[k] for k in a["value"]} if isinstance(a["value"], dict) and isinstance(value, dict) else value
                 title = f"{target}: {f} = {'left out' if value == 'unset' else json.dumps(value, ensure_ascii=False)}"
@@ -825,7 +952,7 @@ def on_disk():
 
 def same_inputs(old, new):
     """Whether a committed case draws from the same inputs as a new one: its route can be kept."""
-    keys = ("card", "view_config", "fixture", "dark", "theme")
+    keys = ("card", "view_config", "fixture", "dark", "theme", "theme_vars")
     return all(old.get(k) == new.get(k) for k in keys)
 
 

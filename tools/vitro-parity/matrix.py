@@ -127,6 +127,15 @@ DOMAINS = {
                             "current_temperature": 17.5, "temperature": None, "hvac_action": "off", "supported_features": 385}, "-6h"),
             "unavailable": ("unavailable", {"hvac_modes": ["off", "heat"], "min_temp": 7, "max_temp": 30, "restored": True,
                                             "supported_features": 385}, "-20m"),
+            # Fan, preset and swing modes (#3342): ClimateEntityFeature TARGET_TEMPERATURE, FAN_MODE, PRESET_MODE,
+            # SWING_MODE, TURN_OFF, TURN_ON and SWING_HORIZONTAL_MODE.
+            "modes": ("cool", {"hvac_modes": ["off", "heat", "cool"], "min_temp": 7, "max_temp": 30, "target_temp_step": 0.5,
+                               "current_temperature": 24.5, "temperature": 22, "hvac_action": "cooling",
+                               "fan_modes": ["auto", "low", "medium", "high"], "fan_mode": "low",
+                               "preset_modes": ["none", "eco", "away", "boost"], "preset_mode": "eco",
+                               "swing_modes": ["off", "on", "vertical", "horizontal", "both"], "swing_mode": "vertical",
+                               "swing_horizontal_modes": ["off", "on"], "swing_horizontal_mode": "on",
+                               "supported_features": 953}, "-2h"),
         },
     },
     "humidifier": {
@@ -353,6 +362,21 @@ SINGLE = [
      pick("light", "on-dimmed", "on-color", "off")),
     ("mushroom-light-vertical", lambda e: {"type": "custom:mushroom-light-card", "entity": e, "layout": "vertical", "use_light_color": True},
      pick("light", "on-color", "off")),
+    # The appearance options with the slider and without it (#3364): each part hidden, and the vertical card's slider.
+    ("mushroom-light-vertical-controls", lambda e: dict({"type": "custom:mushroom-light-card", "entity": e, "layout": "vertical"}, **MUSH_LIGHT),
+     pick("light", "on-dimmed", "on-color", "off", "unavailable")),
+    ("mushroom-light-vertical-no-icon", lambda e: dict({"type": "custom:mushroom-light-card", "entity": e, "layout": "vertical", "hide_icon": True}, **MUSH_LIGHT),
+     pick("light", "on-dimmed")),
+    ("mushroom-light-no-icon", lambda e: dict({"type": "custom:mushroom-light-card", "entity": e, "hide_icon": True}, **MUSH_LIGHT),
+     pick("light", "on-dimmed", "unavailable")),
+    ("mushroom-light-plain-no-icon", lambda e: {"type": "custom:mushroom-light-card", "entity": e, "hide_icon": True}, pick("light", "on-dimmed")),
+    ("mushroom-light-plain-no-name", lambda e: {"type": "custom:mushroom-light-card", "entity": e, "hide_name": True}, pick("light", "on-color", "off")),
+    ("mushroom-light-plain-vertical-no-name", lambda e: {"type": "custom:mushroom-light-card", "entity": e, "layout": "vertical", "hide_name": True},
+     pick("light", "on-dimmed")),
+    ("mushroom-light-icon-only", lambda e: {"type": "custom:mushroom-light-card", "entity": e, "hide_name": True, "hide_state": True},
+     pick("light", "on-color")),
+    ("mushroom-light-slider-only", lambda e: dict({"type": "custom:mushroom-light-card", "entity": e, "hide_name": True, "hide_state": True, "hide_icon": True}, **MUSH_LIGHT),
+     pick("light", "on-dimmed")),
     ("mushroom-fan-horizontal", lambda e: {"type": "custom:mushroom-fan-card", "entity": e, "layout": "horizontal",
                                            "show_percentage_control": True}, pick("fan", "on-speed", "off")),
     ("mushroom-cover-horizontal", lambda e: {"type": "custom:mushroom-cover-card", "entity": e, "layout": "horizontal",
@@ -370,6 +394,10 @@ SINGLE = [
                                   "states": ["armed_home", "armed_away"]},
      pick("alarm_control_panel", "disarmed", "armed-away", "arming", "triggered", "unavailable")),
     ("mushroom-vacuum", lambda e: {"type": "custom:mushroom-vacuum-card", "entity": e, "commands": ["start_pause", "return_home"]},
+     every("vacuum")),
+    # Every command, listed backwards: Mushroom draws its own order, and only what the vacuum supports (#3393).
+    ("mushroom-vacuum-commands", lambda e: {"type": "custom:mushroom-vacuum-card", "entity": e,
+                                            "commands": ["return_home", "locate", "clean_spot", "stop", "start_pause", "on_off"]},
      every("vacuum")),
     ("mushroom-number", lambda e: {"type": "custom:mushroom-number-card", "entity": e}, every("number")),
     ("mushroom-select", lambda e: {"type": "custom:mushroom-select-card", "entity": e}, every("select")),
@@ -401,8 +429,8 @@ SINGLE = [
      pick("sensor", "long-name")),
 ]
 
-# Chips: one chip per case, each chip type Vitro draws natively (entity, weather, action, spacer, template,
-# conditional). Light, back, menu and alarm-control-panel chips send the card to an island (native-options-cases.json).
+# Chips: one chip per case, each chip type Vitro draws natively (entity, weather, light, alarm-control-panel, back, menu,
+# action, spacer, template, conditional).
 CHIP_ENTITY = (pick("person", "home", "away", "zone", "picture") + pick("light", "on-color", "on-dimmed", "off")
                + pick("switch", "on", "off") + pick("binary_sensor", "door-open", "door-closed")
                + pick("sensor", "temperature", "unavailable", "no-unit") + pick("lock", "locked", "unlocked")
@@ -418,6 +446,17 @@ def chip_cases():
     for variant in ("sunny", "rainy", "clear-night", "unavailable"):
         out.append((f"mushroom-chip-weather-{variant}", [("weather", variant)],
                     lambda e: [{"type": "weather", "entity": e[0], "show_conditions": True, "show_temperature": True}]))
+    for variant in ("on-color", "on-dimmed", "off", "unavailable"):
+        out.append((f"mushroom-chip-light-{variant}", [("light", variant)],
+                    lambda e: [{"type": "light", "entity": e[0], "use_light_color": True}]))
+    for variant in ("disarmed", "armed-away", "arming", "triggered", "unavailable"):
+        out.append((f"mushroom-chip-alarm-{variant}", [("alarm_control_panel", variant)],
+                    lambda e: [{"type": "alarm-control-panel", "entity": e[0]}]))
+    # #3337's own example: a back and a menu chip, and an alarm chip shown while the alarm is armed.
+    out.append(("mushroom-chip-page", pick("alarm_control_panel", "armed-away"),
+                lambda e: [{"type": "back"}, {"type": "menu"},
+                           {"type": "conditional", "conditions": [{"entity": e[0], "state": "armed_away"}],
+                            "chip": {"type": "alarm-control-panel", "entity": e[0]}}]))
     out.append(("mushroom-chip-action", [], lambda e: [{"type": "action", "icon": "mdi:home-assistant", "icon_color": "blue"}]))
     out.append(("mushroom-chip-spacer", pick("person", "home") + pick("sensor", "temperature"),
                 lambda e: [{"type": "entity", "entity": e[0]}, {"type": "spacer"}, {"type": "entity", "entity": e[1]}]))

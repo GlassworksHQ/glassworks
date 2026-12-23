@@ -159,31 +159,88 @@ internal object GeckoTextCut {
      * characters in their original logical order, with the marker in the RTL paragraph.
      * If none has ink, Gecko clips the original line without a marker.
      */
-    fun rtlPrefix(text: CharSequence, paint: Paint, box: Float, density: Float): String {
+    fun rtlPrefix(text: CharSequence, paint: Paint, box: Float, density: Float): String = visualPrefix(text, paint, box, density, rtl = true)
+
+    /**
+     * [rtlPrefix]'s mirror for a left-to-right line that holds right-to-left text (#3045). Gecko's ellipsis hides what
+     * sits at the line's end edge, its right, so it keeps the clusters that fit from the visual left: for a Hebrew name
+     * in a left-to-right page, its last letters ("…ורת המטבח" of "מנורת המטבח" is drawn "ורת המטבח…"). They come back in
+     * logical order, for a left-to-right paragraph to lay out before the "…"; "" when none with ink fits.
+     */
+    fun ltrPrefix(text: CharSequence, paint: Paint, box: Float, density: Float): String = visualPrefix(text, paint, box, density, rtl = false)
+
+    /**
+     * How a left-to-right line with right-to-left text that doesn't fit [box] px is cut (#3045): the [Cut] keep and the
+     * clusters [ltrPrefix] keeps before the "…". [logicalKeep] is the cut made from the logical start ([NativeCut.keep]),
+     * and [bareKeep] the keep for a line none of which fits.
+     */
+    fun ltrCut(text: CharSequence, paint: Paint, box: Float, density: Float, logicalKeep: Int, bareKeep: Int): Pair<Int, String?> {
         val au = appUnitsPerDevPx(density)
-        val widths = cachedAdvances(text, paint, au)
-        val bidi = Bidi(text.toString(), Bidi.DIRECTION_RIGHT_TO_LEFT)
+        return ltrCut(text, cachedAdvances(text, paint, au), toAppUnits(box, au) - markerWidth(paint, au), logicalKeep, bareKeep)
+    }
+
+    /**
+     * [ltrCut] on advances already in app units ([widths], one per char of [text]) and the [room] the marker leaves.
+     * Whether a "…" shows is the visual start's call: when no cluster with ink fits from the left, Gecko clips the line
+     * bare ([bareKeep]), however narrow the logical first letter (#3035 review).
+     */
+    internal fun ltrCut(text: CharSequence, widths: IntArray, room: Long, logicalKeep: Int, bareKeep: Int): Pair<Int, String?> {
+        // A line that fits whole isn't cut.
+        if (logicalKeep == WHOLE) return WHOLE to null
+        val prefix = visualPrefix(text, widths, room, rtl = false)
+        return if (prefix.isNotEmpty()) 0 to prefix else bareKeep to null
+    }
+
+    private fun visualPrefix(text: CharSequence, paint: Paint, box: Float, density: Float, rtl: Boolean): String {
+        val au = appUnitsPerDevPx(density)
+        return visualPrefix(text, cachedAdvances(text, paint, au), toAppUnits(box, au) - markerWidth(paint, au), rtl)
+    }
+
+    /**
+     * [rtlPrefix] and [ltrPrefix] on advances already in app units ([widths], one per char of [text]) and the [room] the
+     * marker leaves, in a right-to-left ([rtl]) or left-to-right paragraph: whole clusters from the paragraph's visual
+     * start, in their logical order.
+     */
+    internal fun visualPrefix(text: CharSequence, widths: IntArray, room: Long, rtl: Boolean): String {
+        val bidi = Bidi(text.toString(), if (rtl) Bidi.DIRECTION_RIGHT_TO_LEFT else Bidi.DIRECTION_LEFT_TO_RIGHT)
         val clusters = widths.indices.filter { it == 0 || widths[it] != 0 || text[it].isWhitespace() }
         val order = Array(clusters.size) { it }
         val levels = ByteArray(order.size) { bidi.getLevelAt(clusters[it]).toByte() }
         Bidi.reorderVisually(levels, 0, order, 0, order.size)
-        var room = toAppUnits(box, au) - markerWidth(paint, au)
+        var left = room
         val kept = BooleanArray(order.size)
-        for (visual in order.indices.reversed()) {
+        for (visual in if (rtl) order.indices.reversed() else order.indices) {
             val index = order[visual]
-            room -= widths[clusters[index]]
-            if (room < 0) break
+            left -= widths[clusters[index]]
+            if (left < 0) break
             kept[index] = true
         }
-        if (clusters.indices.none { kept[it] && !text[clusters[it]].isWhitespace() }) return ""
+        if (clusters.indices.none { kept[it] && inks(text[clusters[it]]) }) return ""
+        // The level of the paragraph's other direction: a run of it the cut starts in keeps that direction.
+        val other = if (rtl) 0 else 1
         return buildString {
             for (i in clusters.indices) if (kept[i]) {
-                // Preserve the direction of the remaining suffix, even if the cut
-                // removed its last strong letter ("Turbo 2" becomes " 2").
-                if (i > 0 && !kept[i - 1] && levels[i].toInt() % 2 == 0) append('\u200e')
+                // Preserve the direction of the remaining piece, even if the cut removed its strong letter on the
+                // cut side ("Turbo 2" becomes " 2" in a right-to-left menu).
+                if (i > 0 && !kept[i - 1] && levels[i].toInt() % 2 == other) append(if (rtl) '\u200e' else '\u200f')
                 append(text, clusters[i], clusters.getOrNull(i + 1) ?: text.length)
             }
         }
+    }
+
+    /** Whether [c] shows: not a space, nor a zero-width format character (a direction mark), which fit but show nothing. */
+    private fun inks(c: Char): Boolean = !c.isWhitespace() && Character.getType(c) != Character.FORMAT.toInt()
+
+    /** Whether [text] holds a right-to-left letter (Hebrew, Arabic and the like, Adlam's outside the BMP too). */
+    fun hasRtl(text: CharSequence): Boolean {
+        var i = 0
+        while (i < text.length) {
+            val cp = Character.codePointAt(text, i)
+            val d = Character.getDirectionality(cp)
+            if (d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) return true
+            i += Character.charCount(cp)
+        }
+        return false
     }
 
     /** [keep] on advances already in app units ([adv], one per char of [text]), the box and the marker too. */
@@ -250,23 +307,29 @@ internal object GeckoTextCut {
         override fun initialValue() = TextPaint()
     }
 
+    private data class FaceKey(
+        val typeface: Typeface?, val elegant: Boolean, val features: String?, val variations: String?,
+    )
+
     /**
      * Everything about a paint that moves its glyphs' advances, with the density's app units and the text: what
      * [markerWidth] and [cachedAdvances] keep their answers by. Colors, shaders and the like don't count.
      */
     private data class MeasureKey(
-        val text: String, val typeface: Typeface?, val textSize: Float, val letterSpacing: Float, val features: String?,
-        val scaleX: Float, val flags: Int, val hinting: Int, val locales: String, val variations: String?,
-        val wordSpacing: Float, val au: Int,
+        val text: String, val face: FaceKey, val textSize: Float, val letterSpacing: Float,
+        val scaleX: Float, val flags: Int, val hinting: Int, val locales: String, val wordSpacing: Float, val au: Int,
     ) {
         companion object {
-            fun of(p: Paint, au: Int, text: String) = MeasureKey(
-                text, p.typeface, p.textSize, p.letterSpacing, p.fontFeatureSettings, p.textScaleX, p.flags, p.hinting,
-                if (Platform.hasLocaleList) Api24.locales(p) else p.textLocale.toString(),
-                if (Platform.hasPaintFontVariations) Api26.variations(p) else null,
-                if (Platform.hasPaintWordSpacing) Api29.wordSpacing(p) else 0f,
-                au,
-            )
+            fun of(p: Paint, au: Int, text: String): MeasureKey {
+                val variations = if (Platform.hasPaintFontVariations) Api26.variations(p) else null
+                val face = FaceKey(p.typeface, p.isElegantTextHeight, p.fontFeatureSettings, variations)
+                return MeasureKey(
+                    text, face, p.textSize, p.letterSpacing, p.textScaleX, p.flags, p.hinting,
+                    if (Platform.hasLocaleList) Api24.locales(p) else p.textLocale.toString(),
+                    if (Platform.hasPaintWordSpacing) Api29.wordSpacing(p) else 0f,
+                    au,
+                )
+            }
         }
     }
 

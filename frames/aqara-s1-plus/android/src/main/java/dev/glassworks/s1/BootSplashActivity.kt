@@ -16,12 +16,15 @@ import android.os.UserManager
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.screen.ScreenRotation
 import dev.glassworks.setup.Backdrop
 import dev.glassworks.setup.LoadingOverlay
 import sh.edm.s1kiosk.MainActivity
+
+private val T = Catalog("s1")
 
 /**
  * Our look from the boot animation to the kiosk. Until the user is unlocked after a boot (no PIN, so
@@ -70,7 +73,7 @@ class BootSplashActivity : Activity() {
             Platform.hardware == AqaraS1Plus.HARDWARE &&
                 (rotation == ScreenRotation.DEFAULT || rotation == ScreenRotation.LANDSCAPE)
         }
-        setContentView(LoadingOverlay(this, bootRest).apply { show(LoadingOverlay.State.Connecting("Starting up", "", host = false)) })
+        setContentView(LoadingOverlay(this, bootRest).apply { show(LoadingOverlay.State.Connecting(T("s1.boot.starting"), "", host = false)) })
         hideSystemUi()
         receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) { advance() }

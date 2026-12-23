@@ -8,7 +8,6 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
@@ -42,7 +41,8 @@ import java.util.concurrent.TimeUnit
  * at one whole device px, so its content box, which clips the name and where the text starts, sits half a device px
  * left of the name's box. Measured on the emulator (2026-12-02, m-bubble-state-light-off at w150): the name's box is 60 to
  * 134 CSS px of the card, the scroll port 59.67 to 133.67, and the "d" of "Kitchen Pendant" has its middle 74.016 CSS px
- * from the text's start (133.683), just out: HA's page reads "Kitchen Pen", and Vitro read "Kitchen Pend".
+ * from the text's start (133.683), just out. Android places the glyphs (#3079): its "d" sits 0.06 device px left of
+ * Gecko's, which a flip at 1x doesn't show.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -109,17 +109,63 @@ class BubbleMarqueeTest {
         // Its text from half a device px further left, cut half a device px short of the box's right edge.
         assertEquals(-0.5f, line.textShiftPx, 0f)
         assertEquals(110.5f, line.clipRightPx!!, 0f)
-        // The glyphs where Gecko places them: Gecko's advances put the "d" (chars 11 to 12) with its middle 111.025
-        // device px from the text's start, as HA's page measured it (111.024); Android's own layout put it at 110.963,
-        // inside the edge at 111.0. Drawn from -0.5, its middle is past the port's edge at 110.5, the "n" before it inside.
-        fun mid(i: Int) = (line.drawnX(i)!! + line.drawnX(i + 1)!!) / 2f
-        assertEquals(-0.5f, line.drawnX(0)!!, 0f)
-        assertEquals(111.025f - 0.5f, mid(11), 0.01f)
-        assertTrue("the d is cut: ${mid(11)}", mid(11) > line.clipRightPx!!)
-        assertTrue("the n shows: ${mid(10)}", mid(10) < line.clipRightPx!!)
-        // Android's own advances would have kept it.
+        // Each char where the marquee draws it: Android's own layout, from the port's start.
         val l = line.layout
-        assertTrue((l.getPrimaryHorizontal(11) + l.getPrimaryHorizontal(12)) / 2f + line.textShiftPx < line.clipRightPx!!)
+        assertEquals(-0.5f, line.drawnX(0)!!, 0f)
+        for (i in 0..11) assertEquals("char $i", l.getPrimaryHorizontal(i) - 0.5f, line.drawnX(i)!!, 0.01f)
+    }
+
+    @Test
+    fun aRightToLeftNameReadsFromTheRight() {
+        val name = "\u05DE\u05E0\u05D5\u05E8\u05D4 \u05DE\u05E2\u05DC \u05D4\u05E9\u05D5\u05DC\u05D7\u05DF \u05D1\u05DE\u05D8\u05D1\u05D7"
+        val (_, line) = nameAt(150, name)
+        val n = name.length
+        // Drawn from -0.5: its last char at the port's start, each char left of the one before it, edge to edge.
+        assertEquals(-0.5f, line.drawnSpan(n - 1)!!.first, 0.01f)
+        assertEquals(-0.5f, line.drawnX(n)!!, 0.01f)
+        for (i in 0 until n - 1) assertEquals("char $i", line.drawnSpan(i + 1)!!.second, line.drawnSpan(i)!!.first, 0.01f)
+        assertEquals("starts at its right edge", line.drawnSpan(0)!!.second, line.drawnX(0)!!, 0f)
+    }
+
+    @Test
+    fun aMixedNameKeepsEachRunsOrder() {
+        val latin = "Kitchen "
+        val hebrew = "\u05DE\u05E0\u05D5\u05E8\u05D4 \u05DE\u05E2\u05DC \u05D4\u05E9\u05D5\u05DC\u05D7\u05DF"
+        val name = latin + hebrew
+        val (_, line) = nameAt(150, name)
+        fun span(i: Int) = line.drawnSpan(i)!!
+        // A Latin first char sets the line left to right: the Latin run from the port's start, edge to edge.
+        assertEquals(-0.5f, span(0).first, 0.01f)
+        for (i in 0 until latin.length - 1) assertEquals("latin $i", span(i).second, span(i + 1).first, 0.01f)
+        // The Hebrew run right after it, read right to left: its last char next to the space, its first at the end.
+        val last = name.length - 1
+        assertEquals(span(latin.length - 1).second, span(last).first, 0.01f)
+        for (i in latin.length until last) assertEquals("hebrew $i", span(i + 1).second, span(i).first, 0.01f)
+        assertEquals(line.drawnX(name.length)!!, span(latin.length).second, 0.01f)
+    }
+
+    /**
+     * bubble-card-climate-heating at 150 px: 74.12 CSS px of text in a box of 74, within the half px Bubble allows (`SCROLL_TOLERANCE`).
+     * Android measures it a px wider, which had it scroll.
+     */
+    @Test
+    fun aLineWithinHalfAPxOfItsBoxStandsStill() {
+        val store = EntityStore().apply { putLocal(EntityState("climate.hall", "heat", mapOf("friendly_name" to "Hall", "current_temperature" to 19.5, "hvac_action" to "heating"))) }
+        val card = BubbleCardView(context(store), LovelaceParser.parseCard(JSONObject("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "climate.hall", "card_layout": "large"}""")))
+        ShadowLooper.idleMainLooper()
+        val line = dev.glassworks.engine.vitro.parity.ParityViews.all(card).filterIsInstance<BubbleTextLine>().first { "19.5" in it.wholeText }
+        line.setLine("Heat • 19.5 °C")
+        // The narrowest box that holds it by Bubble's rule, and the widest that doesn't.
+        val exact = line.naturalWidth()
+        val fits = kotlin.math.ceil(exact - 0.75f).toInt()
+        assertTrue("Android's own width is past it: ${line.paint.measureText(line.text.toString())}, $exact in $fits", line.paint.measureText(line.text.toString()) > fits + 0.75f)
+        fun scrolls(width: Int): Boolean {
+            line.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(27, View.MeasureSpec.EXACTLY))
+            line.layout(0, 0, width, 27)
+            return line.clipRightPx != null
+        }
+        assertFalse(scrolls(fits))
+        assertTrue(scrolls(fits - 1))
     }
 
     @Test
@@ -144,92 +190,37 @@ class BubbleMarqueeTest {
         assertFalse("the name is drawn", a.sameAs(Bitmap.createBitmap(line.width, line.height, Bitmap.Config.ARGB_8888)))
     }
 
-    /** A canvas that records the text it is asked to draw, each call as (start, end, x). */
+    /** A canvas that records each text it is asked to draw, and each run drawn on its own. */
     private class RecordingCanvas(bitmap: Bitmap) : Canvas(bitmap) {
-        val runs = mutableListOf<Triple<Int, Int, Float>>()
-        var wholeCalls = 0
+        val texts = mutableListOf<String>()
+        var runs = 0
         override fun drawTextRun(text: CharSequence, start: Int, end: Int, contextStart: Int, contextEnd: Int, x: Float, y: Float, isRtl: Boolean, paint: Paint) {
-            runs += Triple(start, end, x)
+            runs++
             super.drawTextRun(text, start, end, contextStart, contextEnd, x, y, isRtl, paint)
         }
 
-        override fun drawText(text: String, start: Int, end: Int, x: Float, y: Float, paint: Paint) {
-            wholeCalls++
-            super.drawText(text, start, end, x, y, paint)
+        override fun drawText(text: String, x: Float, y: Float, paint: Paint) {
+            texts += text
+            super.drawText(text, x, y, paint)
         }
     }
 
-    private fun marqueeBitmap(line: BubbleTextLine, name: String): Pair<Bitmap, RecordingCanvas> {
-        val bmp = Bitmap.createBitmap(600, 60, Bitmap.Config.ARGB_8888)
-        val canvas = RecordingCanvas(bmp)
-        val p = Paint(line.paint).apply { color = Color.WHITE }
-        line.drawGecko(canvas, name, 10f, 40f, p)
-        return bmp to canvas
-    }
-
-    private fun wholeBitmap(line: BubbleTextLine, name: String): Bitmap {
-        val bmp = Bitmap.createBitmap(600, 60, Bitmap.Config.ARGB_8888)
-        val p = Paint(line.paint).apply { color = Color.WHITE }
-        Canvas(bmp).drawText(name, 0, name.length, 10f, 40f, p)
-        return bmp
-    }
-
     @Test
-    fun aLatinNameIsDrawnInFewRunsEachAtGeckosPlace() {
-        val (_, line) = nameAt(150)
-        val name = "Kitchen Pendant"
-        val (bmp, canvas) = marqueeBitmap(line, name)
-        assertEquals("no whole-string fallback", 0, canvas.wholeCalls)
-        assertTrue("fewer calls than chars: ${canvas.runs}", canvas.runs.size in 1 until name.length / 2)
-        // The runs tile the text, and each starts where Gecko's advances put its first char (drawnX is from -0.5 of the port).
-        var next = 0
-        for ((start, end, x) in canvas.runs) {
-            assertEquals(next, start)
-            assertEquals(line.drawnX(start)!! + 0.5f + 10f, x, 1e-3f)
-            next = end
-        }
-        assertEquals(name.length, next)
-        assertFalse(bmp.sameAs(Bitmap.createBitmap(600, 60, Bitmap.Config.ARGB_8888)))
-    }
-
-    @Test
-    fun anEmojiNameDrawsAsOneTextNotASurrogateAtATime() {
-        val name = "Kitchen \uD83C\uDF73 Pendant lamp over the island"
-        val (_, line) = nameAt(150, name)
-        val (bmp, canvas) = marqueeBitmap(line, name)
-        assertTrue(canvas.runs.isEmpty())
-        assertEquals(1, canvas.wholeCalls)
-        assertTrue(bmp.sameAs(wholeBitmap(line, name)))
-    }
-
-    @Test
-    fun aDecomposedAccentStaysOnItsLetter() {
-        val name = "Cafe\u0301 Pende\u0301nt lamp over the island"
-        val (_, line) = nameAt(150, name)
-        val (bmp, canvas) = marqueeBitmap(line, name)
-        assertTrue(canvas.runs.isEmpty())
-        assertEquals(1, canvas.wholeCalls)
-        assertTrue(bmp.sameAs(wholeBitmap(line, name)))
-    }
-
-    @Test
-    fun anArabicNameKeepsItsJoining() {
-        val name = "\u0645\u0635\u0628\u0627\u062D \u0627\u0644\u0645\u0637\u0628\u062E \u0627\u0644\u0631\u0626\u064A\u0633\u064A"
-        val (_, line) = nameAt(150, name)
-        val (bmp, canvas) = marqueeBitmap(line, name)
-        assertTrue(canvas.runs.isEmpty())
-        assertEquals(1, canvas.wholeCalls)
-        assertTrue(bmp.sameAs(wholeBitmap(line, name)))
-    }
-
-    @Test
-    fun otherLatinGreekAndCyrillicNamesStillDrawInRuns() {
-        for (name in listOf("Wohnzimmer Stehlampe", "\u041A\u0443\u0445\u043D\u044F \u043B\u0430\u043C\u043F\u0430 \u0432\u0435\u0440\u0445\u043D\u044F\u044F", "\u039A\u03BF\u03C5\u03B6\u03AF\u03BD\u03B1 \u03C6\u03C9\u03C4\u03B9\u03C3\u03BC\u03CC\u03C2")) {
+    fun theMarqueeDrawsEachCopyOfTheNameWhole() {
+        val names = listOf(
+            "Kitchen Pendant",
+            "Kitchen \uD83C\uDF73 Pendant lamp over the island",
+            "Cafe\u0301 Pende\u0301nt lamp over the island",
+            "\u0645\u0635\u0628\u0627\u062D \u0627\u0644\u0645\u0637\u0628\u062E \u0627\u0644\u0631\u0626\u064A\u0633\u064A",
+            "\u041A\u0443\u0445\u043D\u044F \u043B\u0430\u043C\u043F\u0430 \u0432\u0435\u0440\u0445\u043D\u044F\u044F",
+        )
+        for (name in names) {
             val (_, line) = nameAt(150, name)
-            val (_, canvas) = marqueeBitmap(line, name)
-            assertEquals(name, 0, canvas.wholeCalls)
-            assertEquals(name, name.length, canvas.runs.last().second)
-            assertTrue(name, canvas.runs.size < name.length)
+            (line as HoldsStill).holdStill()
+            val canvas = RecordingCanvas(Bitmap.createBitmap(line.width, line.height, Bitmap.Config.ARGB_8888))
+            line.draw(canvas)
+            assertEquals(name, 0, canvas.runs)
+            assertEquals(name, 2, canvas.texts.count { it == name })
         }
     }
 }

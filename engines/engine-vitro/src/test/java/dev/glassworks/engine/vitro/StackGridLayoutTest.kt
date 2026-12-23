@@ -14,8 +14,10 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.GridCardLayout
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.sectionsMaxColumns
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import kotlin.math.abs
 
@@ -43,7 +46,7 @@ class StackGridLayoutTest {
         putLocal(EntityState("input_boolean.guest", "off", emptyMap()))
     }
 
-    private fun render(store: EntityStore, viewJson: String): VitroView {
+    private fun render(store: EntityStore, viewJson: String, width: Int = 1280): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.holdFirstBuildForStatesMs = 0
         vv.useTestSession(
@@ -51,9 +54,13 @@ class StackGridLayoutTest {
         )
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [$viewJson]}""")), null)
         ShadowLooper.idleMainLooper()
-        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
-        vv.layout(0, 0, 1280, 800)
+        lay(vv, width)
         return vv
+    }
+
+    private fun lay(vv: VitroView, width: Int) {
+        vv.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, width, 800)
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -74,6 +81,27 @@ class StackGridLayoutTest {
     }
 
     private fun gridView(grid: String) = """{"title": "Home", "cards": [$grid]}"""
+
+    @Test fun gridKeepsEmptyTracksAndOnlyAllocatesOccupiedCells() {
+        fun grid(columns: Int): GridCardLayout {
+            val card = """{"type":"grid","columns":$columns,"cards":[{"type":"tile","entity":"light.a"},{"type":"tile","entity":"light.b"}]}"""
+            return all(render(store(), gridView(card))).filterIsInstance<GridCardLayout>().single()
+        }
+        val eight = grid(8)
+        assertEquals((eight.width - 7 * eight.gap) / 8f, eight.track, 0.01f)
+        val sparse = grid(Int.MAX_VALUE)
+        assertEquals(0, sparse.getChildAt(1).width)
+        assertEquals(1, sparse.rowHeights.size)
+    }
+
+    @Test fun sectionsUseTheConfiguredMaximumOrTheNumberThatFits() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"type":"sections","max_columns":8}"""))
+        val host = VitroView(activity, store(), 0)
+        val ctx = testContext(activity)
+        assertEquals(8, host.sectionsMaxColumns(view, ctx, 3200))
+        assertEquals(7, host.sectionsMaxColumns(view, ctx, 2496))
+        assertEquals(4, host.sectionsMaxColumns(view, ctx, 1440))
+    }
 
     @Test
     fun aGridIsSquareUnlessTheConfigTurnsItOff() {
@@ -115,6 +143,32 @@ class StackGridLayoutTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aStacksTitleNeverBreaksInsideAWord() {
+        // `h1.card-header` has no `overflow-wrap`: "Den" in a 39 px box stays whole and runs on past it, over the gap.
+        for (type in listOf("grid", "vertical-stack", "horizontal-stack")) {
+            for ((title, lines) in listOf("Downstairs" to 1, "The Downstairs" to 2)) {
+                val stack = """{"type": "$type", "title": "$title", "columns": 1, "square": false, "cards": [{"type": "tile", "entity": "light.a"}]}"""
+                val vv = render(store(), """{"type": "panel", "cards": [{"type": "horizontal-stack", "cards": [$stack, {"type": "tile", "entity": "light.b"}]}]}""", width = 180)
+                fun text() = all(vv).filterIsInstance<TextView>().single { it.textSize == 24 * density }
+                val what = "$type: $title"
+                assertEquals(what, lines, text().lineCount)
+                assertEquals(what, title.split(' ').take(lines), text().text.toString().split('\n'))
+                val row = all(vv).filterIsInstance<HorizontalStackRow>().first()
+                assertTrue("$what: wider than its column", text().width > row.getChildAt(0).width)
+                val cuts = generateSequence(text().parent as? View) { it.parent as? View }.takeWhile { it !== row.parent }
+                    .filterIsInstance<ViewGroup>().filter { it.clipChildren || (it.clipToPadding && it.paddingLeft + it.paddingRight > 0) }
+                assertEquals("$what: cut", emptyList<String>(), cuts.map { it.javaClass.simpleName }.toList())
+                // With room for it, one line, and the row clips as before.
+                lay(vv, 1280)
+                assertEquals(what, title, text().text.toString())
+                assertEquals(what, 1, text().lineCount)
+                assertTrue(what, row.clipChildren)
+            }
+        }
+    }
+
+    @Test
     fun aHiddenCardTakesNoGridCell() {
         // `[hidden]` cards take no cell: the cards after it move up a place.
         val vv = render(store(), gridView("""{"type": "grid", "columns": 2, "square": false, "cards": [
@@ -144,6 +198,89 @@ class StackGridLayoutTest {
     }
 
     @Test
+    fun aHorizontalStackRoundsEachCardsEdgesAsGeckoViewDoes() {
+        // #2206: hui-horizontal-stack-card's cards are `flex: 1 1 0` shares of the width less the 8 px gap. In 151 px
+        // each is 71.5 px: GeckoView rounds each edge, [0, 72) and [80, 151); a LinearLayout's weights floored the
+        // first share, [0, 71) and [79, 151) (the census card at w150 and 1.5x: the second stack a device px left).
+        val vv = render(store(), gridView("""{"type": "horizontal-stack", "cards": [{"type": "tile", "entity": "light.a"}, {"type": "tile", "entity": "light.b"}]}"""))
+        val first = tiles(vv).first()
+        var parent = first.parent
+        while (!(parent is android.widget.LinearLayout && parent.orientation == android.widget.LinearLayout.HORIZONTAL && parent.childCount == 2)) parent = (parent as View).parent
+        val stack = parent as android.widget.LinearLayout
+        fun place(rtl: Boolean): List<Pair<Int, Int>> {
+            stack.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            val width = 151 + stack.paddingLeft + stack.paddingRight
+            stack.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+            stack.layout(0, 0, width, 200)
+            return (0 until 2).map { stack.getChildAt(it) }.map { it.left - stack.paddingLeft to it.right - stack.paddingLeft }
+        }
+        assertEquals(listOf(0 to 72, 80 to 151), place(rtl = false))
+        // Mirrored: the first card is the rightmost, [79.5, 151), and its left edge rounds to 80. (An app that doesn't
+        // say it supports RTL never lays out right to left.)
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            assertEquals(listOf(80 to 151, 0 to 72), place(rtl = true))
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
+    /** A [HorizontalStackRow] of [n] plain cards with an 8 px gap, laid out [width] px wide: each card's [left, right). */
+    private fun rowEdges(n: Int, width: Int, rtl: Boolean = false, parent: android.widget.FrameLayout? = null): List<Pair<Int, Int>> {
+        val row = dev.glassworks.engine.vitro.ui.HorizontalStackRow(activity, 8).apply {
+            dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(8, 0) }
+            showDividers = android.widget.LinearLayout.SHOW_DIVIDER_MIDDLE
+            repeat(n) { addView(View(activity), android.widget.LinearLayout.LayoutParams(0, 20, 1f)) }
+            layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        }
+        val root: View = parent?.apply { addView(row, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, 20)) } ?: row
+        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, width, 20)
+        return (0 until n).map { row.getChildAt(it) }.map { it.left to it.right }
+    }
+
+    @Test
+    fun aHorizontalStackRoundsItsEdgesExactlyWhereAFloatWouldMissATie() {
+        // CodeRabbit on #2841: 405 px, an 8 px gap and six cards put the third card's end at exactly 198.5, which a
+        // float reads as 198.49998: 198, a 60 px card, and the fourth a px early. Ties round up, as GeckoView's do.
+        val ltr = listOf(0 to 61, 69 to 130, 138 to 199, 207 to 267, 275 to 336, 344 to 405)
+        assertEquals(ltr, rowEdges(6, 405))
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            // Mirrored, each physical edge rounds where it falls: here, the left-to-right cards in reverse.
+            assertEquals(ltr.reversed(), rowEdges(6, 405, rtl = true))
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
+    @Test
+    fun aHorizontalStackSharesItsSectionCardsExactWidth() {
+        // A row spanning a section card 150.8 CSS px wide (its track in GeckoView; the card is laid out 151 px) shares
+        // 150.8: [0, 71.4) and [79.4, 150.8), so [0, 71) and [79, 151), where its whole 151 px gives [0, 72) and [80, 151).
+        // At 1.5x a 497.8 CSS px card is 746.7 px: GeckoView's second card there starts at 379, not 380.
+        fun card() = android.widget.FrameLayout(activity).apply {
+            layoutParams = dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(12).apply { exactWidthCss = 150.8f }
+        }
+        assertEquals(listOf(0 to 71, 79 to 151), rowEdges(2, 151, parent = card()))
+        // Inside a card not that width (a nested stack's share), the row's own whole px.
+        assertEquals(listOf(0 to 76, 84 to 160), rowEdges(2, 160, parent = card()))
+    }
+
+    @Test
+    fun aHorizontalStackNarrowerThanItsGapsGivesItsCardsNoWidth() {
+        // Three cards and two 8 px gaps in 10 px: CSS's `flex: 1 1 0` cards shrink to nothing and the gaps overflow.
+        // A negative share must not become a negative width (-1 and -2 are MATCH_PARENT and WRAP_CONTENT).
+        val row = dev.glassworks.engine.vitro.ui.HorizontalStackRow(activity, 8)
+        repeat(3) { row.addView(View(activity), android.widget.LinearLayout.LayoutParams(0, 20, 1f)) }
+        row.measure(View.MeasureSpec.makeMeasureSpec(10, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY))
+        assertEquals(listOf(0, 0, 0), (0 until 3).map { (row.getChildAt(it).layoutParams as android.widget.LinearLayout.LayoutParams).width })
+        assertEquals(listOf(0, 0, 0), (0 until 3).map { row.getChildAt(it).measuredWidth })
+    }
+
+    @Test
     fun stacksAndTheGridShowTheirTitleAsHaDoes() {
         for (type in listOf("vertical-stack", "horizontal-stack", "grid")) {
             val vv = render(store(), gridView("""{"type": "$type", "title": "Lights", "cards": [{"type": "tile", "entity": "light.a"}, {"type": "tile", "entity": "light.b"}]}"""))
@@ -153,7 +290,8 @@ class StackGridLayoutTest {
             assertEquals(Math.round(24 * density), title.paddingTop)
             assertEquals(Math.round(16 * density), title.paddingBottom)
             assertEquals(Math.round(16 * density), title.paddingStart)
-            val host = title.parent as View
+            // A vertical stack's title is in a block that reports its exact height (#2475): the host is its parent then.
+            val host = (title.parent as View).let { if (it is dev.glassworks.engine.vitro.ui.ExactTextBlock) it.parent as View else it }
             val firstTile = tiles(vv).first()
             assertEquals(type, title.height, offsetIn(firstTile, host).second)
         }
@@ -213,9 +351,39 @@ class StackGridLayoutTest {
             val slot = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.LayoutCardView.PinnedSlot>().single()
             assertTrue(layout, slot.isAttachedToWindow)
             assertTrue(layout, listeners(store, "input_boolean.guest") > 0)
+            // Hidden with its card, and there with it once the condition is met.
+            assertEquals(layout, View.GONE, slot.visibility)
+            val pinned = tiles(vv.overlayLayer).single()
+            assertFalse(layout, pinned.isShown)
+            store.putLocal(EntityState("input_boolean.guest", "on", emptyMap()))
+            ShadowLooper.idleMainLooper()
+            assertEquals(layout, View.VISIBLE, slot.visibility)
+            assertTrue(layout, slot.isAttachedToWindow)
+            assertTrue(layout, pinned.isShown)
             activity.setContentView(View(activity))
             ShadowLooper.idleMainLooper()
             assertEquals(layout, 0, listeners(store, "input_boolean.guest"))
+        }
+    }
+
+    /** Home Assistant gives a view's layout its cards in hui-cards, which read `visibility`; a layout-card in a view makes its own without. */
+    @Test
+    fun aCardsVisibilityCountsInALayoutCardViewAndNotInALayoutCard() {
+        val cards = """[{"type": "tile", "entity": "light.a"},
+            {"type": "tile", "entity": "light.b", "visibility": [{"condition": "state", "entity": "input_boolean.guest", "state": "on"}]}]"""
+        for (layout in listOf("masonry", "grid", "vertical", "horizontal")) {
+            val store = store()
+            val vv = render(store, """{"title": "Home", "type": "custom:$layout-layout", "cards": $cards}""")
+            activity.setContentView(vv)
+            ShadowLooper.idleMainLooper()
+            assertEquals(layout, listOf(true, false), tiles(vv).map { it.isShown })
+            store.putLocal(EntityState("input_boolean.guest", "on", emptyMap()))
+            ShadowLooper.idleMainLooper()
+            assertEquals(layout, listOf(true, true), tiles(vv).map { it.isShown })
+            val card = render(store(), """{"title": "Home", "cards": [{"type": "custom:layout-card", "layout_type": "$layout", "cards": $cards}]}""")
+            activity.setContentView(card)
+            ShadowLooper.idleMainLooper()
+            assertEquals("$layout, in a card", listOf(true, true), tiles(card).map { it.isShown })
         }
     }
 

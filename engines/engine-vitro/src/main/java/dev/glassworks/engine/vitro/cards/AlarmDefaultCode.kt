@@ -1,0 +1,85 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.isOffline
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import java.util.WeakHashMap
+
+/**
+ * Whether the alarm [entityId] has a default code in Home Assistant (`options.alarm_control_panel.default_code` of its
+ * registry entry), as hui-alarm-panel-card reads it (frontend 20261125.6): once when the card comes on screen, and again when
+ * that entry changes, so a code stored or removed in HA shows on the card without a reload. Only that there is one is
+ * kept, never the code. [changed] runs on the main thread when the answer is another one. Main thread only.
+ *
+ * Someone may need the keypad to disarm: it's there unless HA has said there's a default code. A lookup that is on its
+ * way, slow, refused or never answered leaves it, or brings it back.
+ */
+internal class AlarmDefaultCode(private val ctx: VitroCardContext, private val entityId: String, private val changed: () -> Unit) {
+    /**
+     * HA said there is a default code. It starts from the last answer another card of this alarm got, so the keypad doesn't
+     * come and go with each page. Each card keeps its own: one shared answer would leave the others nothing to notice.
+     */
+    var stored: Boolean = answers[ctx.store]?.get(entityId) == true
+        private set
+
+    private var request = 0
+
+    /** The "yes" from before isn't confirmed in time: it no longer hides the keypad. */
+    private val tooSlow = Runnable { set(false) }
+
+    /** Asks now and follows the entry until the returned handle is called. */
+    fun follow(): () -> Unit {
+        ask()
+        val message = JSONObject().put("type", "subscribe_events").put("event_type", "entity_registry_updated")
+        val events = ctx.subscribeWs(message, { event ->
+            if ((event.optJSONObject("data") ?: event).opt("entity_id") == entityId) ctx.main.post { if (request > 0) ask() }
+        }, { _ -> })
+        // The subscription comes back by itself after a reconnect, but not what happened in between.
+        val connection = ctx.watchConnection { up -> if (up) ctx.main.post { if (request > 0) ask() } }
+        return {
+            request = 0
+            ctx.main.removeCallbacks(tooSlow)
+            events()
+            connection()
+        }
+    }
+
+    private fun ask() {
+        val mine = ++requests
+        request = mine
+        ctx.main.removeCallbacks(tooSlow)
+        ctx.main.postDelayed(tooSlow, WAIT_MS)
+        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, error ->
+            val options = (result as? JSONObject).takeIf { ok }?.optJSONObject("options")
+            val code = options?.optJSONObject("alarm_control_panel")?.opt("default_code") as? String
+            val offline = error.isOffline()
+            ctx.main.post {
+                if (mine != request) return@post
+                ctx.main.removeCallbacks(tooSlow)
+                // Without a connection nothing can be sent, and the reconnect asks again: what's known stays. Any other
+                // failure is no "yes": HA's card then has no entry and shows the keypad too.
+                if (ok || !offline) set(!code.isNullOrEmpty())
+            }
+        }
+    }
+
+    private fun set(yes: Boolean) {
+        answers.getOrPut(ctx.store) { HashMap() }[entityId] = yes
+        if (stored == yes) return
+        stored = yes
+        changed()
+    }
+
+    private companion object {
+        /** How long a "yes" from before stands while HA doesn't answer. */
+        const val WAIT_MS = 1_500L
+
+        val answers = WeakHashMap<EntityStore, HashMap<String, Boolean>>()
+        var requests = 0
+    }
+}

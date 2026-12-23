@@ -59,6 +59,20 @@ data class CardScope(
      * which HA gives its cards and sections for `view_columns` conditions; null outside a sections view.
      */
     var viewColumns: Int? = null,
+    /**
+     * Bubble Card pop-up `hash` strings declared on the current view when Bubble Card is loaded (#3506).
+     * Baked into web islands so plain `<a href="#popup">` links hand off to HA while in-card anchors stay local.
+     */
+    val popUpHashes: Set<String> = emptySet(),
+    /** Whether Home Assistant's sidebar is open beside the view now: layout-card's default column count depends on it. */
+    val sidebarOpen: () -> Boolean = { false },
+    /** Home Assistant's `dockedSidebar`: `docked`, `auto` (the rail) or `always_hidden`. layout-card shows cards by it. */
+    val sidebarDock: () -> String = { "docked" },
+    /**
+     * The cards of an open Bubble Card pop-up (its format since 3.2.0) inherit `line-height: normal`, where HA's pages set
+     * 1.6. It shows in cards whose text sets none itself: Markdown and glance.
+     */
+    val normalLines: Boolean = false,
 ) {
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density

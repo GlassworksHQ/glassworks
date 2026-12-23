@@ -18,11 +18,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.VacuumAreas
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -95,7 +96,8 @@ internal class VacuumCleanAreasButton(private val ctx: VitroCardContext) : HaSel
  * ([MoreInfoChild]): "Clean areas" over the entity's name. It reads the vacuum's registry entry (a spinner until it
  * answers), then shows the areas mapped to its segments by floor ([VacuumAreas.sections]), each a card to pick (its
  * place in the order in a badge), HA's hint, and a footer whose "Start cleaning (n)" calls `vacuum.clean_area` with the
- * areas in the order picked, then goes back to the dialog. With none mapped, HA's empty state. Mapping segments to
+ * areas in the order picked, then goes back to the dialog once HA took the call; refused, the view stays and shows why
+ * in place of the areas. With none mapped, HA's empty state. Mapping segments to
  * areas edits configuration: an admin's "Configure" and the header's mapping button open HA's own dialog.
  */
 internal object VacuumCleanAreas {
@@ -103,10 +105,7 @@ internal object VacuumCleanAreas {
         val ctx = host.ctx
         // HA's More Info settings (an admin's, as both ways here are), whose "Segment mapping" row opens the mapping.
         val configure = { host.inFrontend(entityId, "settings", "More Info: mapping a vacuum's segments to areas") }
-        val view = VacuumCleanAreasView(ctx, entityId, configure) { ids ->
-            ctx.callService("vacuum", "clean_area", JSONObject().put("entity_id", entityId).put("cleaning_area_id", JSONArray(ids)), null)
-            host.closeChild()
-        }
+        val view = VacuumCleanAreasView(ctx, entityId, configure) { host.closeChild() }
         host.showChild(MoreInfoChild(
             title = HaText.ui("ui.dialogs.more_info_control.vacuum.clean_areas"),
             content = view,
@@ -122,7 +121,7 @@ internal class VacuumCleanAreasView(
     private val ctx: VitroCardContext,
     private val entityId: String,
     private val configure: () -> Unit,
-    private val start: (List<String>) -> Unit,
+    private val started: () -> Unit,
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
     private val admin: Boolean = runCatching { ctx.haUser().optBoolean("is_admin", false) }.getOrDefault(false)
@@ -131,6 +130,12 @@ internal class VacuumCleanAreasView(
     private var released = false
     private var entry: JSONObject? = null
     private var entryAnswered = false
+
+    /** `_submitting`: the call is on its way, so "Start cleaning" is off. */
+    private var submitting = false
+
+    /** `_error`: a message takes the areas' place, for as long as the view is open. */
+    private var failed = false
 
     /** `.footer`: 16 px around "Start cleaning", a 1 px divider over it, on the dialog's surface. */
     val footer = LinearLayout(ctx.context).apply {
@@ -144,7 +149,7 @@ internal class VacuumCleanAreasView(
         visibility = GONE
     }
     private val startButton = HaButton(ctx, accent = true).apply {
-        setOnGuardedClick { if (picked.isNotEmpty()) start(picked.toList()) }
+        setOnGuardedClick { start() }
     }
 
     /** `ha-more-info-view-vacuum-clean-areas-header-action`: an admin's mapping button, once the vacuum has a mapping. */
@@ -190,7 +195,7 @@ internal class VacuumCleanAreasView(
      * ([MoreInfoChild.bind]), and so does the view, if what it shows changed. The picks still shown stay picked.
      */
     fun refresh() {
-        if (released || !entryAnswered || entry == null) return
+        if (released || !entryAnswered || entry == null || failed) return
         if (shown != sectionsNow()) render()
     }
 
@@ -211,6 +216,7 @@ internal class VacuumCleanAreasView(
     }
 
     private fun showError(message: String) {
+        failed = true
         removeAllViews()
         footer.visibility = GONE
         val alert = HaAlert(ctx).apply { bind(message) }
@@ -234,16 +240,13 @@ internal class VacuumCleanAreasView(
         }
         val labels = sections.size > 1
         sections.forEachIndexed { i, section ->
-            content.addView(sectionView(section, labels), LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = ctx.px(16f) })
+            content.addView(sectionView(section, labels, i), LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = ctx.px(16f) })
         }
-        val hintSize = 12f
-        val hint = cssBlockText(ctx, hintSize, theme.secondaryTextColor).apply {
+        val hint = cssBlockText(ctx, 12f, theme.secondaryTextColor).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui("ui.dialogs.more_info_control.vacuum.clean_areas_order_hint")
             // The hint has a normal line box on every line, including a translated hint that wraps.
-            val fm = paint.fontMetrics
-            val line = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0]
-            lineBox(ctx, this, hintSize, line / textSize, gecko = true)
+            normalLines(this, 12f)
         }
         content.addView(hint, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
         addView(content, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -253,18 +256,28 @@ internal class VacuumCleanAreasView(
         bindPicks()
     }
 
+    /** GeckoView's `line-height: normal` ([CssLineBoxSpan.normalLine]) on every line of [tv]'s text, set before. */
+    private fun normalLines(tv: TextView, sizeCss: Float) {
+        val fm = tv.paint.fontMetrics
+        lineBox(ctx, tv, sizeCss, CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)[0] / tv.textSize, gecko = true)
+    }
+
     // ha-floor-icon contains a middle-aligned icon. Its center is half an x-height above
     // the baseline. The line must contain both the normal text and the icon on each side.
-    private fun floorLineHeight(name: TextView, iconSize: Int): Int {
+    private fun floorLineHeight(name: TextView, iconSize: Int, floorIndex: Int): Int {
         val fm = name.paint.fontMetrics
         val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, name.textSize)
         if (iconSize == 0) return line.roundToInt()
         val xHeight = GeckoMiddleIcon.xHeight(name.paint)
-        return (maxOf(above, (iconSize + xHeight) / 2) + maxOf(line - above, (iconSize - xHeight) / 2)).roundToInt()
+        val height = maxOf(above, (iconSize + xHeight) / 2) + maxOf(line - above, (iconSize - xHeight) / 2)
+        // All floor headers share one line box. Snap their cumulative edges, not each height
+        // independently: at hdpi two 30.45 px headings take 61 px. The iconless section comes last.
+        val step = GeckoSnap.au(height, ctx.dp)
+        return GeckoSnap.snap((floorIndex + 1) * step, ctx.dp) - GeckoSnap.snap(floorIndex * step, ctx.dp)
     }
 
     /** `.section`: the floor's icon and name (with more than one section), then its areas' grid. */
-    private fun sectionView(section: VacuumAreas.Section, label: Boolean): View = LinearLayout(ctx.context).apply {
+    private fun sectionView(section: VacuumAreas.Section, label: Boolean, index: Int): View = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
         if (label) {
             val header = LinearLayout(ctx.context).apply {
@@ -281,7 +294,7 @@ internal class VacuumCleanAreasView(
                 ellipsize = TextUtils.TruncateAt.END
                 text = section.floor?.name ?: HaText.ui("ui.dialogs.more_info_control.vacuum.other_areas")
             }
-            header.minimumHeight = floorLineHeight(name, if (section.floor == null) 0 else iconSize)
+            header.minimumHeight = floorLineHeight(name, if (section.floor == null) 0 else iconSize, index)
             header.addView(name, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(8f) })
         }
@@ -300,10 +313,10 @@ internal class VacuumCleanAreasView(
     /** `.empty`: the 48 px icon, "No areas mapped", what to do, and an admin's "Configure" (HA's frontend's). */
     private fun showEmpty() {
         footer.visibility = GONE
-        // `.empty` is at most 420 px wide, centered in the content.
+        // `.empty { max-width: 420px }`, a content-box width: 420 px of text inside its 16 px sides, centered (#2908).
         val empty = object : LinearLayout(ctx.context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-                super.onMeasure(MeasureSpec.makeMeasureSpec(minOf(MeasureSpec.getSize(widthMeasureSpec), ctx.px(420f)), MeasureSpec.EXACTLY), heightMeasureSpec)
+                super.onMeasure(MeasureSpec.makeMeasureSpec(minOf(MeasureSpec.getSize(widthMeasureSpec), ctx.px(420f + 32f)), MeasureSpec.EXACTLY), heightMeasureSpec)
         }.apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -313,18 +326,21 @@ internal class VacuumCleanAreasView(
         val title = cssBlockText(ctx, 16f, theme.primaryTextColor, Inter.MEDIUM).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui("ui.dialogs.more_info_control.vacuum.no_areas_header")
+            // HA's `<p class="empty-title">` and `<p>`: `line-height: normal` lines (#2908).
+            normalLines(this, 16f)
         }
         empty.addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(12f); bottomMargin = ctx.px(8f) })
         val text = cssBlockText(ctx, 14f, theme.secondaryTextColor).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui(if (admin) "ui.dialogs.more_info_control.vacuum.no_areas_text" else "ui.dialogs.more_info_control.vacuum.no_areas_text_non_admin")
+            normalLines(this, 14f)
         }
         empty.addView(text, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(16f) })
         if (admin) {
-            // `ha-button appearance="plain" size="s"`, a cog in its start slot.
+            // `ha-button appearance="plain" size="s"`, a cog in its start slot: `.empty ha-button { --mdc-icon-size: 18px }`.
             val button = HaButton(ctx, accent = false, small = true).apply {
                 setLabel(HaText.ui("ui.dialogs.more_info_control.vacuum.configure"))
-                setStartIcon("mdi:cog-outline")
+                setStartIcon("mdi:cog-outline", sizeCss = 18f)
                 setOnGuardedClick { configure() }
             }
             empty.addView(button, LayoutParams(WRAP_CONTENT, ctx.px(32f)))
@@ -332,6 +348,23 @@ internal class VacuumCleanAreasView(
         val box = FrameLayout(ctx.context).apply { setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), ctx.px(16f)) }
         box.addView(empty, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
         addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+
+    /** `_startCleaning`. */
+    private fun start() {
+        if (picked.isEmpty() || submitting) return
+        submitting = true
+        bindPicks()
+        val data = JSONObject().put("entity_id", entityId).put("cleaning_area_id", JSONArray(picked))
+        ctx.session.callServiceWithError("vacuum", "clean_area", data, null) { outcome, error ->
+            ctx.main.post {
+                // Left meanwhile (its back button, another dialog): there's nothing to close or tell here.
+                if (released) return@post
+                submitting = false
+                if (outcome == ServiceCallOutcome.ACCEPTED) started()
+                else showError(VacuumAreas.errorMessage(error) ?: "Failed to start cleaning")
+            }
+        }
     }
 
     private fun toggle(id: String) {
@@ -344,7 +377,7 @@ internal class VacuumCleanAreasView(
         for ((id, card) in cards) card.bind(picked.indexOf(id).takeIf { it >= 0 }?.plus(1))
         val label = HaText.ui("ui.dialogs.more_info_control.vacuum.start_cleaning_areas")
         startButton.setLabel(if (picked.isEmpty()) label else "$label (${picked.size})")
-        startButton.setState(enabled = picked.isNotEmpty(), loading = false)
+        startButton.setState(enabled = picked.isNotEmpty() && !submitting, loading = false)
     }
 }
 
@@ -386,7 +419,7 @@ internal class AreaGrid(private val ctx: VitroCardContext) : ViewGroup(ctx.conte
             val rowH = row.maxOf { it.measuredHeight }
             row.forEachIndexed { k, c ->
                 val x = k * (colW + gap)
-                val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) (r - l) - x - colW else x
+                val left = if (pageRtl(this)) (r - l) - x - colW else x
                 // A grid item stretches to its row's height.
                 c.measure(MeasureSpec.makeMeasureSpec(colW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(rowH, MeasureSpec.EXACTLY))
                 c.layout(left, y, left + colW, y + rowH)
@@ -413,7 +446,7 @@ internal class AreaPickCard(private val ctx: VitroCardContext, name: String, ico
         gravity = Gravity.CENTER
         text = name
     }
-    private val badge = cssText(ctx, 10f, ThemeResolver.parseColor(theme.vars["text-primary-color"]) ?: Color.WHITE, Inter.MEDIUM).apply {
+    private val badge = cssText(ctx, 10f, theme.color("text-primary-color"), Inter.MEDIUM).apply {
         gravity = Gravity.CENTER
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(theme.primaryColor) }
         visibility = GONE
@@ -436,15 +469,16 @@ internal class AreaPickCard(private val ctx: VitroCardContext, name: String, ico
         nameView.minHeight = ctx.px(32f)
         lineBox(ctx, nameView, 14f, 1.2f, cumulative = true)
         addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
-        // Absolutely placed: 6 px inside the border (7 px from the view's edge), not inside the 13 px of padding.
+        // Absolutely placed: 6 px inside the border, independent of the 12 px padding.
         addView(badge, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.TOP or Gravity.END).apply {
             topMargin = -ctx.px(6f)
             marginEnd = -ctx.px(6f)
         })
-        // `box-sizing: content-box`: 12 px of padding inside the 1 px border, and `min-height: 80px` is the content's,
-        // so the card is at least 80 + 24 + 2 = 106 px tall (the border drawn inside the view takes its room here).
-        setPadding(ctx.px(13f), ctx.px(13f), ctx.px(13f), ctx.px(13f))
-        minimumHeight = ctx.px(106f)
+        // Gecko floors each CSS border to device pixels before adding it to the content box.
+        // At hdpi the 80 px minimum plus padding and both borders is 120 + 36 + 2, not 159.
+        val inset = ctx.px(12f) + ctx.px(1f)
+        setPadding(inset, inset, inset, inset)
+        minimumHeight = ctx.px(80f) + 2 * inset
         clipToOutline = true
         isClickable = true
         isFocusable = true

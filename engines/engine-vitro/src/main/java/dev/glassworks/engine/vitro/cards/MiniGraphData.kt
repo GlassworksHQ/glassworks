@@ -5,6 +5,9 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HistoryPoint
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /**
  * mini-graph-card 0.13.0's `updateData` steps that don't draw (`src/main.js:772-892`, `1021-1037`): a graph per
@@ -15,16 +18,31 @@ internal object MiniGraphData {
     fun graphs(mg: MiniGraphConfig): List<MiniGraphGraph> = mg.entities.map { e ->
         MiniGraphGraph(
             mg.hours, mg.pointsPerHour, e.aggregate ?: mg.aggregate,
-            e.smoothing ?: mg.smoothing ?: !e.entity.startsWith("binary_sensor."),
+            // `!binary_sensor` comes third there, but the config's own default is true already (buildConfig.js:128).
+            e.smoothing ?: mg.smoothing ?: true,
             if (mg.showFill) 0.0 else mg.lineWidth, mg.lineWidth, mg.height,
         )
+    }
+
+    /**
+     * `getEndDate` (`main.js:1048-1063`): where the window ends, ms: at [nowMs], or at the next midnight or full hour in
+     * the browser's [zone] for `group_by: date` and `hour`, so an interval is a day or an hour of the clock
+     * (`setHours(getHours() + 1)`: from the first 1:30 of the night the clocks go back it is 2:00, past the second one).
+     */
+    fun windowEnd(groupBy: String, nowMs: Long, zone: ZoneId): Long {
+        val now = Instant.ofEpochMilli(nowMs).atZone(zone)
+        return when (groupBy) {
+            "date" -> now.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            "hour" -> now.toLocalDateTime().truncatedTo(ChronoUnit.HOURS).plusHours(1).atZone(zone).toInstant().toEpochMilli()
+            else -> nowMs
+        }
     }
 
     /** Feeds [history] (ms, in time order) to [graph] as `updateEntity` does: `fixed_value` keeps the last state alone. */
     fun update(graph: MiniGraphGraph, entity: MiniGraphConfig.Entity, history: List<HistoryPoint>, endMs: Double) {
         if (history.isEmpty()) return
         val pts = if (entity.fixedValue) listOf(history.last(), history.last()) else history
-        graph.update(DoubleArray(pts.size) { pts[it].epochSec * 1000 }, DoubleArray(pts.size) { pts[it].value }, endMs)
+        graph.update(DoubleArray(pts.size) { pts[it].epochSec * 1000 }, DoubleArray(pts.size) { MiniGraphStates.plain(pts[it].value) }, endMs)
     }
 
     /**
@@ -49,9 +67,10 @@ internal object MiniGraphData {
         var hi = history[0]
         var sum = 0.0
         for (p in history) {
-            if (p.value < lo.value) lo = p
-            if (p.value > hi.value) hi = p
-            sum += p.value
+            val v = MiniGraphStates.plain(p.value)
+            if (v < MiniGraphStates.plain(lo.value)) lo = p
+            if (v > MiniGraphStates.plain(hi.value)) hi = p
+            sum += v
         }
         return Extrema(lo, sum / history.size, hi)
     }

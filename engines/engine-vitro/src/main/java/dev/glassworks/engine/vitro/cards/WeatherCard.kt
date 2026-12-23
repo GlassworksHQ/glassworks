@@ -19,28 +19,27 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.ForecastDay
-import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
-import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -57,7 +56,9 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         clipChildren = false
         clipToPadding = false
     }
-    private val forecastScroll = HorizontalScrollView(ctx.context).apply {
+    // `overflow-x: auto`: in a right-to-left page it opens at its right end, where the first day is, and keeps its
+    // place from there across layouts ([PageHorizontalScrollView], #3104).
+    private val forecastScroll = PageHorizontalScrollView(ctx.context).apply {
         isHorizontalScrollBarEnabled = false
         isFillViewport = true
         overScrollMode = View.OVER_SCROLL_NEVER
@@ -140,18 +141,18 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     }
 
     /** `.info`: `.name-state` and `.temp-attribute` side by side, or stacked when `very-narrow`. */
-    private val info = LinearLayout(ctx.context).apply {
+    private val info = PageLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.TOP
         clipChildren = false
         clipToPadding = false
     }
-    private val nameState = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val nameState = PageLinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val name = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val nameLine: View
 
     /** `.temp-attribute`: the temperature over the line under it ([metricRow]). */
-    private val tempAttribute = LinearLayout(ctx.context).apply {
+    private val tempAttribute = PageLinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.END
         clipChildren = false
@@ -183,7 +184,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         }
         val metric = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { gravity = Gravity.END; maxLines = 1 }
         val metricIcon = MdiIconView(ctx.context)
-        fun line(view: View, heightDp: Float) = FrameLayout(ctx.context).apply {
+        fun line(view: View, heightDp: Float) = MirrorFrameLayout(ctx.context).apply {
             addView(view, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             minimumHeight = ctx.px(heightDp)
         }
@@ -224,9 +225,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         val eid = config.entity
         if (eid != null) {
             isClickable = true
-            setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info"), eid) }
-            bindHoldAction(holdFor(config.raw, eid), eid)
-            bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
+            bindHaActions(ctx, config.raw, eid, defaultTap = "more-info", defaultHold = "none")
             observe(eid) { s ->
                 if (showEntityNotFound(eid, s)) return@observe
                 currentState = s
@@ -345,8 +344,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             s == null -> WeatherForecastHelpers.SecondaryInfo(null, "")
             secondaryInfoAttribute != null -> WeatherForecastHelpers.secondaryInfoForAttribute(ctx.haConfig(), s, secondaryInfoAttribute, roundTemperature)
             else -> WeatherForecastHelpers.defaultSecondaryInfo(
-                ctx.haConfig(), s, forecast, ctx.now(),
-                HaRelease.has(HaChange.WEATHER_EXTREMA, ctx.haConfig()), roundTemperature,
+                ctx.haConfig(), s, forecast, ctx.now(), roundTemperature,
             )
         }
         metric.text = info.text
@@ -517,7 +515,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             for (i in 0 until childCount) used += getChildAt(i).measuredWidth
             val free = (r - l - paddingLeft - paddingRight - used).coerceAtLeast(0).toFloat()
             val around = if (childCount > 0) free / childCount else 0f
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             var x = if (rtl) (r - l - paddingRight) - around / 2f else paddingLeft + around / 2f
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
@@ -567,11 +565,16 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            if (!stacked) return super.onLayout(changed, l, t, r, b)
+            if (!stacked) {
+                super.onLayout(changed, l, t, r, b)
+                // A flex row: the icon on the right in a right-to-left page (#3104).
+                mirrorChildren(this)
+                return
+            }
             val box = r - l - paddingLeft - paddingRight
             var line = box
             for (i in 0 until childCount) getChildAt(i).takeIf { it.visibility != GONE }?.let { line = maxOf(line, it.measuredWidth) }
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             val lineLeft = if (rtl) r - l - paddingRight - line else paddingLeft
             var y = paddingTop
             for (i in 0 until childCount) {
@@ -586,11 +589,24 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         }
     }
 
+    /**
+     * `.info`, `.name-state` and `.temp-attribute`: flex boxes whose items start at the inline start, row or column, so
+     * a right-to-left page has them on the right, and `.temp-attribute`'s `align-items: flex-end` on the left (#3104).
+     * Each child moves across the box's width ([mirrorChildren]); what's inside it stays as it is (`.temp` and
+     * `.attribute` are `direction: ltr`).
+     */
+    private class PageLinearLayout(context: Context) : LinearLayout(context) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            mirrorChildren(this)
+        }
+    }
+
     companion object {
         private const val UNAVAILABLE_DP = 100f
 
-        internal fun extrema(forecast: List<ForecastDay>, nowMs: Long, since202612: Boolean = true): Pair<Double?, Double?> =
-            WeatherForecastHelpers.extrema(forecast, nowMs, since202612)
+        internal fun extrema(forecast: List<ForecastDay>, nowMs: Long): Pair<Double?, Double?> =
+            WeatherForecastHelpers.extrema(forecast, nowMs)
 
         /** HA's English condition names, until the weather domain's translations are in. */
         fun conditionLabel(state: String): String = when (state) {

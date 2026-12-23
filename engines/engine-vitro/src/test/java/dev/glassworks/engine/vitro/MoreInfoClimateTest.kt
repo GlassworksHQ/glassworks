@@ -108,6 +108,7 @@ class MoreInfoClimateTest {
         val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
         assertEquals("Cool", dial.contentDescription.toString())
         dial.nudge(1)
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         dial.onCommit(24.0)
         assertTrue(services.isEmpty())
         assertEquals(listOf("Fan mode", "low"), texts(menus(sheet).last()))
@@ -158,6 +159,7 @@ class MoreInfoClimateTest {
         val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
         assertTrue(dial.isRange)
         dial.nudge(1)
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         val data = JSONObject(services.single().substringAfter(' '))
         assertEquals(19.5, data.getDouble("target_temp_low"), 0.0)
         assertEquals(25, data.getInt("target_temp_high"))

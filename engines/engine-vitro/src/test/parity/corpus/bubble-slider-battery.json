@@ -1,0 +1,31 @@
+{
+ "title": "Bubble Card slider button: battery (#3363)",
+ "frames": [
+  "s1"
+ ],
+ "dark": true,
+ "expect": {
+  "sensor.battery": "63"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "slider",
+  "entity": "sensor.battery",
+  "show_state": true
+ },
+ "fixture": {
+  "states": {
+   "sensor.battery": {
+    "state": "63",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Battery",
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "state_class": "measurement"
+    }
+   }
+  }
+ }
+}

@@ -4,11 +4,15 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.VitroDrawing
+import dev.glassworks.engine.vitro.model.AutoEntitiesConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.ViewConfig
+
+import java.util.Locale
 
 /** One card as Vitro builds it, where it sits in the dashboard, and its verdict. */
 data class CompatEntry(val path: String, val verdict: CardVerdict)
@@ -62,7 +66,7 @@ object CompatChecker {
      */
     fun check(view: ViewConfig, scripts: IslandScripts = IslandScripts.ANY): CompatReport {
         val out = ArrayList<CompatEntry>()
-        val viewName = view.path ?: view.title
+        val viewName = view.path ?: VitroDrawing.name(view)
         // Vitro builds none of such a view: HA's frontend draws it.
         view.webFallbackReason?.let { return CompatReport(emptyList(), listOf("view $viewName" to it)) }
         for (root in CardRouter.viewRoots(view)) {
@@ -73,10 +77,12 @@ object CompatChecker {
     }
 
     /** Where [root] is, as a report names it: "Home › sidebar › section 1 › card 2", "Home › header › card". */
-    private fun location(root: CardRouter.ViewRoot, viewName: String?): String = when (root.place) {
-        CardRouter.Place.HEADER -> "$viewName › header › card"
-        CardRouter.Place.SIDEBAR -> "$viewName › sidebar › section ${(root.section ?: 0) + 1} › card ${root.index + 1}"
-        CardRouter.Place.MAIN -> root.section?.let { "$viewName › section ${it + 1} › card ${root.index + 1}" } ?: "$viewName › card ${root.index + 1}"
+    private fun location(root: CardRouter.ViewRoot, viewName: String?): String = "$viewName › ${position(root)}"
+
+    internal fun position(root: CardRouter.ViewRoot): String = when (root.place) {
+        CardRouter.Place.HEADER, CardRouter.Place.FOOTER -> "${root.place.name.lowercase(Locale.ROOT)} › card"
+        CardRouter.Place.SIDEBAR -> "sidebar › section ${(root.section ?: 0) + 1} › card ${root.index + 1}"
+        CardRouter.Place.MAIN -> root.section?.let { "section ${it + 1} › card ${root.index + 1}" } ?: "card ${root.index + 1}"
     }
 
     /**
@@ -85,7 +91,7 @@ object CompatChecker {
      */
     fun islands(view: ViewConfig, scripts: IslandScripts = IslandScripts.ANY, iframes: Boolean = false): List<CompatEntry> {
         val out = ArrayList<CompatEntry>()
-        val viewName = view.path ?: view.title
+        val viewName = view.path ?: VitroDrawing.name(view)
         for (root in CardRouter.viewRoots(view)) {
             val where = location(root, viewName)
             walk(root.card, where, scripts, out, islandsOnly = true, iframes = iframes)
@@ -115,14 +121,16 @@ object CompatChecker {
         val here = "$path (${card.type})"
         // Native, but its page runs in an island page of its own: listed as one with [iframes]. One with an option Vitro
         // doesn't draw is an island anyway, listed below with its reasons.
-        if (iframes && card.type == "iframe" && card.compat.effective(scripts).isNative) {
+        if (iframes && IslandBudget.hasIframePage(card) && card.compat.effective(scripts).isNative) {
             out += CompatEntry(here, card.compat.copy(reasons = listOf(IFRAME_ISLAND)))
             return
         }
         if (!(islandsOnly && card.nativeOnly)) {
-            // A native auto-entities card is native only if the rows it matches at run time are: the report says so.
+            // Only generated rows depend on live matches. Fixed rows are checked below.
             val verdict = card.compat.effective(scripts).let { v ->
-                if (v.isNative && card.type == WebFallback.AUTO_ENTITIES) v.copy(notes = v.notes + WebFallback.MATCHED_ROWS_NOTE) else v
+                if (v.isNative && card.type == WebFallback.AUTO_ENTITIES && AutoEntitiesConfig.generatedParam(card.raw) != null) {
+                    v.copy(notes = v.notes + WebFallback.MATCHED_ROWS_NOTE)
+                } else v
             }
             if (!islandsOnly || !verdict.isNative) out += CompatEntry(here, verdict)
             if (!verdict.isNative) return

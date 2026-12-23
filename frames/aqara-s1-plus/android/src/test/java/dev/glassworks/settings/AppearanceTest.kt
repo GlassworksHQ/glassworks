@@ -41,7 +41,7 @@ class AppearanceTest {
 
     private fun section(): SettingsSection = CoreSettings(
         prefs, "1.0.0", status = { "" }, deviceSettings = null,
-        licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {}, hardware = MenuFixture.S1_HARDWARE,
+        licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, hardware = MenuFixture.S1_HARDWARE,
         live = CoreSettings.Live(theme = { changed++ }),
     ).sections().getValue(SettingsPlace.APPEARANCE)
 

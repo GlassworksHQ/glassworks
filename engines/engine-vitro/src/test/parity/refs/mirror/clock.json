@@ -2,8 +2,9 @@
  "case": "clock",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "bb4c8cfb92157bebb2a2131f11430524522c8d2894ca0bd61fbe0ffbb217301c",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "74063bdc760d251742e4d41c151663df8f1aed72f5b907c7d9821193d79a86e0",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -75,5 +76,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

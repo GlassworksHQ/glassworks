@@ -76,7 +76,7 @@ object MenuFixture {
         volume: dev.glassworks.audio.MasterVolume? = null,
         /** Lovelace dashboards for the Dashboard picker; empty leaves the row out. */
         dashboards: () -> List<dev.glassworks.dashboard.Dashboard> = { emptyList() },
-        /** How Vitro draws the dashboard, for Labs; null while Vitro is off. */
+        /** How Vitro draws the dashboard, for Vitro details; null while Vitro is off. */
         drawing: dev.glassworks.engine.Drawing? = null,
         /** The frame's Device section, if any; [deviceSettings] appends to it. */
         device: dev.glassworks.pane.SettingsSection? = null,
@@ -84,7 +84,7 @@ object MenuFixture {
         val core = CoreSettings(
             KioskPrefs(context), version, status = { status },
             deviceSettings = if (deviceSettings) SettingsItem.Link(AqaraS1Plus.SETTINGS_TITLE, SettingsMenu.DEVICE_SETTINGS_DETAIL) {} else null,
-            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
             live = live,
             hardware = hardware,
             screenBlueprints = blueprints(CoreSettings.SCREEN),

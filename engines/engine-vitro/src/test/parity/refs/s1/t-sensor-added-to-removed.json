@@ -2,8 +2,9 @@
  "case": "t-sensor-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6e210269990cb685946680212788ac4b3b46c2ddd7a43e9ccdba3cc25b915577",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "d0678e019ba95286e00836edaa7b98096ab89e0fda92e3c991ad11ecc3560046",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -112,5 +113,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

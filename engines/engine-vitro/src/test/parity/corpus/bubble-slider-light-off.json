@@ -1,0 +1,30 @@
+{
+ "title": "Bubble Card slider button: light off (#3363)",
+ "frames": [
+  "s1"
+ ],
+ "dark": true,
+ "expect": {
+  "light.porch": "off"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "slider",
+  "entity": "light.porch"
+ },
+ "fixture": {
+  "states": {
+   "light.porch": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Porch",
+     "supported_color_modes": [
+      "brightness"
+     ]
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,30 @@
+{
+ "title": "Bubble Card slider button: fan (#3363)",
+ "frames": [
+  "s1"
+ ],
+ "dark": true,
+ "expect": {
+  "fan.office": "on"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "slider",
+  "entity": "fan.office"
+ },
+ "fixture": {
+  "states": {
+   "fan.office": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Office fan",
+     "percentage": 66,
+     "percentage_step": 33.333333,
+     "supported_features": 1
+    }
+   }
+  }
+ }
+}

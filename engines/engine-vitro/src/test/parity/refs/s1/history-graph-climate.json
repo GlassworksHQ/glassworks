@@ -2,8 +2,10 @@
  "case": "history-graph-climate",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "00c87046ef1ccf66b67145adb4512fa7666ca4329f7fb5b8a7813719b9bd4090",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0b77155cb90b4ff1d24df2a98a56ef9ba0dd97a4c85ebe5d2bdbed34069c59d9",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -290,6 +292,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

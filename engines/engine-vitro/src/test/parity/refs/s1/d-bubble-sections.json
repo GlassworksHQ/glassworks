@@ -2,8 +2,9 @@
  "case": "d-bubble-sections",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "56fe644918b89e3744b056096d3472c2e9e5bec456a7c507ac18d8024a5394ac",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "e5555f4ce652fd8e132b11dad88c410717e64b740721dbf175c7b3013964d879",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -516,6 +517,7 @@
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
     "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind",
     "component.light.entity_component._.state.off": "Off",
     "component.light.entity_component._.state.on": "On",
     "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
@@ -565,10 +567,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
     "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature",
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

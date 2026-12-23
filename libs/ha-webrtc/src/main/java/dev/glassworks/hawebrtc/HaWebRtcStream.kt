@@ -8,7 +8,8 @@ package dev.glassworks.hawebrtc
  *
  * One connection, as the frontend makes it:
  * 1. `camera/webrtc/get_client_config` (via [HaWebRtcSignaling]) gives the ICE servers.
- * 2. A peer with recvonly video, and recvonly audio when [Options.audio]; the data channel the camera asks for.
+ * 2. A peer with recvonly video and the data channel the camera asks for, and recvonly audio before them for a camera with
+ *    a data channel or a sound that is played ([Options.audio]). The frontend asks every camera for audio.
  * 3. The offer goes to HA (`camera/webrtc/offer`). The answer is set as soon as it comes; the camera's candidates are
  *    added once it is set (any that come earlier wait for it). This side's candidates trickle to HA.
  * 4. The first frame on screen is [Listener.onFirstFrame] (HA's `hasVideo: true`).
@@ -41,7 +42,10 @@ public class HaWebRtcStream(
 ) {
     /** How the stream behaves. The defaults follow HA's frontend where it has a rule, and are a panel's otherwise. */
     public class Options(
-        /** Receive the camera's audio too (a recvonly audio transceiver). Off: cameras on a dashboard are muted. */
+        /**
+         * Play the camera's sound. Off, as cameras on a dashboard are muted: no audio output is opened, and the sound is
+         * asked for only from a camera that names a data channel, as Google's Nest cameras refuse an offer without it.
+         */
         public val audio: Boolean = false,
         /**
          * No frame this long after a connection starts fails it ([TIMEOUT]). It counts from the connection's first

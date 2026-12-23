@@ -123,6 +123,10 @@ and one SHA-256 updated to match, is the entire patch: 36 bytes, in Copy A only.
    screen lights up. A USB-A→USB-C cable on a 5 V/3 A-capable powered USB chain holds steady; with
    the screen off (Loader/MaskROM), draw is only ~200–400 mA. Rules out a bad cable or a panel fault;
    it's a current budget problem specific to the backlight turning on.
+   A person installing with Kiln hit the same restarts before the first boot finished (reported 2026-12-22), so Kiln's
+   Connect step now names two ways out: a powered 5 V / 3 A USB hub, or the powered wall base with USB-C still connected.
+   The USB-C port is meant for charging while the panel sits on its wall base (the maintainer's knowledge of the panel).
+   Curing the restarts that way is **untested**.
 
 3. **Exposed `/sys` and `/dev` nodes over adb** (2026-11-30, verified)
    ```
@@ -605,11 +609,11 @@ also fails (`read`, `verified`).
   `cloud.shelly.stargate` and `cloud.shelly.placeholder`, and removes the empty `<root />` /
   `<admins />` placeholders only after `pm disable-user --user 0 cloud.shelly.stargate` succeeds.
 - **Undo:** standard Kiln Undo (`remove_admin` + `pm uninstall dev.glassworks.shelly_xl` first, then `pm enable`
-  for both Shelly packages and a HOME start as the last adb command, since Stargate's `adb_enabled=0` cuts adb right
-  after it; `verified` 2026-12-13: the old enable-first order lost the `pm uninstall` answer and Kiln waited forever),
-  read-back-verified restore of stock `boot.img` and `uboot` Copy A
-  without wiping `/data`). On stock boot without Glassworks' `boot.img`, Stargate `2.8.5` boots
-  straight to its homescreen with provisioning intact and re-initializes its own Device Owner XML.
+  for both Shelly packages and `CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm
+  set-device-owner cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver` in the same last adb
+  command — intentionally *without* `am start ... HOME` while Glassworks' `boot.img` is still flashed; see #2346 below),
+  followed by read-back-verified restore of stock `boot.img` and `uboot` Copy A without wiping `/data`. On stock boot
+  without Glassworks' `boot.img`, Stargate boots straight to its homescreen with provisioning and Device Owner intact.
 
 Verified end-to-end on real `2.8.5` hardware: Shelly Device Owner cleared at `post-fs-data`, both
 Shelly packages disabled, ADB stayed up (`sys.usb.config=adb`), `dpm set-device-owner
@@ -761,3 +765,170 @@ the boot image and work either way. A first install has no bundle, and the repor
 - From the reporter, in the five-second adb window: `settings get secure user_setup_complete`,
   `pm list packages com.android.provision`, `ls -la /data/system | grep -i owner`, and `dmesg | grep glassworks`
   after a run with the fixed boot image.
+
+### Undo (*Keep your settings*) on Shelly `2.8.5`/`2.8.6`: Stargate left disabled or in a reboot loop (#2346, 2026-12-13)
+
+**Observation.** On a Wall Display XL running Shelly `2.8.6`, running Kiln Undo (*Keep your settings*) left
+`cloud.shelly.stargate` and `cloud.shelly.placeholder` disabled on stock `boot.img` (booting to `FallbackHome`), and
+manually running `pm enable` on stock `boot.img` caused Stargate to reboot every 1–2 minutes with USB debugging
+disabled.
+
+**Cause (`read` from Stargate `2.8.6` `DeviceAdminBridge.java:19–77` and `frame-agent/glassworks_firstboot.sh`).**
+1. **Why Undo left Stargate disabled:** Kiln's `unprovision()` ran `pm enable` followed immediately by
+   `am start -a android.intent.action.MAIN -c android.intent.category.HOME` while Glassworks' `boot.img` was still
+   flashed (Step 1 of Undo, before Step 2 restores stock `boot.img`). Because `dropAdmin()` had removed
+   `/data/system/device_owner_2.xml`, a cloud-provisioned Stargate saw `!isDeviceOwnerApp()` and `!file2.exists()`
+   and called `mainActivity.reboot()` (`DeviceAdminBridge.java:41–43`). That reboot booted back into Glassworks'
+   `boot.img`, where `frame_boot` cleared Stargate's owner XMLs and `glassworks_firstboot` (`app_missing=1` after
+   `pm uninstall`) ran `frame_firstboot_pre_adb` and re-disabled both `cloud.shelly.stargate` and
+   `cloud.shelly.placeholder` before Step 2 flashed stock `boot.img`.
+2. **Why `pm enable` alone looped on stock `boot.img`:** `DeviceAdminBridge.lockLauncher()` calls
+   `FileHelper.writeToFile()` for `/data/system/device_admins.xml` and `/data/system/device_owner_2.xml`, ignores
+   the `boolean` return value, sets its reboot flag unconditionally (`DeviceAdminBridge.java:25–43`), and turns USB
+   debugging off (`adb_enabled=0`). When stock Android rejects direct writes into `/data/system/`, Stargate never
+   becomes Device Owner and repeats the reboot on every boot.
+
+**Fix (`frames/shelly-wall-display-xl/installer/src/provision.ts`, `verified` end-to-end on real Wall Display XL `2.8.6` hardware, 2026-12-14).**
+- Drop `am start -a android.intent.action.MAIN -c android.intent.category.HOME` from `unprovision()` so Stargate is
+  not launched while Glassworks' `boot.img` is still active.
+- Immediately after `pm enable` (in the same adb shell command), run
+  `CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner
+  cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver` (best-effort, so pre-2.8.5 firmware
+  without `ShellyDeviceAdminReceiver` still succeeds). Calling `dpm.jar` directly over adb (`uid 2000`, verified on
+  the dev XL) bypasses boot frame `0.2.1`'s `/system/bin/dpm` guard and lets `DevicePolicyManagerService` write valid
+  `/data/system/device_owner_2.xml` and `/data/system/device_policies.xml` before Step 2 restores stock `boot.img`.
+  When stock Android boots, `isDeviceOwnerApp()` and `isAdminActive()` are already `true`, so `lockLauncher()` skips
+  both file writes and the reboot.
+- **Real-panel verification (2026-12-14, `verified`):** Reproduced #2346 on a Wall Display XL running Shelly `2.8.6`,
+  then ran local Kiln Install → Undo (*Keep your settings*) with this fix; the panel booted straight back into stock
+  Shelly `2.8.6` with no reboot loop.
+
+### The panel shows as `localhost` in Home Assistant (2026-12-22)
+
+**Question.** A person's freshly installed XL showed up in Home Assistant's Discovered list as `localhost-2`, not as
+`shelly-wall-display-xl-<id>`. Our dev XL never did.
+
+**How we got here.** The app names the mDNS *service* `shelly-wall-display-xl-<id>`, so the first suspects were our node
+name and an NSD rename after a collision. Neither can print `localhost`. Home Assistant doesn't show the service name,
+though: `async_step_zeroconf` in its ESPHome config flow takes the device name from the SRV record's *target*
+(`discovery_info.hostname.removesuffix(".local.")`), and Android fills that with its own host name. So the question
+became who names the panel.
+
+1. **What goes out on the network** (verified, dev XL on 1.1.8; an mDNS PTR query for `_esphomelib._tcp.local` from a
+   computer on the same network, IDs redacted):
+   ```
+   shelly-wall-display-xl-<id>._esphomelib._tcp.local  SRV  ShellyWallDisplay-<id>.local
+   ```
+   `getprop net.hostname`, `hostname` and `/proc/sys/kernel/hostname` all said `ShellyWallDisplay-<id>` too.
+2. **Who sets it** (read, on the panel):
+   ```
+   /system/etc/init/hw/init.rc:839    hostname localhost
+   /system/etc/init/stargate.rc       on property:persist.mdns.hostname=*
+                                          hostname ${persist.mdns.hostname}
+                                          setprop net.hostname ${persist.mdns.hostname}
+   ```
+   Nothing else in `/system/etc/init`, `/vendor/etc/init` or the shell scripts there sets a host name, and nothing in
+   init sets `persist.mdns.hostname`. The likely writer is Stargate, Shelly's launcher (not read in its code).
+
+**Result.** Stock Android calls the panel `localhost` until `persist.mdns.hostname` has a value. The dev XL ran
+Stargate for days before Glassworks, so the property was already there. An install that disables Stargate before it has
+set the property leaves the panel as `localhost`. The `-2` is mDNSResponder's own suffix for a host name another device
+on the network already uses (its binary has `Local Hostname %#s.local already in use; will try %#s.local instead`).
+That a panel without the property ends up as `localhost` is **read**, not reproduced on the reporter's panel.
+
+**Fix.** At start the app sets `persist.mdns.hostname` to its ESPHome node name when the property is empty
+(`ShellyXlAgent.nameHost`). A name Shelly gave the panel stays. mDNSResponder reads the host name when it starts, so a
+panel whose `mdnsd` already runs shows the new name after its next restart.
+
+**Other frames.** A host name only helps on Shelly's Android. AOSP's mDNSResponder ignores it: `mDNSPosix.c`,
+`GetUserSpecifiedRFC1034ComputerName`, copies a fixed `"Android"` (read, `android10-release`, `android11-release` and
+`android13-release`). Newer Android's own advertiser makes up `Android_<random>` (read, `MdnsAdvertiser.generateHostname`),
+and `NsdServiceInfo.setHostname` is hidden from apps. The same PTR query on 2026-12-22 found (verified):
+
+| Frame | SRV target |
+|---|---|
+| `aqara-s1-plus` | `Android.local` |
+| `lululemon-mirror` | `mirror-<id>.local` |
+| `sonoff-nspanel-pro-120` | `NSPanelPro.local` |
+| `shelly-wall-display-xl` | `ShellyWallDisplay-<id>.local` |
+
+The X1i has Shelly's Android 11 and a `stargate.rc` too, so its app sets the property the same way; that its
+`stargate.rc` reads it is **untested**. A name for every frame needs an mDNS responder in the app.
+
+**Doesn't matter for:** adding the panel. Home Assistant connects by address, keys the entry by the MAC, and takes the
+node name from the API once connected.
+
+### Another kiosk app comes back after an install (2026-12-22)
+
+A person's panel had another kiosk app from before Glassworks. Kiln disables Shelly's launchers and sets Glassworks as
+the home screen, but the other app has a `BOOT_COMPLETED` receiver and opened itself over Glassworks.
+
+Kiln can't know whether that app is still wanted, so it doesn't disable it. It looks for apps like it with read-only
+commands and names them on Done:
+
+- `pm list packages -3 -e`: apps a person installed that are enabled. Shelly's launchers count as installed too, so
+  they are left out by name.
+- `cmd package query-activities --brief … HOME`: those that are a home screen.
+- `cmd package query-receivers --brief … BOOT_COMPLETED` together with `cmd appops query-op SYSTEM_ALERT_WINDOW allow`:
+  those that start at boot and may draw over other apps. Android 10 and later stop a boot receiver from opening a screen
+  without that permission, so an app that only reschedules its alarms isn't named.
+
+The commands and their output format are **verified** on the dev XL, which has no such app and gets no warning. Finding
+one is tested against that format only, not with a second kiosk app installed.
+
+### Shelly 2.8.7 compatibility
+
+**Read, 2026-12-17.** We expect Kiln to install Glassworks and restore stock software on an XL running Shelly
+`2.8.7`. Earlier updates changed how Shelly's launcher (Stargate) claimed Android device ownership,
+which affected both operations. [Shelly's release notes](https://github.com/ShellyGroup/Wall-Display-Changelog#287)
+don't cover that behavior, so we compared the update with the `2.8.6` build tested above.
+
+**Verified on the XL, 2026-12-17.** Read-only checks with ADB 37.0.3 on the dev panel, with
+`$t` set to the Blake transport. The Glassworks app and frame were both `1.1.8`.
+
+```powershell
+adb -t $t shell getprop ro.build.version.incremental
+# vBlake.7a04f24
+adb -t $t shell dumpsys package cloud.shelly.stargate | Select-String 'versionName='
+# 2.8.6-a461cb29b (installed), 2.5.0-579773b3 (factory)
+adb -t $t shell pm list packages -d | Select-String 'shelly'
+# cloud.shelly.stargate, cloud.shelly.placeholder
+adb -t $t shell dumpsys device_policy | Select-String 'Device Owner:|^    package='
+# Device Owner, package=dev.glassworks.shelly_xl
+```
+
+**Package comparison (read).** The `WallDisplayV2` feed timed out and the old CDN URL returned
+404. We used the archived [2.8.6 package](https://panel-assistant.io/hardware/firmware/builds/shelly-wall-display-xl/v2-8-6/)
+and Shelly's [2.8.7 package](https://panel-assistant.io/hardware/firmware/builds/shelly-wall-display-xl/v2-8-7/)
+(`20261215-133330/2.8.7-ae4f77ca9`). Both ZIPs matched the SHA-256 in their original vendor URLs.
+The archived Stargate APK matched the installed APK byte for byte.
+
+To repeat the comparison, extract each ZIP outside the checkout into `286` and `287`. With Android
+SDK Build Tools 36.0.0 on the path, run these commands from their parent directory.
+
+```sh
+diff -qr 286 287
+diff -u 286/META-INF/com/google/android/updater-script 287/META-INF/com/google/android/updater-script
+for v in 286 287; do
+  apk="$v/system/priv-app/Stargate/Stargate.apk"
+  apksigner verify --print-certs "$apk"
+  aapt dump xmltree "$apk" AndroidManifest.xml > "$v.manifest"
+  aapt dump resources "$apk" > "$v.resources"
+  unzip -p "$apk" classes.dex > "$v.dex"
+  dexdump -d "$v.dex" > "$v.instructions"
+done
+```
+
+- Neither ZIP contains a bootloader, boot image or recovery image. The device owner and admin
+  templates are identical. Only Stargate changed among the APKs, and both versions have the same signer.
+- The only change in `updater-script` (lines 36–40) skips forced app compilation. Lines 114–147
+  still try to restore Stargate as device owner and reboot if another app owns the panel. Avoid
+  applying the Shelly update over a running Glassworks installation.
+- In `classes.dex`, the instruction listings for `BootCompletedReceiver`, `DeviceAdminBridge` and
+  `ShellyDeviceAdminReceiver` match after accounting for offsets, reference indices and two
+  renumbered string resources. The resources still resolve to the reboot and admin warning labels.
+  The manifest still declares the same home activity and receivers.
+
+**Untested on 2.8.7.** A full check needs Kiln install, a restart to confirm Glassworks keeps device
+ownership, and Undo with settings preserved. The separate `Blake-Security` feed timed out, so this
+comparison covers only the `WallDisplayV2` update.

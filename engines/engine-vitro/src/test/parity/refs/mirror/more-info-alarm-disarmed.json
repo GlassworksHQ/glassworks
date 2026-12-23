@@ -2,8 +2,9 @@
  "case": "more-info-alarm-disarmed",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "41cf349bcd16e9991dc47bc5bc396e0c8060752302522b088a56f17d8484c5b6",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0063a7a8483eb969789de8ae3c5b44f5e966b64ec3c9f7251bb8afe4dae6d55d",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -28,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -180,5 +182,35 @@
  },
  "user": {
   "is_admin": false
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "alarm_control_panel.house"
+   },
+   "events": [],
+   "error": {
+    "code": "not_found",
+    "message": "Entity not found"
+   }
+  }
+ ]
 }

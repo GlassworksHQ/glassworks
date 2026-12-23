@@ -2,8 +2,9 @@
  "case": "m-alarm-panel-alarm-control-panel-triggered",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a79d4f318b2c2ab226171040fc375ea5bcc16807cb75101f39b2089ae3b24977",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "db40339dc4209db5709cba1395fc06d743ee9f98680027409d58d8a472259961",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -294,5 +295,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

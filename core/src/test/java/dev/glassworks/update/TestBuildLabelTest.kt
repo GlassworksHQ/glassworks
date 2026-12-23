@@ -27,9 +27,12 @@ class TestBuildLabelTest {
         // The S1 app and the Glassworks core both, in every module: a core page must not read the raw version either.
         val raw = setOf("dev/glassworks/s1/KioskApp.kt", "dev/glassworks/update/UpdateManager.kt", "dev/glassworks/device/PanelDevice.kt", "dev/glassworks/camera/CameraWiring.kt", "dev/glassworks/speaker/SendspinPane.kt", "dev/glassworks/provisioning/ImprovController.kt", "dev/glassworks/provisioning/ImprovSerialServer.kt", "dev/glassworks/provisioning/ImprovIdentity.kt", "dev/glassworks/radio/RadioPane.kt", "dev/glassworks/video/VideoWiring.kt") + // the video player's user agent
             "dev/glassworks/pane/Blueprints.kt" + // the release tag a blueprint's link points at (ReleaseLine.tag), not a label
+            "dev/glassworks/shards/ShardHost.kt" + // the version a shard's minApp is compared with (#940), not a label
             "dev/glassworks/generic/GenericApp.kt" + // the generic app's KioskApp (#23)
             "dev/glassworks/shellyxl/ShellyXlApp.kt" +
-            "dev/glassworks/nspanel120/NsPanelApp.kt"
+            "dev/glassworks/shellyx1i/ShellyX1iApp.kt" +
+            "dev/glassworks/nspanel120/NsPanelApp.kt" +
+            "dev/glassworks/nspanelgen2/NsPanelGen2App.kt"
         val found = RepoFiles.sources(atLeast = 100, inModules = RepoFiles.appModules) { it.extension == "kt" }
             .filter { it.readText().let { s -> "BuildConfig.VERSION_NAME" in s || "build.versionName" in s } }.map(RepoFiles::packagePath).filter { it !in raw }
         assertTrue("show AppBuild.shown, not the raw versionName, in: $found", found.isEmpty())

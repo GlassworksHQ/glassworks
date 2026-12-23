@@ -366,6 +366,12 @@ boot)
   if [ -n "$z" ] && [ -f "$ANIM" ]; then
     mount -o bind "$z" "$ANIM" || say "cannot mount the boot animation"
   fi
+  # On every frame, revoked or not: keep the ADB key folder's owner and mode right. Panels set up before 1.1.5
+  # never ran firstboot's folder setup, and the block below skips the repair while agent/adb-revoked exists.
+  adb_dir=${GW_ADB_KEYS:-/data/misc/adb/adb_keys}; adb_dir=${adb_dir%/*}
+  mkdir -p "$adb_dir" 2>/dev/null
+  chown system:shell "$adb_dir" 2>/dev/null || chown 1000:2000 "$adb_dir" 2>/dev/null
+  chmod 2750 "$adb_dir" 2>/dev/null; restorecon "$adb_dir" 2>/dev/null || chcon u:object_r:adb_keys_file:s0 "$adb_dir" 2>/dev/null || true
   # For frames whose stock build.prop sets ro.adb.secure=0: seed the installer's key before adbd starts and
   # enforce ro.adb.secure=1 via Magisk's resetprop unless persist.glassworks.adb_auth=off.
   if [ "$LOADER_ADB_SECURE" = 1 ] && [ "$(getprop persist.glassworks.adb_auth)" != off ]; then

@@ -5,6 +5,7 @@ import dev.glassworks.manage.ManageFixture
 import dev.glassworks.manage.ManagePages
 import dev.glassworks.manage.paneRow
 import dev.glassworks.manage.text
+import dev.glassworks.pane.copyKey
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
@@ -60,14 +61,18 @@ class PanelManageParityTest {
      */
     private fun viewOwn(section: String, text: String): Boolean = section == "radio" && RadioViewWords.own(panes.coordinator, text)
 
-    /** Every item and its key, a native view's twin too: its items' keys are their titles, as if they sat in the section (#269). */
+    /** Walk native twins too. A stable form key can differ from the label on the panel. */
     private fun walk(items: List<SettingsItem>, prefix: String = "", f: (SettingsItem, String) -> Unit) = walkTwins(items, prefix) { i, k, _ -> f(i, k) }
+
+    /** The name the page posts for the row called [title]: one renamed since keeps its first name, so older panels still take it. */
+    private fun stableKey(title: String) = if (title == "Trusted HTTP addresses") "Secure hosts" else title
 
     /** [walk], saying whether the item is in a native view's twin. */
     private fun walkTwins(items: List<SettingsItem>, prefix: String = "", inTwin: Boolean = false, f: (SettingsItem, String, Boolean) -> Unit) {
         for (i in items) {
-            f(i, prefix + SettingsChange.titleOf(i), inTwin)
-            if (i is SettingsItem.Group) walkTwins(i.items, prefix + i.title + "/", inTwin, f)
+            val key = prefix + (i.copyKey ?: SettingsChange.titleOf(i))
+            f(i, key, inTwin)
+            if (i is SettingsItem.Group) walkTwins(i.items, "$key/", inTwin, f)
             if (i is SettingsItem.Native) walkTwins(SettingsChange.twinOf(i), prefix, true, f)
         }
     }
@@ -167,8 +172,8 @@ class PanelManageParityTest {
             fun onPanel(text: String) = runCatching { Mockup.label(o, text) }.isSuccess
             val nav = page.substringAfter("<aside class=\"side\"").substringBefore("</aside>")
             assertTrue("${sec.id}: the web nav links it, as the rail does", nav.contains("href=\"/${sec.id}\""))
-            val keys = SettingsChange.changeable(sec).map { it.first }
-            assertEquals("${sec.id}: each changeable item's key (its titles) is unique on its page", keys.size, keys.toSet().size)
+            val keys = SettingsChange.keyed(sec).map { it.key }
+            assertEquals("${sec.id}: each changeable item's key is unique on its page", keys.size, keys.toSet().size)
             assertTrue("${sec.id}: no row takes the code dialog's backdrop class", Regex("""class="[^"]*\bdim\b""").find(page) == null)
             assertTrue("${sec.id}: the heading", onPanel(sec.heading) && page.contains(esc(sec.heading)))
             sec.master?.takeIf { sec.unavailable() == null }?.let {
@@ -191,12 +196,15 @@ class PanelManageParityTest {
                     val missing = shownTexts(view).filter { it !in twin && !viewOwn(sec.id, it) }
                     assertTrue("${sec.id}: the panel's view shows $missing, so its twin must have them too ($twin)", missing.isEmpty())
                 }
-                val form = page.contains("name=\"key\" value=\"${esc(key)}\"")
-                val link = page.contains("$path?edit=${esc(URLEncoder.encode(key, "UTF-8"))}\"")
+                val posted = stableKey(key)
+                val form = page.contains("name=\"key\" value=\"${esc(posted)}\"")
+                val link = page.contains("$path?edit=${esc(URLEncoder.encode(posted, "UTF-8"))}\"")
                 assertEquals("${sec.id}: \"$key\" is changeable on the Manage page exactly when it is on the panel", SettingsChange.canChange(item), form || link)
             }
             // Each change goes through the item's own save: its value now, sent back, saves and changes nothing.
-            for ((key, item) in SettingsChange.changeable(sec)) {
+            for (entry in SettingsChange.keyed(sec, ::stableKey)) {
+                val key = entry.key
+                val item = entry.item
                 if (key == SettingsChange.MASTER && sec.unavailable() != null) continue
                 // A sign-in's password is shown on request only, so it has no value here to send back: ManageSettingsTest posts one.
                 // An action does something each time it runs: ManageTwinsTest and theTimeZonesUseItIsOnBoth run one.
@@ -272,5 +280,9 @@ class PanelManageParityTest {
             listOf(sec.id, sec.heading, sec.master?.title, items)
         }
         assertEquals(shape(menu.sections), shape(manage.status().sections))
+        // What the menu says only the Manage page has is what this app's Manage page was built with.
+        val only = manage.onlyHere().map { it.title }
+        assertEquals(manage.actions.canReboot, "Reboot" in only)
+        assertTrue(only.toString(), only.containsAll(listOf("All panels", "Search the log", "Signed-in browsers")))
     }
 }

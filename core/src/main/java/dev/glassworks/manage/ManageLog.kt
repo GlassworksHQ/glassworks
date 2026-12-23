@@ -43,6 +43,9 @@ class ManageLog(
         current.appendText(line, Charsets.UTF_8)
     }
 
+    /** Changes when a line was written or pruned: whether to [read] again, without reading. Takes no lock, so any thread may ask. */
+    fun stamp(): List<Long> = listOf(current.length(), current.lastModified(), old.length())
+
     /** Newest first, at most [limit]. [level]: only that level and worse. [search]: case-insensitive, in source or text. */
     @Synchronized
     fun read(level: LogEntry.Level = LogEntry.Level.INFO, search: String = "", limit: Int = 500): List<LogEntry> {
@@ -50,8 +53,12 @@ class ManageLog(
         val since = clock() - keepMs
         val all = (readFile(old) + readFile(current)).filter { it.timeMs >= since && it.level >= level }
         val q = search.trim().lowercase()
+        // A source is found by its stored English name and by the word the Log page shows for it (LogSource.shown), so
+        // "Bildschirm" finds the Screen lines on a German panel.
+        val shown = HashMap<String, String>()
+        fun shownOf(source: String) = shown.getOrPut(source) { LogSource.shown(source)?.lowercase().orEmpty() }
         return all.asReversed().asSequence()
-            .filter { q.isEmpty() || q in it.text.lowercase() || q in it.source.lowercase() }
+            .filter { q.isEmpty() || q in it.text.lowercase() || q in it.source.lowercase() || q in shownOf(it.source) }
             .take(limit).toList()
     }
 

@@ -10,8 +10,8 @@
 <h1 align="center">Aqara S1 Plus</h1>
 
 <p align="center">
-  <b>Rooted Allwinner A133 wall panel and Glassworks' reference frame</b><br>
-  Supports every pane matched to its hardware—including the built-in Zigbee/Thread radio and wall base relays (no camera hardware).
+  <b>A 6.9-inch in-wall smart panel with mains relays and a Zigbee/Thread radio</b><br>
+  Installs from your browser with Kiln over USB and supports every pane matched to its hardware, including the built-in radio and wall base relays.
 </p>
 
 <p align="center">
@@ -43,6 +43,12 @@
       <img alt="Clarity" src="https://www.glassworks.dev/frames/aqara-s1-plus/clarity-on-light.svg" height="30">
     </picture>
   </a>
+</p>
+
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/aqara-s1-plus">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/aqara-s1-plus">Install with Kiln</a> ·
+  <a href="https://www.glassworks.dev/frames">All frames</a>
 </p>
 
 This folder defines the Glassworks **frame** for the Aqara Panel Hub S1 Plus. Its hardware metadata lives in [`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)) and is published at [glassworks.dev/frames/aqara-s1-plus](https://www.glassworks.dev/frames/aqara-s1-plus).
@@ -93,7 +99,7 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 | 👋 **Smart wake and dimming** | Wakes smoothly as you approach, sleeps when the room is empty, and adapts brightness to ambient light using the built-in sensors. Pair it with [Panel night mode](../../docs/blueprints.md) to dim at night ([Sensors guide](docs/sensors.md)). |
 | 📡 **Local Zigbee/Thread radio** | Use the built-in Silicon Labs radio as a Zigbee coordinator (ZHA or Zigbee2MQTT), a Thread border router, or a mesh repeater ([Radio guide](docs/radio-guide.md)). |
 | 🔄 **One-click HA updates** | New Glassworks versions appear under *Settings → Updates* in Home Assistant and install hands-free, including radio helper updates ([Updates](#updates)). |
-| 🔌 **Wall base relays** | Direct local UART driver for the mains relay base without Aqara's daemon, verified on a physical wall base—relays, buttons, and live power and energy readings ([Wall bases](research/bases.md)). |
+| 🔌 **Wall base relays** | Direct local UART driver for the mains relay base without Aqara's daemon, verified on a physical wall base—relays, buttons, and live power and energy readings ([Wall bases](research/bases.md)). If Home Assistant stops answering, the relays fill the screen by themselves, one large card each: tap a card to switch it. Name them under Settings → Wall base, or from Home Assistant with the *Base relay N name* entities (off until you enable them); the names stay on the panel, so they're there during an outage too. |
 | 🔒 **No Aqara cloud** | Disables Aqara's launcher, apps, updater, and cloud daemon reversibly. Normal operation stays local; the panel only contacts GitHub to download wake-word models on first use, check for Glassworks updates, or fetch the optional Silicon Labs Zigbee stack. |
 | ✨ **Custom boot branding** | Displays the Glassworks splash and animated glass-tile boot sequence ([Boot branding](../../branding/glass-tile/README.md)). |
 
@@ -122,7 +128,7 @@ Here is where each feature stands today. ✅ means it has been checked on real p
 | Boot splash and animation | ✅ Works |
 | Web installer (Kiln), CLI installer, and undo | ✅ Works · installs from [kiln.glassworks.dev](https://kiln.glassworks.dev/aqara-s1-plus) on real panels; boot patch tested on two stock firmware versions |
 | Browser Manage page (`:8099`, HA sign-in, logs, diagnostics, multi-panel) | ✅ Works · ongoing polish |
-| Vitro, the native dashboard renderer (*Settings → Labs*, [Try Vitro](../../docs/vitro.md)) | 🧪 Experimental · off by default; turns itself off if the app keeps crashing right after it starts |
+| Vitro, the native dashboard renderer (*Settings → Home Assistant & dashboard*, [Try Vitro](../../docs/vitro.md)) | Beta · off by default; turns itself off if the app keeps crashing right after it starts |
 | Network setup page (`:8099/setup`, 6-digit pairing code) | ✅ Works |
 | Phone setup via temporary setup Wi-Fi | ✅ Works |
 | Panel health diagnostics (CPU, temperature, RAM, storage, Wi-Fi, uptime) | ✅ Works |
@@ -325,7 +331,7 @@ Everything from FEL recovery and mainline U-Boot DRAM fixes to byte-exact browse
 | Diagnostics | Stable | System and app health sensors |
 | Bluetooth proxy | Stable | Passive BLE scanning and active GATT connections (single-device GATT verified; concurrent links untested) |
 | Notifications | Stable | Rich alerts, snapshots, buttons, and dashboard views |
-| Video | Alpha | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge you can pull up; off by default |
+| Video | Stable | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge you can pull up; off by default |
 | Camera | Not supported | The S1 Plus does not have a built-in camera |
 | Wall base | Stable | Verified on a physical wall base over the direct UART driver: relays, buttons, live power and energy readings ([base-protocol.md](research/base-protocol.md), [bases.md](research/bases.md)) |
 | Relay | Not supported | The Shelly Wall Display XL's built-in relay; the S1's relays are on its wall base |
@@ -344,6 +350,7 @@ Detailed engineering notes for the Aqara S1 Plus ([see all research notes](../..
 - [root.md](research/root.md): Persistent Magisk root, root helper threat model, first-boot adb provisioning, and `fel-install.sh`
 - [web-installer.md](research/web-installer.md): WebUSB installer design spec (FEL, fastboot, byte-exact boot patching, per-OS setup)
 - [screen-policy.md](research/screen-policy.md): Investigating Aqara's stock night Do Not Disturb rule and replacing it
+- [system-dialogs.md](research/system-dialogs.md): Aqara's white accent color hides the buttons of Android's dialogs, and the setting that makes them readable
 - [debloat.md](research/debloat.md): Aqara package inventory, reversible de-bloating, and cloud daemon Wi-Fi watchdog
 - [aqara-egress.md](research/aqara-egress.md): Everything that sends data to Aqara, and how the frame agent blocks it
 - [bases.md](research/bases.md): Wall base variants, communication path, and kiosk driver architecture

@@ -53,6 +53,14 @@ class GaugeCardTest {
     private fun name(c: View) = all(c).filterIsInstance<TextView>().single().text.toString()
 
     @Test
+    fun ofTwoEqualThresholdsTheOneWrittenLastCounts() {
+        // #3737. Here and not beside the other thresholds: a plain JUnit test's JSONObject doesn't keep the keys' order.
+        fun at60(json: String) = GaugeCardView.severityColor(GaugeCardView.parseSeverity(JSONObject(json)), 60.0)
+        assertEquals(GaugeCardView.SEVERITY_RED, at60("""{"green": 0, "yellow": 50, "red": 50}"""))
+        assertEquals(GaugeCardView.SEVERITY_YELLOW, at60("""{"red": 50, "green": 0, "yellow": 50}"""))
+    }
+
+    @Test
     fun theArcTakesTheSeverityColorElseInfo() {
         val c = card("""{"type": "gauge", "entity": "sensor.ink", "severity": {"green": 50, "yellow": 20, "red": 10}}""")
         assertEquals(GaugeCardView.SEVERITY_GREEN, c.severityOf(74.0))
@@ -92,9 +100,9 @@ class GaugeCardTest {
         assertEquals("74 ml", value(card("""{"type": "gauge", "entity": "sensor.ink", "unit": "ml"}""")))
         assertEquals("Ink", name(card("""{"type": "gauge", "entity": "sensor.ink"}""")))
         assertEquals("Black", name(card("""{"type": "gauge", "entity": "sensor.ink", "name": "Black"}""")))
-        // HA 2026's default name: the device's, then the entity's own.
+        // HA 2026's default name for a linked entity includes the device.
         HaDisplay.applyDevices(JSONArray("""[{"id": "d1", "name": "Printer"}]"""))
-        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray("""[{"ei": "sensor.ink", "di": "d1", "en": "Black ink"}]""")))
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray("""[{"ei": "sensor.ink", "di": "d1", "np": "device", "en": "Black ink"}]""")))
         assertEquals("Printer Black ink", name(card("""{"type": "gauge", "entity": "sensor.ink"}""")))
     }
 

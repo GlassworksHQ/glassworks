@@ -2,8 +2,9 @@
  "case": "t-feature-vacuum-commands-state-cleaning-to-docked",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "acce4d4e00c6440b080d9bbc0fde19522261ea4fa50e11c3b138633ce0fcd6da",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "d860fc790b0a9af4693d7e2ae07b58ef569521b4b171079ec3f38ebcfdec8b52",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Ground Floor Robot",
    "x": 56,
    "y": 17.61,
-   "w": 125.81,
+   "w": 123.77,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Docked",
    "x": 56,
    "y": 37,
-   "w": 42.41,
+   "w": 42.48,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -143,5 +144,24 @@
  "controls": {
   "total": 6,
   "enabled": 4
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "m-entities-switch",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a8eb2e92b9966d504fecbe3499e8199373d2c40f78f794059d25cceb35cf8fc6",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "eb0b64aa1be25a4cfce273c8f314712b48d8f467eec5c82e59b09e2b1d3a1260",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -188,10 +189,30 @@
    "entity_component": {
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On",
+    "component.switch.entity_component.outlet.name": "Outlet",
     "component.switch.entity_component.outlet.state.off": "Off",
     "component.switch.entity_component.outlet.state.on": "On"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

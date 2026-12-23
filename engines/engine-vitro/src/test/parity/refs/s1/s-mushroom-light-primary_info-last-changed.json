@@ -2,8 +2,9 @@
  "case": "s-mushroom-light-primary_info-last-changed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d30a2ec40a129ff831c5a4a848baebfce1cf6f51603a48f04a32765d13ad5b5f",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7e583c2f8e5f18b425261abdb482c245c3de97c34feb196c7e1f6dd0d309afa2",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

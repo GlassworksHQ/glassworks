@@ -1,0 +1,747 @@
+{
+ "case": "logbook-list-runs-light",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3ecd3bc16dbcac05050c3470f077308cfb32b3a4bc56f33757d98697f818a0d0",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 392
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 376,
+   "type": "hui-logbook-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today · November 12, 2026",
+   "x": 17,
+   "y": 28,
+   "w": 170.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Today · November 12, 2026",
+   "x": 17,
+   "y": 36,
+   "w": 170.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Good night",
+   "x": 53,
+   "y": 66.39,
+   "w": 68.59,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Triggered",
+   "x": 391.97,
+   "y": 66.39,
+   "w": 59.03,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Bedroom",
+   "x": 53,
+   "y": 92.19,
+   "w": 48.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "9:43:00 AM",
+   "x": 390.22,
+   "y": 92.78,
+   "w": 60.78,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Ceiling",
+   "x": 53,
+   "y": 129.78,
+   "w": 43.11,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "On",
+   "x": 433.64,
+   "y": 129.78,
+   "w": 17.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Lounge",
+   "x": 53,
+   "y": 155.17,
+   "w": 39.64,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "8:48:00 AM",
+   "x": 390.2,
+   "y": 155.77,
+   "w": 60.8,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Movie time",
+   "x": 53,
+   "y": 192.36,
+   "w": 69.56,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Activated",
+   "x": 392.38,
+   "y": 192.36,
+   "w": 58.63,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Lounge",
+   "x": 53,
+   "y": 217.75,
+   "w": 39.64,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "7:53:00 AM",
+   "x": 390.22,
+   "y": 218.34,
+   "w": 60.78,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Test chime",
+   "x": 53,
+   "y": 254.94,
+   "w": 69.14,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Pressed",
+   "x": 400.39,
+   "y": 254.94,
+   "w": 50.61,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Hall",
+   "x": 53,
+   "y": 280.33,
+   "w": 20.91,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "6:38:00 AM",
+   "x": 390.2,
+   "y": 280.92,
+   "w": 60.8,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Heat mode",
+   "x": 53,
+   "y": 317.52,
+   "w": 68.75,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "boost",
+   "x": 415.38,
+   "y": 317.52,
+   "w": 35.63,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "Hall",
+   "x": 53,
+   "y": 342.91,
+   "w": 20.91,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 498,
+    "h": 342
+   },
+   "text": "4:08:00 AM",
+   "x": 390.2,
+   "y": 343.5,
+   "w": 60.8,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "automation.good_night": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Good night"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "button.doorbell_test": {
+   "s": "2026-11-12T14:40:00+00:00",
+   "a": {
+    "friendly_name": "Test chime"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "light.lounge": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Ceiling",
+    "supported_color_modes": [
+     "onoff"
+    ],
+    "color_mode": "onoff"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "scene.movie": {
+   "s": "2026-11-12T15:20:00+00:00",
+   "a": {
+    "friendly_name": "Movie time"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "select.heat_mode": {
+   "s": "eco",
+   "a": {
+    "friendly_name": "Heat mode",
+    "options": [
+     "eco",
+     "boost"
+    ]
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "automation.good_night",
+    "en": "Good night",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "button.doorbell_test",
+    "en": "Test chime",
+    "ai": "hall"
+   },
+   {
+    "ei": "light.lounge",
+    "en": "Ceiling",
+    "ai": "lounge"
+   },
+   {
+    "ei": "scene.movie",
+    "en": "Movie time",
+    "ai": "lounge"
+   },
+   {
+    "ei": "select.heat_mode",
+    "en": "Heat mode",
+    "ai": "hall"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall"
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom"
+   },
+   {
+    "area_id": "lounge",
+    "name": "Lounge"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "automation",
+    "button",
+    "light",
+    "scene",
+    "select"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "automation": {
+     "_": {
+      "default": "mdi:robot",
+      "state": {
+       "off": "mdi:robot-off",
+       "unavailable": "mdi:robot-confused"
+      }
+     }
+    },
+    "button": {
+     "_": {
+      "default": "mdi:button-pointer"
+     }
+    },
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    },
+    "select": {
+     "_": {
+      "default": "mdi:format-list-bulleted"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.automation.entity_component._.state.off": "Off",
+    "component.automation.entity_component._.state.on": "On",
+    "component.automation.entity_component._.state_attributes.current.name": "Running automations",
+    "component.automation.entity_component._.state_attributes.id.name": "ID",
+    "component.automation.entity_component._.state_attributes.last_triggered.name": "Last triggered",
+    "component.automation.entity_component._.state_attributes.max.name": "Max running automations",
+    "component.automation.entity_component._.state_attributes.mode.name": "Run mode",
+    "component.automation.entity_component._.state_attributes.mode.state.parallel": "Parallel",
+    "component.automation.entity_component._.state_attributes.mode.state.queued": "Queued",
+    "component.automation.entity_component._.state_attributes.mode.state.restart": "Restart",
+    "component.automation.entity_component._.state_attributes.mode.state.single": "Single",
+    "component.light.entity_component._.state.off": "Off",
+    "component.light.entity_component._.state.on": "On",
+    "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
+    "component.light.entity_component._.state_attributes.color_mode.name": "Color mode",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "White",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "Color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.effect.name": "Effect",
+    "component.light.entity_component._.state_attributes.effect.state.off": "Off",
+    "component.light.entity_component._.state_attributes.effect_list.name": "Available effects",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "Maximum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "Minimum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "Available color modes",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.select.entity_component._.state_attributes.options.name": "Options"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/auth/list"
+   },
+   "events": [],
+   "result": [
+    {
+     "id": "parity-user",
+     "name": "Sam",
+     "is_owner": true,
+     "is_admin": true,
+     "credentials": [
+      {
+       "auth_provider_type": "homeassistant",
+       "auth_provider_id": null
+      }
+     ],
+     "mfa_modules": [],
+     "system_generated": false,
+     "group_ids": [
+      "system-admin"
+     ],
+     "username": "parity",
+     "is_active": true,
+     "local_only": false
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "logbook/event_stream",
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2027-11-12T16:08:00.000Z",
+    "entity_ids": [
+     "automation.good_night",
+     "scene.movie",
+     "button.doorbell_test",
+     "light.lounge",
+     "select.heat_mode"
+    ]
+   },
+   "events": [
+    {
+     "events": [
+      {
+       "entity_id": "select.heat_mode",
+       "state": "boost",
+       "when": 1794478080
+      },
+      {
+       "entity_id": "button.doorbell_test",
+       "state": "2026-11-12T12:38:00+00:00",
+       "when": 1794487080
+      },
+      {
+       "entity_id": "scene.movie",
+       "state": "2026-11-12T13:53:00+00:00",
+       "when": 1794491580
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "on",
+       "when": 1794494880
+      },
+      {
+       "entity_id": "automation.good_night",
+       "domain": "automation",
+       "name": "Good night",
+       "message": "triggered by state of light.lounge",
+       "source": "state of light.lounge",
+       "when": 1794498180
+      }
+     ],
+     "start_time": 1794413280,
+     "end_time": 1794499680,
+     "partial": true
+    },
+    {
+     "events": [],
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}

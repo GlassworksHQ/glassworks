@@ -2,8 +2,10 @@
  "case": "m-mushroom-alarm-alarm-control-panel-armed-away",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1a12b155e22ad63b41c3a7ba19378cc810d788f4f1d63d6661ee5dc6f45b57e5",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "97188f3e3f42a32c22cb6fd01634b03b0d095ca671806b8187b2b70d0188af95",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -138,5 +140,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

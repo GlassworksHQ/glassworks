@@ -103,11 +103,11 @@ class FramePanesTest {
         val r = runtimeWith(FakeFrame("camera" to "look"))
         val definitions = r.paneDefinitions(app)
         val steps = r.setupSteps(app)
-        assertEquals(listOf("radio", "camera", "silent_updates"), steps.map { it.id })
+        assertEquals(listOf("radio", "camera", "dashboard", "silent_updates"), steps.map { it.id })
 
         val core = CoreSettings(
             KioskPrefs(app), "0.0.0", status = { "screen on" }, deviceSettings = null,
-            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {}, hardware = MenuFixture.S1_HARDWARE,
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, hardware = MenuFixture.S1_HARDWARE,
         )
         val sections = settingsOrder(core.sections(), definitions.flatMap { it.settings() }).map { it.id }
         val radio = sections.indexOf("radio")
@@ -121,7 +121,7 @@ class FramePanesTest {
         ShadowLog.clear()
         val r = runtimeWith(FakeFrame("wifi" to "go", "camera" to "look", "camera" to "pan", "radio" to "tune"))
         val steps = r.setupSteps(app)
-        assertEquals(listOf("radio", "camera", "silent_updates"), steps.map { it.id })
+        assertEquals(listOf("radio", "camera", "dashboard", "silent_updates"), steps.map { it.id })
         val errors = ShadowLog.getLogsForTag("Glassworks").filter { it.type == Log.ERROR }.map { it.msg }
         assertEquals(errors.toString(), 3, errors.size)
         assertTrue(errors.toString(), errors[0].contains("'wifi'"))
@@ -142,6 +142,31 @@ class FramePanesTest {
             val rp = reply(dropped)
             assertFalse(dropped, rp.getBoolean("ok"))
             assertTrue("$dropped: $rp", rp.toString().contains("Unknown request"))
+        }
+    }
+
+    /** VoiceRunScreenTest exercises the S1's views. Check the connections in every frame that ships them. */
+    @Test
+    fun everyFrameWiresTimerAndAssistRevealsToTheSettingsMenu() {
+        val frameApp = Regex("frames/[^/]+/android")
+        val frames = RepoFiles.appModules.filter { frameApp.matches(RepoFiles.rel(it)) }
+        val hooks = mapOf(
+            "timers" to Regex("""\bonDoneShown\s*=\s*\w+::hideMenu\b"""),
+            "assist" to Regex("""\bVoiceShowing\s*\(\s*onReveal\s*=\s*\w+::hideMenu\b"""),
+        )
+        for ((pane, hook) in hooks) {
+            val apps = frames.filter { "\":pane-$pane\"" in it.resolve("build.gradle.kts").readText() }
+            assertTrue("expected at least the three current frames with $pane", apps.size >= 3)
+            for (app in apps) {
+                // A frame built on the shared panel app (core/panel-app, PanelParts) wires its overlays there.
+                val panelApp = RepoFiles.modules.filter { RepoFiles.rel(it) == "core/panel-app" }
+                val uses = if ("\":panel-app\"" in app.resolve("build.gradle.kts").readText()) panelApp else emptyList()
+                val sources = RepoFiles.code(atLeast = 1, inModules = listOf(app) + uses)
+                val wired = sources.any { file ->
+                    hook.containsMatchIn(file.readLines().joinToString("\n") { it.substringBefore("//") })
+                }
+                assertTrue("${RepoFiles.rel(app)} must connect the $pane overlay to hideMenu", wired)
+            }
         }
     }
 
@@ -170,8 +195,8 @@ class FramePanesTest {
     fun aPanesStepCantTakeTheDevicesOwnStepsId() {
         ShadowLog.clear()
         val r = runtimeWith(FakeFrame("silent_updates" to "look"))
-        assertEquals(listOf("radio", "silent_updates"), r.setupSteps(app).map { it.id })
-        assertTrue("the device's own step", r.setupSteps(app).last() === r.deviceSetupSteps(app).single())
+        assertEquals(listOf("radio", "dashboard", "silent_updates"), r.setupSteps(app).map { it.id })
+        assertTrue("the device's own step", r.setupSteps(app).last() === r.deviceSetupSteps(app).last())
         val errors = ShadowLog.getLogsForTag("Glassworks").filter { it.type == Log.ERROR }.map { it.msg }
         assertTrue(errors.toString(), errors.any { "'silent_updates'" in it })
     }
@@ -182,7 +207,7 @@ class FramePanesTest {
         // answered on the panel, so setup leaves them out (and says so) instead of waiting for ever.
         ShadowLog.clear()
         val r = runtimeWith(FakeFrame("camera" to "look", card = false))
-        assertEquals(listOf("radio", "silent_updates"), r.setupSteps(app).map { it.id })
+        assertEquals(listOf("radio", "dashboard", "silent_updates"), r.setupSteps(app).map { it.id })
         val errors = ShadowLog.getLogsForTag("Glassworks").filter { it.type == Log.ERROR }.map { it.msg }
         assertTrue(errors.toString(), errors.any { "'camera'" in it && "no card" in it })
     }

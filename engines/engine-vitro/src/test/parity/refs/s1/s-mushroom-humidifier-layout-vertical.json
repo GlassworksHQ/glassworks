@@ -2,8 +2,9 @@
  "case": "s-mushroom-humidifier-layout-vertical",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "89a8edfd0fc14b220918fa2fbe2cab662042ccedf098888e456c41b468398b81",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "eabd3cd9f17d412db7cd21942c96bd5c7af4b5408bf67ab040f7dc40d0e63348",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Nursery Humidifier",
-   "x": 61.59,
+   "x": 62.77,
    "y": 67,
-   "w": 122.81,
+   "w": 120.47,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On ⸱ 41%",
-   "x": 96.89,
+   "x": 98.7,
    "y": 86,
-   "w": 52.2,
+   "w": 48.58,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -165,9 +166,29 @@
     "component.humidifier.entity_component._.state_attributes.mode.state.eco": "Eco",
     "component.humidifier.entity_component._.state_attributes.mode.state.home": "Home",
     "component.humidifier.entity_component._.state_attributes.mode.state.normal": "Normal",
-    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "Sleep"
+    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "Sleep",
+    "component.humidifier.entity_component.humidifier.name": "Humidifier"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

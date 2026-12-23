@@ -18,7 +18,7 @@ import transitions as T  # noqa: E402
 
 SHARED = ["assumed_state", "attribution", "device_class", "entity_picture", "friendly_name", "group_entities", "icon",
           "supported_features", "unit_of_measurement"]
-# The default release's (HA core 2026.12.0b2) capability attributes of the domains the corpus's cases use. A domain
+# The default release's (HA core 2026.12.2) capability attributes of the domains the corpus's cases use. A domain
 # that isn't here keeps only SHARED: its state attributes all go (an alarm panel's code_format, a lock's changed_by).
 DOMAINS = {
     "automation": ["id"],
@@ -29,6 +29,7 @@ DOMAINS = {
     "event": ["event_types"],
     "fan": ["preset_modes"],
     "humidifier": ["available_modes", "max_humidity", "min_humidity", "target_humidity_step"],
+    "input_datetime": ["has_date", "has_time"],
     "light": ["effect_list", "max_color_temp_kelvin", "min_color_temp_kelvin", "supported_color_modes"],
     "media_player": ["sound_mode_list", "source_list"],
     "number": ["max", "min", "mode", "step"],
@@ -36,14 +37,16 @@ DOMAINS = {
     "sensor": ["options", "state_class"],
     # components/siren/entity.py, SirenEntity.capability_attributes: TONES with a non-None list.
     "siren": ["available_tones"],
+    "text": ["max", "min", "mode", "pattern"],
     "vacuum": ["fan_speed_list"],
     "water_heater": ["max_temp", "min_temp", "operation_list", "target_temp_step", "temperature_unit"],
     "weather": ["precipitation_unit", "pressure_unit", "temperature_unit", "visibility_unit", "wind_speed_unit"],
 }
 # Entity domains the corpus uses whose entity class in HA core has no capability attributes.
-NONE = {"alarm_control_panel", "alert", "binary_sensor", "button", "calendar", "camera", "group", "input_boolean",
-        "input_button", "input_number", "input_select", "lock", "person", "plant", "remote", "scene", "script", "sun",
-        "switch", "timer", "todo", "update", "zone"}
+NONE = {"alarm_control_panel", "alert", "assist_satellite", "binary_sensor", "button", "calendar", "camera", "date",
+        "datetime", "group", "image", "input_boolean", "input_button", "input_number", "input_select", "input_text",
+        "lawn_mower", "lock", "notify", "person", "plant", "remote", "scene", "script", "sun", "switch", "time",
+        "timer", "todo", "update", "valve", "zone"}
 
 
 def table(release):
@@ -69,8 +72,8 @@ class CoreTableTest(unittest.TestCase):
         self.assertEqual(sorted(used - set(DOMAINS) - NONE), [], "say what HA core keeps for these domains")
 
     def test_every_release_table_is_the_wheel_s(self):
-        # Needs the wheels in the cache and a Python that parses HA core's source (3.12+): a check for whoever
-        # reruns hacore.py, skipped where they aren't there (CI).
+        # Needs the wheels in the cache and a Python that parses HA core's source (3.14 for the pinned cores): a check
+        # for whoever reruns hacore.py, skipped where the wheels aren't cached (CI).
         if sys.version_info < (3, 12):
             self.skipTest("parsing HA core's source needs Python 3.12+")
         for release, (_, _, core) in frontend_pin.RELEASES.items():
@@ -78,7 +81,14 @@ class CoreTableTest(unittest.TestCase):
             if not os.path.exists(path) or hacore.sha256(path) != hacore.WHEELS[core][0]:
                 self.skipTest(f"{core}'s wheel isn't cached")
             with zipfile.ZipFile(path) as z:
-                self.assertEqual(hacore.unavailable_attributes(z), table(release), f"rerun hacore.py for {release}")
+                try:
+                    found = hacore.unavailable_attributes(z)
+                except SyntaxError as e:
+                    # The pinned cores' source (2026.11.3, 2026.12.2) takes Python 3.14 (`except A, B:`): whoever has
+                    # the wheel cached is told so.
+                    self.fail(f"parsing HA {core}'s source needs Python 3.14: run with ~/py314 or a 3.14 interpreter "
+                              f"(Python {sys.version.split()[0]}: {e})")
+                self.assertEqual(found, table(release), f"rerun hacore.py for {release}")
 
 
 class UnavailableStateTest(unittest.TestCase):

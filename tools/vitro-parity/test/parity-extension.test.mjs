@@ -29,9 +29,10 @@ function heldXhr(held, asked) {
 /**
  * Runs the content script on a stub page and returns what the page-world boot did. [pageFaces] are the faces the page's
  * own `@font-face` rules put in `document.fonts` (HA's, once its code has run: [haFaces]), and [elements] what the
- * page's tree holds (`querySelectorAll('*')`). The page's timers don't run by themselves: `timers` holds them.
+ * page's tree holds (`querySelectorAll('*')`), and [extra] any other page globals a test gives it. The page's timers
+ * don't run by themselves: `timers` holds them.
  */
-function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefined, pathname = '/', search = null, pageFaces = [], elements = [], ha = null, stored: storedInit = {}, localInit = {} } = {}) {
+function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefined, pathname = '/', search = null, pageFaces = [], elements = [], ha = null, stored: storedInit = {}, localInit = {}, extra = {} } = {}) {
   const faces = [];
   const loads = [];
   const asked = [];
@@ -46,7 +47,7 @@ function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefine
   const window = {};
   const stored = { ...storedInit };
   const context = createContext({
-    window, FontFace,
+    window, FontFace, Element: class { attachShadow() { return {}; } },
     // The extension's storage (the run's control server, for the island pages); never rejects here.
     browser: { storage: { local: {
       set: (v) => { Object.assign(stored, v); return Promise.resolve(); },
@@ -72,6 +73,8 @@ function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefine
       querySelector: (sel) => (sel === 'home-assistant' ? ha : null), querySelectorAll: () => elements, createElement: () => ({ remove() {} }),
       head: { appendChild(el) { injected.push(el.textContent); runInContext(el.textContent, context); } },
     },
+    // A test's own page globals (customElements, matchMedia, the window's size).
+    ...extra,
   });
   window.top = window;
   context.window = window;
@@ -584,6 +587,43 @@ test("a wide island mini-media-player is not narrow, and one with no card drawn 
   assert.equal(posts.at(-1).state.mediaNudged, 0);
 });
 
+test("an island's mini-media-player still without its art is pending, until its art decodes and its colors are in (#2939)", async () => {
+  // CI's b558 (run 50132061550, shard 9): four islands settled with mediaPending 0 drew the default speaker on a plain
+  // card, the art's fetch and colors not in yet. The report counts the card (DeviceParityRun's islandDone waits).
+  const mmp = Object.assign(miniMediaPlayer({ width: 498, height: 120, broke: false, cardHeight: 120 }), {
+    config: { artwork: 'material' }, player: { picture: '/art.jpg', hasArtwork: true },
+    picture: '/art.jpg', thumbnail: undefined, foregroundColor: undefined, isUpdatePending: false, hasUpdated: true,
+    shouldExtractColors() { return true; },
+  });
+  const decodes = [];
+  class Image { decode() { return new Promise((resolve) => decodes.push(resolve)); } }
+  const { context, timers } = boot({ pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123', elements: [mmp], stored: { gw_control: 'http://127.0.0.1:18444' }, extra: { Image } });
+  await new Promise((r) => setTimeout(r, 0));
+  const posts = [];
+  context.fetch = (url, init) => { posts.push(JSON.parse(init.body)); return Promise.resolve({}); };
+  context.window.__vitroIsland = { settled: true };
+  context.customElements = { get: () => true };
+  let t = 0;
+  context.performance = { now: () => (t += 2500) };
+  const report = async () => { timers.find((x) => x.ms === 400).fn(); await new Promise((r) => setTimeout(r, 0)); return posts.at(-1).state; };
+  let st = await report();
+  assert.equal(st.mediaArtPending, 1);
+  assert.deepEqual(st.mediaArt, [{ wait: 'fetch', artwork: 'material' }]);
+  assert.equal(st.mediaPending, 0, 'measured as drawn: only the art waits');
+  mmp.thumbnail = 'url(data:image/jpeg;base64,AAAA)';
+  st = await report();
+  assert.deepEqual(st.mediaArt, [{ wait: 'decode', artwork: 'material' }]);
+  decodes[0]();
+  await new Promise((r) => setTimeout(r, 0));
+  st = await report();
+  assert.deepEqual(st.mediaArt, [{ wait: 'colors', artwork: 'material' }]);
+  mmp.foregroundColor = '#fafafa';
+  st = await report();
+  assert.equal(st.mediaArtPending, 0);
+  assert.deepEqual(st.mediaArt, [{ wait: null, artwork: 'material' }]);
+  assert.equal(decodes.length, 1, 'decoded once');
+});
+
 test("an island's report says how each mini-media-player lays out, its fonts, its undefined elements and its clock (#1721)", async () => {
   // CI's failing 150 px islands drew the info and power strip sharing their row unlike HA's page, with every measure
   // settled: the report now carries what decides that row, so the next failing run says which part differed.
@@ -752,6 +792,22 @@ test('panel pages seed or clear HA recorder localStorage keys before HA boots (#
   assert.equal(cleared.context.localStorage.getItem('logbookSourceFilters'), null);
 });
 
+test("no page starts from the shape an earlier page's devices chart wrote", () => {
+  class Storage {
+    getItem(k) { return this[`_${k}`] ?? null; }
+    setItem(k, v) { this[`_${k}`] = String(v); }
+    removeItem(k) { delete this[`_${k}`]; }
+  }
+  const localStorage = new Storage();
+  localStorage.setItem('energy-devices-graph-chart-type', '"pie"');
+  const page = boot({ extra: { Storage, localStorage } }).context.localStorage;
+  assert.equal(page.getItem('energy-devices-graph-chart-type'), null);
+  page.setItem('energy-devices-graph-chart-type', '"bar"');
+  page.setItem('something', 'else');
+  assert.equal(page.getItem('energy-devices-graph-chart-type'), null);
+  assert.equal(page.getItem('something'), 'else');
+});
+
 test('panel URL with back=1 pushes a history entry when history.length is 1 (#2122)', () => {
   const withBack = boot({
     pathname: '/logbook',
@@ -819,3 +875,241 @@ test('gw_chrome=1 keeps HA header and action items visible and gw_sidebar sets d
   tick(normal.timers, 100);
   assert.equal(appended.length, 1, 'ordinary screen still hides header with style#gw-kiosk');
 });
+
+test('ApexCharts requests and plots the same window after different clock reads on HA and the island', () => {
+  const instant = AT - AT % 1000;
+  const day = 86400000;
+  for (const [pathname, reads] of [['/', 25], ['/__vitro/island/chart', 28]]) {
+    const { context } = boot({ pathname, held: instant });
+    if (pathname !== '/') {
+      const resource = '../../../engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/island/island-held-clock.js';
+      const clock = readFileSync(new URL(resource, import.meta.url), 'utf8');
+      inPage(context, `${clock}\nvitroHoldClock(globalThis, ${instant});`);
+    }
+    // apexcharts-card 2.2.3 reads the window once per update, for both the request and the x axis.
+    inPage(context, `
+      class Chart extends Element {
+        localName = 'apexcharts-card';
+        _offset = 0;
+        _config = {};
+        _getSpanDates() {
+          const end = this._config.span ? new Date(123456789) : new Date();
+          end.setTime(end.getTime() + this._offset);
+          return { start: new Date(end.getTime() - ${day} + 1), end };
+        }
+      }
+      const chart = new Chart();
+      chart.attachShadow();
+      for (let i = 0; i < ${reads}; i++) Date.now();
+    `);
+    for (const offset of [0, -3600123]) {
+      const { start, end } = inPage(context, `chart._offset = ${offset}; chart._getSpanDates()`);
+      assert.equal(end.getTime(), instant + offset, pathname);
+      assert.equal(start.getTime(), instant + offset - day + 1);
+    }
+    for (const boundary of ['start', 'end']) {
+      const end = inPage(context, `chart._offset = 0; chart._config.span = { ${boundary}: "day" }; chart._getSpanDates().end`);
+      assert.equal(end.getTime(), 123456789, 'leave calendar boundaries intact');
+    }
+    assert.ok(inPage(context, 'Date.now() < Date.now()'), 'history reads must still advance');
+  }
+});
+
+for (const pathname of ['/', '/__vitro/island/chart']) {
+  test(`a live-clock ApexCharts window keeps its milliseconds on ${pathname}`, () => {
+    const { context } = boot({ pathname, held: {} });
+    const end = inPage(context, `
+      const chart = new Element();
+      chart.localName = 'apexcharts-card';
+      chart._getSpanDates = () => ({ start: new Date(1234), end: new Date(5678) });
+      chart.attachShadow();
+      chart._getSpanDates().end.getTime();
+    `);
+    assert.equal(end, 5678);
+  });
+}
+
+// HA's bottom-sheet query for its adaptive dialog (frontend 20261125.1, ha-adaptive-dialog.ts ADAPTIVE_DIALOG_MEDIA_QUERY).
+const SHEET_QUERY = '(max-width: 870px), (max-height: 500px)';
+
+/**
+ * A page whose custom elements are defined into [defined] (HA's `@customElement` calls `customElements.define`), at
+ * the window size [win] (CSS px, changed by a test), with HA's `ha-adaptive-dialog`: it picks its mode as it connects,
+ * from the bottom-sheet query, once until a disconnect, as frontend 20261125.1 does.
+ */
+function dialogPage() {
+  const defined = new Map();
+  const win = { w: 1080, h: 5400, now: 559 };
+  const extra = {
+    customElements: { define(name, cls) { defined.set(name, cls); } },
+    matchMedia: (q) => ({ matches: q === SHEET_QUERY && (win.w <= 870 || win.h <= 500) }),
+    performance: { now: () => win.now },
+  };
+  const page = boot({ extra });
+  Object.defineProperty(page.context, 'innerWidth', { get: () => win.w });
+  Object.defineProperty(page.context, 'innerHeight', { get: () => win.h });
+  class AdaptiveDialog {
+    constructor(host) { this.host = host; this.mode = 'dialog'; this.modeSet = false; }
+    getRootNode() { return { host: this.host }; }
+    connectedCallback() {
+      if (!this.modeSet) { this.mode = page.context.matchMedia(SHEET_QUERY).matches ? 'bottom-sheet' : 'dialog'; this.modeSet = true; }
+    }
+    disconnectedCallback() { this.modeSet = false; }
+  }
+  // HA's code defines it after the content script's boot, as on the page.
+  page.context.customElements.define('ha-adaptive-dialog', AdaptiveDialog);
+  const Dialog = defined.get('ha-adaptive-dialog');
+  const mounts = () => JSON.parse(JSON.stringify(page.context.window.__gwDialogMounts ?? null));
+  return { ...page, defined, win, Dialog, mounts };
+}
+
+test("each time More Info's dialog connects, the page notes the window, HA's bottom-sheet query and the mode it took (#2884)", () => {
+  const { Dialog, win, mounts } = dialogPage();
+  const d = new Dialog({ localName: 'ha-more-info-dialog' });
+  d.connectedCallback();
+  assert.deepEqual(mounts(), [{ at: 559, w: 1080, h: 5400, sheetQuery: false, mode: 'dialog' }]);
+  // Connected again in a narrower window: HA picks again, and that's noted too.
+  d.disconnectedCallback();
+  win.w = 720; win.now = 1203.6;
+  d.connectedCallback();
+  assert.deepEqual(mounts()[1], { at: 1204, w: 720, h: 5400, sheetQuery: true, mode: 'bottom-sheet' });
+  // Another dialog's adaptive dialog isn't More Info's.
+  new Dialog({ localName: 'dialog-box' }).connectedCallback();
+  assert.equal(mounts().length, 2);
+});
+
+test('the dialog note leaves every other element HA defines as it was, and keeps at most 20 connects (#2884)', () => {
+  const { context, defined, Dialog, mounts } = dialogPage();
+  class Card { connectedCallback() {} }
+  const connect = Card.prototype.connectedCallback;
+  context.customElements.define('ha-card', Card);
+  assert.equal(defined.get('ha-card'), Card);
+  assert.equal(Card.prototype.connectedCallback, connect);
+  const d = new Dialog({ localName: 'ha-more-info-dialog' });
+  for (let i = 0; i < 25; i++) { d.disconnectedCallback(); d.connectedCallback(); }
+  assert.equal(mounts().length, 20);
+});
+
+test("a dialog whose place can't be read still connects as HA's does, and nothing is noted (#2884)", () => {
+  const { Dialog, win, mounts } = dialogPage();
+  win.w = 720;
+  const d = new Dialog({ localName: 'ha-more-info-dialog' });
+  d.getRootNode = () => { throw new Error('detached'); };
+  d.connectedCallback();
+  assert.equal(d.mode, 'bottom-sheet');
+  assert.equal(mounts(), null);
+});
+
+test("an island page notes no dialog: only HA's own page has More Info (#2884)", () => {
+  const defined = new Map();
+  boot({ pathname: '/__vitro/island/abc', extra: { customElements: { define(name, cls) { defined.set(name, cls); } } } })
+    .context.customElements.define('ha-adaptive-dialog', class { connectedCallback() {} });
+  const proto = defined.get('ha-adaptive-dialog').prototype;
+  assert.equal(proto.connectedCallback.toString(), 'connectedCallback() {}');
+});
+
+test('the dialog note keeps the latest 20 connects: one after 20 is kept, and the oldest goes (#2891 review)', () => {
+  const { Dialog, win, mounts } = dialogPage();
+  const d = new Dialog({ localName: 'ha-more-info-dialog' });
+  for (let i = 0; i < 20; i++) { win.now = 100 + i; d.disconnectedCallback(); d.connectedCallback(); }
+  // The 21st connect, in a narrower window, takes the other mode: that's the one the report needs.
+  win.w = 720; win.now = 999;
+  d.disconnectedCallback(); d.connectedCallback();
+  const m = mounts();
+  assert.equal(m.length, 20);
+  assert.equal(m[0].at, 101);
+  assert.deepEqual(m[19], { at: 999, w: 720, h: 5400, sheetQuery: true, mode: 'bottom-sheet' });
+});
+
+test('a decoded island thumbnail reports five opaque patches for the compositor check (#3230)', async () => {
+  const mmp = Object.assign(miniMediaPlayer({ width: 150, height: 233, broke: true, cardHeight: 233 }), {
+    config: { artwork: 'default' }, player: { picture: '/album.png', hasArtwork: true },
+    picture: '/album.png', thumbnail: 'url(data:image/png;base64,AAAA)',
+  });
+  const query = mmp.shadowRoot.querySelector;
+  const art = { getBoundingClientRect: () => ({ x: 17, y: 17, width: 40, height: 40 }) };
+  mmp.shadowRoot.querySelector = (sel) => sel === '.entity__artwork' ? art : query(sel);
+  class Image {
+    naturalWidth = 300;
+    naturalHeight = 300;
+    async decode() {}
+  }
+  const { context, timers } = boot({
+    pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123', elements: [mmp],
+    stored: { gw_control: 'http://homeassistant.local' }, extra: { Image },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  const calls = [];
+  context.window.devicePixelRatio = 1.5;
+  context.document.createElement = () => ({ getContext: () => ({
+    drawImage: (img, ...args) => calls.push(args),
+    getImageData: (x, y, w, h) => ({ data: Array.from({ length: w * h }, () => [255, 214, 120, 255]).flat() }),
+  }) });
+  context.window.__vitroIsland = { settled: true };
+  context.customElements = { get: () => true };
+  let last;
+  context.fetch = async (url, init) => { last = JSON.parse(init.body).state; };
+  const report = async () => {
+    await timers.find((x) => x.ms === 400).fn();
+    return last;
+  };
+  assert.equal((await report()).mediaArtPending, 1);
+  assert.deepEqual((await report()).thumbnails, [[37, 37], [27, 37], [47, 37], [37, 27], [37, 47]]
+    .map(([x, y]) => ({ x, y, rgb: 0xffd678 })));
+  await report();
+  assert.deepEqual(calls, [[0, 0, 60, 60]], 'one render per thumbnail at device scale');
+  art.getBoundingClientRect = () => ({ x: 17, y: 17, width: 60, height: 40 });
+  assert.equal((await report()).thumbnails[2].x, 62);
+  assert.deepEqual(calls[1], [0, -15, 90, 90], 'recompute the centred cover crop after resize');
+  context.document.createElement = () => ({ getContext: () => ({
+    drawImage() {},
+    getImageData() { throw new Error('tainted canvas'); },
+  }) });
+  context.window.devicePixelRatio = 1;
+  assert.deepEqual((await report()).thumbnails, [], 'unreadable pixels do not block readiness');
+  mmp.shadowRoot.querySelector = query;
+  assert.deepEqual((await report()).thumbnails, [], 'no sample for a card showing an icon');
+});
+
+for (const mode of ['cover', 'material', 'full-cover', 'full-cover-fit']) {
+  test('a ' + mode + ' island samples the active background behind its icon (#3230)', async () => {
+    const card = Object.assign(miniMediaPlayer({ width: 150, height: 233, broke: true, cardHeight: 233 }), {
+      config: { artwork: mode }, player: { picture: '/album.png', hasArtwork: true },
+      picture: '/album.png', thumbnail: 'url(data:image/png;base64,AAAA)', backgroundColor: 'navy',
+    });
+    const cover = { style: { backgroundImage: card.thumbnail }, getBoundingClientRect: () => ({ x: 10, y: 4, width: 100, height: 100 }) };
+    const query = card.shadowRoot.querySelector;
+    card.shadowRoot.querySelector = (s) => s === '.cover:not(.--prev):not(.--bg)' ? cover : query(s);
+    class Image {
+      naturalWidth = 400;
+      naturalHeight = 100;
+      async decode() {}
+    }
+    const { context, timers } = boot({
+      pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123', elements: [card],
+      stored: { gw_control: 'http://homeassistant.local' }, extra: { Image },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const fills = [];
+    let drawn, state;
+    context.getComputedStyle = () => ({ opacity: '1', backgroundColor: 'rgba(0,0,0,0.5)' });
+    context.document.createElement = () => ({ getContext: () => ({
+      drawImage(img, ...args) { drawn = args; },
+      fillRect() { fills.push(this.fillStyle); },
+      getImageData: () => ({ data: new Uint8ClampedArray(100).fill(255) }),
+    }) });
+    context.window.__vitroIsland = { settled: true };
+    context.customElements = { get: () => true };
+    context.fetch = async (url, init) => { state = JSON.parse(init.body).state; };
+    const tick = timers.find((x) => x.ms === 400);
+    await tick.fn();
+    await tick.fn();
+    assert.deepEqual(state.thumbnails, []);
+    assert.equal(state.covers.length, 1);
+    assert.equal(state.covers[0].length, 9);
+    assert.deepEqual(drawn, mode === 'full-cover-fit' ? [0, 37.5, 100, 25] : [-150, 0, 400, 100]);
+    if (mode === 'cover') assert.equal(fills[0], 'rgba(0,0,0,0.5)');
+    else if (mode === 'material') assert.equal(fills[0], 'navy');
+    else assert.deepEqual(fills, [], 'only cover gets the pseudo-element tint');
+  });
+}

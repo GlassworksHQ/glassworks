@@ -2,8 +2,9 @@
  "case": "t-feature-light-brightness-state-on-dimmed-to-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9695562c0310327384cc931fe66717286b0d7a9d50af0fdd0825c0105752f859",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "9256d14f6d41790c1ff5431020d9554e4d1708c7dd9abba2404c66dd944d018e",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -178,5 +179,24 @@
  "controls": {
   "total": 1,
   "enabled": 1
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -10,7 +10,7 @@ import type { RockUsbLayout } from '@glassworks/kiln-core';
 import { sha256Hex } from '@glassworks/kiln-core';
 import { RockUsbDevice, inspectLoaderImage } from '@glassworks/rockusb';
 import { FakeRockUsbDevice, buildGpt, buildLoaderImage, type FakeFaults } from '@glassworks/rockusb/fakes';
-import { NSPANEL_APP as a, STOCK_HOME } from '../src/app';
+import { NSPANEL_APP as a, STOCK_HOME, STOCK_PACKAGE } from '../src/app';
 import { SIM_LAYOUT, TOTAL_SECTORS } from '../src/stock';
 import { loaderFrom } from '../src/uboot';
 
@@ -70,8 +70,17 @@ const encText = (s: string) => enc.encode(s);
 /** The root side's files, made up, as the overlay checks them. */
 export const ROOT_FILES = {
   rc: encText('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n    disabled\nservice glassworks_firstboot /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run firstboot\n    oneshot\n    disabled\n'),
-  frameSh: encText('FRAME_ID=sonoff-nspanel-pro-120\nBOOT_FRAME_VERSION=0.1.0\nPKG=dev.glassworks.nspanel_pro_120\n'),
+  frameSh: encText('FRAME_ID=sonoff-nspanel-pro-120\nPKG=dev.glassworks.nspanel_pro_120\n'),
   agentSh: encText('#!/system/bin/sh\necho agent\n'),
+  radioSh: encText('# radio helper\n'),
+  /** A made-up arm64 ELF standing in for glassworks_serial_bridge-aarch64 (the overlay checks the machine only). */
+  serialBridge: elf(EM_AARCH64, encText('serial-bridge')),
+  modesSh: encText('glassworks_modes.sh'),
+  radioTool: elf(EM_AARCH64, encText('radio-tool')),
+  otbrAgent: elf(EM_AARCH64, encText('otbr-agent')),
+  otCtl: elf(EM_AARCH64, encText('ot-ctl')),
+  rcp: encText('rcp.gbl'),
+  router: encText('router.gbl'),
   loaderSh: encText('#!/system/bin/sh\necho loader\n'),
   agentLibSh: encText('# shared agent lib\n'),
   updateSh: encText('#!/system/bin/sh\necho update\n'),
@@ -83,6 +92,7 @@ export const ROOT_FILES = {
 
 /** The adb shell the tests and the contract keep their app state in. */
 export class SimPanel implements PanelShell {
+  stockHome = STOCK_HOME;
   home = STOCK_HOME;
   visible = STOCK_HOME;
   admin = false;
@@ -93,6 +103,9 @@ export class SimPanel implements PanelShell {
   providers = '';
   /** Files under /data/local/tmp, by path. */
   files: Record<string, string> = {};
+  radioRestorePolls = 2;
+  radioRestoreError?: string;
+  private radioPolls = 0;
   props: Record<string, string> = {
     'ro.product.version': 'NSPanel120P_3.7.0', 'ro.product.device': 'px30_evb', 'ro.board.platform': 'rk3326',
     'ro.build.version.sdk': '27', 'ro.product.cpu.abilist': 'arm64-v8a,armeabi-v7a', 'sys.boot_completed': '1',
@@ -108,10 +121,26 @@ export class SimPanel implements PanelShell {
   async run(cmd: string) {
     this.calls.push(cmd);
     const ok = (out = '') => ({ out, code: 0 });
+    if (cmd === 'setprop persist.glassworks.radio_mode off') {
+      this.props['persist.glassworks.radio_mode'] = 'off';
+      this.props['sys.glassworks.radio.status'] = 'applying off: uploading ncp, keep power connected';
+      this.radioPolls = 0;
+      return ok();
+    }
+    if (cmd === 'getprop sys.glassworks.radio.status') {
+      if (this.props['persist.glassworks.radio_mode'] === 'off' && (this.props['sys.glassworks.radio.status'] ?? '').startsWith('applying off')) {
+        this.radioPolls++;
+        if (this.radioPolls >= this.radioRestorePolls) {
+          this.props['sys.glassworks.radio.status'] = this.radioRestoreError ?? 'ok off';
+        }
+      }
+      return ok(this.props['sys.glassworks.radio.status'] ?? '');
+    }
     if (cmd.startsWith('getprop ')) return ok(this.props[cmd.slice(8)] ?? '');
     if (cmd === 'am get-current-user') return ok('0');
     if (cmd === 'pm list packages -e com.eWeLinkControlPanel') return ok('package:com.eWeLinkControlPanel');
     if (cmd === `pm list packages ${a.package}`) return ok(this.installed ? `package:${a.package}` : '');
+    if (cmd === `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -p ${STOCK_PACKAGE}`) return ok(this.stockHome);
     if (cmd.startsWith('cmd package resolve-activity')) return ok(this.home);
     if (cmd === 'dumpsys device_policy') return ok('Current Device Policy Manager state:\n  Enabled Device Admins (User 0, provisioningState: 0):\n' + (this.admin ? a.admin : ''));
     if (cmd.startsWith('pm install ')) { this.installed = true; return ok('Success'); }
@@ -131,11 +160,16 @@ export class SimPanel implements PanelShell {
     if (cat) return cat[1]! in this.files ? ok(this.files[cat[1]!]) : { code: 1, out: '' };
     const echo = /^echo (\S+) > (\/data\/local\/tmp\/\S+)$/.exec(cmd);
     if (echo) { this.files[echo[2]!] = `${echo[1]}\n`; return ok(); }
+    if (cmd === 'touch /data/local/tmp/glassworks-home-hold') { this.files[cmd.slice(6)] = ''; return ok(); }
     const rm = /^rm -f (\/data\/local\/tmp\/\S+)$/.exec(cmd);
     if (rm) { delete this.files[rm[1]!]; return ok(); }
     if (cmd === `dpm set-active-admin ${a.admin}`) { this.admin = true; return ok(); }
     if (cmd === `am start -n ${a.activity} --ez remove_admin true`) { this.admin = false; return ok(); }
-    if (cmd.startsWith('cmd package set-home-activity ')) { this.home = cmd.split(' ').at(-1)!; return ok(); }
+    if (cmd.startsWith('cmd package set-home-activity ')) {
+      const arg = cmd.slice('cmd package set-home-activity '.length);
+      this.home = arg.startsWith("'") && arg.endsWith("'") ? arg.slice(1, -1) : arg;
+      return ok();
+    }
     if (cmd === `am start -W -n ${a.home}`) { this.visible = a.home; return ok(); }
     if (cmd.startsWith('am start -W -a android.intent.action.MAIN')) { this.visible = this.home; return ok(); }
     if (cmd === 'dumpsys activity activities') return ok(`mResumedActivity: ActivityRecord{demo u0 ${this.visible} t1}`);

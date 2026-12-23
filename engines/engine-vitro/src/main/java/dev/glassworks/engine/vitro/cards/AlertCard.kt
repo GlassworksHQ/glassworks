@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
@@ -54,8 +55,8 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val border = borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
         wash.cornerRadius = (ctx.theme.cardBorderRadiusDp * ctx.dp - border).coerceAtLeast(0f)
         addView(washView, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(border, border, border, border) })
-        val tap = ActionConfig.parse(raw.optJSONObject("tap_action"), "more-info")
-        val hold = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
+        val tap = ActionConfig.parse(raw.actionOf("tap_action"), "more-info")
+        val hold = ActionConfig.parse(raw.actionOf("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(raw)
         tappable = tap.action != "none" || hold.action != "none" || doubleTap != null
         if (tappable) {
@@ -254,33 +255,10 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             else -> setOf("on")
         }
 
-        /**
-         * `ha-relative-time format="short"`: `Intl.RelativeTimeFormat` with `numeric: auto, style: short`. Vitro's locale
-         * tables hold the long style only, so English is written here ("5 min. ago"), and other languages take
-         * HA's long form from the tables until the short one is captured.
-         */
-        fun shortRelative(fromMs: Long, nowMs: Long): String {
-            val locale = dev.glassworks.engine.vitro.data.HaLocale.current
-            val zone = dev.glassworks.engine.vitro.data.HaLocale.timeZone()
-            if (!locale.language.startsWith("en")) {
-                return dev.glassworks.engine.vitro.data.HaFormat.relativeTime(fromMs, nowMs, locale, style = "short", zone = zone)
-            }
-            val (value, unit) = dev.glassworks.engine.vitro.data.HaFormat.selectUnit(fromMs, nowMs, locale, zone)
-            val abbr = mapOf("second" to "sec.", "minute" to "min.", "hour" to "hr.", "week" to "wk.", "month" to "mo.", "year" to "yr.")
-            when (unit) {
-                "second" -> if (value == 0L) return "now"
-                "minute", "hour" -> if (value == 0L) return "this ${abbr[unit]}"
-                "day" -> when (value) { 0L -> return "today"; 1L -> return "tomorrow"; -1L -> return "yesterday" }
-                else -> when (value) {
-                    0L -> return "this ${abbr[unit]}"
-                    1L -> return "next ${abbr[unit]}"
-                    -1L -> return "last ${abbr[unit]}"
-                }
-            }
-            val n = kotlin.math.abs(value)
-            val word = if (unit == "day") (if (n == 1L) "day" else "days") else abbr.getValue(unit)
-            return if (value > 0) "in $n $word" else "$n $word ago"
-        }
+        /** `ha-relative-time format="short"`: "5 min. ago". */
+        fun shortRelative(fromMs: Long, nowMs: Long): String = dev.glassworks.engine.vitro.data.HaFormat.relativeTime(
+            fromMs, nowMs, style = "short", zone = dev.glassworks.engine.vitro.data.HaLocale.timeZone(),
+        )
     }
 }
 

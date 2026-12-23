@@ -1,0 +1,279 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.FrontendLinks
+import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
+import dev.glassworks.engine.vitro.compat.BubbleFallback
+import dev.glassworks.engine.vitro.compat.IslandBudget
+import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.model.BubblePopUp
+import dev.glassworks.engine.vitro.model.BubblePopUps
+import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+
+/**
+ * The Bubble Card pop-up open over the view on screen, at most one (#3362). The page's address says which: the view's
+ * own address with the pop-up's `#hash`, as Bubble has it. Closing it takes the hash off the address ([onAddress]).
+ *
+ * Its cards are built as it opens ([PopUpCards]) and dropped as it closes, so a closed pop-up costs nothing. One Vitro can't draw as
+ * Bubble does ([reason]) opens in Home Assistant's frontend instead, for that visit only ([FrontendLinks]). Main thread.
+ */
+internal class PopUpHost(private val owner: VitroView) {
+    /** The page's address becomes the one given. */
+    var onAddress: ((String) -> Unit)? = null
+
+    private class Open(val view: Int, val hash: String, val sheet: BubblePopUpSheet, val cards: PopUpCards)
+
+    private var open: Open? = null
+
+    /** The view and pop-up the address asks for, shown once that view is built ([shown]). */
+    private var asked: Pair<Int, String>? = null
+    private var pageUrl: String? = null
+
+    val sheet: BubblePopUpSheet? get() = open?.sheet
+
+    /** The cards of the open pop-up, which follow the screen as the view's do. */
+    val content: View? get() = open?.cards?.view
+
+    /** The view the open pop-up is over, by its index. */
+    val over: Int? get() = open?.view
+
+    /** The hash the address of view [index] keeps while its pop-up is open or about to be. */
+    fun hashOn(index: Int): String = asked?.takeIf { it.first == index }?.second.orEmpty()
+
+    /** [url] as Back's history keeps it: a page left with its pop-up open comes back without it. */
+    fun plain(url: String): String = if (open == null) url else FrontendLinks.withoutFragment(url)
+
+    /** The pop-up of [view] that [url]'s fragment names, or null. */
+    private fun named(view: ViewConfig, url: String?): BubblePopUp? = url?.let(FrontendLinks::fragmentOf)?.let { BubblePopUps.of(view)[it] }
+
+    /** Whether Vitro itself opens the pop-up [url] names on [view]. */
+    fun draws(view: ViewConfig, url: String?): Boolean = named(view, url)?.let { reason(view, it) == null } == true
+
+    /** Each pop-up's cards the theme has a say in, whose last answer is kept with them: a pop-up lives as long as its view's config. */
+    private val themedIn = java.util.WeakHashMap<BubblePopUp, Pair<IslandScripts, ThemedBubbles>>()
+
+    /** Why [popUp] opens in Home Assistant's frontend, or null when Vitro draws it with everything in it. */
+    fun reason(view: ViewConfig, popUp: BubblePopUp): String? {
+        val scripts = IslandScripts.of(owner.resourcesList)
+        BubbleFallback.popUpReason(popUp, scripts, BubblePopUps.hashes(view))?.let { return it }
+        bubblePopUpReason(themeOf(view))?.let { return it }
+        // The view's own web cards stay open under the pop-up: both count.
+        val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp.content, view.theme, scripts)).also { themedIn[popUp] = it }).second
+        return owner.webCardReason(
+            IslandBudget.islandCount(view, scripts) + popUp.content.sumOf { IslandBudget.islandsIn(it, scripts) },
+            owner.bubbleWebCards(view).size + owner.bubbleWebCards(view, inside).size, scripts,
+        )?.reason
+    }
+
+    /** The page is about to show [view] at [url]: its pop-up opens with it, and any other closes. */
+    fun ask(view: ViewConfig, url: String?) {
+        pageUrl = url
+        asked = named(view, url)?.takeIf { reason(view, it) == null }?.let { view.index to it.hash }
+        open?.let { if (asked != it.view to it.hash) drop(it) }
+    }
+
+    /** The address moved to [url] on [view], already on screen: a link to a pop-up opens it, and closes it when it's the one open. */
+    fun follow(view: ViewConfig, url: String) {
+        val was = open
+        if (was != null && was.view == view.index && was.hash == named(view, url)?.hash) {
+            pageUrl = url
+            close()
+            return
+        }
+        pageUrl = url
+        asked = named(view, url)?.let { view.index to it.hash }
+        if (asked == null) was?.let(::dismiss) else {
+            was?.let(::drop)
+            show(view)
+        }
+    }
+
+    /** View [view] is on screen, from the cache or built again ([rebuilt]): the pop-up over it too. */
+    fun shown(view: ViewConfig, rebuilt: Boolean) {
+        val o = open
+        prepareLater(view)
+        if (asked?.first != view.index) return
+        if (o == null) show(view) else if (rebuilt) replace(o, view)
+    }
+
+    /** Back, the close button, a swipe down or a tap outside. False when none is open. */
+    fun close(): Boolean {
+        val o = open?.takeUnless { it.sheet.dismissed } ?: return false
+        asked = null
+        pageUrl?.let { url -> FrontendLinks.withoutFragment(url).let { pageUrl = it; onAddress?.invoke(it) } }
+        dismiss(o)
+        return true
+    }
+
+    /** It slides away, and what isn't made of it yet never is. */
+    private fun dismiss(o: Open) {
+        o.cards.cancel()
+        o.sheet.dismiss()
+    }
+
+    /** Gone at once, with nothing said about the address: its page is. */
+    fun reset() {
+        asked = null
+        pageUrl = null
+        owner.removeCallbacks(preparing)
+        open?.let(::drop)
+    }
+
+    private var prepared = false
+
+    /** Tests: told which pop-up's sheet was made ahead. */
+    internal var onPrepared: ((BubblePopUp) -> Unit)? = null
+
+    /** A finger is on the page, and where the view was scrolled to at the last look: making a sheet waits for both to rest. */
+    private var touched = false
+    private var scrolledTo = -1
+    private val busy: Boolean get() = touched || (owner.currentScroll()?.scrollY ?: 0) != scrolledTo
+    private val preparing: Runnable = Runnable {
+        if (busy) lookAgain() else Looper.myQueue().addIdleHandler { if (busy) lookAgain() else prepare(); false }
+    }
+    private fun lookAgain() {
+        scrolledTo = owner.currentScroll()?.scrollY ?: 0
+        owner.postDelayed(preparing, REST_MS)
+    }
+
+    /** Every touch on the page, before it goes to a card. */
+    fun onTouch(ev: MotionEvent) {
+        touched = ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL
+    }
+
+    /**
+     * The first pop-up a panel opens would also load the sheet's code, its icons and its text styles, a sixth of a second
+     * on a wall panel (#3596). So one is made, without its cards, once [view] has been on screen for a while, and dropped.
+     */
+    private fun prepareLater(view: ViewConfig) {
+        owner.removeCallbacks(preparing)
+        if (!prepared && view.popUps.isNotEmpty()) owner.postDelayed(preparing, PREPARE_MS)
+    }
+
+    private fun prepare() {
+        val view = owner.dashboard?.views?.getOrNull(owner.currentViewIndex) ?: return
+        if (prepared || open != null || !owner.isAttachedToWindow || owner.width == 0) return
+        val popUp = view.popUps.values.firstOrNull { reason(view, it) == null } ?: return
+        prepared = true
+        owner.runGuarded("build") {
+            val ctx = context(view, popUp) ?: return@runGuarded
+            val sheet = BubblePopUpSheet(ctx, popUp, View(owner.context), onClose = {}, onClosed = {})
+            sheet.measure(View.MeasureSpec.makeMeasureSpec(owner.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(owner.height, View.MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, owner.width, owner.height)
+            releaseBuildListeners(sheet)
+            onPrepared?.invoke(popUp)
+        }
+    }
+
+    /** The theme the last pop-up was drawn with, and what it was made of: working one out takes a wall panel several frames' time. */
+    private class Themed(val catalog: ThemeCatalog, val from: List<Any?>, val theme: ResolvedTheme)
+    private var themed: Themed? = null
+
+    private fun themeOf(view: ViewConfig): ResolvedTheme {
+        val name = view.theme ?: owner.userThemeName
+        val from = listOf(owner.darkMode, name, view.background)
+        themed?.takeIf { it.catalog === owner.themeCatalog && it.from == from }?.let { return it.theme }
+        return ThemeResolver.resolve(owner.themeCatalog, owner.darkMode, name, view.background).also { themed = Themed(owner.themeCatalog, from, it) }
+    }
+
+    /** What the cards of [popUp] and its own parts are drawn with. */
+    private fun context(view: ViewConfig, popUp: BubblePopUp): VitroCardContext? {
+        val theme = themeOf(view)
+        val base = owner.cardContext(theme, view.index, view.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
+        val hashes = FrontendLinks.popUpHashes(view, IslandScripts.of(owner.resourcesList))
+        return VitroCardContext(base.session, base.scope.copy(popUpHashes = hashes, normalLines = !popUp.old))
+    }
+
+    /** Keys and TalkBack stay off the pop-up while a dialog is [over] it, and off the dashboard while it's open. */
+    fun cover(over: Boolean) {
+        val s = sheet ?: return
+        s.descendantFocusability = if (over) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
+        s.importantForAccessibility = if (over) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+    }
+
+    /** Where the keys were on the dashboard as it opened: they go back there. Null for a touch. */
+    private var focusBefore: View? = null
+
+    private fun show(view: ViewConfig) {
+        focusBefore = if (owner.isInTouchMode) null else owner.findFocus()
+        put(view, slides = true) { sheet, cards ->
+            sheet.open(cards::finish)
+            // As a dialog's: a keyboard lands in it, and TalkBack says its title.
+            if (owner.openSheet == null) sheet.closeButton.requestFocus()
+        }
+    }
+
+    /** The same pop-up from a new config or theme, where it was. */
+    private fun replace(old: Open, view: ViewConfig) {
+        val y = old.sheet.scrollOffset
+        val at = owner.indexOfChild(old.sheet)
+        remove(old, keepIslands = true)
+        put(view, slides = false, at) { sheet, _ -> sheet.scrollOffset = y }
+        owner.closePooledIslands()
+    }
+
+    /** [slides]: it opens now, and what a tap has no time to make comes after the slide ([PopUpCards]). [at]: its place among the page's layers, else on top but for an open More Info. */
+    private fun put(view: ViewConfig, slides: Boolean, at: Int = owner.openSheet?.let(owner::indexOfChild) ?: -1, then: (BubblePopUpSheet, PopUpCards) -> Unit) {
+        val began = SystemClock.uptimeMillis()
+        val popUp = asked?.second?.let { BubblePopUps.of(view)[it] } ?: return
+        val ctx = context(view, popUp) ?: return
+        // A card in it that throws is HA's error card in its place ([buildCard]); the pop-up's own parts are guarded here.
+        val built = owner.runGuarded("build") {
+            val cards = PopUpCards.of(owner, popUp, ctx)
+            lateinit var made: Open
+            val sheet = BubblePopUpSheet(ctx, popUp, cards.view, onClose = { close() }, onClosed = { drop(made) }, aside = { owner.sidebar.inset })
+            made = Open(view.index, popUp.hash, sheet, cards)
+            open = made
+            if (slides) cards.makeFirst(began) else cards.makeAll()
+            owner.addView(sheet, at, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { marginStart = owner.sidebar.inset })
+            owner.blockDashboardFocus(owner.openSheet != null)
+            then(sheet, cards)
+            owner.updateIslandsShown()
+            owner.updateCardsHidden()
+        }
+        if (built) return
+        // The dashboard stays as it was, with its keys back: this may have been the open one's rebuild.
+        Log.w(VitroView.TAG, "A pop-up couldn't be built")
+        reset()
+        owner.blockDashboardFocus(owner.openSheet != null)
+    }
+
+    private fun drop(o: Open) {
+        if (open !== o) return
+        remove(o, keepIslands = false)
+        owner.blockDashboardFocus(owner.openSheet != null)
+        focusBefore?.takeIf { owner.openSheet == null && it.isShown && !it.isInTouchMode }?.requestFocus()
+        focusBefore = null
+    }
+
+    private fun remove(o: Open, keepIslands: Boolean) {
+        open = null
+        o.cards.cancel()
+        owner.retireIslands(o.cards.view, keepIslands)
+        owner.removeView(o.sheet)
+        releaseBuildListeners(o.cards.view)
+        owner.viewCache.cardsHidden.remove(o.cards.view)
+    }
+
+    private companion object {
+        /** After a view is shown: its first pictures, history and late states are in by then. */
+        const val PREPARE_MS = 2_000L
+
+        /** A page that hasn't scrolled for this long isn't scrolling: a fling moves it every frame. */
+        const val REST_MS = 250L
+    }
+}

@@ -1,5 +1,7 @@
 package dev.glassworks.radio.ui
 
+import dev.glassworks.radio.radioText
+import dev.glassworks.ui.DetailRow
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.QrCode
 import android.content.Context
@@ -47,11 +49,24 @@ class RadioSectionView(
     /** `Thread dataset` typed or pasted on the panel: null = handed over, else why not. */
     var onDataset: ((String) -> String?)? = null
     var onFieldFocus: ((View) -> Unit)? = null
-    /** Show [RadioFollowUp.Ask] and call back with the answer (true = go ahead). */
-    var onAsk: ((RadioFollowUp.Ask, (Boolean) -> Unit) -> Unit)? = null
+    /**
+     * Show [RadioFollowUp.Ask] and call back with the answer: true = go ahead, false = Cancel, null = closed without an
+     * answer (Back, the menu closed). Only Cancel on the backup question switches back.
+     */
+    var onAsk: ((RadioFollowUp.Ask, (Boolean?) -> Unit) -> Unit)? = null
+    /** Close a question that no longer applies, without choosing either answer. */
+    var onDismissAsk: (() -> Unit)? = null
 
     val flow = RadioFollowUp.Flow()
     private val s = SetupStyle(context)
+
+    // The settings host keeps native views across model rebuilds, including language changes.
+    private val captions = mutableListOf<() -> Unit>()
+    private fun TextView.caption(words: () -> String) = apply {
+        text = words()
+        captions += { text = words() }
+    }
+    private var language = radioText.language()
     private var facts: RadioFollowUp.Facts? = null
     /** A tile tapped that isn't the active role: the panel previews it. */
     private var selected: RadioMode? = null
@@ -60,6 +75,8 @@ class RadioSectionView(
     private var moreOpen = false
     private var datasetOpen = false
     private var datasetResult: Pair<Boolean, String>? = null
+    /** The backup question was put for the agent's current wait (#2821): not again until the wait ends. */
+    private var backupAsked: String? = null
 
     // ------------------------------------------------------------------ the picker
 
@@ -72,11 +89,16 @@ class RadioSectionView(
     /** Design C (#63 round 2), as setup's radio step: Zigbee or Thread, then the role. Tapping another role asks to switch. */
     val tiles = RadioTechPicker(context, supportedModes).apply { onPick = { m -> tap(m) } }
 
+    /**
+     * The lit role: the one being asked about (it stays lit behind the dialog until Cancel, #2827), else the one
+     * starting, else the one in effect.
+     */
     private fun bindChips(f: RadioFollowUp.Facts) {
-        val running = (flow.running as? Request.Mode)?.mode
-        tiles.chosen = (running ?: f.mode).takeIf { it != RadioMode.OFF }
+        val asked = (flow.asking?.request as? Request.Mode)?.mode
+        val starting = (flow.running as? Request.Mode)?.mode ?: flow.switching
+        tiles.chosen = (asked ?: starting ?: f.mode).takeIf { it != RadioMode.OFF }
         tiles.isEnabled = flow.running == null
-        tiles.visibility = if (f.mode != RadioMode.OFF || choosing || running != null) View.VISIBLE else View.GONE
+        tiles.visibility = if (f.mode != RadioMode.OFF || choosing || starting != null || asked != null) View.VISIBLE else View.GONE
     }
 
     // ------------------------------------------------------------------ panel: header strip
@@ -95,21 +117,33 @@ class RadioSectionView(
 
     private val offLeave = s.button(Action.THREAD_LEAVE.label, accent = false).apply { danger(this); setOnClickListener { handle(Request.Act(Action.THREAD_LEAVE)) } }
     private val offNote = s.text(14f, SetupStyle.FA, SetupStyle.REGULAR).apply { gravity = Gravity.CENTER }
+    private var legendModes: Set<RadioMode>? = null
+    private val legendRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    internal fun updateModes(modes: Set<RadioMode>) {
+        tiles.updateModes(modes)
+        if (legendModes == modes) return
+        legendModes = modes
+        legendRow.removeAllViews()
+        val hasZigbee = RadioMode.ZIGBEE_TCP in modes || RadioMode.ZIGBEE_ROUTER in modes
+        val hasThread = RadioMode.THREAD in modes || RadioMode.THREAD_ROUTER in modes
+        if (hasZigbee) legendRow.addView(legend(RoleStyle.ZIGBEE, "Zigbee"), LinearLayout.LayoutParams(-2, -2).apply { if (hasThread) marginEnd = s.px(22f) })
+        if (hasThread) legendRow.addView(legend(RoleStyle.THREAD, "Thread"))
+    }
+
+    init { updateModes(supportedModes) }
+
     private val offBlock = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(s.px(24f), s.px(22f), s.px(24f), s.px(22f))
-        addView(s.text(26f, SetupStyle.TX, SetupStyle.REGULAR).apply { text = "The radio is off"; gravity = Gravity.CENTER })
-        addView(s.text(17f, SetupStyle.MU, SetupStyle.REGULAR).apply { text = "Turn it on at the top right, then pick what it does."; gravity = Gravity.CENTER },
+        addView(s.text(26f, SetupStyle.TX, SetupStyle.REGULAR).caption { radioText("radio.offTitle") }.apply { gravity = Gravity.CENTER })
+        addView(s.text(17f, SetupStyle.MU, SetupStyle.REGULAR).caption { radioText("radio.offBody") }.apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(4f) })
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val hasZigbee = RadioMode.ZIGBEE_TCP in supportedModes || RadioMode.ZIGBEE_ROUTER in supportedModes
-            val hasThread = RadioMode.THREAD in supportedModes || RadioMode.THREAD_ROUTER in supportedModes
-            if (hasZigbee) addView(legend(RoleStyle.ZIGBEE, "Zigbee"), LinearLayout.LayoutParams(-2, -2).apply { if (hasThread) marginEnd = s.px(22f) })
-            if (hasThread) addView(legend(RoleStyle.THREAD, "Thread"))
-        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(14f) })
+        addView(legendRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(14f) })
         addView(offNote, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(16f) })
         addView(offLeave, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(10f) })
     }
@@ -127,7 +161,7 @@ class RadioSectionView(
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(previewGo, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = s.px(10f) })
-            addView(s.button("Cancel", accent = false).apply { setOnClickListener { selected = null; rebind() } })
+            addView(s.button("", accent = false).caption { radioText("radio.cancel") }.apply { setOnClickListener { selected = null; rebind() } })
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(16f) })
     }
 
@@ -136,12 +170,17 @@ class RadioSectionView(
     private val startTitle = s.text(20f, SetupStyle.TX, SetupStyle.REGULAR)
     private val startSub = s.text(15.5f, SetupStyle.MU, SetupStyle.REGULAR).apply { setLineSpacing(0f, 1.2f); maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
     private val startBar = Indeterminate(context)
+    /** While the agent waits for the backup and its question isn't open (answered by Back): asks it again. */
+    private val startBackup = s.button("", accent = true).caption { radioText("radio.backupContinue") }.apply { setOnClickListener { facts?.let { handle(RadioFollowUp.backupRequest(it)) } } }
+    private val startResult = s.text(14.5f, SetupStyle.MU, SetupStyle.REGULAR).apply { setLineSpacing(0f, 1.2f) }
     private val startBlock = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(s.px(20f), s.px(16f), s.px(20f), s.px(20f))
         addView(startTitle)
         addView(startSub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(4f) })
         addView(startBar, LinearLayout.LayoutParams(-1, s.px(6f)).apply { topMargin = s.px(16f) })
+        addView(startBackup, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(14f) })
+        addView(startResult, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(8f) })
     }
 
     private val refusedText = s.text(18f, SetupStyle.TX, SetupStyle.REGULAR).apply { setLineSpacing(0f, 1.25f) }
@@ -157,7 +196,7 @@ class RadioSectionView(
             addView(stillDot, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = s.px(8f) })
             addView(stillText)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(10f) })
-        addView(s.button("Dismiss", accent = false).apply { setOnClickListener { refused = null; rebind() } },
+        addView(s.button("", accent = false).caption { radioText("radio.dismiss") }.apply { setOnClickListener { refused = null; flow.dismissResult(); rebind() } },
             LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(14f) })
     }
 
@@ -182,7 +221,7 @@ class RadioSectionView(
     }
     private val stackSegments = ZigbeeStack.entries.associateWith { z ->
         s.text(14.5f, SetupStyle.MU, SetupStyle.MEDIUM).apply {
-            text = RadioFollowUp.stackTitle(z)
+            caption { RadioFollowUp.stackTitle(z) }
             setPadding(s.px(14f), s.px(8f), s.px(14f), s.px(8f))
             isClickable = true
             setOnClickListener { handle(Request.Stack(z)) }
@@ -191,7 +230,7 @@ class RadioSectionView(
     private val stackRow = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(s.text(15f, SetupStyle.MU, SetupStyle.MEDIUM).apply { text = "Zigbee stack" }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = s.px(12f) })
+        addView(s.text(15f, SetupStyle.MU, SetupStyle.MEDIUM).caption { radioText("radio.stack") }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = s.px(12f) })
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             background = s.glass(14f)
@@ -220,7 +259,7 @@ class RadioSectionView(
         textSize = 15f
         setTextColor(SetupStyle.TX)
         setHintTextColor(SetupStyle.FA)
-        hint = "Paste the active dataset (hex)"
+        hint = radioText("radio.pasteHint")
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         typeface = Inter.typeface(context, SetupStyle.REGULAR, 15f) // password fields default to monospace
         imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
@@ -235,14 +274,14 @@ class RadioSectionView(
     private val datasetBody = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         addView(s.text(13.5f, SetupStyle.MU, SetupStyle.REGULAR).apply {
-            text = RadioFollowUp.DATASET_HINT + " " + RadioFollowUp.DATASET_KEY
+            caption { RadioFollowUp.DATASET_HINT + " " + RadioFollowUp.DATASET_KEY }
             setLineSpacing(0f, 1.2f)
         })
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(datasetEdit, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = s.px(10f) })
-            addView(s.button("Set dataset", accent = false).apply { setOnClickListener { submitDataset() } })
+            addView(s.button("", accent = false).caption { radioText("radio.setDataset") }.apply { setOnClickListener { submitDataset() } })
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(8f) })
         addView(datasetMsg, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(6f) })
     }
@@ -263,11 +302,9 @@ class RadioSectionView(
     private val activeBlock = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(s.px(20f), s.px(16f), s.px(20f), s.px(16f))
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(qrBox, LinearLayout.LayoutParams(s.px(QR_DP), s.px(QR_DP)).apply { marginEnd = s.px(20f) })
-            addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-        })
+        // Keep the whole serial path or border router URL readable next to the code, including in setup.
+        qrBox.layoutParams = LinearLayout.LayoutParams(s.px(QR_DP), s.px(QR_DP))
+        addView(DetailRow(info, qrBox, s.px(20f), stackBelow = s.px(480f), companionFirst = true, align = Gravity.TOP))
         addView(stateRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(12f) })
         addView(stackRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(12f) })
         addView(actionRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(14f) })
@@ -293,15 +330,45 @@ class RadioSectionView(
     // ------------------------------------------------------------------ binding
 
     fun bind(f: RadioFollowUp.Facts) {
+        if (language != radioText.language()) {
+            language = radioText.language()
+            captions.forEach { it() }
+            datasetEdit.hint = radioText("radio.pasteHint")
+            datasetResult = null
+            if (flow.running == null) flow.finish(null)
+        }
         val modeChanged = facts?.mode != f.mode
         facts = f
         flow.tick(f.status)
+        flow.settle(f)
         if (modeChanged) {
             if (selected == f.mode) selected = null
             moreOpen = false; datasetOpen = false; datasetResult = null; datasetEdit.setText("")
         }
+        askBackup(f)
         rebind()
     }
+
+    /**
+     * The agent waits for a backup before it replaces the radio's firmware (#2821): ask once per wait, by itself, as
+     * soon as the status says so. Not while a request runs (a confirm on its way) or another question is open; after
+     * Cancel or Back, the card's button asks again.
+     */
+    private fun askBackup(f: RadioFollowUp.Facts) {
+        val wait = f.status.takeIf { RadioFollowUp.backupWaiting(f) }
+        val open = flow.asking?.request as? Request.Backup
+        if (open != null && !sameBackupWait(open, f)) {
+            flow.cancel()
+            onDismissAsk?.invoke()
+        }
+        if (wait != backupAsked) backupAsked = null
+        if (wait == null || backupAsked != null || flow.running != null || flow.asking != null || onAsk == null) return
+        backupAsked = wait
+        handle(RadioFollowUp.backupRequest(f))
+    }
+
+    private fun sameBackupWait(request: Request.Backup, f: RadioFollowUp.Facts): Boolean =
+        f.status == backupAsked && RadioFollowUp.backupWaiting(f) && RadioFollowUp.backupRequest(f) == request
 
     /** Previews (RadioMockups): a tapped tile, an open disclosure, a refused switch. Public for the mock-ups. */
     fun previewSelect(m: RadioMode?) { selected = m; rebind() }
@@ -312,14 +379,15 @@ class RadioSectionView(
         val f = facts ?: return
         val health = RadioFollowUp.health(f)
         bindChips(f)
-        val runningMode = (flow.running as? Request.Mode)?.mode
+        // A switch shows as starting from its confirmation until the agent reports it running or failed (#2823).
+        val runningMode = (flow.running as? Request.Mode)?.mode ?: flow.switching
         val ref = refused
         val sel = selected?.takeIf { it != f.mode && runningMode == null }
         val view = when {
             runningMode != null -> Show.STARTING
             ref != null -> Show.REFUSED
             sel != null -> Show.PREVIEW
-            f.mode == RadioMode.OFF -> Show.OFF
+            f.mode == RadioMode.OFF && health != Health.ERROR -> Show.OFF
             health == Health.STARTING -> Show.STARTING
             else -> Show.ACTIVE
         }
@@ -346,13 +414,13 @@ class RadioSectionView(
         headerText.text = RoleStyle.header(role)
         headerText.setTextColor(hue)
         val (pillText, pillColor) = when (view) {
-            Show.PREVIEW -> (if (RadioStep.OPTIONS.any { it.mode == role && it.experimental }) "Experimental" else "Off now") to SetupStyle.FA
-            Show.STARTING -> "Starting" to SetupStyle.AMBER
-            Show.REFUSED -> "Not started" to SetupStyle.ROSE
+            Show.PREVIEW -> (if (RadioStep.OPTIONS.any { it.mode == role && it.experimental }) radioText("radio.experimental") else radioText("radio.offNow")) to SetupStyle.FA
+            Show.STARTING -> (if (RadioFollowUp.backupWaiting(f) && role == f.mode) radioText("radio.waiting") else radioText("radio.starting")) to SetupStyle.AMBER
+            Show.REFUSED -> radioText("radio.notStarted") to SetupStyle.ROSE
             else -> health.label to healthColor(health)
         }
         setPill(headerPill, pillText, pillColor)
-        if (view == Show.PREVIEW && f.mode == role) setPill(headerPill, "On", SetupStyle.GREEN)
+        if (view == Show.PREVIEW && f.mode == role) setPill(headerPill, radioText("radio.on"), SetupStyle.GREEN)
 
         when (view) {
             Show.OFF -> bindOff(f)
@@ -379,24 +447,41 @@ class RadioSectionView(
         val sameTech = RoleStyle.hue(m) == RoleStyle.hue(f.mode)
         previewSub.text = when {
             f.mode == RadioMode.OFF || m == RadioMode.OFF -> ""
-            !sameTech -> "Zigbee and Thread can't run at the same time: ${titleOf(f.mode)} stops."
-            else -> "${titleOf(f.mode)} stops."
+            !sameTech -> radioText("radio.exclusive", "mode" to titleOf(f.mode))
+            else -> radioText("radio.modeStops", "mode" to titleOf(f.mode))
         }
         previewSub.visibility = if (previewSub.text.isEmpty()) GONE else VISIBLE
-        previewGo.text = if (m == RadioMode.OFF) "Turn the radio off" else "Turn on ${titleOf(m).substringBefore(" (")}"
+        previewGo.text = if (m == RadioMode.OFF) radioText("radio.stop") else radioText("radio.startMode", "mode" to titleOf(m).substringBefore(" ("))
     }
 
     private fun bindStarting(f: RadioFollowUp.Facts, m: RadioMode) {
-        val from = if ((flow.running as? Request.Mode) != null && f.mode != m) " from ${titleOf(f.mode)}" else ""
-        startTitle.text = if (m == RadioMode.OFF) "Turning the radio off…" else "Starting ${titleOf(m)}$from…"
+        val switching = flow.running is Request.Mode || flow.switching != null
+        startTitle.text = when {
+            m == RadioMode.OFF -> radioText("radio.turningOff")
+            switching && f.mode != m ->
+                radioText("radio.startingFrom", "mode" to titleOf(m), "from" to titleOf(f.mode))
+            else -> radioText("radio.startingMode", "mode" to titleOf(m))
+        }
         // "applying <mode>: waiting for zigbeed" -> "Waiting for zigbeed"
-        val detail = f.status.substringAfter(": ", "").ifEmpty { "This takes about 10 seconds." }.replaceFirstChar { it.uppercase() }
-        startSub.text = if (flow.running != null) "The radio restarts. This takes about 10 seconds." else detail
+        val detail = f.status.substringAfter(": ", "").ifEmpty { radioText("radio.duration") }.replaceFirstChar { it.uppercase() }
+        // Until the agent works on this mode, its status still describes the old one: say what happens instead.
+        val agentOnIt = f.mode == m && f.status.trim().startsWith("applying ${m.label}")
+        val waiting = f.mode == m && RadioFollowUp.backupWaiting(f)
+        startSub.text = when {
+            waiting -> radioText("radio.waitingBackup")
+            flow.running != null || (switching && !agentOnIt) -> radioText("radio.restartDelay")
+            else -> detail
+        }
+        startBar.visibility = if (waiting) GONE else VISIBLE
+        startBackup.visibility = if (waiting && flow.running == null && flow.asking == null && onAsk != null) VISIBLE else GONE
+        val msg = if (flow.running is Request.Backup) radioText("radio.continuing") else flow.result
+        startResult.text = msg.orEmpty()
+        startResult.visibility = if (msg == null) GONE else VISIBLE
     }
 
     private fun bindRefused(f: RadioFollowUp.Facts, r: Pair<RadioMode, String>) {
         refusedText.text = RadioFollowUp.refusedText(r.second)
-        stillText.text = if (f.mode == RadioMode.OFF) "The radio stays off." else "${titleOf(f.mode)} is still running."
+        stillText.text = if (f.mode == RadioMode.OFF) radioText("radio.staysOff") else radioText("radio.stillRunning", "mode" to titleOf(f.mode))
         stillDot.visibility = if (f.mode == RadioMode.OFF) GONE else VISIBLE
     }
 
@@ -448,16 +533,24 @@ class RadioSectionView(
         }
 
         val actions = c.actions.filter { a -> onAsk != null || RadioFollowUp.ask(Request.Act(a), f) == null }
-        if (actionRow.childCount != actions.size || actions.withIndex().any { (i, a) -> actionRow.getChildAt(i) !== actionButtons[a] }) {
+        // Three actions (Join, Leave Zigbee, Leave Thread) don't fit side by side on a 500 dp portrait panel: stack them.
+        val stacked = stackActions(actions.size, context.resources.configuration.screenWidthDp)
+        val wantOrientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        if (actionRow.orientation != wantOrientation || actionRow.childCount != actions.size ||
+            actions.withIndex().any { (i, a) -> actionRow.getChildAt(i) !== actionButtons[a] }) {
             actionRow.removeAllViews()
+            actionRow.orientation = wantOrientation
+            actionRow.gravity = if (stacked) Gravity.START else Gravity.CENTER_VERTICAL
             actions.forEachIndexed { i, a ->
                 (actionButtons.getValue(a).parent as? LinearLayout)?.removeView(actionButtons.getValue(a))
-                actionRow.addView(actionButtons.getValue(a), LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = s.px(10f) })
+                val lp = if (stacked) LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = s.px(10f) }
+                else LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = s.px(10f) }
+                actionRow.addView(actionButtons.getValue(a), lp)
             }
         }
         actionRow.visibility = if (actions.isEmpty()) GONE else VISIBLE
         actions.forEach { busy(actionButtons.getValue(it), it) }
-        val msg = if (running is Request.Stack) "Switching the Zigbee stack…" else flow.result
+        val msg = if (running is Request.Stack) radioText("radio.switchingStack") else flow.result
         result.text = msg.orEmpty()
         result.visibility = if (msg == null) GONE else VISIBLE
 
@@ -472,7 +565,7 @@ class RadioSectionView(
         note.visibility = if (c.note == null) GONE else VISIBLE
 
         moreToggle.visibility = if (c.more.isEmpty()) GONE else VISIBLE
-        moreToggle.text = "How does this work?" + if (moreOpen) "  ˅" else "  ›"
+        moreToggle.text = radioText("radio.more") + if (moreOpen) "  ˅" else "  ›"
         if (c.more != moreFor) {
             moreFor = c.more
             moreBox.removeAllViews()
@@ -485,20 +578,33 @@ class RadioSectionView(
 
     private fun tap(m: RadioMode) {
         val f = facts ?: return
-        if (flow.running != null || m == f.mode) return
+        if (flow.running != null || m == (flow.switching ?: f.mode)) { rebind(); return }
         refused = null
         selected = null
         handle(Request.Mode(m))
     }
 
     private fun handle(r: Request) {
-        val now = flow.press(r, facts)
+        // A switch on its way counts as the mode in effect: a request for the old one asks first, as any switch does.
+        val now = flow.press(r, facts?.let { f -> flow.switching?.takeIf { it != f.mode }?.let { f.copy(mode = it) } ?: f })
         if (now != null) { run(now); return }
         val a = flow.asking ?: return
         val ask = onAsk
         if (ask == null) { flow.cancel(); return }
         ask(a) { yes ->
-            if (yes) flow.confirm()?.let(::run) else flow.cancel()
+            if (flow.asking !== a) return@ask
+            when (yes) {
+                true -> flow.confirm()?.let(::run)
+                false -> {
+                    flow.cancel()
+                    val backup = a.request as? Request.Backup
+                    val f = facts
+                    if (backup?.back != null && f != null && sameBackupWait(backup, f)) {
+                        run(Request.Mode(backup.back, cancelBackupFor = backup.to))
+                    }
+                }
+                null -> flow.cancel()
+            }
             rebind()
         }
     }
@@ -509,14 +615,14 @@ class RadioSectionView(
         if (r is Request.Mode) { refused = null; moreOpen = false }
         rebind()
         val host = onRun
-        if (host == null) { flow.finish("Not available here."); rebind(); return }
+        if (host == null) { flow.finish(radioText("radio.unavailable")); rebind(); return }
         host(r) { msg ->
             if (r is Request.Act && msg == null) return@host // ends with the status (Flow.tick)
+            flow.finish(msg)
             if (r is Request.Mode) {
-                flow.finish(null)
                 if (msg != null) refused = r.mode to msg
                 selected = null
-            } else flow.finish(msg)
+            }
             rebind()
         }
     }
@@ -524,10 +630,10 @@ class RadioSectionView(
     private fun submitDataset() {
         val text = datasetEdit.text?.toString().orEmpty()
         if (text.isBlank()) return
-        val err = onDataset?.invoke(text) ?: if (onDataset == null) "Not available here." else null
+        val err = onDataset?.invoke(text) ?: if (onDataset == null) radioText("radio.unavailable") else null
         datasetResult = if (err == null) {
             datasetEdit.setText("") // write-only: never kept or shown again
-            true to "Dataset handed to the radio. The panel shows when it has joined."
+            true to radioText("radio.handedOver")
         } else false to err
         rebind()
     }
@@ -569,10 +675,11 @@ class RadioSectionView(
 
     private fun lp(top: Float) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(top) }
 
-    private fun titleOf(m: RadioMode) = RadioStep.OPTIONS.firstOrNull { it.mode == m }?.title ?: m.label
+    private fun titleOf(m: RadioMode) = RadioStep.title(m)
 
     private companion object {
         const val QR_DP = 136f
+
         const val VISIBLE = android.view.View.VISIBLE
         const val GONE = android.view.View.GONE
     }
@@ -605,10 +712,11 @@ private class Indeterminate(context: Context) : android.view.View(context) {
 class RadioDialog(context: Context) : FrameLayout(context) {
     private val s = SetupStyle(context)
     private var answer: ((Boolean) -> Unit)? = null
+    private var dismissed: (() -> Unit)? = null
     private val title = s.text(23f, SetupStyle.TX, SetupStyle.MEDIUM)
     private val body = s.text(16f, SetupStyle.MU, SetupStyle.REGULAR).apply { setLineSpacing(0f, 1.3f) }
     private val yes = s.button("", accent = false).apply { setOnClickListener { close(true) } }
-    private val no = Glass(context).plain("Cancel").apply { setOnClickListener { close(false) } }
+    private val no = Glass(context).plain(radioText("radio.cancel")).apply { setOnClickListener { close(false) } }
 
     init {
         setBackgroundColor(Color.argb(170, 0, 0, 0))
@@ -632,9 +740,15 @@ class RadioDialog(context: Context) : FrameLayout(context) {
 
     val isOpen: Boolean get() = visibility == VISIBLE
 
-    fun show(a: RadioFollowUp.Ask, onAnswer: (Boolean) -> Unit) {
-        answer?.invoke(false) // a previous one, unanswered: that's a no
+    /**
+     * Shows [a]; [onAnswer] gets the button pressed. Closed without one (Back, the menu closed, another question):
+     * [onDismiss], or a no when there is none.
+     */
+    fun show(a: RadioFollowUp.Ask, onDismiss: (() -> Unit)? = null, onAnswer: (Boolean) -> Unit) {
+        drop() // a previous one, unanswered
         answer = onAnswer
+        no.text = radioText("radio.cancel")
+        dismissed = onDismiss
         title.text = a.title
         body.text = a.body
         yes.text = a.button
@@ -646,11 +760,24 @@ class RadioDialog(context: Context) : FrameLayout(context) {
     }
 
     /** Closes without an answer being a yes (menu closed, Back). */
-    fun dismiss() { if (isOpen) close(false) }
+    fun dismiss() { if (isOpen) { visibility = GONE; drop() } }
+
+    private fun drop() {
+        val a = answer; val d = dismissed
+        answer = null; dismissed = null
+        if (d != null) d() else a?.invoke(false)
+    }
 
     private fun close(ok: Boolean) {
         visibility = GONE
-        val a = answer; answer = null
+        val a = answer; answer = null; dismissed = null
         a?.invoke(ok)
     }
 }
+
+/**
+ * Whether a role card stacks its action buttons full width instead of in one row: three of them (Join, Leave Zigbee
+ * network, Leave Thread network) don't fit side by side on a 500 dp portrait panel, and two don't below 360 dp.
+ * [widthDp] 0 (unknown) keeps the row.
+ */
+internal fun stackActions(count: Int, widthDp: Int): Boolean = count > 2 || (count > 1 && widthDp in 1 until 360)

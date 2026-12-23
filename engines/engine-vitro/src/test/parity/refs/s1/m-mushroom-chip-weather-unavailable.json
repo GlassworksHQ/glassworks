@@ -2,8 +2,9 @@
  "case": "m-mushroom-chip-weather-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c983ffb2521336a597fa9ad22e3e7ea9e75e5e3c4c3c3b52ad42ad82d23bd7e9",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7ea57a805d39e2b4d9e7e41be7a39aa2d912478e45755a9e4c4136c7247edd80",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Unavailable ⸱ Unknown",
    "x": 33.39,
    "y": 11.59,
-   "w": 110.02,
+   "w": 109.63,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -136,5 +137,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

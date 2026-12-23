@@ -59,6 +59,21 @@ include(":urlcast")
 project(":urlcast").projectDir = file("libs/urlcast")
 include(":avtransport")
 project(":avtransport").projectDir = file("libs/avtransport")
+// Shards (#940, docs/design/shards/README.md): the SDK a shard compiles against, the .gwp package format, and the
+// dev.glassworks.shard Gradle plugin that builds one. The hello shard template (shards/hello) is a build of its own,
+// built against these from mavenLocal like a third-party shard (pr.yml, libs-publish).
+include(":zip-listing")
+project(":zip-listing").projectDir = file("libs/zip-listing")
+include(":shard-sdk")
+project(":shard-sdk").projectDir = file("libs/shard-sdk")
+include(":shard-sdk-testing")
+project(":shard-sdk-testing").projectDir = file("libs/shard-sdk-testing")
+include(":shard-format")
+project(":shard-format").projectDir = file("libs/shard-format")
+include(":immich")
+project(":immich").projectDir = file("libs/immich")
+include(":shard-gradle-plugin")
+project(":shard-gradle-plugin").projectDir = file("libs/shard-gradle-plugin")
 
 // Glassworks modules (#21): the pane API, the core, engines and panes. The S1 app above depends on them.
 include(":glassworks-pane-api")
@@ -112,3 +127,9 @@ include(":shelly-xl")
 project(":shelly-xl").projectDir = file("frames/shelly-wall-display-xl/android")
 include(":pane-xl-relay")
 project(":pane-xl-relay").projectDir = file("frames/shelly-wall-display-xl/panes/relay")
+// The Shelly Wall Display X1i (frames/shelly-wall-display-x1i): its app, sharing :pane-xl-relay.
+include(":shelly-x1i")
+project(":shelly-x1i").projectDir = file("frames/shelly-wall-display-x1i/android")
+// The SONOFF NSPanel Pro (Gen 2) (frames/sonoff-nspanel-pro-gen2): its app, with dual relays and Zigbee TCP radio.
+include(":nspanel-pro-gen2")
+project(":nspanel-pro-gen2").projectDir = file("frames/sonoff-nspanel-pro-gen2/android")

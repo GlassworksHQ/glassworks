@@ -2,8 +2,9 @@
  "case": "s-feature-media-player-playback-controls-media-play-pause-media-stop-volume-mute-",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "da005945883e4b415ddac17b6dd0b2a975d8919040e15223351e4c6cc7a315e1",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "43e93ad4c4090f13436b111b5fc75879a2fa63cb4287ec9c45e4fdcdf3032d1b",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Den Speaker",
    "x": 56,
    "y": 17.61,
-   "w": 81.11,
+   "w": 80.06,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Playing",
    "x": 56,
    "y": 37,
-   "w": 43.81,
+   "w": 41.67,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -187,9 +188,29 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -28,7 +28,7 @@ export interface Rubric {
     pages: string[];
     tasks: Record<string, string>;
     scroll_levels: { level: string; frames_band?: Band[]; fps_min?: number; p95_max_ms?: number }[];
-    update_levels: { level: string; latency_p95_max_ms: number; frames_band?: Band[] }[];
+    update_levels: { level: string; latency_p95_max_ms: number; numbers_p95_max_ms: number; frames_band?: Band[] }[];
     camera_pages: string[];
     camera_levels: { level: string; first_frame_max_ms: number; shown_min_pct: number; max_gap_max_ms?: number; stall_total_max_ms?: number }[];
     /** Rubric 3 (#211): HA's more-info dialog, the slowest of a view's dialogs to settle. */
@@ -46,10 +46,10 @@ export interface Rubric {
 export interface FrameRun { timed_out?: boolean; lost?: boolean; p95_ms?: number | null; jank_pct?: number | null; frozen_pct?: number | null; fps?: number | null; n?: number | null }
 
 /** One run's live updates: change to screen, and the frames that had a change to draw. */
-export interface UpdateRun { timed_out?: boolean; lost?: boolean; latency_n?: number | null; latency_median_ms?: number | null; latency_p95_ms?: number | null; frames?: FrameRun | null }
+export interface UpdateRun { timed_out?: boolean; lost?: boolean; latency_n?: number | null; latency_median_ms?: number | null; latency_p95_ms?: number | null; numbers_p95_ms?: number | null; switches_p95_ms?: number | null; frames?: FrameRun | null }
 
 /** One run's live camera streams (#174), the worst stream's numbers. */
-export interface CameraRun { timed_out?: boolean; lost?: boolean; stalls_reported?: boolean; uncovered_ms?: number | null; first_frame_ms?: number | null; shown_pct?: number | null; max_gap_ms?: number | null; stall_total_ms?: number | null }
+export interface CameraRun { occluded?: boolean; timed_out?: boolean; lost?: boolean; stalls_reported?: boolean; uncovered_ms?: number | null; first_frame_ms?: number | null; shown_pct?: number | null; max_gap_ms?: number | null; stall_total_ms?: number | null }
 
 /** One run's more-info dialogs (rubric 3, #211): how many ran and failed, the slowest to settle
  * (null when one failed), and the open animations' frames. */
@@ -166,13 +166,22 @@ export function scrollLevel(st: FrameRun | null | undefined, rubric: Rubric): st
   return rubric.grade.below;
 }
 
-/** One run's live-updates level from its change-to-screen p95 (and, for premium, the frames that had
+/** What a level holds one run's changes to: [p95 ms, the most it may be], sensors' numbers apart from what switches when the
+ * run times them so (rubric 3), else all of them together. */
+export function updateBars(run: Pick<UpdateRun, "latency_p95_ms" | "numbers_p95_ms" | "switches_p95_ms">, lv: { latency_p95_max_ms: number; numbers_p95_max_ms: number }): [number, number][] {
+  const pairs: [number | null | undefined, number][] = [[run.numbers_p95_ms, lv.numbers_p95_max_ms], [run.switches_p95_ms, lv.latency_p95_max_ms]];
+  const apart = pairs.filter((p): p is [number, number] => p[0] !== null && p[0] !== undefined);
+  if (apart.length) return apart;
+  return run.latency_p95_ms === null || run.latency_p95_ms === undefined ? [] : [[run.latency_p95_ms, lv.latency_p95_max_ms]];
+}
+
+/** One run's live-updates level from its change-to-screen p95s (and, for premium, the frames that had
  * a change to draw), or `below`; null when it wasn't measured. */
 export function updateLevel(run: UpdateRun | null | undefined, rubric: Rubric): string | null {
   if (failedRun(run)) return rubric.grade.below;
   if (!run || !run.latency_n || run.latency_p95_ms === null || run.latency_p95_ms === undefined) return null;
   for (const lv of rubric.grade.update_levels) {
-    if (run.latency_p95_ms > lv.latency_p95_max_ms) continue;
+    if (updateBars(run, lv).some(([ms, most]) => ms > most)) continue;
     if (lv.frames_band) {
       const b = frameBand(run.frames, rubric);
       if (b === null || !lv.frames_band.includes(b)) continue;
@@ -203,7 +212,7 @@ export function dialogLevel(run: DialogRun | null | undefined, rubric: Rubric): 
 /** One run's camera level from its worst stream: first frame, frames shown, the longest gap and the
  * gaps over 500 ms added up; `below` when a stream showed no frame; null without a camera record. */
 export function cameraLevel(run: CameraRun | null | undefined, rubric: Rubric): string | null {
-  if (!run) return null;
+  if (!run || run.occluded) return null;
   if (failedRun(run)) return rubric.grade.below;
   if (run.first_frame_ms === null || run.first_frame_ms === undefined || run.shown_pct === null || run.shown_pct === undefined) return rubric.grade.below;
   if (run.stalls_reported === false) {

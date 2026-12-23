@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 
 /** True when [s] holds Jinja2 that has to go through HA's `render_template`. */
@@ -20,7 +21,11 @@ internal fun withEntityVariable(template: String, entityId: String?): String =
 
 private val USER_VARIABLE = Regex("""\buser\b""")
 private val AREA_VARIABLE = Regex("""\barea\b""")
-private val CONFIG_VARIABLE = Regex("""\bconfig\b""")
+/**
+ * Named here, or maybe by a template this one includes or extends, or a macro it imports with its context. The
+ * directive itself counts, not a word in a file's name (`{% import 'include.jinja' as a %}` hands nothing on).
+ */
+private val CONFIG_VARIABLE = Regex("""\bconfig\b|\{%[-+]?\s*(include|extends)\b|\{%[-+]?\s*(import|from)\b((?!%\})[\s\S])*\bwith\s+context\s*[-+]?%\}""")
 
 /** [s] as a double-quoted Jinja (Python) string literal. */
 private fun jinjaString(s: String): String = buildString {
@@ -40,8 +45,7 @@ private fun jinjaString(s: String): String = buildString {
  * Mushroom 5.3.0's template card renders each template with the variables `config` (its config, migrated), `user`
  * (the signed-in user's name), `entity` and `area` (`template-card.ts` _tryConnectKey). HA's `render_template` gets
  * them as `{% set %}` lines before the template, only for the names it uses, so a template that uses none is sent as
- * it is. An `area` the card doesn't set isn't defined (Mushroom's strict render fails on it and shows the template's
- * own text; a plain render leaves it empty).
+ * it is. An `area` the card doesn't set isn't defined. A plain render leaves it empty.
  */
 internal fun withTemplateCardVariables(template: String, entityId: String?, area: String?, userName: String?, config: JSONObject?): String {
     val head = StringBuilder()
@@ -79,4 +83,61 @@ internal fun templateCardConfigVariable(raw: JSONObject): JSONObject {
         }
     }
     return c
+}
+
+/**
+ * Mushroom 5.3 title-card.ts and template-chip.ts send their config after setConfig's defaults. Only
+ * chips pass entity. Neither defines area. HA accepts strict subscriptions but sends no event for an
+ * undefined variable without report_errors. Keep the last result, initially empty. Mushroom's catch
+ * displays the source text only when the subscription itself is rejected.
+ */
+internal fun VitroCardContext.subscribeMushroomField(
+    template: String,
+    raw: JSONObject,
+    render: (String) -> Unit,
+): () -> Unit {
+    val chip = raw.opt("type") == "template"
+    val usesUser = USER_VARIABLE.containsMatchIn(template)
+    val config = JSONObject(raw.toString())
+    fun defaultAction(key: String, action: String) {
+        if (!config.has(key)) config.put(key, JSONObject().put("action", action))
+    }
+    if (chip) {
+        defaultAction("tap_action", "toggle")
+        defaultAction("hold_action", "more-info")
+    } else {
+        defaultAction("title_tap_action", "none")
+        defaultAction("subtitle_tap_action", "none")
+    }
+
+    // The signed-in name can arrive after the card. Ignore events queued before a change or detach.
+    var generation = 0
+    var name: String? = null
+    var cancel: (() -> Unit)? = null
+    fun subscribe() {
+        val current = haUser().opt("name") as? String
+        if (cancel != null && current == name) return
+        name = current
+        val version = ++generation
+        cancel?.invoke()
+        cancel = null
+        if (usesUser && current == null) return
+        val vars = JSONObject().put("config", config).put("user", current)
+        if (chip) vars.put("entity", raw.opt("entity"))
+        val request = JSONObject().put("type", "render_template").put("template", template)
+            .put("variables", vars).put("strict", true)
+        fun deliver(value: String) {
+            main.post { if (generation == version) render(value) }
+        }
+        cancel = subscribeWs(request, { event ->
+            deliver(event.opt("result")?.takeUnless { it == JSONObject.NULL }?.toString().orEmpty())
+        }, { error -> if (error != null) deliver(template) })
+    }
+    val unwatch = if (usesUser) watchToken { main.post { if (generation >= 0) subscribe() } } else null
+    subscribe()
+    return {
+        generation = -1
+        unwatch?.invoke()
+        cancel?.invoke()
+    }
 }

@@ -46,6 +46,10 @@ voice_overlay
 mic_gain
 wake_word_threshold
 voice_status
+custom_wake_word_url
+timer_sound
+wake_sound_url
+timer_sound_url
 notify
 do_not_disturb
 play_media
@@ -128,6 +132,10 @@ voice_overlay
 mic_gain
 wake_word_threshold
 voice_status
+custom_wake_word_url
+timer_sound
+wake_sound_url
+timer_sound_url
 notify
 do_not_disturb
 play_media
@@ -192,6 +200,10 @@ voice_overlay
 mic_gain
 wake_word_threshold
 voice_status
+custom_wake_word_url
+timer_sound
+wake_sound_url
+timer_sound_url
 notify
 do_not_disturb
 play_media
@@ -257,6 +269,10 @@ voice_overlay
 mic_gain
 wake_word_threshold
 voice_status
+custom_wake_word_url
+timer_sound
+wake_sound_url
+timer_sound_url
 notify
 do_not_disturb
 play_media
@@ -318,6 +334,10 @@ voice_overlay
 mic_gain
 wake_word_threshold
 voice_status
+custom_wake_word_url
+timer_sound
+wake_sound_url
+timer_sound_url
 notify
 do_not_disturb
 play_media
@@ -383,6 +403,10 @@ voice_overlay
 mic_gain
 wake_word_threshold
 voice_status
+custom_wake_word_url
+timer_sound
+wake_sound_url
+timer_sound_url
 notify
 do_not_disturb
 play_media
@@ -452,6 +476,10 @@ voice_overlay
 mic_gain
 wake_word_threshold
 voice_status
+custom_wake_word_url
+timer_sound
+wake_sound_url
+timer_sound_url
 notify
 do_not_disturb
 play_media

@@ -53,6 +53,20 @@ internal class MiniGraphConfig(raw: JSONObject) {
         }
     }.orEmpty()
 
+    /** One `state_map` entry: a state and the text it shows as, a state given alone being both (`buildConfig.js:143-148`). */
+    class Mapped(val value: String, val label: String)
+
+    /** `state_map`: a state's place in it is its number on the graph. */
+    val stateMap: List<Mapped> = raw.optJSONArray("state_map")?.let { arr ->
+        (0 until arr.length()).mapNotNull { i ->
+            when (val m = arr.opt(i)) {
+                is String -> Mapped(m, m)
+                is JSONObject -> m.nullishText("value").orEmpty().let { Mapped(it, m.text("label").orEmpty().ifEmpty { it }) }
+                else -> null
+            }
+        }
+    }.orEmpty()
+
     val name: String? = raw.text("name")
     val icon: String? = raw.text("icon")
     val unit: String? = if (raw.has("unit") && !raw.isNull("unit")) raw.optString("unit") else null
@@ -63,7 +77,9 @@ internal class MiniGraphConfig(raw: JSONObject) {
     val fontSizeHeader: Double = num(raw.opt("font_size_header")) ?: FONT_SIZE_HEADER
     val height: Double = num(raw.opt("height")) ?: 100.0
     val hours: Double = num(raw.opt("hours_to_show")) ?: 24.0
-    val pointsPerHour: Double = num(raw.opt("points_per_hour")) ?: 0.5
+
+    /** `group_by`: "date" and "hour" end the window at the next midnight or hour ([MiniGraphData.windowEnd]). */
+    val groupBy: String = raw.text("group_by").orEmpty()
     val aggregate: String = raw.optString("aggregate_func").ifEmpty { "avg" }
     val lineWidth: Double = num(raw.opt("line_width")) ?: 5.0
     val smoothing: Boolean? = raw.opt("smoothing") as? Boolean
@@ -87,6 +103,16 @@ internal class MiniGraphConfig(raw: JSONObject) {
 
     // `show: { ...DEFAULT_SHOW, ...config.show }` (const.js:35-46).
     private val show: JSONObject = raw.optJSONObject("show") ?: JSONObject()
+
+    /** `show.graph: bar`: a bar an interval, `bar_spacing` apart, instead of the line. */
+    val bars: Boolean = show.text("graph") == "bar"
+    val barSpacing: Double = num(raw.opt("bar_spacing")) ?: 4.0
+
+    /** One interval a day or an hour with a [groupBy], and no more than [MAX_BARS] bars (`buildConfig.js:162-179`). */
+    val pointsPerHour: Double = run {
+        val points = when (groupBy) { "date" -> 1.0 / 24; "hour" -> 1.0; else -> num(raw.opt("points_per_hour")) ?: 0.5 }
+        if (bars && hours * points * entities.size > MAX_BARS) MAX_BARS / (hours * entities.size) else points
+    }
     val showName: Boolean = truthy(show.opt("name"), true)
     val showIcon: Boolean = truthy(show.opt("icon"), true)
     val showState: Boolean = truthy(show.opt("state"), true)
@@ -101,21 +127,31 @@ internal class MiniGraphConfig(raw: JSONObject) {
     val showFill: Boolean = truthy(fill, true)
     val fade: Boolean = fill == "fade"
 
-    /** `points` and `labels` are true, false or "hover": hover-only ones stay hidden on a panel (`style.js:25-40`). */
+    /** `points` and `labels` are true, false or "hover": those show while the card is touched (`style.js:25-40`). */
     val pointsDrawn: Boolean = truthy(show.opt("points") ?: "hover", true)
     val pointsVisible: Boolean = pointsDrawn && show.opt("points") != "hover" && show.has("points")
     val labelsVisible: Boolean = truthy(show.opt("labels") ?: "hover", true) && show.opt("labels") != "hover" && show.has("labels")
     val labelsSecondaryVisible: Boolean =
         truthy(show.opt("labels_secondary") ?: "hover", true) && show.opt("labels_secondary") != "hover" && show.has("labels_secondary")
 
+    val labelsDrawn: Boolean = truthy(show.opt("labels") ?: "hover", true)
+    val labelsSecondaryDrawn: Boolean = truthy(show.opt("labels_secondary") ?: "hover", true)
+
     /** `tap_action` (default `more-info`, `buildConfig.js:132-134`), which handleClick.js runs. */
     val tapAction: JSONObject = raw.optJSONObject("tap_action") ?: JSONObject().put("action", "more-info")
+
+    /**
+     * The entry whose history the extrema are of, -1 for none: the first graphed one of the first entity's id, as `updateEntity`
+     * reads no other (`main.js:908`, `996-998`).
+     */
+    val extremaEntity: Int = if (showExtrema || showAverage) entities.indexOfFirst { it.showGraph && it.entity == entities[0].entity } else -1
 
     val visibleEntities: List<Int> get() = entities.indices.filter { entities[it].showGraph }
 
     companion object {
         const val FONT_SIZE = 14.0
         const val FONT_SIZE_HEADER = 14.0
+        const val MAX_BARS = 96.0
 
         /** `DEFAULT_COLORS` (`const.js:19-33`). */
         val DEFAULT_COLORS = listOf(

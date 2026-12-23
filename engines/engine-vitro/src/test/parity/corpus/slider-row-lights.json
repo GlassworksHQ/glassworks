@@ -1,0 +1,98 @@
+{
+ "title": "slider-entity-row 17.5.0: lights, with a toggle, hidden when off, without a state and on a row of their own (#861)",
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.desk"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.desk",
+    "name": "With a toggle",
+    "toggle": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.hall",
+    "toggle": true,
+    "icon": "mdi:ceiling-light"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.hall",
+    "name": "Off"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.hall",
+    "name": "Hidden when off",
+    "hide_when_off": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.desk",
+    "name": "No state",
+    "hide_state": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.desk",
+    "name": "Grows",
+    "grow": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.desk",
+    "full_row": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.hall",
+    "full_row": true,
+    "hide_when_off": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.desk",
+    "name": "After it",
+    "group": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "brightness": 166,
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "supported_features": 0
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": null,
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

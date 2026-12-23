@@ -1,0 +1,268 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntityRowSupport
+import dev.glassworks.engine.vitro.cards.HeadingCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.ViewBadge
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildBadge
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
+import java.util.TimeZone
+
+/** A view's and a heading's badges: what they say, in what color, and when they show (#3347, #3346, #3348). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class BadgesTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private var now = NOW
+    private var user = JSONObject()
+    private val zone = TimeZone.getDefault()
+
+    @Before fun chicago() = at(TimeZone.getTimeZone("America/Chicago"))
+    @After fun back() = at(zone)
+
+    /** The panel's zone, and not the one Vitro kept from an earlier test. */
+    private fun at(zone: TimeZone) {
+        TimeZone.setDefault(zone)
+        HaLocale.deviceZoneChanged(null)
+    }
+
+    private val ctx by lazy {
+        VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConfig = { JSONObject("""{"unit_system": {"temperature": "°C"}}""") }, now = { now }, haUser = { user },
+        )
+    }
+
+    private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) {
+        store.putLocal(EntityState(id, state, mapOf("friendly_name" to "Thing") + attrs))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
+    private fun show(v: View): View {
+        activity.setContentView(FrameLayout(activity).apply { addView(v) })
+        shadowOf(Looper.getMainLooper()).idle()
+        return v
+    }
+
+    /** The view badge [json] makes, on screen. */
+    private fun badge(json: String): View {
+        val view = VitroView(activity, store, 0xFF000000.toInt())
+        return show(view.buildBadge(CardConfig("entity", JSONObject(json)), ctx)!!)
+    }
+
+    private fun words(id: String, state: String, vararg attrs: Pair<String, Any?>): String? {
+        put(id, state, *attrs)
+        return ViewBadge.lines(CardConfig("entity", JSONObject().put("entity", id)), store[id], NOW, ctx.haConfig()).second
+    }
+
+    /** A heading's badge whose condition names no entity shows by its own; one condition may be a mapping (HA 2026.12). */
+    @Test fun aHeadingsBadgeShowsByItsOwnEntity() {
+        put("sensor.floor", "Wet")
+        put("sensor.roof", "Dry")
+        val card = HeadingCardView(ctx, CardConfig("heading", JSONObject("""{"type": "heading", "heading": "Leaks", "badges": [
+            {"type": "entity", "entity": "sensor.floor", "visibility": [{"condition": "state", "state": "Wet"}]},
+            {"type": "entity", "entity": "sensor.roof", "visibility": {"state": "Leaking"}}]}""")))
+        show(card)
+        assertEquals(listOf("Leaks", "Wet"), texts(card))
+        put("sensor.floor", "Clear")
+        put("sensor.roof", "Leaking")
+        assertEquals(listOf("Leaks", "Leaking"), texts(card))
+    }
+
+    @Test fun aViewBadgeSaysWhatATileDoes() {
+        assertEquals("Heat · 19.5 °C", words("climate.hall", "heat", "current_temperature" to 19.5)?.replace('\u00A0', ' '))
+        assertEquals("Open · 40%", words("valve.garden", "open", "current_position" to 40))
+        assertEquals("a closed one's 0% stays out", "Closed", words("valve.boiler", "closed", "current_position" to 0))
+        assertEquals("40 minutes ago", words("event.doorbell", "2026-11-12T15:28:00+00:00"))
+    }
+
+    /**
+     * The device run's `rtl-he-heading-badges-domains` at 324 px: the badges run past the row, and GeckoView keeps each
+     * width's fraction from the title's end on, an icon on the nearest px. Whole px put two of the three icons a px left.
+     */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real widths, with fractions
+    @Test fun aHeadingsBadgesKeepTheFractionsOfWhatIsBeforeThem() {
+        put("humidifier.bedroom", "on", "current_humidity" to 42)
+        put("valve.garden", "open", "current_position" to 40)
+        put("event.doorbell", "2026-11-12T15:28:00+00:00")
+        val config = JSONObject("{type: 'heading', heading: 'Air', badges: [{entity: 'humidifier.bedroom'}, {entity: 'valve.garden'}, {entity: 'event.doorbell'}]}")
+        for (rtl in listOf(false, true)) for (width in listOf(486, 1008)) {
+            HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
+            try {
+                val card = HeadingCardView(ctx, CardConfig("heading", config))
+                activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+                shadowOf(Looper.getMainLooper()).idle()
+                fun left(v: View): Float = generateSequence(v) { it.parent as? View }.takeWhile { it !== card }.sumOf { (it.left + it.translationX).toDouble() }.toFloat()
+                val items = all(card).filter { it is TextView || it is MdiIconView }
+                val texts = items.filterIsInstance<TextView>()
+                // Measured apart from the views: a left-to-right line's own layout says a width rounded up.
+                fun wide(v: View) = if (v is TextView) android.text.Layout.getDesiredWidth(v.text, v.paint) else 24f
+                assertEquals(7, items.size)
+                assertTrue("widths with fractions", texts.any { wide(it) % 1f in 0.05f..0.95f })
+                // The title, 8 px, then each icon, 3 px, its state and 8 px: from the start, or all at the row's end.
+                val badges = items.drop(1)
+                val total = badges.sumOf { wide(it).toDouble() }.toFloat() + 3 * 4.5f + 2 * 12f
+                val room = width - 12f - wide(texts[0]) - 12f
+                var at = if (total > room) 6f + wide(texts[0]) + 12f else width - 6f - total
+                badges.forEachIndexed { i, v ->
+                    val start = if (rtl) width - left(v) - v.width else left(v)
+                    val what = "$width, rtl $rtl, ${i / 2}"
+                    if (v is TextView) assertEquals(what, at, start, 0.06f) else {
+                        assertEquals("$what: whole px", 0f, left(v) % 1f, 0f)
+                        assertEquals(what, at, start, 0.51f)
+                    }
+                    at += wide(v) + if (i % 2 == 0) 4.5f else 12f
+                }
+            } finally {
+                HaLocale.set(FrontendLocale(), notify = false)
+            }
+        }
+    }
+
+    @Test fun aTimersBadgeCountsDown() {
+        put("timer.tea", "active", "duration" to "0:05:00", "remaining" to "0:05:00", "finishes_at" to "2026-11-12T16:10:00+00:00")
+        val pill = badge("""{"type": "entity", "entity": "timer.tea"}""")
+        assertEquals(listOf("2:00"), texts(pill))
+        now += 30_000L
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertEquals(listOf("1:30"), texts(pill))
+    }
+
+    /** Off the screen as HA answers that it has no such entity, a badge says so once it's back (#3577). */
+    @Test fun aBadgeBackOnScreenSaysItsEntityIsMissing() {
+        val pill = badge("{type: 'entity', entity: 'sensor.gone'}")
+        assertEquals("not known yet", listOf("…"), texts(pill))
+        val root = pill.parent as ViewGroup
+        root.removeView(pill)
+        store.markSnapshot(emptySet())
+        shadowOf(Looper.getMainLooper()).idle()
+        root.addView(pill)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("sensor.gone", "Entity not found"), texts(pill))
+    }
+
+    @Test fun aNameShowsOnlyWhenAsked() {
+        put("sensor.outdoor", "7.4")
+        assertEquals(listOf("7.4"), texts(badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Garden"}""")))
+        assertEquals(listOf("Garden", "7.4"), texts(badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Garden", "show_name": true}""")))
+        assertEquals(listOf("Garden"), texts(badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Garden", "show_name": true, "show_state": false}""")))
+        val icon = badge("""{"type": "entity", "entity": "sensor.outdoor", "show_state": false}""")
+        assertEquals(emptyList<String>(), texts(icon))
+        assertEquals("an icon alone is still named", "Thing", icon.contentDescription)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun aNamesLettersKeepTheirTails() {
+        put("sensor.outdoor", "7.4")
+        val pill = badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Living", "show_name": true}""")
+        val (name, state) = all(pill).filterIsInstance<TextView>()
+        val tails = name.layout.getLineBaseline(0) + name.paint.fontMetrics.descent
+        assertTrue("room for them: $tails in ${name.height}", name.paint.fontMetrics.descent > 0 && tails <= name.height)
+        assertTrue("the state doesn't move down for it", state.top < name.bottom)
+    }
+
+    @Test fun anEntityHaDoesntHaveIsSaidToBeMissing() {
+        put("light.a", "on")
+        store.markSnapshot(emptySet())
+        assertEquals(listOf("sensor.missing_door", "Entity not found"), texts(badge("""{"type": "entity", "entity": "sensor.missing_door"}""")))
+    }
+
+    @Test fun aBadgesColorIsForAnActiveEntity() {
+        fun color(id: String, state: String, own: String?, vararg attrs: Pair<String, Any?>) = ViewBadge.iconColor(ctx, EntityState(id, state, mapOf(*attrs)), own)
+        val theme = ctx.theme
+        assertEquals(theme.stateInactiveColor, color("switch.a", "off", "red"))
+        assertEquals(0xFFF44336.toInt(), color("switch.a", "on", "red"))
+        assertEquals("a sensor has no state color", theme.primaryColor, color("sensor.a", "7", null))
+        assertEquals("a light's own", 0xFFFF9809.toInt(), color("light.a", "on", null, "rgb_color" to listOf(255, 152, 9)))
+    }
+
+    // ---- a heading's badges by the clock and the user ----
+
+    private fun heading(condition: String): View =
+        show(HeadingCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "heading", "heading": "Kitchen",
+            "badges": [{"type": "entity", "entity": "sensor.outdoor", "visibility": [$condition]}]}"""))!!))
+
+    @Test fun aHeadingBadgeComesAndGoesWithTheClock() {
+        put("sensor.outdoor", "7.4")
+        // 10:08 now: the badge is for 10:09 to 10:10.
+        val card = heading("""{"condition": "time", "after": "10:09", "before": "10:10"}""")
+        assertEquals(listOf("Kitchen"), texts(card))
+        now += 61_000L
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(61))
+        assertEquals(listOf("Kitchen", "7.4"), texts(card))
+        now += 61_000L
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(61))
+        assertEquals(listOf("Kitchen"), texts(card))
+    }
+
+    @Test fun aHeadingOffThePageDoesntWatchTheClock() {
+        put("sensor.outdoor", "7.4")
+        val card = heading("""{"condition": "time", "after": "10:09"}""")
+        (card.parent as ViewGroup).removeView(card)
+        shadowOf(Looper.getMainLooper()).idle()
+        val before = shadowOf(Looper.getMainLooper()).nextScheduledTaskTime
+        assertEquals("nothing waits to run", Duration.ZERO, before)
+        now += 120_000L
+        // Back on the page, it's right at once.
+        assertEquals(listOf("Kitchen", "7.4"), texts(show(card)))
+    }
+
+    @Test fun aHeadingBadgeForAUserFollowsWhoSignsIn() {
+        put("sensor.outdoor", "7.4")
+        val card = heading("""{"condition": "user", "users": ["robin"]}""")
+        assertEquals(listOf("Kitchen"), texts(card))
+        user = JSONObject().put("id", "robin")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(16))
+        assertEquals(listOf("Kitchen", "7.4"), texts(card))
+    }
+
+    @Test fun aPicturesCornersAreItsDomains() {
+        assertEquals(listOf(0f, 3.2f, 12f), listOf("update.a", "media_player.a", "person.a").map(EntityRowSupport::badgeCorners))
+        val camera = EntityState("camera.a", "idle", mapOf("entity_picture" to "/api/camera_proxy/camera.a?x=1"))
+        val row = LovelaceParser.parseCard(JSONObject("""{"type": "glance", "entities": ["camera.a"]}"""))!!.entities().single()
+        assertEquals("/api/camera_proxy/camera.a?x=1&width=80&height=80", EntityRowSupport.rowPictureUrl(row, camera))
+        assertNull(EntityRowSupport.rowPictureUrl(row, EntityState("person.a", "home", emptyMap())))
+    }
+
+    private companion object {
+        /** 10:08 in Chicago, a Thursday. */
+        const val NOW = 1_794_499_680_000L
+    }
+}

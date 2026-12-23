@@ -4,6 +4,7 @@ tools/size/apksize.py on small made-up APKs and apkanalyzer listings: who owns w
 to the file, the assets lint, the budgets (and a budget raised in the same PR), and the comment
 rendered from numbers only. No Android SDK needed."""
 import copy
+import glob
 import json
 import os
 import re
@@ -113,6 +114,13 @@ class Owners(unittest.TestCase):
             self.assertEqual(A.owner_of_file(path, PARTS, []), (("engine", "vitro"), "other"))
         self.assertEqual(A.owner_of_file("dev/glassworks/other.json", PARTS, []), (("core", None), "other"))
 
+    def test_a_panes_catalog_is_its_own(self):
+        """A pane's texts (Java resources at dev/glassworks/i18n/<pane>/, docs/i18n.md) count in its row; pane-api's
+        language table and another module's catalog are core's."""
+        self.assertEqual(A.owner_of_file("dev/glassworks/i18n/timers/de.json", PARTS, []), (("pane", "timers"), "other"))
+        self.assertEqual(A.owner_of_file("dev/glassworks/i18n/languages.json", PARTS, []), (("core", None), "other"))
+        self.assertEqual(A.owner_of_file("dev/glassworks/i18n/core/en.json", PARTS, []), (("core", None), "other"))
+
     def test_vitro_carries_libwebrtc(self):
         """Vitro's WebRTC cameras (libs/ha-webrtc, engines/engine-vitro-webrtc): libwebrtc's classes, the library's and
         its native library count in Vitro's row, not core's."""
@@ -163,6 +171,45 @@ class Owners(unittest.TestCase):
     def test_a_pane_with_no_code_is_noted(self):
         self.assertIn("radio", self.b["panes_without_code"])
         self.assertNotIn("assist", self.b["panes_without_code"])
+
+    def test_a_report_notes_only_the_panes_its_frame_ships(self):
+        def without(frame):
+            rep = A.build_report(frame, {"armeabi-v7a": self.apk}, {}, PARTS, {"size": {}}, None, classes_of=lambda p: A.parse_classes(CLASSES),
+                                 base_missing={"armeabi-v7a": "not-built"})
+            return rep["abis"]["armeabi-v7a"]["panes_without_code"]
+        # The made-up APK has the time zone pane and no other pane of the S1's own.
+        s1 = without("aqara-s1-plus")
+        self.assertTrue({"radio", "wall-base", "camera"} <= set(s1), s1)
+        self.assertFalse({"relay", "climate"} & set(s1), s1)
+        xl = without("shelly-wall-display-xl")
+        self.assertTrue({"relay", "climate", "notifications"} <= set(xl), xl)
+        self.assertFalse({"radio", "wall-base", "camera"} & set(xl), xl)
+        self.assertFalse({"radio", "wall-base", "relay", "climate"} & set(without("generic-android")))
+
+    def test_the_panes_frames_are_the_ones_whose_app_builds_them_in(self):
+        with open(os.path.join(ROOT, "settings.gradle.kts"), encoding="utf-8") as f:
+            modules = {path: name for name, path in re.findall(r'project\("(:[^"]+)"\)\.projectDir = file\("([^"]+)"\)', f.read())}
+        folders = {name: path for path, name in modules.items()}
+
+        def uses(folder):
+            """The modules [folder]'s build file names, and the ones theirs do (an app's panes can come through :panel-app)."""
+            build = os.path.join(ROOT, folder, "build.gradle.kts")
+            if not os.path.isfile(build):
+                return set()
+            with open(build, encoding="utf-8") as f:
+                named = set(re.findall(r'^\s*(?:implementation|api)\(project\("(:[^"]+)"\)\)', f.read(), re.M))
+            return named.union(*(uses(folders[n]) for n in named if n in folders))
+        apps = {frame: uses(f"frames/{frame}/android") for frame in sorted(os.listdir(os.path.join(ROOT, "frames")))
+                if os.path.isfile(os.path.join(ROOT, "frames", frame, "android", "build.gradle.kts"))}
+        self.assertGreaterEqual(len(apps), 6)
+        for pane, entry in PARTS["panes"].items():
+            package = entry["dex"][0].replace(".", "/")
+            homes = [m for m in modules if glob.glob(os.path.join(ROOT, m, "src/main/java", package + "*"))]
+            self.assertEqual(len(homes), 1, (pane, homes))
+            own = re.fullmatch(r"frames/([^/]+)/android", homes[0])  # in the app itself, not a module of its own
+            built = {own.group(1)} if own else {f for f, named in apps.items() if modules[homes[0]] in named}
+            # A pane without `frames` is in every app.
+            self.assertEqual(sorted(built), entry.get("frames", sorted(apps)), pane)
 
 
 class AssetsLint(unittest.TestCase):
@@ -387,6 +434,44 @@ class Comment(unittest.TestCase):
             with self.assertRaises(ValueError):
                 A.markdown(*bad)
 
+    def test_compact_hides_small_and_unchanged_rows_unless_over_budget(self):
+        rep = self.rep()
+        base = copy.deepcopy(rep["abis"]["armeabi-v7a"]["rows"])
+        rep["abis"]["armeabi-v7a"]["base_bytes"] = rep["abis"]["armeabi-v7a"]["bytes"] - 10_000
+        rep["abis"]["armeabi-v7a"]["base_rows"] = base
+        # Tiny (< 1 kB) delta on core, big (+10 kB) delta on engine, everything else unchanged.
+        rep["abis"]["armeabi-v7a"]["rows"]["core"]["total"] += 500
+        rep["abis"]["armeabi-v7a"]["rows"]["engine"]["total"] += 10_000
+        md = A.markdown(rep, compact=True)
+        self.assertIn("| Engine (GeckoView) |", md)
+        self.assertNotIn("| Core |", md)
+        self.assertNotIn("| Pane `assist` |", md)
+        self.assertIn("unchanged or < 1 kB part(s) hidden", md)
+        # When over budget, compact still prints the full table for debugging.
+        over = copy.deepcopy(rep)
+        over["budget"]["ok"] = False
+        over_md = A.markdown(over, compact=True)
+        self.assertIn("| Core |", over_md)
+        self.assertIn("| Pane `assist` |", over_md)
+        # When nothing changed by >= 1 kB, skip the table altogether.
+        quiet = copy.deepcopy(rep)
+        quiet["abis"]["armeabi-v7a"]["rows"]["engine"]["total"] = base["engine"]["total"] + 200
+        quiet_md = A.markdown(quiet, compact=True)
+        self.assertIn("no part changed by ≥ 1 kB", quiet_md)
+        self.assertNotIn("| Part | Dex |", quiet_md)
+
+    def test_compact_keeps_new_and_gone_rows(self):
+        rep = self.rep()
+        base = copy.deepcopy(rep["abis"]["armeabi-v7a"]["rows"])
+        del base["pane:assist"]
+        base["pane:old"] = {"dex": 10, "native": 0, "assets": 0, "other": 0, "total": 10}
+        rep["abis"]["armeabi-v7a"]["base_bytes"] = rep["abis"]["armeabi-v7a"]["bytes"]
+        rep["abis"]["armeabi-v7a"]["base_rows"] = base
+        md = A.markdown(rep, compact=True)
+        self.assertIn("| Pane `assist` |", md)
+        self.assertIn("| Pane `old` |", md)
+        self.assertNotIn("| Core |", md)
+
     def test_a_second_engines_row(self):
         """An `engine:<id>` row, as a branch with a second engine (exp/vitro's Vitro) writes it: the comment workflow runs
         the default branch's renderer on that branch's report, so it renders the row (and its change), and still refuses
@@ -481,7 +566,7 @@ class Cli(unittest.TestCase):
         self.assertIn("generic/size.json", upload)
         self.assertIn("-n apk-size-generic -D \"$RUNNER_TEMP/in/generic\"", comment)
         self.assertIn('for f in "$in/size.json" "$in/generic/size.json"', comment)
-        self.assertIn('apksize.py render "${reports[@]}"', comment)
+        self.assertIn('apksize.py render --compact "${reports[@]}"', comment)
 
     def test_base_json_supplies_base_bytes_and_rows_without_base_apks(self):
         with tempfile.TemporaryDirectory() as td:

@@ -3,14 +3,14 @@
 // shows no chooser, then hand over to set-up. Undo's "keep its settings" gives the screen back the same way, in
 // reverse. Everything here reads before it writes, and refuses an unexpected panel before changing anything.
 import type { PanelShell } from '@glassworks/adb';
-import { applySettings, apkHome, apkInfo, dropAdmin, kioskVersion, Steps, type StepFn } from '@glassworks/app-adb';
+import { applySettings, apkHome, apkInfo, compileInBackground, dropAdmin, kioskVersion, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, Steps, type StepFn } from '@glassworks/app-adb';
 import { Refused, sha256Hex, type AppPhase, type AppResult, type UsbGrant, type UsbIdentified, type UsbPlan } from '@glassworks/kiln-core';
 import design from '../../design/frame.json';
-import { APK_ABI, checkAndroid, NSPANEL_APP, STOCK_HOME, UNREADABLE } from './app';
+import { APK_ABI, checkAndroid, isStockHome, NSPANEL_APP, STOCK_PACKAGE, UNREADABLE } from './app';
 
 const app = { ...NSPANEL_APP, name: design.name };
 const pkg = app.package;
-const stock = STOCK_HOME.split('/')[0]!;
+const stock = STOCK_PACKAGE;
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** The panel as Kiln identifies it on this page: no brand picker, nothing to tap beyond what the flow declares. */
@@ -63,6 +63,7 @@ async function inspect(p: PanelShell, sleep: (ms: number) => Promise<void> = wai
   }
   if (!(await read(p, `pm list packages -e ${stock}`)).split(/\r?\n/).includes(`package:${stock}`))
     throw new Refused('eWeLink must be enabled for Undo.');
+  await stockHome(p);
   return state;
 }
 
@@ -77,12 +78,15 @@ async function checkAgent(p: PanelShell) {
   const frame = await read(p, 'getprop ro.glassworks.frame.id');
   const state = await read(p, 'getprop init.svc.glassworks_agent');
   const version = await read(p, 'getprop sys.glassworks.agent.version');
-  if (frame !== design.id || state !== 'running' || version !== '1') {
+  if (frame !== design.id || state !== 'running' || !/^[1-9][0-9]*$/.test(version)) {
     // What Android reported (none of it unit-unique), so a refusal on a real panel says which link broke.
     const seen = `frame ${frame || 'unset'}, agent ${state || 'not started'}, version ${version || 'none'}`;
     throw new Refused(`Could not confirm the NSPanel frame agent is running (${seen}). Setup stopped. Undo is available.`);
   }
 }
+
+// Keep the agent out of a launcher handover, even if Kiln disconnects halfway through.
+const HOME_HOLD = '/data/local/tmp/glassworks-home-hold';
 
 /** Where Kiln notes the location providers it turned on (shell-owned, kept across restarts), so Undo turns off only those. */
 export const LOCATION_NOTE = '/data/local/tmp/glassworks-location';
@@ -144,9 +148,17 @@ async function foreground(p: PanelShell, target: string, sleep: typeof wait) {
   throw new Error('Android could not confirm the launcher is running.');
 }
 
+/** Resolve eWeLink's HOME activity on this firmware (`.MainActivity` on 3.7.0, `com.coolkit...MainActivity` on 4.5.3). */
+async function stockHome(p: PanelShell): Promise<string> {
+  const found = (await read(p, `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -p ${stock}`))
+    .split(/\r?\n/).at(-1)?.trim() ?? '';
+  if (!isStockHome(found)) throw new Refused('Could not resolve eWeLink home activity for Undo.');
+  return found;
+}
+
 async function home(p: PanelShell, to: 'stock' | 'glassworks', sleep: typeof wait) {
-  const component = to === 'stock' ? STOCK_HOME : app.home;
-  await read(p, `cmd package set-home-activity ${component}`);
+  const component = to === 'stock' ? await stockHome(p) : app.home;
+  await read(p, `cmd package set-home-activity '${component}'`);
   if ((await checkAndroid(p)).home !== to) throw new Error('Android did not keep the selected home screen.');
   await read(p, 'am start -W -a android.intent.action.MAIN -c android.intent.category.HOME');
   await foreground(p, to === 'stock' ? stock : pkg, sleep);
@@ -172,6 +184,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
   const sleep = o.sleep ?? wait;
   const checked = await plan(p, o.apk, sleep);
   const steps = new Steps(p, o.onStep);
+  await read(p, `touch ${HOME_HOLD}`);
   if (!checked.installed) {
     steps.step('Install Glassworks');
     phase({ step: 'apk', apk: 'kiosk', stage: 'copy' });
@@ -202,7 +215,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
   ];
   steps.detail(grants.map((g) => `${g.what}: ${g.result}${g.detail ? ` (${g.detail})` : ''}`).join(', '));
   phase({ step: 'prefs' });
-  await applySettings(steps, o, app);
+  await applySettings(steps, { ...o, useTimeZoneAgent: true }, app);
   phase({ step: 'start' });
   steps.step('Home screen');
   await read(p, `am start -W -n ${app.home}`);
@@ -215,21 +228,35 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
     catch { throw new Error('Could not verify either launcher. Reconnect and run Undo before restarting.'); }
     throw new Error('Glassworks did not stay HOME. eWeLink is back. Use Undo to remove the app.');
   }
+  await read(p, `rm -f ${HOME_HOLD}`);
+  await compileInBackground(steps, app);
   return {};
 }
 
 /**
- * Undo's "keep its settings": eWeLink back as the home screen, Glassworks' admin dropped and the app removed. The stock
- * boot and loader go back after this, from the backup.
+ * Undo's "keep its settings": restores stock Zigbee NCP firmware if another radio role was active, puts eWeLink back
+ * as the home screen, drops Glassworks' admin, and removes the app. The stock boot and loader go back after this, from
+ * the backup.
  */
-export async function unprovision(p: PanelShell, onStep: StepFn = () => {}, sleep: (ms: number) => Promise<void> = wait):
-  Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
+export async function unprovision(
+  p: PanelShell,
+  onStep: StepFn = () => {},
+  sleep: (ms: number) => Promise<void> = wait,
+  radioMs = RADIO_OFF_MS,
+  radioPollMs = RADIO_POLL_MS,
+): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
   const off = ' Location is off again, as it was.';
-  if (!(await inspect(p, sleep)).installed) {
+  const installed = (await inspect(p, sleep)).installed;
+  const steps = new Steps(p, onStep);
+  // Restore the EFR32MG21 back to SONOFF's Zigbee NCP before handing HOME back to eWeLink or removing Glassworks.
+  await restoreRadioOff(p, steps, sleep, { timeoutMs: radioMs, pollMs: radioPollMs });
+  if (!installed) {
+    await read(p, `rm -f ${HOME_HOLD}`);
     const back = await locationBack(p);
     return { app: 'removed', note: `Glassworks was not installed, so eWeLink stays as the home screen.${back ? off : ''}` };
   }
   onStep('Restore eWeLink');
+  await read(p, `touch ${HOME_HOLD}`);
   await home(p, 'stock', sleep);
   if ((await read(p, 'dumpsys device_policy')).includes(app.admin) && !await dropAdmin(p, sleep, app))
     throw new Error('Android has not released screen lock admin. Keep the app and retry Undo.');
@@ -242,6 +269,7 @@ export async function unprovision(p: PanelShell, onStep: StepFn = () => {}, slee
   if (await read(p, `pm uninstall ${pkg}`) !== 'Success') throw new Error('Android did not remove the app.');
   const after = await checkAndroid(p);
   if (after.installed || after.home !== 'stock') throw new Error('Could not confirm Undo. Check the panel before restarting.');
+  await read(p, `rm -f ${HOME_HOLD}`);
   const back = await locationBack(p);
   return { app: 'removed', note: `Glassworks is removed, and eWeLink is the home screen again.${back ? off : ''}` };
 }

@@ -17,10 +17,12 @@ import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.ui.Inter
+import org.json.JSONObject
 
 /**
  * A toast as HA's `showToast` asks for one (`ShowToastParams`): [message], an optional [action] button (its label and
@@ -38,6 +40,22 @@ class HaToast(
     val onDismiss: (() -> Unit)? = null,
 ) {
     class Action(val text: String, val run: () -> Unit)
+
+    companion object {
+        // App copy follows the HA profile language. HA's own catalogs supply the menu label.
+        private val notices by lazy {
+            val path = "/dev/glassworks/engine/vitro/strings/not-supported.json"
+            HaToast::class.java.getResourceAsStream(path)?.bufferedReader()?.use { JSONObject(it.readText()) }
+                ?: JSONObject()
+        }
+
+        internal fun unsupported(language: String = HaLocale.current.language) = HaToast(
+            notices.text(language)
+                ?: notices.text(language.substringBefore('-'))
+                ?: notices.text("en")
+                ?: "Not supported on Glassworks"
+        )
+    }
 }
 
 /**
@@ -82,6 +100,14 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
 
     /** The toasts showing, oldest first: their messages (tests, Clarity). */
     val messages: List<String> get() = shown.filter { !it.closing }.map { it.params.message }
+
+    /** The newest non-closing toast view on screen, for device parity dumps (#2213). */
+    internal val activeToastView: View? get() = activeToastView(null)
+
+    /** The non-closing toast view matching [id], or the newest non-closing toast when [id] is null (#2213). */
+    internal fun activeToastView(id: String?): View? =
+        if (id != null) shown.lastOrNull { !it.closing && it.params.id == id }?.view
+        else shown.lastOrNull { !it.closing }?.view
 
     /** `showDialog`: shows [toast], replaces the one with its [HaToast.id], or (duration 0) closes one. */
     fun show(toast: HaToast) {
@@ -202,8 +228,13 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
         fun bind(toast: HaToast) {
             val t = theme()
             val narrow = narrowWindow()
+            // HA's `::slotted(ha-icon-button) { margin-inline: -4px }` pulls the dismiss button 4 px toward both its
+            // trailing toast edge (16 -> 12 px) and whatever precedes it (8 -> 4 px), giving the message 8 px more room
+            // while keeping the close button's full 48x48 dp touch target inside its parent (#2334).
+            setPaddingRelative(px(16f), px(12f), px(if (toast.dismissable) 12f else 16f), px(12f))
+            (actions.layoutParams as LayoutParams).marginStart = px(if (toast.action == null && toast.dismissable) 4f else 8f)
             background = GradientDrawable().apply {
-                setColor(ThemeResolver.parseColor(t.vars["ha-color-neutral-10"]) ?: NEUTRAL_10)
+                setColor(t.color("ha-color-neutral-10"))
                 cornerRadius = if (narrow) 0f else 4f * dp
             }
             messageView.text = toast.message
@@ -213,7 +244,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
                 val button = TextView(context).apply {
                     text = a.text
                     setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * t.fontScale)
-                    setTextColor(ThemeResolver.parseColor(t.vars["ha-color-on-primary-normal"]) ?: if (t.dark) PRIMARY_60 else PRIMARY_40)
+                    setTextColor(t.color("ha-color-on-primary-normal"))
                     cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 14f)
                     includeFontPadding = false
                     gravity = Gravity.CENTER
@@ -238,7 +269,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
                 }
                 dev.glassworks.engine.vitro.cards.applyHaRipple(close, 999f, true)
                 VitroAccess.role(close, A11yRole.BUTTON, HaText.ui("ui.common.close"))
-                actions.addView(close, LayoutParams(px(48f), px(48f)).apply { if (actions.childCount > 0) marginStart = px(8f) })
+                actions.addView(close, LayoutParams(px(48f), px(48f)).apply { if (actions.childCount > 0) marginStart = px(4f) })
             }
             actions.visibility = if (actions.childCount > 0) VISIBLE else GONE
         }
@@ -267,7 +298,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
         return c.screenWidthDp <= 450 || c.screenHeightDp <= 500
     }
 
-    private fun onNeutralLoud(t: ResolvedTheme): Int = ThemeResolver.parseColor(t.vars["ha-color-on-neutral-loud"]) ?: WHITE
+    private fun onNeutralLoud(t: ResolvedTheme): Int = t.color("ha-color-on-neutral-loud")
 
     companion object {
         const val MIN_DURATION_MS = 4_000L

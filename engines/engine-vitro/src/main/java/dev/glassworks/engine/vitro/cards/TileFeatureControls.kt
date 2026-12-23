@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -14,13 +16,18 @@ import dev.glassworks.engine.vitro.cards.TileCardView.Companion.MUSHROOM_TEMPLAT
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ActionGestures
+import dev.glassworks.engine.vitro.ui.CardSpill
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.SpillTouch
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import java.util.Locale
+import dev.glassworks.engine.vitro.model.truthyText
 
 // What HA 2026.12's tile features share (frontend 20261125.1): `ha-control-button-group`, the feature bits they read,
 // and the tables HA builds the playback, vacuum and climate-mode controls from. Their views are in TileCardFeatures.kt.
@@ -30,15 +37,30 @@ internal fun supports(s: EntityState?, bit: Int): Boolean =
     ((s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0) and bit != 0
 
 /** One `ha-control-button` of a [ButtonGroup]: [key] names it, [onTap] runs unless it's [disabled]. */
-internal class GroupButton(val key: String, val icon: String, val label: String, val disabled: Boolean, val onTap: () -> Unit)
+internal class GroupButton(
+    val key: String,
+    val icon: String,
+    val label: String,
+    val disabled: Boolean,
+    val activeColor: Int? = null,
+    val onTap: () -> Unit,
+)
 
 /**
  * HA's `ha-control-button-group` of `ha-control-button`s as the card features style them (`card-feature-styles.ts`):
  * the buttons side by side, each as wide as the others, 12 px apart, each a 12 px rounded box on `--disabled-color` at
  * 20% with its 20 px icon at 95% in `--primary-text-color`; a disabled one keeps the fill, its icon in
- * `--disabled-text-color`, and sends nothing.
+ * `--disabled-text-color`, and sends nothing. The group is a flex row: its first button on the right in a right-to-left
+ * page ([MirrorLinearLayout], #3104).
  */
-internal class ButtonGroup(private val ctx: VitroCardContext) : LinearLayout(ctx.context) {
+internal class ButtonGroup(
+    private val ctx: VitroCardContext,
+    private val noStretch: Boolean = false,
+    private val lineIcons: Boolean = false,
+    private val guardTap: Boolean = false,
+    private val absorbDisabled: Boolean = false,
+    private val solidActive: Boolean = false,
+) : MirrorLinearLayout(ctx.context) {
     private var keys: List<String>? = null
     private val views = ArrayList<Pair<FrameLayout, MdiIconView>>()
     private var current: List<GroupButton> = emptyList()
@@ -47,16 +69,68 @@ internal class ButtonGroup(private val ctx: VitroCardContext) : LinearLayout(ctx
         orientation = HORIZONTAL
     }
 
+    private val spill = if (noStretch) CardSpill(this) else null
+    private val spillTouch = SpillTouch(this)
+    private var overflows = false
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (spill == null) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // Inline area controls prefer 48 CSS px each. The slotted buttons flex down to the
+        // intrinsic 20 px icon, then overflow from the start edge of the end-aligned group.
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val gaps = ctx.px(12f) * (childCount - 1).coerceAtLeast(0)
+        val natural = ctx.px(48f) * childCount + gaps
+        val minimum = ctx.px(20f) * childCount + gaps
+        setPaddingRelative((width - natural).coerceAtLeast(0), 0, 0, 0)
+        clipToPadding = false
+        super.onMeasure(MeasureSpec.makeMeasureSpec(maxOf(width, minimum), MeasureSpec.EXACTLY), heightMeasureSpec)
+        setMeasuredDimension(width, measuredHeight)
+        overflows = width < minimum
+        updateSpill()
+    }
+
+    private fun updateSpill() {
+        if (overflows) {
+            spill?.spill()
+            spillTouch.start()
+        } else {
+            spill?.unspill()
+            spillTouch.stop()
+        }
+    }
+
+    // A cached view comes back at the same size, with nothing in it measured again.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // Measured before it was here, it knew only the boxes round it then.
+        spillTouch.stop()
+        updateSpill()
+    }
+
+    override fun onDetachedFromWindow() {
+        spill?.unspill()
+        spillTouch.stop()
+        super.onDetachedFromWindow()
+    }
+
     fun bind(buttons: List<GroupButton>) {
+        val previous = current
         current = buttons
         val k = buttons.map { it.key }
+        var restoreFocus = -1
         if (k != keys) {
+            // A newly available control can move the focused button. Match by key and occurrence.
+            val focused = indexOfChild(focusedChild)
+            previous.getOrNull(focused)?.let { button ->
+                val occurrence = previous.take(focused).count { it.key == button.key }
+                restoreFocus = k.indices.filter { k[it] == button.key }.getOrNull(occurrence) ?: -1
+            }
             keys = k
             removeAllViews()
             views.clear()
             buttons.forEachIndexed { i, _ ->
                 val icon = MdiIconView(ctx.context).apply { alpha = 0.95f }
-                val box = FrameLayout(ctx.context).apply {
+                val box = (if (lineIcons) LineIconBox(ctx) else FrameLayout(ctx.context)).apply {
                     background = featureFill(ctx)
                     applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
                     isFocusable = true
@@ -64,6 +138,7 @@ internal class ButtonGroup(private val ctx: VitroCardContext) : LinearLayout(ctx
                     VitroAccess.role(this, A11yRole.BUTTON)
                     addView(icon, FrameLayout.LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
                     setGuardedClickListener { v -> if (v.isEnabled) current.getOrNull(i)?.takeIf { !it.disabled }?.onTap?.invoke() }
+                    if (guardTap) ActionGestures.guardTap(this)
                 }
                 addView(box, LayoutParams(0, MATCH_PARENT, 1f).apply { if (i > 0) marginStart = ctx.px(12f) })
                 views += box to icon
@@ -73,8 +148,20 @@ internal class ButtonGroup(private val ctx: VitroCardContext) : LinearLayout(ctx
             val (box, icon) = views[i]
             box.contentDescription = b.label
             box.isEnabled = !b.disabled
-            box.isClickable = !b.disabled
-            icon.setIcon(b.icon, if (b.disabled) ctx.theme.disabledTextColor else ctx.theme.primaryTextColor)
+            box.isClickable = absorbDisabled || !b.disabled
+            if (b.activeColor != null || previous.getOrNull(i)?.activeColor != null) {
+                val color = b.activeColor ?: ctx.theme.color("disabled-color")
+                val alpha = if (solidActive && b.activeColor != null) 1f else 0.2f
+                (box.background as GradientDrawable).setColor(CardSurface.withAlpha(color, alpha))
+            }
+            val iconColor = when {
+                solidActive && b.activeColor != null -> Color.WHITE
+                b.activeColor != null -> b.activeColor
+                b.disabled -> ctx.theme.disabledTextColor
+                else -> ctx.theme.primaryTextColor
+            }
+            icon.setIcon(b.icon, iconColor)
+            if (i == restoreFocus && box.isEnabled) box.requestFocus()
         }
     }
 }
@@ -310,7 +397,7 @@ internal fun TileCardView.coverPositionColor(s: EntityState): Int {
  */
 internal fun TileCardView.featureCssColor(): Int? = when {
     config.type == MUSHROOM_TEMPLATE -> templateTileColor
-    isTile -> config.raw.optString("color", "").takeIf { it.isNotEmpty() }?.let { HaStateColor.cssColor(cardContext, it) }
+    isTile -> HaStateColor.cssColor(cardContext, config.raw.truthyText("color"))
     else -> null
 }
 
@@ -376,5 +463,4 @@ internal fun steppedSliderValue(frac: Float, min: Double, max: Double, step: Dou
 
 /** HA's `--ha-color-border-neutral-quiet`: `--ha-color-neutral-40` (#5e5e5e) on dark, `--ha-color-neutral-90` (#e6e6e6) on light. */
 internal fun borderNeutralQuiet(ctx: VitroCardContext): Int =
-    ThemeResolver.parseColor(ctx.theme.vars["ha-color-border-neutral-quiet"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
-        ?: if (ctx.theme.dark) 0xFF5E5E5E.toInt() else 0xFFE6E6E6.toInt()
+    ctx.theme.color("ha-color-border-neutral-quiet")

@@ -53,6 +53,11 @@ class HistoryPanelViewTest {
     private val subs = ArrayList<Sub>()
     private val statsCalls = ArrayList<(Boolean, Any?, JSONObject?) -> Unit>()
     private val watched = ArrayList<String>()
+    private val statsAsked = ArrayList<JSONObject>()
+    private val metadataAsked = ArrayList<JSONObject>()
+
+    /** HA's answer to `recorder/get_statistics_metadata`; null: refused. */
+    private var metadata: (((Boolean, Any?, JSONObject?) -> Unit) -> Unit)? = null
     private val store = EntityStore()
     private val navigated = ArrayList<String>()
     private var backs = 0
@@ -111,7 +116,8 @@ class HistoryPanelViewTest {
             callWs = { msg, done ->
                 val type = msg.optString("type")
                 when {
-                    type == "recorder/statistics_during_period" -> statsCalls += done
+                    type == "recorder/statistics_during_period" -> { statsAsked += msg; statsCalls += done }
+                    type == "recorder/get_statistics_metadata" && metadata != null -> { metadataAsked += msg; metadata!!(done) }
                     pickerAsked != null && type == "entity/source" ->
                         done(true, JSONObject().put(door, JSONObject().put("domain", "hue")), null)
                     pickerAsked != null && type == "brands/access_token" -> {
@@ -159,6 +165,20 @@ class HistoryPanelViewTest {
 
     private fun charts(v: View) = all(v).filterIsInstance<ChartView>().toList()
 
+    @Test
+    fun changeSourcesUsesThePlainButtonLabelColor() {
+        // ha-panel-history.ts:429 and wa.globals.ts:12 (20261125.1): plain brand text uses on-primary-normal.
+        fun labelColor(): Int = all(panel("/history", wide = true)).filterIsInstance<TextView>()
+            .single { it.text.toString() == HaText.ui("ui.panel.history.change_sources") }.currentTextColor
+
+        panelTheme = testTheme(dark = false)
+        assertEquals(0xFF009AC7.toInt(), labelColor())
+        panelTheme = testTheme(dark = true)
+        assertEquals(0xFF37C8FD.toInt(), labelColor())
+        panelTheme = panelTheme.copy(vars = panelTheme.vars + ("ha-color-on-primary-normal" to "#123456"))
+        assertEquals(0xFF123456.toInt(), labelColor())
+    }
+
     private fun doorStream(vararg steps: Pair<String, Long>) = JSONObject().put(
         "states",
         JSONObject().put(door, org.json.JSONArray(steps.map { (s, at) -> JSONObject().put("s", s).put("lu", at / 1000.0) })),
@@ -186,6 +206,67 @@ class HistoryPanelViewTest {
         // `_subscribed.catch`: an empty history; the statistics failed too: HA's "nothing found" state.
         assertTrue(texts(view).toString(), HaText.ui("ui.panel.history.no_results_title") in texts(view))
         assertTrue(charts(view).isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-hdpi")
+    fun emptyStateSnapsTheHeadingAndButtonFromTheExactColumnTop() {
+        val view = panel()
+        subs[0].onEvent(JSONObject().put("states", JSONObject()), true)
+        answerStats()
+        fun label(key: String) = all(view).filterIsInstance<TextView>().single {
+            it.text.toString() == HaText.ui("ui.panel.history.$key")
+        }
+        val heading = label("no_results_title")
+        val description = label("no_results")
+        val button = label("change_sources")
+        val col = heading.parent as View
+        val area = col.parent as View
+        val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
+        val dp = 1.5f
+        for (height in listOf(1920, 1921, 1920)) {
+            view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, 1080, height)
+            // 64 px of padding, 64 px icon, three 16 px gaps, 24 px heading, description and 40 px button.
+            val exact = (240f + description.lineCount * 22.4f) * dp
+            val top = (area.height - exact) / 2f
+            val titleY = snap.au(top + 112f * dp, dp) + snap.baselineInLine(heading.paint, 24 * 60, dp)
+            val buttonY = snap.centeredBaseline(snap.au(top + exact - 72f * dp, dp), 40 * 60, 1008, button.paint, dp)
+            assertEquals("heading at $height", snap.snap(titleY, dp), col.top + heading.top + heading.baseline)
+            assertEquals("button at $height", buttonY, col.top + button.top + button.baseline)
+        }
+    }
+
+    /**
+     * #3125 review: on a screen too short for the empty state (here at twice the text size), the column keeps
+     * FrameLayout's place inside the results, its heading in view, rather than a centered top above them.
+     */
+    @Test
+    @Config(qualifiers = "w720dp-h300dp-hdpi")
+    fun aShortScreenKeepsTheEmptyStateInsideTheResults() {
+        panelTheme = testTheme().copy(fontScale = 2f)
+        val view = panel()
+        subs[0].onEvent(JSONObject().put("states", JSONObject()), true)
+        answerStats()
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(450, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 1080, 450)
+        val heading = all(view).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.panel.history.no_results_title") }
+        val col = heading.parent as View
+        val area = col.parent as View
+        assertTrue("the column (${col.top}..${col.bottom}) inside its ${area.height} px", col.top >= 0 && col.bottom <= area.height)
+    }
+
+    @Test
+    @Config(qualifiers = "w721dp-h1280dp-hdpi")
+    fun aChartsLegendStartsAtItsExactBottom() {
+        putTemp()
+        val view = panel("/history?entity_id=$temp&$range")
+        subs[0].onEvent(JSONObject().put("states", JSONObject().put(temp, org.json.JSONArray((0..3).map { JSONObject().put("s", "2$it").put("lu", (nowMs - it * 600_000L) / 1000.0) }))), true)
+        answerStats()
+        layout(view)
+        val chart = charts(view).single()
+        val legend = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartLegendView>().single()
+        assertEquals(chart.heightCss * 1.5f - chart.height, legend.origin(), 1e-3f)
     }
 
     @Test
@@ -238,7 +319,7 @@ class HistoryPanelViewTest {
         val previous = all(view).first { it.contentDescription == HaText.ui("ui.common.previous") }
         val pill = next.parent as ViewGroup
         val label = all(pill).filterIsInstance<TextView>().single()
-        assertEquals("Nov 11, 10:00\u202fAM – Nov 12, 10:00\u202fAM", label.text.toString())
+        assertEquals("Nov 11, 10:00 AM – Nov 12, 10:00 AM", label.text.toString())
         layout(view)
         assertEquals(1, label.lineCount)
         assertEquals(1, previous.left)
@@ -705,7 +786,7 @@ class HistoryPanelViewTest {
     ): android.graphics.Bitmap {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val theme = testTheme(false).copy(fontScale = scale, vars = vars)
-        val box = dev.glassworks.engine.vitro.panels.SourceCheckbox(testContext(activity, theme = theme), checked, mixed)
+        val box = dev.glassworks.engine.vitro.ui.HaCheckbox(testContext(activity, theme = theme), checked, mixed)
         val spec = View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY)
         box.measure(spec, spec)
         box.layout(0, 0, 20, 20)
@@ -903,7 +984,11 @@ class HistoryPanelViewTest {
 
     @Test
     fun mixedTypeAnnouncesPartialSelectionAndUsesTheTheme() {
-        panelTheme = panelTheme.copy(primaryColor = android.graphics.Color.MAGENTA)
+        // HA's page has `--ha-color-fill-primary-loud-resting` with every theme: the checked box's fill follows it.
+        panelTheme = panelTheme.copy(
+            primaryColor = android.graphics.Color.MAGENTA,
+            vars = panelTheme.vars + ("ha-color-fill-primary-loud-resting" to "#ff00ff"),
+        )
         pickerAsked = arrayListOf()
         (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
             .put("attributes", JSONObject().put("device_class", "window")))
@@ -1274,6 +1359,26 @@ class HistoryPanelViewTest {
     private fun shownItems(view: HistoryPanelView) = view.shownPicker!!.shownRows.mapNotNull { item(it)?.primary }
 
     @Test
+    fun parityFreezesOnlyThePickerCaretAndKeepsTheSearchFocused() {
+        putDoor()
+        pickerAsked = ArrayList()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val search = all(view.shownPicker!!.searchField).filterIsInstance<android.widget.EditText>().single()
+        assertTrue(search.requestFocus())
+        search.setText("office")
+        search.setSelection(3)
+        assertTrue(search.isCursorVisible)
+        // The picker overlays the panel as a sibling in the page.
+        dev.glassworks.engine.vitro.device.VitroDump.holdStill(view.parent as ViewGroup)
+        assertFalse(search.isCursorVisible)
+        assertTrue(search.isFocused)
+        assertEquals("office", search.text.toString())
+        assertEquals(3, search.selectionStart)
+    }
+
+    @Test
     fun wideAddTargetOpensThePickerAndAnEntityPickedIsAddedNatively() {
         putDoor()
         pickerAsked = ArrayList()
@@ -1529,6 +1634,34 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    @Config(qualifiers = "w960dp-h480dp-hdpi")
+    fun missingSourcesStackTheirTwoLinesAtGeckoBaselines() {
+        val ids = listOf("sensor.missing_meter", "sensor.missing_lamp", "sensor.missing_door")
+        val view = panel("/history?entity_id=${ids.joinToString("%2C")}&$range", wide = true)
+        store.markSnapshot(emptySet())
+        idle()
+        layout(view)
+        val labels = all(pane(view)).filterIsInstance<TextView>().toList()
+        val names = ids.map { id -> labels.single { it.text.toString() == id } }
+        val warnings = labels.filter { it.text.toString() == HaText.ui("ui.components.target-picker.entity_not_found") }
+        val rows = names.map { it.parent.parent as ViewGroup }
+        val group = rows.first().parent as ViewGroup
+        fun baseline(label: TextView): Int {
+            val rect = android.graphics.Rect()
+            group.offsetDescendantRectToMyCoords(label, rect)
+            return rect.top + label.baseline - rows.first().top
+        }
+        // wide/history-panel-no-results: GeckoView puts the baselines 42 and 72 px down the first
+        // row. The next row starts 65.6 CSS px (98.4 device px) later, before snapping.
+        assertEquals(listOf(98, 99, 98), rows.map { it.height })
+        assertEquals(listOf(42, 140, 239), names.map(::baseline))
+        assertEquals(listOf(72, 170, 269), warnings.map(::baseline))
+        fun childTops(index: Int) = rows.map { it.top - rows.first().top + it.getChildAt(index).top }
+        assertEquals("entity icons", listOf(31, 130, 228), childTops(0))
+        assertEquals("remove buttons", listOf(25, 124, 222), childTops(2))
+    }
+
+    @Test
     fun wideATargetHaHasNoneOfReadsEntityNotFound() {
         val missing = "sensor.missing_meter"
         val view = panel("/history?entity_id=$missing&$range", wide = true)
@@ -1592,6 +1725,136 @@ class HistoryPanelViewTest {
         statsCalls.removeAt(0)(false, null, JSONObject().put("code", "unauthorized"))
         idle()
         assertTrue(connection.isEmpty())
+    }
+
+    @Test
+    fun aSeriesOfOnlyUnavailableStatesHasNoValueAxisAndTakesNoneFromAnother() {
+        // #3759: the chart is there, with its unit and times, and no numbers beside it.
+        store.putLocal(dev.glassworks.engine.vitro.data.EntityState(temp, "unavailable", mapOf("friendly_name" to "Office", "unit_of_measurement" to "°C", "device_class" to "temperature")))
+        // From 1:22 on: between two time labels, as one at the very start would move the plot in for itself.
+        val later = range.replace("13%3A00", "13%3A22")
+        val hall = "sensor.hall_temperature"
+        store.putLocal(dev.glassworks.engine.vitro.data.EntityState(hall, "20", mapOf("friendly_name" to "Hall", "unit_of_measurement" to "°C", "device_class" to "temperature")))
+        fun states(vararg steps: Pair<String, Long>) = JSONArray(steps.map { (s, ago) -> JSONObject().put("s", s).put("lu", (nowMs - ago) / 1000.0) })
+        val gone = states("unavailable" to 10_000_000L, "unknown" to 7_200_000L, "unavailable" to 3_600_000L)
+        var unitAt = 0f
+        var unitY = 0f
+        fun numbers(url: String, history: JSONObject): List<String> {
+            subs.clear()
+            val view = panel(url)
+            subs.single().onEvent(JSONObject().put("states", history), true)
+            answerStats()
+            val words = chartTexts(view)
+            assertTrue(words.toString(), "°C" in words && words.any { ":" in it })
+            val scene = charts(view).single().builtScene!!
+            unitAt = scene.texts.single { it.text == "°C" }.x
+            unitY = scene.texts.single { it.text == "°C" }.cy
+            return words.filter { it.toDoubleOrNull() != null }
+        }
+        assertEquals(emptyList<String>(), numbers("/history?entity_id=$temp&$later", JSONObject().put(temp, gone)))
+        assertEquals("no room is kept for them, only the unit's own margin", 3f, unitAt, 0.01f)
+        assertEquals("the unit right over the plot", 7f, unitY, 0.01f)
+        val both = numbers("/history?entity_id=$temp%2C$hall&$later",
+            JSONObject().put(temp, gone).put(hall, states("18" to 10_000_000L, "22" to 3_600_000L)))
+        assertTrue(both.toString(), both.size > 1 && both.all { it.toDouble() in 17.0..23.0 })
+        assertTrue("$unitAt", unitAt > 20f)
+    }
+
+    private val solar = "energy:solar_total"
+    private val solarMetadata = """[{"statistic_id":"$solar","name":"Solar","source":"energy","statistics_unit_of_measurement":"kWh"}]"""
+    private fun ids(m: JSONObject, key: String) = m.getJSONArray(key).let { a -> (0 until a.length()).map(a::getString) }
+    private fun solarStats() = JSONObject().put(solar, JSONArray().put(JSONObject().put("start", nowMs - 7_200_000L).put("end", nowMs - 3_600_000L).put("state", 4.5))
+        .put(JSONObject().put("start", nowMs - 3_600_000L).put("end", nowMs - 1_000L).put("state", 5.5)))
+    private fun chartTexts(view: View): List<String> {
+        layout(view)
+        return charts(view).flatMap { c -> c.builtScene?.texts.orEmpty().map { it.text } }
+    }
+    private fun loading(view: View) = all(view).any { it is HaSpinner && it.isShown }
+
+    @Test
+    fun anExternalStatisticLeavesTheOtherEntitiesTheirHistory() {
+        putDoor()
+        metadata = { it(true, JSONArray(solarMetadata), null) }
+        val view = panel("/history?entity_id=$door%2C${solar.replace(":", "%3A")}&$range")
+        assertEquals("HA refuses a stream that names it", listOf(door), ids(subs.single().msg, "entity_ids"))
+        assertEquals(listOf(door, solar), ids(statsAsked.single(), "statistic_ids"))
+        assertEquals(listOf(solar), ids(metadataAsked.first(), "statistic_ids"))
+        assertEquals("it isn't an entity to follow", listOf(door), watched)
+        subs[0].onEvent(doorStream("off" to nowMs - 3 * 3_600_000L, "on" to nowMs - 3_600_000L), true)
+        statsCalls.removeAt(0)(true, solarStats(), null)
+        idle()
+        val words = chartTexts(view)
+        assertTrue(words.toString(), "Front Door" in words && "kWh" in words)
+        assertTrue(texts(view).toString(), all(view).any { it.contentDescription?.toString() == "Solar" || (it as? TextView)?.text?.toString() == "Solar" })
+    }
+
+    @Test
+    fun externalStatisticsAloneNeedNoStreamAndEndTheLoading() {
+        metadata = { it(true, JSONArray(solarMetadata), null) }
+        val url = "/history?entity_id=${solar.replace(":", "%3A")}&$range"
+        val view = panel(url)
+        assertTrue(subs.isEmpty())
+        assertTrue(loading(view))
+        statsCalls.removeAt(0)(true, solarStats(), null)
+        idle()
+        assertFalse(loading(view))
+        assertTrue("kWh" in chartTexts(view))
+        // The statistics fail: nothing found, not a spinner for ever.
+        val failed = panel(url)
+        answerStats(ok = false)
+        assertFalse(loading(failed))
+        assertTrue(HaText.ui("ui.panel.history.no_results_title") in texts(failed))
+    }
+
+    @Test
+    fun withoutItsMetadataAnExternalStatisticIsStillDrawnBesideTheOthers() {
+        putDoor()
+        metadata = { it(false, null, JSONObject().put("code", "unknown_error")) }
+        val view = panel("/history?entity_id=$door%2C${solar.replace(":", "%3A")}&$range")
+        subs[0].onEvent(doorStream("off" to nowMs - 3 * 3_600_000L, "on" to nowMs - 3_600_000L), true)
+        statsCalls.removeAt(0)(true, solarStats(), null)
+        idle()
+        assertTrue("Front Door" in chartTexts(view))
+        assertEquals(2, charts(view).size)
+        // Named by its id's words, as HA names what it has no attributes of.
+        assertTrue(texts(view).toString(), all(view).any { it.contentDescription?.toString() == "energy:solar total" || (it as? TextView)?.text?.toString() == "energy:solar total" })
+    }
+
+    @Test
+    fun theMetadataCanAnswerAfterTheStatistics() {
+        var held: ((Boolean, Any?, JSONObject?) -> Unit)? = null
+        metadata = { held = it }
+        val view = panel("/history?entity_id=${solar.replace(":", "%3A")}&$range")
+        statsCalls.removeAt(0)(true, solarStats(), null)
+        idle()
+        assertTrue("both", loading(view))
+        held!!(true, JSONArray(solarMetadata), null)
+        idle()
+        assertTrue("kWh" in chartTexts(view))
+    }
+
+    @Test
+    fun anIdWithAColonHaKnowsNothingOfIsNotFound() {
+        putDoor()
+        metadata = { it(true, JSONArray(), null) }
+        val view = panel("/history?entity_id=$door%2Cno%3Asuch&$range", wide = true)
+        subs[0].onEvent(doorStream("off" to nowMs - 3 * 3_600_000L, "on" to nowMs - 3_600_000L), true)
+        answerStats()
+        assertEquals(1, charts(view).size)
+        assertTrue("Front Door" in chartTexts(view))
+        assertTrue(texts(pane(view)).containsAll(listOf("no:such", HaText.ui("ui.components.target-picker.entity_not_found"))))
+        // Alone: nothing found.
+        val alone = panel("/history?entity_id=no%3Asuch&$range")
+        answerStats()
+        assertTrue(HaText.ui("ui.panel.history.no_results_title") in texts(alone))
+    }
+
+    @Test
+    fun aKnownOneHasItsNameAndIntegrationInThePane() {
+        metadata = { it(true, JSONArray(solarMetadata), null) }
+        val view = panel("/history?entity_id=${solar.replace(":", "%3A")}&$range", wide = true)
+        assertTrue(texts(pane(view)).toString(), texts(pane(view)).containsAll(listOf("Solar", "energy")))
+        assertTrue(HaText.ui("ui.components.target-picker.entity_not_found") !in texts(pane(view)))
     }
 
     @Test
@@ -1718,6 +1981,85 @@ class HistoryPanelViewTest {
         val shown = all(pane).filterIsInstance<TextView>().map { it.text.toString() }.toList()
         assertTrue(shown.toString(), HaText.ui("ui.components.target-picker.type.entities") + " (1)" in shown && "Front Door" !in shown)
         assertEquals(false, pane.state.entitiesOpen)
+    }
+
+    private val battery = "sensor.phone_battery"
+
+    private fun putBattery(state: String) {
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(battery, JSONObject()
+            .put("s", state).put("lc", (nowMs - 480_000) / 1000.0)
+            .put("a", JSONObject().put("friendly_name", "Phone Battery").put("device_class", "battery").put("unit_of_measurement", "%")))))
+        idle()
+    }
+
+    /** Core's sensor icons for a battery (frontend/get_icons, HA 2026.12): its level's step, as HA's `range` reads it. */
+    private fun sensorIcons() = HaDisplay.applyIcons(JSONObject().put("resources", JSONObject().put("sensor", JSONObject()
+        .put("battery", JSONObject("""{"default":"mdi:battery-unknown","range":{"0":"mdi:battery-alert","10":"mdi:battery-10",
+            "20":"mdi:battery-20","30":"mdi:battery-30","40":"mdi:battery-40","50":"mdi:battery-50","60":"mdi:battery-60",
+            "70":"mdi:battery-70","80":"mdi:battery-80","90":"mdi:battery-90","100":"mdi:battery"}}""")))), true, listOf("sensor"))
+
+    /** The source pane for the battery, not attached yet, as the panel builds it. */
+    private fun batteryPane(): Pair<Activity, dev.glassworks.engine.vitro.panels.SourcesPaneView> {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = testContext(activity, store, viewIndex = -1)
+        val q = HistoryQuery.of("/history?entity_id=$battery&$range", nowMs)
+        return activity to dev.glassworks.engine.vitro.panels.SourcesPaneView(ctx, q, "x", {}, {}, {}, {})
+    }
+
+    private fun rowIcon(pane: View): String {
+        val name = all(pane).filterIsInstance<TextView>().single { it.text.toString() == "Phone Battery" }
+        return ((name.parent.parent as ViewGroup).getChildAt(0) as dev.glassworks.engine.vitro.ui.MdiIconView).icon
+    }
+
+    @Test
+    fun aBatterySourceRowDrawsItsLevelsIcon() {
+        // #3179: HA's ha-state-icon for a battery at 88 %: core's range step at or under it, battery-80.
+        try {
+            sensorIcons()
+            putBattery("88")
+            val (_, pane) = batteryPane()
+            assertEquals("mdi:battery-80", rowIcon(pane))
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
+    @Test
+    fun aBatterySourceRowDrawsTheIconsThatLandedBeforeItWasShown() {
+        // #3179: the rows are built before the pane is attached, and HA's icons land in between: the store's renotify
+        // reaches no row then, so the pane looks again as it's attached, not keeping battery-unknown, the icon of a
+        // battery whose level icons haven't loaded.
+        try {
+            putBattery("88")
+            val (activity, pane) = batteryPane()
+            assertEquals("the setup: no level icons yet", "mdi:battery-unknown", rowIcon(pane))
+            sensorIcons()
+            store.renotifyAll()
+            idle()
+            activity.setContentView(pane)
+            idle()
+            assertEquals("mdi:battery-80", rowIcon(pane))
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
+    @Test
+    fun aBatterySourceRowFollowsALevelThatArrivesAfterIt() {
+        // #3179: a battery first unknown, then at 88 % once the row is shown: the row draws the level's icon.
+        try {
+            sensorIcons()
+            putBattery("unknown")
+            val (activity, pane) = batteryPane()
+            activity.setContentView(pane)
+            idle()
+            assertEquals("mdi:battery-unknown", rowIcon(pane))
+            putBattery("88")
+            idle()
+            assertEquals("mdi:battery-80", rowIcon(pane))
+        } finally {
+            HaDisplay.reset()
+        }
     }
 
     @Test

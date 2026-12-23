@@ -2,8 +2,9 @@
  "case": "x-conditional-tile-cardmod-glass",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a40d3c4e6d2a5ce68e3b93f53aec432fb38618ebc52fc0ccbfd1d9a3f09431c3",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7ad3148c11aae98b5f89b00f71cfeafcc1e27c2111ebb610645f2a108978dbdd",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 55,
    "y": 10.61,
-   "w": 111.66,
+   "w": 111.67,
    "h": 17,
    "size": 14,
    "weight": 500,
@@ -185,5 +186,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

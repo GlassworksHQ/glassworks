@@ -138,6 +138,16 @@ class VitroEngineTest {
         return page
     }
 
+    @Test fun theScreensaverOverThePageRestsTheDashboardAndLeavesThePageInUse() {
+        val page = readyPage()
+        val view = vitroView(page)
+        page.setCovered(true)
+        assertTrue(view.cover.resting)
+        assertTrue("the dashboard is still the page's", view.dashboardShown && view.activityShown && view.visibility == View.VISIBLE)
+        page.setCovered(false)
+        assertFalse(view.cover.resting)
+    }
+
     private enum class TalkStage { PERMISSION, GRANT, ON }
 
     @Test fun blackoutStopsTheRecorderBeforeReleasingAssistAndWakeDoesNotResume() = checkSleep(TalkStage.ON)
@@ -370,7 +380,7 @@ class VitroEngineTest {
 
     /**
      * #1744: More Info of an entity outside the dashboard asks for its domain's words as it opens, through the page's
-     * session (VitroSession.loadDisplay), not once the entity is followed (a resubscribe and its snapshot later).
+     * session (VitroSession.loadDisplay), not once the entity's snapshot is in; and the entity is asked for then, too.
      */
     @Test
     fun moreInfoOfAnEntityOutsideTheDashboardAsksForItsWordsAsItOpens() {
@@ -378,11 +388,12 @@ class VitroEngineTest {
         awaitMain("entity subscription") { server.commands("subscribe_entities").any { it.has("entity_ids") } }
         val follows = server.commands("subscribe_entities").size
         vitroView(page).openMoreInfo("update.hallway_display_firmware")
-        // No main-thread idling: the runtime follow (150 ms later, on the main thread) hasn't run.
+        // No main-thread idling: neither waits for a later turn of it.
         awaitCondition("the update domain's words asked for") {
             server.commands("frontend/get_translations").any { it.optString("category") == "entity_component" && it.optJSONArray("integration")?.toString()?.contains("\"update\"") == true }
         }
-        assertEquals("before the entity is followed", follows, server.commands("subscribe_entities").size)
+        awaitCondition("the entity asked for, by itself") { server.commands("subscribe_entities").size == follows + 1 }
+        assertEquals("""["update.hallway_display_firmware"]""", server.commands("subscribe_entities").last().getJSONArray("entity_ids").toString())
     }
 
     @Test
@@ -773,7 +784,7 @@ class VitroEngineTest {
         page.load("$base/auth/authorize?client_id=abc&redirect_uri=def")
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_500))
         assertTrue("no ready behind the fallback", host.messages("ready").isEmpty())
-        assertTrue(host.pageStops.isEmpty())
+        assertEquals("only the fallback's own page stopped", 1, host.pageStops.size)
         // Back to the dashboard: its view is built, so it's ready at once.
         page.load("$base/wall-test/living")
         assertEquals("view", host.messages("ready").single().getString("why"))
@@ -829,7 +840,7 @@ class VitroEngineTest {
         assertEquals(View.VISIBLE, fp.view.visibility)
         assertEquals(View.GONE, vv.visibility)
         assertEquals(2, (page.view as ViewGroup).childCount)
-        assertFalse("the fallback reports its own page starts", host.pageStarts.contains(signIn))
+        assertEquals("the fallback reports its own page starts, and Vitro none for it", 1, host.pageStarts.count { it == signIn })
 
         // A second non-dashboard page reuses the one fallback page.
         val blueprint = "$base/config/blueprint/import"
@@ -998,6 +1009,7 @@ class VitroEngineTest {
         val page = readyPage()
         page.load("$base/config/dashboard")
         val fp = fallback.pages.single()
+        idle()
 
         fallback.pages.single().canGoBack = true
         page.goBack()
@@ -1533,7 +1545,7 @@ class VitroEngineTest {
         // Once HA's page has painted, its own picture.
         val painted = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
         fp.picture = painted
-        unpainted.opens.single().host.onFirstPaint()
+        unpainted.opens.single().host.run { onFirstPaint(); readyPage("$base/todo") }
         idle()
         var after: Bitmap? = null
         page.capture { after = it }
@@ -1570,6 +1582,61 @@ class VitroEngineTest {
         page.restart()
         awaitMain("second connection") { server.commands("auth").size == 2 }
         assertEquals(2, server.connectUrls.size)
+    }
+
+    @Test
+    fun aDialogOpenThroughARestartIsFollowedOnTheNewConnection() {
+        val page = readyPage()
+        val power = "sensor.unreferenced_power"
+        fun asked() = server.commands("subscribe_entities").count { m -> m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).any { a.getString(it) == power } } == true }
+        vitroView(page).openMoreInfo(power)
+        awaitMain("followed") { asked() == 1 }
+        page.restart()
+        awaitMain("second connection") { server.commands("auth").size == 2 }
+        assertNotNull("the dialog stays", vitroView(page).openSheet)
+        awaitMain("followed on it") { asked() == 2 }
+    }
+
+    /** A dialog of [id], open while the page restarts, and closed (off the screen, and its follow over) once [then]. */
+    private fun closedAfterARestart(id: String, before: () -> Unit, then: (VitroView) -> Unit): VitroView {
+        val page = readyPage(vitro().also { it.configRetryMs = longArrayOf(2_000, 2_000, 2_000) })
+        val view = vitroView(page)
+        view.openMoreInfo(id)
+        awaitMain("its state") { view.store[id] != null }
+        before()
+        page.restart()
+        then(view)
+        assertNotNull(view.openSheet)
+        view.closeMoreInfo()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        assertNull(view.openSheet)
+        return view
+    }
+
+    private fun asksFor(id: String) = server.commands("subscribe_entities").count { m -> m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).any { a.getString(it) == id } } == true }
+
+    @Test
+    fun aDialogClosedBeforeTheRestartedConnectionIsUpLeavesNothingFollowed() {
+        val power = "sensor.unreferenced_power"
+        val view = closedAfterARestart(power, before = { server.refuseConnections = true }) { idle() }
+        server.refuseConnections = false
+        awaitMain("the dashboard again") { view.store["light.lounge_lamp"] != null && server.commands("auth").size == 2 }
+        idle()
+        assertEquals("only before the restart", 1, asksFor(power))
+        assertNull(view.store[power])
+    }
+
+    @Test
+    fun aDialogClosedBeforeTheRestartedDashboardIsThereLeavesItsLightAlone() {
+        val lamp = "light.lounge_lamp"
+        val view = closedAfterARestart(lamp, before = { server.configError = "home_assistant_error" }) { shown ->
+            awaitMain("the dialog's own answer") { server.commands("auth").size == 2 && asksFor(lamp) == 2 && shown.store[lamp] != null }
+        }
+        assertNotNull("its card still shows it", view.store[lamp])
+        server.configError = null
+        awaitMain("the dashboard's own") { asksFor(lamp) >= 3 }
+        idle()
+        assertNotNull(view.store[lamp])
     }
 
     @Test
@@ -1912,7 +1979,7 @@ class VitroEngineTest {
         assertTrue(html.contains("window.addEventListener('hass-action'"))
         assertTrue(html.contains("sendBridge({ type: 'navigate', path, replace: replace === true })"))
         // Resizes are debounced, and a 0 px measurement is sent only once the card rendered (island-hass.test.mjs).
-        assertTrue(html.contains("timer = setTimeout(reportSize, 50);"))
+        assertTrue(html.contains("timer = setTimeout(reportSize, Math.min(50, deadline - now));"))
         assertTrue(html.contains("if (h === 0 && !cardSettled) return;"))
         assertTrue(html.contains("if (h === lastH && minW === lastMin && end === lastEnd && bottom === lastBottom) return;"))
     }

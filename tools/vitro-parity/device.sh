@@ -23,6 +23,8 @@
 #   GRADLE_LOCK: optional lockfile path for `flock` around Gradle invocations only (never held while device.mjs draws).
 #   GRADLE_NO_DAEMON=1: pass --no-daemon to Gradle (recommended on shared machines).
 #   DEVPARITY_TIMEOUT_BASE / _PER_CASE / _MAX: draw timeout formula (default 360 + 60*cases, capped at 1800 s).
+#   DEVPARITY_TIMEOUT_PER_SCREEN: once device.mjs names the screens it plans, the budget grows to 360 + 60*screens
+#     (capped the same) when that's more: a More Info case is drawn as ~4-5 screens, so cases alone undercount (#2945).
 #   DEVPARITY_IDLE_TIMEOUT: no-progress watchdog seconds (default 300 s).
 #   DEVPARITY_HEALTH_TIMEOUT: per-command adb timeout during health checks (default 15 s).
 #   DEVPARITY_HEALTH_WAIT: max seconds to poll wait-for-device/boot_completed on any non-zero draw exit before marking a slot bad (default 180 s).
@@ -76,6 +78,7 @@ LOCK_DIR=${DEVPARITY_LOCK_DIR:-/tmp}
 TIMEOUT_BASE=${DEVPARITY_TIMEOUT_BASE:-360}
 TIMEOUT_PER_CASE=${DEVPARITY_TIMEOUT_PER_CASE:-60}
 TIMEOUT_MAX=${DEVPARITY_TIMEOUT_MAX:-1800}
+TIMEOUT_PER_SCREEN=${DEVPARITY_TIMEOUT_PER_SCREEN:-60}
 IDLE_TIMEOUT=${DEVPARITY_IDLE_TIMEOUT:-300}
 HEALTH_TIMEOUT=${DEVPARITY_HEALTH_TIMEOUT:-15}
 HEALTH_WAIT=${DEVPARITY_HEALTH_WAIT:-180}
@@ -485,6 +488,7 @@ if [ "$draw" = 1 ]; then
   timeout_reason_file="$sup_tmp/timeout"
   stdout_note_file="$sup_tmp/stdout"
   set +e
+  DEVPARITY_SCREEN_BUDGET="$TIMEOUT_BASE,$TIMEOUT_PER_SCREEN,$TIMEOUT_MAX" \
   python3 - "$run_log" "$draw_timeout" "$IDLE_TIMEOUT" "$WATCH_INTERVAL" "$timeout_reason_file" "$stdout_note_file" "$$" "$acquired_banner" \
     node "$here/device.mjs" --apk "$apk" --out "$out" ${pass[@]+"${pass[@]}"} \
     </dev/null <<'PY' &
@@ -663,6 +667,35 @@ start = time.monotonic()
 last_progress = start
 reason = None
 
+# The screens this run plans, from device.mjs's first line ("shard i/n: M screens"): the budget grows to
+# base + per_screen * M (capped) when that's more than the case formula gave (#2945). Read once; a line split across
+# chunks is caught by keeping the tail of what came before.
+import re as _re
+_PLAN = _re.compile(rb"shard \d+/\d+: (\d+) screens")
+_budget = os.environ.get("DEVPARITY_SCREEN_BUDGET", "")
+_plan_seen = not _budget
+_plan_tail = b""
+
+def note_plan(chunk):
+    global draw_timeout, _plan_seen, _plan_tail
+    if _plan_seen:
+        return
+    text = _plan_tail + chunk
+    m = _PLAN.search(text)
+    if not m:
+        _plan_tail = text[-256:]
+        return
+    _plan_seen = True
+    base, per_screen, cap = (float(x) for x in _budget.split(","))
+    screens = int(m.group(1))
+    need = base + per_screen * screens
+    budget = min(need, cap)
+    if need > cap:
+        forward_stdout(f"device parity: warning: {screens} screens planned need {int(need)}s, over the {int(cap)}s cap: split the run with --shard\n".encode("utf-8"))
+    if budget > draw_timeout:
+        draw_timeout = budget
+        forward_stdout(f"device parity: {screens} screens planned: draw budget {int(draw_timeout)}s\n".encode("utf-8"))
+
 def _pgroup_alive(pgid):
     try:
         os.killpg(pgid, 0)
@@ -709,6 +742,7 @@ try:
                     lf.write(chunk)
                     lf.flush()
                     forward_stdout(chunk)
+                    note_plan(chunk)
                     last_progress = time.monotonic()
                 elif proc.poll() is not None:
                     break

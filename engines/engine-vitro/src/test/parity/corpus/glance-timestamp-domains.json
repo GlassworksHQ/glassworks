@@ -1,0 +1,49 @@
+{
+ "title": "Glance: a button, a scene and an event, whose states are the times they last happened",
+ "card": {
+  "type": "glance",
+  "entities": [
+   "button.hallway_chime",
+   "input_button.feed_cat",
+   "scene.movie_night",
+   "event.doorbell"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "button.hallway_chime": {
+    "state": "@-5m",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Hallway chime"
+    }
+   },
+   "input_button.feed_cat": {
+    "state": "@-3h",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Feed cat"
+    }
+   },
+   "scene.movie_night": {
+    "state": "@-2d",
+    "last_changed": "-2d",
+    "attributes": {
+     "friendly_name": "Movie night"
+    }
+   },
+   "event.doorbell": {
+    "state": "@-40m",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "doorbell",
+     "event_types": [
+      "ring"
+     ],
+     "event_type": "ring",
+     "friendly_name": "Doorbell"
+    }
+   }
+  }
+ }
+}

@@ -18,13 +18,26 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
  * `show_direction_control`.
  */
 class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
+    private val color = mushroomFanColor(ctx)
     private val row = controlRow()
-    private val slider = if (config.raw.optBoolean("show_percentage_control")) mushroomSlider(GREEN) { frac ->
-        val pct = (frac * 100f).roundToInt()
-        // fan-percentage-control.ts: mushroom-slider keeps the dropped percentage (callShowing).
-        val shown = { s: EntityState -> s.copy(state = if (pct == 0) "off" else "on", attributes = s.attributes + ("percentage" to pct)) }
-        if (pct == 0) callShowing(shown, "fan", "turn_off") else callShowing(shown, "fan", "set_percentage") { it.put("percentage", pct) }
-    } else null
+    private val slider = if (config.raw.optBoolean("show_percentage_control")) mushroomSlider(color) { frac -> setPercentage(frac * 100.0) } else null
+
+    /** The slider let go at [at] percent, or moved there by a key or TalkBack. */
+    private fun setPercentage(at: Double) {
+        // fan-percentage-control.ts: in the fan's speeds (`computePercentageStep`), and `set_percentage` at 0 too: a fan
+        // that sets its speed may not support `turn_off`. Kept to 100, all Home Assistant takes, where Mushroom's isn't.
+        val step = stepOf(eid?.let { ctx.store[it] })
+        val to = (Math.round(at / step) * step).coerceAtMost(100.0)
+        val pct: Number = if (to % 1.0 == 0.0) to.toInt() else to
+        // mushroom-slider keeps the dropped percentage (callShowing).
+        callShowing({ s -> s.copy(state = if (to == 0.0) "off" else "on", attributes = s.attributes + ("percentage" to pct)) }, "fan", "set_percentage") {
+            it.put("percentage", pct)
+        }
+    }
+
+    /** `computePercentageStep`. */
+    private fun stepOf(s: EntityState?): Double = (s?.attributes?.get("percentage_step") as? Number)?.toDouble()?.takeIf { it > 0.0 } ?: 1.0
+
     private val oscillate = if (config.raw.optBoolean("show_oscillate_control")) mushroomButton("mdi:arrow-oscillating", "Oscillate") {
         val on = eid?.let { ctx.store[it] }?.attributes?.get("oscillating") == true
         call("fan", "oscillate") { it.put("oscillating", !on) }
@@ -36,9 +49,13 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
 
     init {
         slider?.let { addCell(row, it, fill = true) }
+        slider?.showWhileSliding({ eid?.let { ctx.store[it] } }, { s, at ->
+            val step = stepOf(s)
+            s.with("percentage", (Math.round(at * 100.0 / step) * step).coerceAtMost(100.0))
+        }) { setSecondary(mushroomStateLine(config.type, it)) }
         listOfNotNull(oscillate, direction).forEach { b ->
-            row.addView(b, LinearLayout.LayoutParams(if (slider == null) 0 else ctx.px(42f), ctx.px(42f), if (slider == null) 1f else 0f).apply {
-                if (row.childCount > 0) marginStart = ctx.px(12f)
+            row.addView(b, LinearLayout.LayoutParams(if (slider == null) 0 else ctx.px(controlHeight), ctx.px(controlHeight), if (slider == null) 1f else 0f).apply {
+                if (row.childCount > 0) marginStart = ctx.px(controlGap)
             })
         }
         start()
@@ -47,18 +64,16 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
     override fun render(s: EntityState?) {
         val on = s?.isActive == true
         val icon = MdiIcons.resolveIconName(null, s)
-        if (on) setShape(icon, GREEN, true) else setShapeDisabled(icon)
-        val pct = (s?.attributes?.get("percentage") as? Number)?.toDouble()
+        if (on) setShape(icon, color, true) else setShapeDisabled(icon)
+        // `getPercentage`: whole.
+        val pct = (s?.attributes?.get("percentage") as? Number)?.toDouble()?.roundToInt()
         setSecondary(s?.let { mushroomStateLine(config.type, it) } ?: "…")
+        // TalkBack and keys move it one speed; a tenth of the track could round back to where it was.
+        slider?.scale = SliderScale(0.0, 100.0, stepOf(s), "%", if (on) pct?.toDouble() else 0.0, whole = true, set = ::setPercentage)
         slider?.setValue(if (on && pct != null) (pct / 100.0).toFloat() else 0f, active = on)
         // fan-percentage-control.ts: `.disabled=${!isAvailable(entity)}`.
         slider?.isEnabled = s != null && s.state != "unavailable"
         collapseWhen(!on)
-    }
-
-    private companion object {
-        /** `--rgb-state-fan`: Mushroom's green. */
-        val GREEN = 0xFF4CAF50.toInt()
     }
 }
 

@@ -53,6 +53,12 @@ object VitroSupport {
         "statistic", "date", "plant-status", "toggle-group", "shortcut", "alert",
         // HA's Home dashboard's summaries (the `energy` one reads HA's energy collection, [dev.glassworks.engine.vitro.energy]).
         "home-summary",
+        // HA's energy cards that stand on their own, on the same collection.
+        "energy-distribution", "energy-grid-neutrality-gauge", "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge",
+        "energy-carbon-consumed-gauge", "energy-date-selection", "energy-compare",
+        "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-detail-graph",
+        "energy-devices-graph", "power-sources-graph", "energy-sources-table", "energy-grid-balance",
+        "energy-sankey", "power-sankey", "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey",
         // HA's Home dashboard's administrator tiles and placeholders (`recovery-mode`, with HA's error log, isn't).
         "updates", "repairs", "discovered-devices", "empty-state", "starting",
         // Its page in a browser island of its own, the way HA's iframe shows it.
@@ -69,7 +75,7 @@ object VitroSupport {
         "custom:mushroom-vacuum-card", "custom:mushroom-humidifier-card", "custom:mushroom-number-card",
         "custom:mushroom-select-card", "custom:mini-media-player", "custom:auto-entities", "custom:stack-in-card",
         "custom:vertical-stack-in-card", "custom:layout-card", "custom:button-card", "custom:mushroom-empty-card",
-        "custom:swipe-card", "custom:weather-card", "custom:mod-card",
+        "custom:swipe-card", "custom:weather-card", "custom:mod-card", "custom:gap-card", "custom:layout-break",
     )
 
     /**
@@ -83,9 +89,27 @@ object VitroSupport {
             type == "custom:mini-media-player" -> setOf("mini-media-player-bundle.js", "mini-media-player.js")
             type == "custom:weather-card" -> setOf("weather-card.js")
             type == "custom:mod-card" -> setOf("card-mod.js")
+            type == "custom:gap-card" || type == "custom:layout-break" -> setOf("layout-card.js")
             else -> setOf(type.removePrefix("custom:") + ".js")
         }
     }
+
+    /**
+     * Custom cards that follow Home Assistant's energy collection (`hass.connection._energy_…`, which only HA's frontend
+     * has) without `energy_date_selection` or `collection_key` in their config, read in each one's source: with the
+     * option that ends it when it's `false`, or nothing. A picker or a set of gauges of their own is one too.
+     */
+    val ENERGY_FOLLOWERS: Map<String, String> = mapOf(
+        "custom:energy-flow-card-plus" to "energy_date_selection",
+        "custom:minmax-avg-bar-card" to "listen_energy_date_selection",
+        "custom:energy-period-selector-plus" to "",
+        "custom:fluvy-energy-period-card" to "",
+        "custom:energy-distribution-ext" to "",
+        "custom:energy-gauge-bundle-card" to "",
+        "custom:energy-sankey-energy-elec-flow-card" to "",
+        "custom:hui-energy-elec-flow-card" to "",
+        "custom:energy-entity-row" to "",
+    )
 
     /** HA's stacks: no `ha-card` of their own, so card-mod's `ha-card { }` in them matches nothing in HA either. */
     val STACK_TYPES: Set<String> = setOf("vertical-stack", "horizontal-stack", "grid", "conditional")
@@ -100,11 +124,11 @@ object VitroSupport {
      */
     val ENTITIES_ROW_TYPES: Set<String> = setOf(
         "divider", "section", "button", "call-service", "perform-action", "text", "weblink", "buttons", "conditional",
-        "attribute", "simple-entity", "toggle-entity",
+        "attribute", "simple-entity", "toggle-entity", "custom:slider-entity-row",
     )
 
     // ---------------------------------------------------------------------------------------------------------
-    // custom:button-card (v7.0.1). Its JavaScript (`[[[ ]]]`) always goes to an island; this is the rest.
+    // custom:button-card (v7.1.1). Its JavaScript (`[[[ ]]]`) always goes to an island; this is the rest.
     // ---------------------------------------------------------------------------------------------------------
 
     /** button-card `layout` values: each is one of its CSS grids (`#container.<layout>`). */
@@ -419,6 +443,18 @@ object VitroSupport {
         "contain" to setOf("none", "layout", "paint", "style", "content", "layout paint", "paint layout", "layout style", "paint style", "layout paint style"),
     )
 
+    /** The frontend adds these to ha-card after reading state or measuring the card.
+     * A static card-mod selector cannot track them across updates. */
+    val LIVE_SURFACE_CLASSES = mapOf(
+        "tile" to setOf("active"),
+        "alert" to setOf("pulse"),
+        "plant-status" to setOf("has-plant-image"),
+        "entity" to setOf("with-fixed-footer"),
+        "gauge" to setOf("fixed-height"),
+        "weather-forecast" to setOf("unavailable", "regular", "narrow", "very-narrow", "very-very-narrow", "tall", "short"),
+        "custom:mini-media-player" to setOf("--responsive", "--initial", "--has-artwork", "--rtl", "--progress", "--runtime", "--inactive"),
+    )
+
     /**
      * Supported properties with values Vitro draws natively but not exactly yet. They're notes, never a fallback:
      * either the difference only shows in rare content, or an island couldn't do better.
@@ -431,7 +467,6 @@ object VitroSupport {
         "white-space: nowrap" to "the clock may wrap the line; it only shows when the text doesn't fit",
         "position: relative" to "Vitro ignores the small offset (`top`, `left`, ...)",
         "box-shadow: glow" to "drawn as an elevation shadow, not a colored glow",
-        "card_mod.class" to "Vitro ignores card_mod classes; they only matter with a card-mod theme",
         "card variable" to "Vitro doesn't read this custom property on this card; HA's card may",
         "templated selector" to "a selector built by a template isn't checked",
         ":link" to "Vitro doesn't apply rules for unvisited links (`:link`); its links keep their own style",

@@ -2,8 +2,10 @@
  "case": "m-weather-forecast-weather-rainy",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "87b0107bd4b9874733081737ea9556fcd20484ee82cb5c41127a16ecb0144f26",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "518f9e9f9a7c894253cd43a888c6ffb2cee9b7ac0f208d7e1a826ac709af1655",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -555,6 +557,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "weather/subscribe_forecast",

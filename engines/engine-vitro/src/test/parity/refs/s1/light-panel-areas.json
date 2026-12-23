@@ -3,8 +3,8 @@
  "frame": "s1",
  "source": "fakeha",
  "pngSha256": "96037e062c471c7900b8d1c1f350ed6540f06d9948cda49c335c8b1e74a54d14",
- "captureEnv": 2,
- "haVersion": "2026.12.0b2",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -365,12 +365,12 @@
   "devices": [],
   "areas": [
    {
-    "area_id": "hall",
-    "name": "Hall"
-   },
-   {
     "area_id": "office",
     "name": "Office"
+   },
+   {
+    "area_id": "hall",
+    "name": "Hall"
    }
   ],
   "requested": {

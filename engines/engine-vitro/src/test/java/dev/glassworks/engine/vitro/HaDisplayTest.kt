@@ -10,7 +10,9 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** HA's display data: number formatting, icons and state labels, as HA's frontend computes them. */
@@ -88,13 +90,30 @@ class HaDisplayTest {
     }
 
     @Test
+    fun defaultEntityNameStopsAtTheFirstMissingNameLink() {
+        // computeEntityNameDisplay → computeEntityEntryNameParts, frontend 20261028.5 and 20261125.1.
+        HaDisplay.applyRegistry(JSONObject("""{"entities": [
+            {"ei":"climate.room","di":"room","en":"Thermostat"},
+            {"ei":"sensor.temp","di":"room","en":"Temperature","np":"device"},
+            {"ei":"light.main","di":"room"},
+            {"ei":"sensor.loose","en":"Humidity"}]}"""))
+        HaDisplay.applyDevices(org.json.JSONArray("""[
+            {"id":"room","name":"Living Room","parent_device_id":"hub","next_name_part":"parent_device"},
+            {"id":"hub","name":"Home"}]"""))
+        assertEquals("Thermostat", HaDisplay.deviceEntityName("climate.room"))
+        assertEquals("Home Living Room Temperature", HaDisplay.deviceEntityName("sensor.temp"))
+        assertEquals("Living Room", HaDisplay.deviceEntityName("light.main"))
+        assertEquals("Humidity", HaDisplay.deviceEntityName("sensor.loose"))
+    }
+
+    @Test
     fun tileNamesJoinTheDeviceAndTheEntity() {
         HaDisplay.applyRegistry(JSONObject("""{"entities": [
-            {"ei": "light.sunset", "di": "d1", "en": "Sunset"},
+            {"ei": "light.sunset", "di": "d1", "np": "device", "en": "Sunset"},
             {"ei": "light.ball", "di": "d2"},
-            {"ei": "light.strip", "di": "d3", "en": "Accent"},
-            {"ei": "switch.desk", "di": "d4", "en": "Desktop"},
-            {"ei": "sensor.fridge", "di": "d5", "en": "Fridge temperature"},
+            {"ei": "light.strip", "di": "d3", "np": "device", "en": "Accent"},
+            {"ei": "switch.desk", "di": "d4", "np": "device", "en": "Desktop"},
+            {"ei": "sensor.fridge", "di": "d5", "np": "device", "en": "Fridge temperature"},
             {"ei": "light.hall", "di": "d6", "en": "hall"},
             {"ei": "light.loose"}]}"""))
         HaDisplay.applyDevices(org.json.JSONArray("""[
@@ -111,8 +130,8 @@ class HaDisplayTest {
         assertEquals("Desk Desktop", HaDisplay.deviceEntityName("switch.desk"))
         // As hass.formatEntityName: "Fridge" + "Fridge temperature" stays "Fridge Fridge temperature".
         assertEquals("Fridge Fridge temperature", HaDisplay.deviceEntityName("sensor.fridge"))
-        // An entity named exactly like its device shows the device's name once.
-        assertEquals("Hall", HaDisplay.deviceEntityName("light.hall"))
+        // Without the link the entity keeps its own spelling, even when only the case differs.
+        assertEquals("hall", HaDisplay.deviceEntityName("light.hall"))
         assertNull(HaDisplay.deviceEntityName("light.loose"))
     }
 
@@ -139,6 +158,7 @@ class HaDisplayTest {
         // A8: names stay on screen across a reconnect; another Home Assistant's never carry over.
         HaDisplay.connectionTo("http://homeassistant.local:8123")
         HaDisplay.applyDevices(org.json.JSONArray("""[{"id": "d1", "name": "Ball Lamp"}]"""))
+        HaDisplay.applyAreas(org.json.JSONArray("""[{"area_id": "hall", "name": "Hall"}]"""))
         HaDisplay.applyTranslations(JSONObject("""{"resources": {"component.light.entity_component._.state.on": "An"}}"""), true, listOf("light"))
         HaDisplay.applyIcons(JSONObject("{}"), true, listOf("light"))
         assertEquals(setOf<String>(), HaDisplay.missingFor(listOf("light.lamp")).first)
@@ -147,7 +167,9 @@ class HaDisplayTest {
         assertEquals("Ball Lamp", HaDisplay.deviceName("d1"))
         assertEquals("asked for again", setOf("light"), HaDisplay.missingFor(listOf("light.lamp")).first)
 
+        assertTrue("the areas are still this Home Assistant's", HaDisplay.areasIn)
         HaDisplay.connectionTo("http://192.0.2.20:8123")
         assertNull(HaDisplay.deviceName("d1"))
+        assertFalse("its areas aren't known yet, so none is missing", HaDisplay.areasIn)
     }
 }

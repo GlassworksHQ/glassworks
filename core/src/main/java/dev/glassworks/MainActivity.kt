@@ -14,19 +14,20 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
-import android.view.Window
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Toast
 import dev.glassworks.assist.AssistLauncher
 import dev.glassworks.engine.Page
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.i18n.Language
+import dev.glassworks.i18n.PanelLanguage
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.TrustedPages
 import dev.glassworks.pane.applyFrom
 import dev.glassworks.pane.intentExtras
 import dev.glassworks.pane.permissionsToAsk
+import dev.glassworks.pane.runningRelayPanes
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
 import dev.glassworks.platform.HotspotFailure
@@ -55,6 +56,7 @@ import dev.glassworks.settings.S1Settings
 import dev.glassworks.settings.SettingsMenu
 import dev.glassworks.setup.Backdrop
 import dev.glassworks.setup.LoadingBar
+import dev.glassworks.relays.OfflineStatus
 import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.PageHold
 import dev.glassworks.setup.OfflineText
@@ -74,6 +76,8 @@ import dev.glassworks.web.LocalRoute
 import org.json.JSONObject
 import kotlin.system.exitProcess
 
+private val T = Catalog("panel")
+
 open class MainActivity : Activity() {
 
     /** The app's runtime, for its parts: the panes' layers over the dashboard ([AppParts.overlays]). */
@@ -90,6 +94,7 @@ open class MainActivity : Activity() {
     private lateinit var threadJoinOverlay: dev.glassworks.setup.ThreadJoinOverlay
     private lateinit var setupOverlay: SetupOverlay
     private lateinit var wifiStatus: WifiSetupStatus
+    private var extensionLayer: PanelExtensions.Layer? = null
     private lateinit var root: android.widget.FrameLayout
 
     /**
@@ -238,8 +243,30 @@ open class MainActivity : Activity() {
             setupOverlay.tick() // the panes' steps follow their state
             if (resumed) requestRuntimePermissions() // a pane turned on since (from Home Assistant) asks once
             refreshOffline()
+            offlineRelays.tick(hasNetwork(), glassworks.screen.screenOn)
             syncSetupScreenStay()
             handler.postDelayed(this, SETUP_TICK_MS)
+        }
+    }
+
+    /** The panel's own relays, on screen while Home Assistant is unreachable (#3524), but not while the panel is being set up. */
+    private val offlineRelays by lazy {
+        dev.glassworks.relays.OfflineRelays(root, { glassworks.panes.runningRelayPanes(panes) },
+            homeAssistant = { prefs.haBase.takeIf { touchScreen && !setupPreview && !setupOverlay.settingUp && glassworks.screen.testDashboard == null } },
+            status = ::offlineStatus, overSetup = { setupOverlay.isShowing })
+    }
+
+    /** What the relays' screen says for the one under it, and that one's way on: they cover its text and its button. */
+    private fun offlineStatus(): OfflineStatus {
+        val unreachable = LoadingOverlay.UNREACHABLE
+        if (setupOverlay.isShowing) return OfflineStatus(unreachable, OfflineStatus.Action(OfflineText.SETUP_ACTION, aside = true))
+        val s = loadingOverlay.state.takeIf { loadingOverlay.isShowing }
+            ?: return OfflineStatus(unreachable, OfflineStatus.Action(T("panel.relays.dashboard"), aside = true))
+        return when (s) {
+            is LoadingOverlay.State.Unreachable -> OfflineStatus(LoadingOverlay.lineOf(s.copy(host = "")),
+                OfflineStatus.Action(T("panel.relays.retry")) { handler.removeCallbacks(retryLoad); retryLoad.run() })
+            is LoadingOverlay.State.Offline -> OfflineStatus(LoadingOverlay.lineOf(s), s.action?.let { OfflineStatus.Action(it, run = ::openWifiSettings) })
+            is LoadingOverlay.State.Connecting -> OfflineStatus(LoadingOverlay.lineOf(s))
         }
     }
 
@@ -269,6 +296,7 @@ open class MainActivity : Activity() {
         restartedInSetup = restarted || recreated?.getBoolean(STATE_RESTARTED_IN_SETUP) == true
         glassworks.paneDefinitions(this) // first: a step's one-time check runs before discovery can save an HA URL
         HaAuth.init(this)
+        startLanguage()
         intent?.let { screenExtras(it, runtime.app::trustsExtras) }
         applyIntent(intent, fromNewIntent = false)
         // VitroSentinel turned Vitro off after it crashed the app at start: the panel says so once (Labs keeps why).
@@ -305,9 +333,13 @@ open class MainActivity : Activity() {
                 Orientation.ANY -> Backdrop.prewarm(real.x, real.y)
             }
         }
-        // Only carry on the landscape boot-animation frame when starting in Default or Landscape.
-        val bootRest = glassworks.frame.bootRest.takeIf { rotation == ScreenRotation.DEFAULT || rotation == ScreenRotation.LANDSCAPE }
-        loadingOverlay = LoadingOverlay(this, bootRest).apply { onAction = ::openWifiSettings }
+        // The baked frame only lines up in the screen's original orientation.
+        val bootRotation = when (orientation) {
+            Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> ScreenRotation.PORTRAIT
+            else -> ScreenRotation.LANDSCAPE
+        }
+        val bootRest = glassworks.frame.bootRest.takeIf { rotation == ScreenRotation.DEFAULT || rotation == bootRotation }
+        loadingOverlay = LoadingOverlay(this, bootRest, glassworks.frame.bootScaleFloor).apply { onAction = ::openWifiSettings }
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
         overlays = runtime.app.overlays(runtime, overlayHost)
@@ -336,6 +368,19 @@ open class MainActivity : Activity() {
             // Over the page, under every other layer: the top edge, the full width.
             val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
             addView(loadingBar, android.widget.FrameLayout.LayoutParams(-1, barHeight, android.view.Gravity.TOP))
+            extensionLayer = runtime.extensions?.attach(this, covered = {
+                // Focus lost only because the display went dark isn't something in front ([PanelCover]).
+                PanelCover.covered(
+                    screenOn = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive,
+                    windowFocus = this@MainActivity.hasWindowFocus(),
+                    panelLayer = setupOverlay.isShowing || settingsOverlay.isShowing ||
+                        threadJoinOverlay.isShowing || loadingOverlay.isShowing || offlineRelays.showing ||
+                        overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true },
+                )
+            }, hideMenu = {
+                // A shard's call can't ring under the menu: it closes, as it does for a notification.
+                if (settingsOverlay.isShowing) settingsOverlay.hide()
+            }, page = shardPage)
             addView(setupOverlay, android.widget.FrameLayout.LayoutParams(-1, -1))
             // Z order (elevation): setup 20 dp > the panes' layers (the S1's: voice 16 dp, notifications 14 dp, timers 12 dp) > page.
             overlays.filterNot { it.aboveMenus }.forEach { addView(it.view, it.layoutParams) }
@@ -358,7 +403,6 @@ open class MainActivity : Activity() {
         SetupSignals.addListener(setupSignalListener)
         wifiStatus.observe { refreshSetup() }
         ImprovController.inlineHost = improvHost
-        KioskService.start(this)
         glassworks.screen.start(this)
         glassworks.screen.onKeepScreenOn = { on ->
             if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -374,6 +418,7 @@ open class MainActivity : Activity() {
             overlays.forEach { it.screenChanged() }
         }
         glassworks.screen.onTestDashboard = { onTestDashboard() }
+        glassworks.screen.onIdleTimeout = ::returnAfterIdle
         glassworks.screen.onBlackout = ::showBlackout
         glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
         startSession()
@@ -382,6 +427,8 @@ open class MainActivity : Activity() {
         // The app's upkeep on each start (the S1's direct-boot splash).
         Thread({ runtime.app.activityStarted(applicationContext) }, "glassworks-boot-splash").start()
         hideSystemUi()
+        // Service.onCreate shares this looper. Finish opening the engine before requesting a timed start.
+        KioskService.start(this)
     }
 
     private fun startSession() {
@@ -400,6 +447,8 @@ open class MainActivity : Activity() {
      * ([dev.glassworks.engine.Page.loadHome]).
      */
     private fun loadDashboard(home: Boolean = false) {
+        if (!home) firstDashboardView = null
+        awaitingDashboardView = false
         fun go(url: String) = if (home) page?.loadHome(url) else page?.load(url)
         glassworks.screen.testDashboard?.let { test ->
             Log.i(TAG, "Showing the test's dashboard (its hold); the saved dashboard and the sign-in stay as they are")
@@ -425,10 +474,13 @@ open class MainActivity : Activity() {
         }
         dashboardLoadAt = SystemClock.elapsedRealtime()
         authRedirectGuard.onDashboardLoad()
+        awaitingDashboardView = true
         go(externalize(url))
     }
 
     private var dashboardLoadAt = 0L
+    private var awaitingDashboardView = false
+    private var firstDashboardView: String? = null
 
     /** What the web engine should start with now: the test's dashboard while it has one (KioskPrefs.engineStart). */
     private fun engineStartWanted(): List<String> =
@@ -468,11 +520,32 @@ open class MainActivity : Activity() {
         override fun post(block: () -> Unit) { handler.post(block) }
     }
 
+    /** The dashboard, for what a shard may ask of it (#2489): its address, a view in place, a voice turn. */
+    private val shardPage = object : PanelExtensions.Page {
+        override val url: String? get() = currentUrl
+
+        override fun show(url: String): Boolean {
+            val p = page ?: return false
+            if (!FrontendUrls.sameOrigin(currentUrl, url)) return false
+            p.post(JSONObject().put("type", "navigate").put("url", url).put("replace", false))
+            return true
+        }
+
+        override fun startVoice(): Boolean {
+            if (!resumed) return false
+            val assist = glassworks.runningPane("assist") as? AssistLauncher ?: return false
+            return assist.openAssist(this@MainActivity, startListening = true, typeInstead = {})
+        }
+
+        override fun setCovered(covered: Boolean) { page?.setCovered(covered) }
+    }
+
     /** Where the page was before a notification opened a view full screen. */
     private var beforeNotificationPage: String? = null
 
     /** A notification's view, on the panel's own HA: in place when the frontend is already up, else loaded. */
     private fun openInPage(url: String) {
+        awaitingDashboardView = false
         if (beforeNotificationPage == null) beforeNotificationPage = currentUrl
         Log.i(TAG, "Notification: opening a view")
         if (FrontendUrls.sameOrigin(currentUrl, url)) page?.post(navigate(url))
@@ -833,10 +906,29 @@ open class MainActivity : Activity() {
 
     /** The loading bar, [LOADING_BAR_DELAY_MS] after a page change started: one ready by then shows nothing. */
     private val showLoadingBar = Runnable {
+        // One sign of loading at a time: due until the page's own has gone, then shown if the page is still loading.
+        if (page?.showsLoading == true && !isDestroyed && !loadingOverlay.isShowing) {
+            if (loadingBar.isShowing) loadingBar.hide()
+            return@Runnable waitWithLoadingBar()
+        }
         loadingBarDue = false
         if (isDestroyed || loadingOverlay.isShowing) return@Runnable
-        Log.i(TAG, "Loading bar shown (${SystemClock.uptimeMillis() - pageStartedAt} ms after the page started)")
-        loadingBar.show()
+        if (!loadingBar.isShowing) {
+            Log.i(TAG, "Loading bar shown (${SystemClock.uptimeMillis() - pageStartedAt} ms after the page started)")
+            loadingBar.show()
+        }
+        // The page's own sign can come up under it, before any page starts (Vitro opening one of Home Assistant's).
+        lookAgainAtLoadingBar()
+    }
+
+    private fun waitWithLoadingBar() {
+        loadingBarDue = true
+        lookAgainAtLoadingBar()
+    }
+
+    private fun lookAgainAtLoadingBar() {
+        handler.removeCallbacks(showLoadingBar)
+        handler.postDelayed(showLoadingBar, LOADING_BAR_DELAY_MS)
     }
 
     private fun hideLoadingBar(reason: String?) {
@@ -933,7 +1025,7 @@ open class MainActivity : Activity() {
                 Log.w(TAG, "Cannot open ${i.action}: $e")
             }
         }
-        Toast.makeText(this, "No Wi-Fi settings on this device", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, T("panel.no_wifi_settings"), Toast.LENGTH_LONG).show()
     }
 
     // ---- setup: Improv inline (Wi-Fi step)
@@ -1004,21 +1096,21 @@ open class MainActivity : Activity() {
 
     private fun onManualHaUrl(raw: String) {
         if (setupPreview) {
-            setupOverlay.manualResult(false, "Preview: nothing was saved.")
+            setupOverlay.manualResult(false, T("panel.find.preview"))
             return
         }
         val d = glassworks.discovery
         if (d == null) {
-            setupOverlay.manualResult(false, "Glassworks is still starting up. Try again in a moment.")
+            setupOverlay.manualResult(false, T("panel.find.starting"))
             return
         }
         d.setManual(raw) { ok, url ->
             handler.post {
                 if (ok && url != null) {
-                    setupOverlay.manualResult(true, "Found Home Assistant at $url")
+                    setupOverlay.manualResult(true, T("panel.find.found", "url" to url))
                     onHaFound(url)
                 } else {
-                    setupOverlay.manualResult(false, "No Home Assistant answered at ${url ?: raw}.")
+                    setupOverlay.manualResult(false, T("panel.find.none", "url" to (url ?: raw)))
                 }
             }
         }
@@ -1048,7 +1140,7 @@ open class MainActivity : Activity() {
     //   --ef zoom 1.25          CSS px ratio (0 = auto); restarts the process
     //   --es secure_hosts a,b   extra secure-context hosts; restarts the process
     //   --ez remote_debug true  Gecko remote debugging; restarts the process (ignored on the legacy engine, #29)
-    //   --ez vitro true         Vitro, the native dashboard renderer (Settings → Labs); restarts the process, also on a
+    //   --ez vitro true         Vitro, the native dashboard renderer (Home Assistant & dashboard); restarts the process, also on a
     //                           cold start when it changes the setting (the engine is picked when the runtime is made)
     //   --ez reload true        reload the page
     //   --ez restart true       restart the app process
@@ -1064,16 +1156,20 @@ open class MainActivity : Activity() {
         if (intent.hasCategory(Intent.CATEGORY_HOME)) goHome()
     }
 
-    /**
-     * Home (the panel is the home app): back to the dashboard the panel is set to, from any page Home Assistant's
-     * frontend shows (`/history`, a page HA's router sent to its own Home panel), with Vitro on or off, as a new start
-     * (Back doesn't return to the page Home left). Not during setup or with the settings menu open, and no reload when
-     * the page is the dashboard already. A pane's layer over the page (a notification's view) stays as it is.
-     */
+    private fun homeTarget(): String? {
+        if (page == null || setupPreview || (::setupOverlay.isInitialized && setupOverlay.isShowing)) return null
+        if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) return null
+        return glassworks.screen.testDashboard ?: prefs.url.ifEmpty { null }
+    }
+
+    private fun returnAfterIdle() {
+        if (!prefs.returnToDashboardOnIdle || !pageShown || usePanelLogin || beforeNotificationPage != null || threadJoinOverlay.isShowing) return
+        val dashboard = homeTarget() ?: return
+        if (FrontendUrls.shouldReturnOnIdle(currentUrl, dashboard, firstDashboardView)) loadDashboard(home = true)
+    }
+
     private fun goHome() {
-        if (page == null || setupPreview || (::setupOverlay.isInitialized && setupOverlay.isShowing)) return
-        if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) return
-        val dashboard = glassworks.screen.testDashboard ?: prefs.url.ifEmpty { return }
+        val dashboard = homeTarget() ?: return
         if (currentUrl?.let { FrontendUrls.onDashboard(it, dashboard) } == true) return
         Log.i(TAG, "Home: back to the dashboard")
         loadDashboard(home = true)
@@ -1156,7 +1252,7 @@ open class MainActivity : Activity() {
         val holdAsked = intent.getBooleanExtra(dev.glassworks.screen.ScreenPolicy.TEST_HOLD_EXTRA, false)
         glassworks.screen.applyTestHoldExtra(this, intent)
         if (holdAsked) {
-            // Clarity reads which engine draws the page and the Labs setting it puts back after a Vitro run (perfrun.py).
+            // Clarity reads which engine draws the page and the display setting it puts back after a Vitro run (perfrun.py).
             Log.i(TAG, "test hold engine: ${runtime.engine.name.ifEmpty { "unknown" }}; vitro setting ${if (prefs.vitroEnabled) "on" else "off"}")
         }
         if (intent.getBooleanExtra("remove_admin", false)) glassworks.screen.removeAdmin()
@@ -1190,6 +1286,7 @@ open class MainActivity : Activity() {
             Log.w(TAG, "open: not a URL, nor a path on a known Home Assistant; nothing opens")
             return
         }
+        awaitingDashboardView = false
         page?.load(url)
     }
 
@@ -1208,14 +1305,22 @@ open class MainActivity : Activity() {
         outState.putBoolean(STATE_RESTARTED_IN_SETUP, restartedInSetup)
     }
 
+    private val idlePrefs = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (resumed && (key == null || key == KioskPrefs.SCREENSAVER || key == KioskPrefs.SCREENSAVER_SEC)) extensionLayer?.bindIdle(prefs)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemUi()
+        if (hasFocus) hideSystemUi() else extensionLayer?.dismiss()
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
+        extensionLayer?.let {
+            prefs.registerListener(idlePrefs)
+            it.bindIdle(prefs)
+        }
         VitroSentinel.checkStable() // a start that slept past Vitro's crash window is a stable one
         hideSystemUi()
         requestRuntimePermissions() // at start, and what was turned on while another screen was in front
@@ -1224,14 +1329,16 @@ open class MainActivity : Activity() {
 
     override fun onPause() {
         resumed = false
+        extensionLayer?.let {
+            prefs.unregisterListener(idlePrefs)
+            it.pause()
+        }
         super.onPause()
     }
 
     @Suppress("DEPRECATION")
     private fun hideSystemUi() {
-        if (Platform.hasWindowInsetsController) {
-            Api30.hideSystemBars(window)
-        } else {
+        if (!Platform.hideSystemBarsWithInsets(window)) {
             window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -1271,7 +1378,12 @@ open class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (extensionLayer?.consume(ev.actionMasked) == true) {
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) glassworks.screen.userActivity()
+            return true
+        }
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (pageShown) awaitingDashboardView = false
             glassworks.screen.userActivity()
             val corner = SettingsMenu.CORNER_DP * resources.displayMetrics.density
             if (ev.x < corner && ev.y < corner) {
@@ -1300,7 +1412,7 @@ open class MainActivity : Activity() {
         val armed = touchScreen && prefs.cornerHintArmed
         if (!armed && !cornerHintAdded) return
         val covered = setupOverlay.isShowing || loadingOverlay.isShowing || settingsOverlay.isShowing ||
-            threadJoinOverlay.isShowing || glassworks.screen.testDashboard != null
+            threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null
         val due = CornerHint.due(touch = touchScreen, armed = armed, covered = covered)
         if (due && !cornerHintAdded) { root.addView(cornerHint, android.widget.FrameLayout.LayoutParams(-1, -1)); cornerHintAdded = true }
         if (due != cornerHint.isShowing) Log.i(TAG, "Corner hint: ${if (due) "shown" else "hidden"}")
@@ -1333,13 +1445,40 @@ open class MainActivity : Activity() {
      * core's sections and the panes', in the order every settings surface uses.
      */
     private fun showSettings() {
+        panelLanguage?.menuOpened()
         // Resolved once per opening: the model is made again on each refresh tick (#235 N4).
         deviceSettings = S1Settings.hasDeviceSettings(glassworks, this)
         settingsOverlay.reload = ::settingsModel
-        settingsOverlay.overview = HaAuth.manage?.let { m -> KioskSettingsOverlay.Overview(m::status, m.actions) }
+        settingsOverlay.overview = HaAuth.manage?.let { m -> KioskSettingsOverlay.Overview(m::status, m.actions, m.log, m::onlyHere) {
+            dev.glassworks.platform.PanelAddress.now(this)?.let { "$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}" }
+        } }
         settingsOverlay.show(settingsModel())
         handler.removeCallbacks(settingsTick)
         handler.postDelayed(settingsTick, 500)
+    }
+
+    /**
+     * The panel's language (docs/i18n.md): the Android one, read again here since a new one recreates the activity,
+     * then the HA profile's, which [PanelLanguage] follows for the process. A change draws the open settings menu again
+     * in it; the Manage page builds its sections at each request, so its next one is in it.
+     */
+    private fun startLanguage() {
+        Language.refresh()
+        Language.addListener(languageListener)
+        if (panelLanguage != null) return
+        panelLanguage = PanelLanguage(signedIn = { HaAuth.signedIn }, ask = HaAuth::askProfileLanguage, log = { Log.i(TAG, it) }).also { l ->
+            // For the process, as the language: never removed.
+            HaAuth.addListener(l::signedInChanged)
+            l.start(glassworks.engine::watchLanguage)
+        }
+    }
+
+    private val languageListener: () -> Unit = {
+        handler.post {
+            Log.i(TAG, "Language: ${Language.current}")
+            extensionLayer?.languageChanged()
+            if (::settingsOverlay.isInitialized) settingsOverlay.languageChanged()
+        }
     }
 
     /** The frame has its own settings app, resolved when the menu opens ([showSettings]). */
@@ -1417,10 +1556,12 @@ open class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // The topmost layer only: the menu's own (a picker, a dialog, then the menu), then a setup preview.
+        // The topmost layer only. Give pane layers and setup first refusal before the shard layer.
         if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) { settingsOverlay.back(); return }
         if (overlays.asReversed().any { it.back() }) return
         if (setupPreview) { closeSetupPreview(); return }
+        if (::root.isInitialized && offlineRelays.back()) return
+        if (::root.isInitialized && !setupOverlay.isShowing && !threadJoinOverlay.isShowing && extensionLayer?.back() == true) return
         page?.goBack()
     }
 
@@ -1454,7 +1595,8 @@ open class MainActivity : Activity() {
     private fun requestRuntimePermissions() {
         if (askingPermissions) return
         val wanted = glassworks.paneDefinitions(this).permissionsToAsk(
-            touch = touchScreen, declared = declaredPermissions, granted = ::granted, app = listOfNotNull(Platform.notificationPermission),
+            touch = touchScreen, declared = declaredPermissions, granted = ::granted,
+            app = listOfNotNull(Platform.notificationPermission) + runtime.extensions?.permissions().orEmpty(),
         ) - answeredPermissions
         if (wanted.isEmpty()) return
         askingPermissions = true
@@ -1556,6 +1698,7 @@ open class MainActivity : Activity() {
         }
 
         override fun onContentGone(killed: Boolean) {
+            notDrawnAfterAll()
             Log.e(TAG, "Content process ${if (killed) "killed" else "crashed"}; restarting session")
             handler.post {
                 pageShown = false // a new session: the page is gone
@@ -1575,6 +1718,7 @@ open class MainActivity : Activity() {
 
         override fun onLocationChange(url: String?) {
             currentUrl = url
+            extensionLayer?.locationChanged(url)
             clarityFrames.onLocation(url, glassworks.screen.testDashboard)
             // An unauthenticated HA frontend redirects to /auth/authorize: the setup screen covers it
             // with the QR code (unless the user asked for the panel's own login page).
@@ -1612,6 +1756,7 @@ open class MainActivity : Activity() {
         }
 
         override fun onPageStart(url: String) {
+            notDrawnAfterAll()
             handler.removeCallbacks(retryLoad)
             handler.removeCallbacks(hideLoading)
             frontendLoading = false
@@ -1624,10 +1769,10 @@ open class MainActivity : Activity() {
                     // A page change over a page on screen: keep it, as a browser does, with the bar if it takes a moment.
                     // A browser's next document paints its own first screen before it's ready: hold a picture of this one.
                     if (page?.keepsPageThroughLoad == false) holdPage(url)
+                    if (page?.showsLoading == true && loadingBar.isShowing) loadingBar.hide()
                     // A burst of starts keeps the first one's delay, and a bar already up stays up.
                     if (!loadingOverlay.isShowing && !loadingBar.isShowing && !loadingBarDue) {
-                        loadingBarDue = true
-                        handler.postDelayed(showLoadingBar, LOADING_BAR_DELAY_MS)
+                        waitWithLoadingBar()
                     }
                 } else {
                     showLoadingScreen(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, prefs.shownHost(url)))
@@ -1638,14 +1783,17 @@ open class MainActivity : Activity() {
         override fun onPageStop(success: Boolean) {
             if (webPageStarted) glassworks.afterFirstFrame.reached(if (success) "page loaded" else "page failed")
             if (success) {
+                offlineRelays.pageLoaded()
                 // In case the page never says it's ready (no web extension, a frontend that fails).
                 handler.removeCallbacks(hideLoading)
                 pageStoppedAt = SystemClock.uptimeMillis()
                 handler.postDelayed(hideLoading, READY_FALLBACK_MS)
             } else {
+                notDrawnAfterAll()
                 if (hasNetwork()) {
                     offlineShown = false
                     showLoadingScreen(LoadingOverlay.State.Unreachable(dashboardHost(), SystemClock.elapsedRealtime() + RETRY_MS))
+                    offlineRelays.pageFailed()
                     if (prefs.loadsFoundAddress) glassworks.discovery?.findAgain() // DHCP may have moved Home Assistant (#449)
                 } else {
                     showOffline() // "Connecting to Wi-Fi…" after a reboot, the setup hint when there's nothing to wait for
@@ -1658,9 +1806,7 @@ open class MainActivity : Activity() {
 
         // ---- page <-> app messaging (assets/extension/content.js)
 
-        override fun onConnect(port: PagePort) {
-            port.post(JSONObject().put("type", "state").put("state", stateJson()))
-        }
+        override fun onConnect(port: PagePort) = PageConnect.greet(port, stateJson(), configJson())
 
         override fun onPortMessage(port: PagePort, message: JSONObject) = onPortRequest(message, port)
     }
@@ -1695,7 +1841,7 @@ open class MainActivity : Activity() {
         if (m.optString("type") == "dashboards") { onDashboards(m, port); return }
         if (m.optString("type") == "haTheme") { onHaTheme(m, port); return }
         if (m.optString("type") == "pageStorage") { onPageStorage(m, port); return }
-        if (m.optString("type") == "ready") { onPageReady(port, m.optString("why")); return }
+        if (m.optString("type") == "ready") { onPageReady(port, m.optString("why"), m.optLong("settleMs")); return }
         if (m.optString("type") == "launch") {
             if (port.topLevel) handler.post { frontendLoading = true; Log.i(TAG, "Home Assistant's launch screen is up: waiting for it to go") }
             return
@@ -1716,17 +1862,31 @@ open class MainActivity : Activity() {
         }
     }
 
+    /** What [onPageReady] still has to do for the page that said so; gone with that page ([notDrawnAfterAll]). */
+    private var pageDrawn: Runnable? = null
+
+    /** The page that said it's drawn failed, went, or starts over before that ran: the screen for what comes next stays. */
+    private fun notDrawnAfterAll() {
+        pageDrawn?.let(handler::removeCallbacks)
+        pageDrawn = null
+    }
+
     /**
      * `{type: "ready"}` from content.js: the top-level page is drawn (Home Assistant removed its own
      * launch screen), so the connecting screen cross-fades into it and the frontend's white splash never
-     * shows (#63 round 2). A frame's word doesn't count.
+     * shows (#63 round 2). [settleMs]: how much later its frame is on the glass. A frame's word doesn't count.
      */
-    private fun onPageReady(sender: PagePort, why: String) {
+    private fun onPageReady(sender: PagePort, why: String, settleMs: Long) {
         if (!sender.topLevel) { Log.i(TAG, "A frame said ready ($why): ignored"); return }
         if (!FrontendUrls.isAuthorizePage(sender.url, HaAuth.signedInBase)) authRedirectGuard.reset()
         // Home Assistant's sign-in page is no page to keep: the dashboard after it gets the full loading screen.
         val shown = !FrontendUrls.isAuthorizePage(sender.url, prefs.haBase)
-        handler.post {
+        if (awaitingDashboardView && shown) {
+            awaitingDashboardView = false
+            firstDashboardView = currentUrl
+        }
+        val drawn = Runnable {
+            pageDrawn = null
             frontendLoading = false
             handler.removeCallbacks(hideLoading)
             pageShown = shown
@@ -1734,6 +1894,9 @@ open class MainActivity : Activity() {
             // Vitro's dashboard is drawn, or a page it handed to the web engine: this start got going.
             VitroSentinel.pageDrawn()
         }
+        notDrawnAfterAll()
+        pageDrawn = drawn
+        if (settleMs > 0L) handler.postDelayed(drawn, settleMs.coerceAtMost(SETTLE_MAX_MS)) else handler.post(drawn)
     }
 
     /**
@@ -1835,6 +1998,9 @@ open class MainActivity : Activity() {
 
     override fun onDestroy() {
         HaAuth.removeListener(authListener)
+        Language.removeListener(languageListener)
+        extensionLayer?.detach()
+        if (::root.isInitialized) offlineRelays.destroy()
         overlays.forEach { it.destroy() }
         HaAuth.threadJoin.removeListener(threadJoinListener)
         SetupSignals.removeListener(setupSignalListener)
@@ -1847,6 +2013,7 @@ open class MainActivity : Activity() {
         glassworks.screen.onBrightness = null
         glassworks.screen.onStateChanged = null
         glassworks.screen.onTestDashboard = null
+        glassworks.screen.onIdleTimeout = null
         glassworks.screen.onBlackout = null
         glassworks.screen.stayOn(NOT_READY, false)
         glassworks.screen.stayOn(SETUP_NO_TOUCH, false)
@@ -1861,6 +2028,9 @@ open class MainActivity : Activity() {
     }
 
     companion object {
+        /** The process's [PanelLanguage], made by the first activity ([startLanguage]). Main thread. */
+        private var panelLanguage: PanelLanguage? = null
+
         /**
          * Drops [intent]'s extras unless [trusted] (AppParts.trustsExtras), so an entry point other apps can use
          * changes no setting (#23). Returns whether it dropped any. Public for tests.
@@ -1897,6 +2067,8 @@ open class MainActivity : Activity() {
         private const val REQ_GECKO = 2
         private const val REQ_HOTSPOT = 3
         private const val RETRY_MS = 10_000L
+        /** The most a page may ask for between its "ready" and its frame on the glass (content.js asks 150 ms). */
+        private const val SETTLE_MAX_MS = 1_000L
         /** The connecting screen waits this long after the page loaded for the page to say it's drawn. Public for tests. */
         const val READY_FALLBACK_MS = 15_000L
         /** ... and this long while Home Assistant's frontend says it is still loading. Public for tests. */
@@ -1918,20 +2090,5 @@ open class MainActivity : Activity() {
         private const val STATE_SETUP_UP = "dev.glassworks.setup_up"
         private const val STATE_RESTARTED_IN_SETUP = "dev.glassworks.restarted_in_setup"
         private const val STATE_PID = "dev.glassworks.pid"
-    }
-
-    /**
-     * The Android 11 calls, in a class of their own: Android 10's verifier can't find them, and a call it can't find
-     * in MainActivity itself would have it verify the whole activity again at every start
-     * (docs/research/art-start-path.md, StartPathVerifyTest).
-     */
-    private object Api30 {
-        fun hideSystemBars(window: Window) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let {
-                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        }
     }
 }

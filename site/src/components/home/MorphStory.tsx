@@ -7,13 +7,17 @@ import { DeviceModel, geometry, type FrameDesign, type FrameModel, type View } f
 import { links } from "@/lib/links";
 import { VitroDemo } from "./VitroDemo";
 import { DownloadGlyph, GitHubGlyph, MusicGlyph, RadioGlyph, SensorGlyph } from "../Glyphs";
+import { useLang, useT } from "@/i18n/client";
+import { linkIn } from "@/i18n/langs";
+import { decimal } from "@/i18n/numbers";
+import { lines, rich } from "@/i18n/rich";
 import s from "./MorphStory.module.css";
 import { blendModels, blendViews } from "./storyBlend";
-import { BEDSIDE_DISPLAY, ROUND_DIAL, SQUARE_SWITCH, WIDE_DISPLAY } from "./storyModels";
+import { WIDE_DISPLAY } from "./storyModels";
 
 // Each scene pairs an interactive Home Assistant dashboard with a device model.
-type ShapeId = "wall" | "tablet" | "mirror" | "kitchen" | "square" | "round" | "bedside";
-const beats = ["vitro", "voice", "alerts", "presence", "timers", "shapes"] as const;
+type ShapeId = "wall" | "tablet" | "mirror" | "kitchen";
+const beats = ["vitro", "voice", "alerts", "presence", "timers", "shards"] as const;
 type Beat = typeof beats[number];
 const tabletIndex = beats.indexOf("timers");
 type AssistPhase = "listening" | "thinking" | "speaking";
@@ -22,7 +26,6 @@ const nextAssistPhase = (p: AssistPhase): AssistPhase => (p === "listening" ? "t
 
 const DESKTOP_W: Record<ShapeId, number> = {
   wall: 500, tablet: 446, mirror: 144, kitchen: 440,
-  square: 244, round: 238, bedside: 356,
 };
 
 /* the phone layout's bodies: px wide, before they shrink to fit a narrow screen */
@@ -31,9 +34,6 @@ const MOBILE_W: Record<ShapeId, number> = {
   tablet: 330,
   mirror: 105,
   kitchen: 336,
-  square: 220,
-  round: 220,
-  bedside: 316,
 };
 
 
@@ -209,6 +209,9 @@ export function MorphStory({
   frames: { s1: FrameDesign; mirror: FrameDesign; tablet: FrameDesign };
   blueprints: readonly string[];
 }) {
+  const t = useT();
+  const lang = useLang();
+  const at = (href: string) => linkIn(lang, href);
   const chapters = useRef<HTMLDivElement>(null);
   const assistRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<HTMLDivElement>(null);
@@ -218,7 +221,9 @@ export function MorphStory({
   const [reducedMotion, setReducedMotion] = useState(false);
   const [assistInView, setAssistInView] = useState(false);
   const [timerInView, setTimerInView] = useState(false);
-  const [futureShape, setFutureShape] = useState<"square" | "round" | "bedside">("square");
+  // the two official shards on the panel: Photos while it's idle, then a call on Intercom
+  const [call, setCall] = useState<"none" | "ringing" | "answered">("none");
+  const photosRef = useRef<HTMLButtonElement>(null);
   // the window's width, for the phone layout's models
   const [vw, setVw] = useState(390);
 
@@ -296,14 +301,11 @@ export function MorphStory({
   }, [compact, mounted]);
 
   const models = useMemo<Record<ShapeId, StoryModel>>(() => ({
-    wall: { id: "s1", label: `${frames.s1.name} on a wall, running Glassworks`, model: frames.s1.model, aspect: 2, view: { rx: 6, ry: -16 } },
-    kitchen: { id: "wide", label: "A wide display on a speaker base, running Glassworks (an illustration)", model: WIDE_DISPLAY, aspect: 1.8, view: { rx: 9, ry: 18 } },
-    mirror: { id: "mirror", label: `${frames.mirror.name} on its stand, running Glassworks`, model: frames.mirror.model, aspect: 0.45, view: { rx: 3, ry: 16 } },
-    tablet: { id: "tablet", label: `${frames.tablet.name} on its speaker dock, running Glassworks`, model: frames.tablet.model, aspect: 1.6, view: { rx: 9, ry: -18 } },
-    square: { id: "square", label: "A square 4-inch wall switch, running Glassworks (an illustration)", model: SQUARE_SWITCH, aspect: 1, view: { rx: 5, ry: -12 } },
-    round: { id: "round", label: "A round wall dial, running Glassworks (an illustration)", model: ROUND_DIAL, aspect: 1, view: { rx: 5, ry: -12 } },
-    bedside: { id: "bedside", label: "A bedside display, running Glassworks (an illustration)", model: BEDSIDE_DISPLAY, aspect: 1.8, view: { rx: 9, ry: -14 } },
-  }), [frames]);
+    wall: { id: "s1", label: t("story.model.wall", { name: frames.s1.name }), model: frames.s1.model, aspect: 2, view: { rx: 6, ry: -16 } },
+    kitchen: { id: "wide", label: t("story.model.wide"), model: WIDE_DISPLAY, aspect: 1.8, view: { rx: 9, ry: 18 } },
+    mirror: { id: "mirror", label: t("story.model.mirror", { name: frames.mirror.name }), model: frames.mirror.model, aspect: 0.45, view: { rx: 3, ry: 16 } },
+    tablet: { id: "tablet", label: t("story.model.tablet", { name: frames.tablet.name }), model: frames.tablet.model, aspect: 1.6, view: { rx: 9, ry: -18 } },
+  }), [frames, t]);
 
   const assistVisible = assistInView && (compact || beats[active] === "voice");
   const [assistShown, setAssistShown] = useState(assistVisible);
@@ -351,14 +353,10 @@ export function MorphStory({
     isInert = false,
     idScope = "d",
   ) => {
-    const isRound = shape === "round";
-    const isSolo = shape === "square" || shape === "round";
     return (
       <div
         className={`${s.haRoot} ${collapsed ? s.haRootCollapsed : ""}`}
         data-shape={shape}
-        data-solo={isSolo || undefined}
-        data-round={isRound || undefined}
         data-sendspin={highlightSendspin || undefined}
         inert={isInert || undefined}
       >
@@ -370,15 +368,15 @@ export function MorphStory({
           </span>
           <span className={s.haBadge}>
             <span className={`${s.haBadgeDot} ${activeLightsCount > 0 ? s.dotAmber : s.dotMuted}`} aria-hidden="true" />
-            {activeLightsCount} {activeLightsCount === 1 ? "light" : "lights"}
+            {t("story.ha.lights", { count: activeLightsCount })}
           </span>
           <span className={s.haBadge}>
             <span className={`${s.haBadgeDot} ${doorLocked ? s.dotGreen : s.dotOrange}`} aria-hidden="true" />
-            {doorLocked ? "Locked" : "Unlocked"}
+            {doorLocked ? t("story.ha.locked") : t("story.ha.unlocked")}
           </span>
           <span className={`${s.haBadge} ${s.haBadgeExtra}`}>
             <span className={`${s.haBadgeDot} ${s.dotBlue}`} aria-hidden="true" />
-            {highlightSendspin ? "Sendspin" : "Armed"}
+            {highlightSendspin ? "Sendspin" : t("story.ha.armed")}
           </span>
         </div>
 
@@ -388,7 +386,7 @@ export function MorphStory({
           <div className={`${s.haCard} ${s.haWeatherCard}`}>
             <div className={s.haWeatherLeft}>
               <span className={s.haClock}>19:40</span>
-              <span className={s.haWeatherCond}>71°F · Clear</span>
+              <span className={s.haWeatherCond}>71°F · {t("story.ha.clear")}</span>
             </div>
             <div className={s.haWeatherRight}>
               <span className={s.haSunIcon} aria-hidden="true">
@@ -407,9 +405,9 @@ export function MorphStory({
           {/* Authentic HA Thermostat / Climate Dial Card */}
           <div className={`${s.haCard} ${s.haClimateCard}`}>
             <div className={s.haClimateHead}>
-              <span className={s.haCardTitle}>Living Room</span>
+              <span className={s.haCardTitle}>{t("story.ha.living")}</span>
               <span className={`${s.haModePill} ${haHeating ? s.haModeHeat : s.haModeCool}`}>
-                {haHeating ? "Heating" : "Cooling"}
+                {haHeating ? t("story.ha.heating") : t("story.ha.cooling")}
               </span>
             </div>
 
@@ -434,7 +432,7 @@ export function MorphStory({
               </svg>
               <div className={s.haDialCenter}>
                 <span className={s.haDialTemp}>{temp}°</span>
-                <span className={s.haDialSub}>69° inside</span>
+                <span className={s.haDialSub}>{t("story.ha.inside", { temp: "69°" })}</span>
               </div>
             </div>
 
@@ -443,18 +441,18 @@ export function MorphStory({
                 type="button"
                 className={s.haStepBtn}
                 data-story-ctl="temp-down"
-                onClick={() => setTemp((t) => Math.max(60, t - 1))}
-                aria-label="Decrease target temperature"
+                onClick={() => { setTemp((deg) => Math.max(60, deg - 1)); }}
+                aria-label={t("story.ha.down")}
               >
                 −
               </button>
-              <span className={s.haDialTarget}>Target</span>
+              <span className={s.haDialTarget}>{t("story.ha.target")}</span>
               <button
                 type="button"
                 className={s.haStepBtn}
                 data-story-ctl="temp-up"
-                onClick={() => setTemp((t) => Math.min(80, t + 1))}
-                aria-label="Increase target temperature"
+                onClick={() => { setTemp((deg) => Math.min(80, deg + 1)); }}
+                aria-label={t("story.ha.up")}
               >
                 +
               </button>
@@ -475,8 +473,8 @@ export function MorphStory({
                 </svg>
               </span>
               <span className={s.haTileMeta}>
-                <b>Kitchen</b>
-                <small>{kitchenOn ? "80%" : "Off"}</small>
+                <b>{t("story.ha.kitchen")}</b>
+                <small>{kitchenOn ? "80%" : t("story.ha.off")}</small>
               </span>
             </div>
             <span className={s.haSlider} aria-hidden="true">
@@ -498,8 +496,8 @@ export function MorphStory({
                 </svg>
               </span>
               <span className={s.haTileMeta}>
-                <b>Living Room</b>
-                <small>{livingOn ? "55%" : "Off"}</small>
+                <b>{t("story.ha.living")}</b>
+                <small>{livingOn ? "55%" : t("story.ha.off")}</small>
               </span>
             </div>
             <span className={s.haSlider} aria-hidden="true">
@@ -522,8 +520,8 @@ export function MorphStory({
                 </svg>
               </span>
               <span className={s.haTileMeta}>
-                <b>Front Door</b>
-                <small>{doorLocked ? "Locked" : "Unlocked"}</small>
+                <b>{t("story.ha.door")}</b>
+                <small>{doorLocked ? t("story.ha.locked") : t("story.ha.unlocked")}</small>
               </span>
             </div>
           </button>
@@ -541,7 +539,7 @@ export function MorphStory({
               </span>
               <span className={s.haTileMeta}>
                 <b>Sendspin</b>
-                <small>{sendspinOn ? "Playing · 3 rooms" : "Paused"}</small>
+                <small>{sendspinOn ? t("story.ha.playing") : t("story.ha.paused")}</small>
               </span>
             </div>
           </button>
@@ -549,8 +547,8 @@ export function MorphStory({
           {/* HA Energy Sparkline Card */}
           <div className={`${s.haCard} ${s.haSparkCard}`}>
             <div className={s.haSparkHead}>
-              <span className={s.haSparkLabel}>Home Power</span>
-              <b className={s.haSparkVal}>1.4 kW</b>
+              <span className={s.haSparkLabel}>{t("story.ha.power")}</span>
+              <b className={s.haSparkVal}>{decimal(lang, "1.4 kW")}</b>
             </div>
             <svg viewBox="0 0 180 42" className={s.haSparkSvg} preserveAspectRatio="none" aria-hidden="true">
               <defs>
@@ -587,9 +585,9 @@ export function MorphStory({
             <div className={s.haCamOverlay}>
               <span className={s.haCamBadge}>
                 <span className={s.liveDot} />
-                Front Porch
+                {t("story.ha.porch")}
               </span>
-              <span className={s.haCamFps}>Live</span>
+              <span className={s.haCamFps}>{t("story.ha.live")}</span>
             </div>
           </div>
         </div>
@@ -600,7 +598,7 @@ export function MorphStory({
   /* A beat's device as its 3D model (frame.json's, or storyModels.ts), with the live screen on it */
   const renderModel = (sm: StoryModel, id: string, shape: ShapeId, content: React.ReactNode, face?: React.ReactNode) => (
     <DeviceModel key={sm.id} id={id} model={sm.model} label={sm.label} aspect={sm.aspect} view={sm.view} face={face}>
-      <div className={s.modelScreen} data-round={shape === "round" || undefined} data-mirror={shape === "mirror" || undefined}>
+      <div className={s.modelScreen} data-mirror={shape === "mirror" || undefined}>
         {content}
       </div>
     </DeviceModel>
@@ -635,10 +633,10 @@ export function MorphStory({
     // what the caption says, for a screen reader: a button's own text is not read, so it is announced here
     const said =
       assistPhase === "listening"
-        ? "Assist is listening: How can I help?"
+        ? t("story.voice.said.listening")
         : assistPhase === "thinking"
-          ? "Assist is thinking: “Set a 5-minute pasta timer”"
-          : "Assist says: Timer started for 5 minutes.";
+          ? t("story.voice.said.thinking")
+          : t("story.voice.said.speaking");
     return (
       <>
         <div
@@ -652,7 +650,7 @@ export function MorphStory({
           onClick={nextPhase}
           role="button"
           tabIndex={0}
-          aria-label="Glassworks Assist: tap to move to the next step"
+          aria-label={t("story.voice.label")}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
@@ -685,20 +683,20 @@ export function MorphStory({
           <div className={s.sparkCaption} aria-hidden="true">
             {assistPhase === "listening" && (
               <>
-                <span className={`${s.sparkLabel} ${s.sparkLabelLit}`}>Listening</span>
-                <p className={`${s.sparkMain} ${s.sparkMuted}`}>How can I help?</p>
+                <span className={`${s.sparkLabel} ${s.sparkLabelLit}`}>{t("story.voice.listening")}</span>
+                <p className={`${s.sparkMain} ${s.sparkMuted}`}>{t("story.voice.help")}</p>
               </>
             )}
             {assistPhase === "thinking" && (
               <>
-                <span className={`${s.sparkLabel} ${s.sparkFaint}`}>Thinking</span>
-                <p className={s.sparkMain}>“Set a 5-minute pasta timer”</p>
+                <span className={`${s.sparkLabel} ${s.sparkFaint}`}>{t("story.voice.thinking")}</span>
+                <p className={s.sparkMain}>{t("story.voice.heard")}</p>
               </>
             )}
             {assistPhase === "speaking" && (
               <>
-                <span className={s.sparkHeard}>“Set a 5-minute pasta timer”</span>
-                <p className={s.sparkMain}>Timer started for 5 minutes.</p>
+                <span className={s.sparkHeard}>{t("story.voice.heard")}</span>
+                <p className={s.sparkMain}>{t("story.voice.reply")}</p>
               </>
             )}
           </div>
@@ -725,20 +723,20 @@ export function MorphStory({
             }}
           >
             <div className={s.gwNotifHead}>
-              <span className={s.gwNotifLabel}>Important · Just now</span>
+              <span className={s.gwNotifLabel}>{t("story.notif.head")}</span>
               <button
                 type="button"
                 className={s.gwNotifClose}
                 data-story-ctl="notif-close"
                 onClick={(e) => showNotif(false, e)}
-                aria-label="Close notification"
+                aria-label={t("story.notif.close")}
               >
                 ×
               </button>
             </div>
-            <div className={s.gwNotifTitle}>Front Door</div>
+            <div className={s.gwNotifTitle}>{t("story.ha.door")}</div>
             <div className={s.gwNotifBody}>
-              {doorLocked ? "Person detected at the porch" : "Front door unlocked"}
+              {doorLocked ? t("story.notif.person") : t("story.notif.unlocked")}
             </div>
             <div className={s.gwNotifPic} aria-hidden="true">
               <svg viewBox="0 0 220 82" className={s.gwNotifPicSvg} preserveAspectRatio="xMidYMid slice">
@@ -756,7 +754,7 @@ export function MorphStory({
                 data-story-ctl="notif-lock"
                 onClick={() => setDoorLocked((l) => !l)}
               >
-                {doorLocked ? "Unlock" : "Lock"}
+                {doorLocked ? t("story.notif.unlock") : t("story.notif.lock")}
               </button>
               <button
                 type="button"
@@ -764,7 +762,7 @@ export function MorphStory({
                 data-story-ctl="notif-dismiss"
                 onClick={(e) => showNotif(false, e)}
               >
-                Dismiss
+                {t("story.notif.dismiss")}
               </button>
             </div>
             <div className={s.gwTimeLeftTrack} aria-hidden="true">
@@ -779,8 +777,8 @@ export function MorphStory({
             style={{ pointerEvents: "auto" }}
             onClick={(e) => showNotif(true, e)}
           >
-            <b>1 notification</b>
-            <span> · Show</span>
+            <b>{t("story.notif.count")}</b>
+            <span> · {t("story.notif.show")}</span>
           </button>
         )}
       </div>
@@ -795,12 +793,12 @@ export function MorphStory({
         className={s.presenceLayer}
         onClick={toggleMirrorPresence}
         aria-pressed={active}
-        aria-label={active ? "Presence detected. Show the full dashboard" : "Room clear. Simulate someone approaching the mirror"}
+        aria-label={active ? t("story.mirror.on") : t("story.mirror.off")}
       >
         <span className={`${s.mirrorReflectGlass} ${active ? s.mirrorReflectGlassOn : ""}`} aria-hidden="true" />
         <span className={`${s.presenceChip} ${active ? s.presenceChipDetected : ""}`}>
           <span className={`${s.presenceDot} ${active ? s.presenceDotLit : ""}`} />
-          {active ? "Nearby" : "Room clear"}
+          {active ? t("story.mirror.near") : t("story.mirror.clear")}
         </span>
         <span className={`${s.mirrorSidePill} ${active ? s.mirrorSidePillOn : ""}`} aria-hidden="true">
           <span className={s.sidePillTime}>19:40</span>
@@ -847,7 +845,7 @@ export function MorphStory({
             pointerEvents: "auto",
           }}
           onClick={() => setTimerPaused((v) => !v)}
-          aria-label={`Pasta timer ${formatTimer(timerSec)}, ${timerPaused ? "paused, tap to resume" : "running, tap to pause"}`}
+          aria-label={timerPaused ? t("story.timer.paused", { time: formatTimer(timerSec) }) : t("story.timer.running", { time: formatTimer(timerSec) })}
         >
           <span className={s.ringWrap}>
             <span className={s.ringHalo} aria-hidden="true" />
@@ -874,14 +872,58 @@ export function MorphStory({
               <span className={s.ringDigits}>{formatTimer(timerSec)}</span>
             </span>
           </span>
-          <span className={s.ringTag}>Pasta</span>
+          <span className={s.ringTag}>{t("story.timer.name")}</span>
         </button>
       </div>
     );
   };
 
+  /* Photos and Intercom, the official shards: a tap on the idle clock has the kitchen call. */
+  const renderShards = () => {
+    const end = () => {
+      setCall("none");
+      photosRef.current?.focus();
+    };
+    return (
+      <div className={s.photos}>
+        <button
+          ref={photosRef}
+          type="button"
+          className={s.photosScreen}
+          data-story-ctl="shards-photos"
+          onClick={() => { setCall((now) => (now === "none" ? "ringing" : now)); }}
+          aria-disabled={call !== "none"}
+          aria-label={t("story.shards.tap")}
+        >
+          <span aria-hidden="true">
+            <b>19:30</b>
+            {t("shards.scene.date")}
+          </span>
+        </button>
+        <div role="status">
+          {call !== "none" && (
+            <div className={s.callCard}>
+              <small>{call === "ringing" ? t("shards.scene.incoming") : t("story.shards.inCall")}</small>
+              <b>{t("shards.scene.caller")}</b>
+              <div className={s.gwNotifActions}>
+                {call === "ringing" && (
+                  <button type="button" className={`${s.gwPillBtn} ${s.gwPillBtnOk}`} data-story-ctl="shards-answer" onClick={() => { setCall("answered"); }}>
+                    {t("shards.scene.answer")}
+                  </button>
+                )}
+                <button type="button" className={s.gwPillBtn} data-story-ctl="shards-end" onClick={end}>
+                  {call === "ringing" ? t("shards.scene.decline") : t("story.shards.hangUp")}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const shapes: Record<Beat, ShapeId> = {
-    vitro: "wall", voice: "kitchen", alerts: "wall", presence: "mirror", timers: "tablet", shapes: futureShape,
+    vitro: "wall", voice: "kitchen", alerts: "wall", presence: "mirror", timers: "tablet", shards: "wall",
   };
   const renderDemo = (beat: Beat) => {
     const shape = shapes[beat];
@@ -891,7 +933,7 @@ export function MorphStory({
     const covered = beat === "presence" || beat === "voice" || beat === "vitro" || (beat === "alerts" && !notifDismissed);
     const content = (
       <div className={s.screenInner} data-dimmed={isTablet && tabletLifted || undefined}>
-        {(!compact || beat !== "vitro") && renderLiveLovelace(
+        {(!compact || beat !== "vitro") && beat !== "shards" && renderLiveLovelace(
           shape, isTablet, collapsed, covered, beat,
         )}
         {beat === "vitro" && <VitroDemo benchmark={benchmark} />}
@@ -899,6 +941,7 @@ export function MorphStory({
         {beat === "alerts" && renderRealNotificationOverlay()}
         {beat === "presence" && renderMirrorPresenceOverlay()}
         {isTablet && renderRealTimerOverlay()}
+        {beat === "shards" && renderShards()}
       </div>
     );
     if (!compact) {
@@ -911,7 +954,7 @@ export function MorphStory({
           lifted={tabletLifted}
           face={shape === "mirror" ? renderMirrorSensor(sm.model) : undefined}
         >
-          <div className={s.modelScreen} data-round={shape === "round" || undefined} data-mirror={shape === "mirror" || undefined}>
+          <div className={s.modelScreen} data-mirror={shape === "mirror" || undefined}>
             {content}
           </div>
         </TouringDevice>
@@ -936,8 +979,8 @@ export function MorphStory({
 
   const installChoices = (
     <div className={s.ctas}>
-      <a href={androidDownload} className={s.install}><DownloadGlyph /> Get the Android app</a>
-      <Link href="#devices" className={s.quietLink}>Find a panel or mirror ↓</Link>
+      <a href={androidDownload} className={s.install}><DownloadGlyph /> {t("story.get")}</a>
+      <Link href="#devices" className={s.quietLink}>{t("story.find")}</Link>
     </div>
   );
 
@@ -946,79 +989,79 @@ export function MorphStory({
       <>
         <span className={`${s.eyebrow} ${s.vitroMark}`}>
           <Image src="/brand/vitro.svg" width={26} height={26} alt="" />
-          Vitro in Labs · Experimental
+          Vitro · {t("story.beta")}
         </span>
-        <h2 className={s.h2}>Your dashboard, drawn natively.</h2>
+        <h2 className={s.h2}>{t("story.vitro.title")}</h2>
         <p className={s.lede}>
-          Keep editing in Home Assistant. Vitro draws supported cards directly on Android and opens other cards in a browser view.
-          Enable it in <strong>Settings → Labs → Vitro renderer</strong>.
+          {rich(t, "story.vitro.lede", { settings: <strong>{t("story.vitro.settings")}</strong> })}
         </p>
         <div className={s.benchmark}>
-          <span><b>{benchmark.speedup}</b> faster to load</span>
+          <span>{rich(t, "story.vitro.load", { factor: <b>{benchmark.speedup}</b> })}</span>
           {/* Published on-screen comparison from /vitro, distinct from Clarity’s page redraw rate. */}
-          <span><b>2.5×</b> smoother scrolling</span>
-          <span><b>{benchmark.memorySaved}%</b> less idle memory</span>
-          <small>Measured with 120 cards and 4 live camera feeds on the <span className={s.frameName}>{benchmark.frame}</span>.</small>
+          <span>{rich(t, "story.vitro.scroll", { factor: <b>{decimal(lang, "2.5×")}</b> })}</span>
+          <span>{rich(t, "story.vitro.memory", { factor: <b>{benchmark.memorySaved}%</b> })}</span>
+          <small>{rich(t, "story.vitro.measured", { frame: <span className={s.frameName}>{benchmark.frame}</span> })}</small>
         </div>
         <div className={s.ctas}>
-          <Link href="/vitro#vitro-check" className={s.check}>Check your dashboard →</Link>
-          <Link href="/blog/vitro" className={s.quietLink}>Read the test →</Link>
+          <Link href={at("/vitro#vitro-check")} className={s.check}>{t("story.vitro.check")}</Link>
+          <Link href="/blog/vitro" className={s.quietLink}>{t("story.vitro.test")}</Link>
         </div>
       </>
     ),
     voice: <>
-      <span className={s.eyebrow}>Local voice control</span>
-      <h2 className={s.h2}>Set a timer with your hands full.</h2>
+      <span className={s.eyebrow}>{t("story.voice.eyebrow")}</span>
+      <h2 className={s.h2}>{t("story.voice.title")}</h2>
       <p className={s.lede}>
-        With a microphone and speaker, your tablet can answer through Home Assistant Assist. Tap through the demo to see how it works.
+        {t("story.voice.lede")}
       </p>
       <div className={s.ctas}>
-        <Link href="/panes/assist" className={s.quietLink}>
-          Set up voice control →
+        <Link href={at("/panes/assist")} className={s.quietLink}>
+          {t("story.voice.setup")}
         </Link>
       </div>
     </>,
     alerts: <>
-      <span className={s.eyebrow}>Notifications</span>
-      <h2 className={s.h2}>See who’s at the door.</h2>
+      <span className={s.eyebrow}>{t("story.notif.eyebrow")}</span>
+      <h2 className={s.h2}>{t("story.notif.title")}</h2>
       <p className={s.lede}>
-        When someone rings, a snapshot appears over your dashboard. Add an Unlock button to let them in without leaving the screen.
+        {t("story.notif.lede")}
       </p>
       <div className={s.ctas}>
         <Link href="/docs/notifications" className={s.quietLink}>
-          Notification docs →
+          {t("story.notif.docs")}
         </Link>
         {blueprints.includes("panes/notifications/blueprints/doorbell-panels.yaml") && (
-          <Link href="/blueprints#bp-notifications" className={s.quietLink}>Doorbell blueprint →</Link>
+          <Link href="/blueprints#bp-notifications" className={s.quietLink}>{t("story.notif.blueprint")}</Link>
         )}
       </div>
     </>,
     presence: <>
-      <span className={s.eyebrow}>Presence detection</span>
-      <h2 className={s.h2}>Make room for your reflection.</h2>
+      <span className={s.eyebrow}>{t("story.mirror.eyebrow")}</span>
+      <h2 className={s.h2}>{t("story.mirror.title")}</h2>
       <p className={s.lede}>
-        As you approach, the mirror can tuck your dashboard out of the way. Tap the mirror to try it.
+        {t("story.mirror.lede")}
       </p>
       <div className={s.ctas}>
-        <Link href="/blueprints#recipe-two-way-mirror-presence" className={s.quietLink}>Mirror dashboard prompt →</Link>
+        <Link href="/blueprints#recipe-two-way-mirror-presence" className={s.quietLink}>{t("story.mirror.prompt")}</Link>
       </div>
     </>,
     timers: <>
-      <span className={s.eyebrow}>Two-way control · ESPHome</span>
-      <h2 className={s.h2}>Pick up your tablet. Watch it dim.</h2>
+      <span className={s.eyebrow}>{t("story.dock.eyebrow")}</span>
+      <h2 className={s.h2}>{t("story.dock.title")}</h2>
       <p className={s.lede}>
-        With a compatible dock, Home Assistant knows when you pick up your tablet. Try “Lift it off” to see an example automation dim the screen.
+        {t("story.dock.lede")}
       </p>
       <div className={s.ctas}>
-        <Link href="/docs/esphome#docked" className={s.quietLink}>Explore the sensors →</Link>
+        <Link href="/docs/esphome#docked" className={s.quietLink}>{t("story.dock.sensors")}</Link>
       </div>
     </>,
-    shapes: <>
-      <span className={s.eyebrow}>Concept displays</span>
-      <h2 className={s.h2}>One dashboard, any shape</h2>
-      <p className={s.lede}>
-        Try a concept display or <Link href="/developers">build support for your own hardware</Link>.
-      </p>
+    shards: <>
+      <span className={s.eyebrow}>Shards · {t("story.beta")}</span>
+      <h2 className={s.h2}>{t("story.shards.title")}</h2>
+      <p className={s.lede}>{t("story.shards.lede")}</p>
+      <div className={s.ctas}>
+        <Link href={at("/shards")} className={s.quietLink}>{t("story.shards.link")}</Link>
+      </div>
       {installChoices}
     </>,
   };
@@ -1033,14 +1076,14 @@ export function MorphStory({
         <div className={s.counter}>
           <div className={s.intro}>
             <a href={links.s1} className={s.release}>
-              <GitHubGlyph /> Free &amp; open source
+              <GitHubGlyph /> {t("story.free")}
             </a>
-            <h1 id="home-title" className={s.h1}>Your home,<br />on your tablet.</h1>
+            <h1 id="home-title" className={s.h1}>{lines(t("story.title"))}</h1>
             <p className={s.lede}>
-              Turn the Android tablet you already own into a full-screen Home Assistant dashboard with voice control, music, and live alerts.
+              {t("story.lede")}
             </p>
             {installChoices}
-            <p className={s.compat}>Works on Android 6 and up without root.</p>
+            <p className={s.compat}>{t("story.compat")}</p>
           </div>
           <div className={s.heroDevice} inert={!mounted}>
             <div className={s.tablet} data-still>
@@ -1050,7 +1093,7 @@ export function MorphStory({
             </div>
             <button type="button" className={s.tryLight} onClick={() => { setKitchenOn((on) => !on); }} aria-pressed={kitchenOn}>
               <span aria-hidden="true" />
-              Turn {kitchenOn ? "off" : "on"} the kitchen lights
+              {kitchenOn ? t("story.lights.off") : t("story.lights.on")}
             </button>
           </div>
         </div>
@@ -1058,15 +1101,15 @@ export function MorphStory({
       <div className={s.benefits}>
         <Link href="#vitro">
           <Image src="/brand/vitro.svg" alt="" width={32} height={32} />
-          <div><b>Meet Vitro</b><span>Your dashboard, native to Android.</span></div>
+          <div><b>{t("story.benefit.vitro")}</b><span>{t("story.benefit.vitro.sub")}</span></div>
         </Link>
-        <Link href="/panes/camera">
+        <Link href={at("/panes/camera")}>
           <SensorGlyph />
-          <div><b>Wake on approach</b><span>Use the tablet’s camera to detect motion.</span></div>
+          <div><b>{t("story.benefit.wake")}</b><span>{t("story.benefit.wake.sub")}</span></div>
         </Link>
         <Link href="/docs/esphome">
           <RadioGlyph />
-          <div><b>Local by design</b><span>No cloud or custom integration required.</span></div>
+          <div><b>{t("story.benefit.local")}</b><span>{t("story.benefit.local.sub")}</span></div>
         </Link>
       </div>
     </>
@@ -1076,27 +1119,12 @@ export function MorphStory({
     if (beat === "timers") return (
       <div className={compact ? s.compactRays : s.wireRays}>
         <div className={s.rayText}>
-          <small>Example Home Assistant automation</small>
-          <b aria-live="polite">Docked {tabletLifted ? "Off" : "On"} → Brightness {tabletLifted ? "40%" : "100%"}</b>
+          <small>{t("story.dock.example")}</small>
+          <b aria-live="polite">{tabletLifted ? t("story.dock.off") : t("story.dock.on")}</b>
         </div>
         <button type="button" className={s.dockToggle} aria-pressed={tabletLifted} onClick={() => { setTabletLifted(!tabletLifted); }}>
-          {tabletLifted ? "Put it back" : "Lift it off"}
+          {tabletLifted ? t("story.dock.back") : t("story.dock.lift")}
         </button>
-      </div>
-    );
-    if (beat === "shapes") return (
-      <div className={compact ? s.compactGhosts : s.ghostLayer}>
-        {(["round", "bedside"] as const).map((shape) => (
-          <button
-            key={shape}
-            type="button"
-            className={`${compact ? s.compactGhostBtn : s.ghost} ${futureShape === shape ? s.ghostActive : ""}`}
-            onClick={() => { setFutureShape(futureShape === shape ? "square" : shape); }}
-            aria-pressed={futureShape === shape}
-          >
-            <span>{futureShape === shape ? 'Square 4"' : shape === "round" ? "Round dial" : "Bedside display"}</span>
-          </button>
-        ))}
       </div>
     );
   };
@@ -1138,7 +1166,7 @@ export function MorphStory({
   return (
     <>
       {hero}
-      <section className={s.story} aria-label="Glassworks features">
+      <section className={s.story} aria-label={t("story.label")}>
         <div ref={chapters} className={s.chapters}>{tour}</div>
       </section>
     </>

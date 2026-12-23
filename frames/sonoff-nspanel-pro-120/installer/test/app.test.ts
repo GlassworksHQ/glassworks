@@ -44,10 +44,19 @@ it('fails closed when a shell check fails', async () => {
   await expect(checkAndroid(shell(...stock))).rejects.toThrow(/verify/);
 });
 
-it.each(['.MainActivity', 'com.eWeLinkControlPanel.MainActivity'])('recognizes stock HOME (%s) and a foreign owner', async (activity) => {
+it.each([
+  '.MainActivity',
+  'com.eWeLinkControlPanel.MainActivity',
+  'com.coolkit.nspanelpro.ui.activity.MainActivity',
+])('recognizes stock HOME (%s) and a foreign owner', async (activity) => {
   const panel = shell(...stock, '', `com.eWeLinkControlPanel/${activity}`,
     `${policy}\r\n  Device Owner:\r\n    admin=ComponentInfo{example.app/.Admin}`);
   expect(await checkAndroid(panel)).toEqual({ installed: false, home: 'stock', deviceOwner: 'other' });
+});
+
+it.each(['', '..', '.Main;id', 'a/b'])('rejects malformed stock HOME component (%s)', async (activity) => {
+  const panel = shell(...stock, '', `com.eWeLinkControlPanel/${activity}`, policy);
+  expect((await checkAndroid(panel)).home).toBe('other');
 });
 
 it('distinguishes an active admin from device owner and refuses to infer an unknown owner', async () => {

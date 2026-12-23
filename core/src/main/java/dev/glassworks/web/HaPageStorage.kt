@@ -55,9 +55,20 @@ class HaPageStorage(private val prefs: SharedPreferences) {
         return copy.optJSONObject("items")
     }
 
+    /**
+     * Hands [save] what an earlier version kept here for [url]'s origin's item [key], once: a choice made on Vitro's energy
+     * cards, which has preferences of its own now (EnergyChoices). It's removed here only once [save] says it's on disk there
+     * (or is no use), so a crash in between loses nothing. Nothing of ours is kept in here.
+     */
+    fun moveKept(url: String, key: String, save: (String) -> Boolean) {
+        val name = "$KEY_KEPT${OAuth.origin(url) ?: return}/$key"
+        if (save(prefs.getString(name, null) ?: return)) prefs.edit().remove(name).apply()
+    }
+
     companion object {
         private const val PREFS = "ha_page_storage"
         private const val KEY_COPY = "copy"
+        private const val KEY_KEPT = "kept:"
 
         /** One writer for every report, so copies are kept in the order the page sent them. */
         private val writes = java.util.concurrent.Executors.newSingleThreadExecutor { r ->

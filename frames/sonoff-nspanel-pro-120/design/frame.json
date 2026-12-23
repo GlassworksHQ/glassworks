@@ -3,7 +3,7 @@
   "kind": "full",
   "name": "SONOFF NSPanel Pro 120",
   "brand": "SONOFF",
-  "status": "alpha",
+  "status": "beta",
   "kiln": "/sonoff-nspanel-pro-120",
   "summary": "A 4.7-inch portrait wall panel with a built-in Zigbee radio, on Android 8.1 with an unsigned boot chain.",
   "tagline": "RK3326-S 4.7-inch Zigbee wall panel.",
@@ -45,6 +45,8 @@
   },
   "boot": {
     "androidApi": 27,
+    "fps": 15,
+    "scaleFloor": 1.5,
     "splash": "rockchip-rsce-rgb8"
   },
   "app": {
@@ -85,7 +87,7 @@
   "abis": ["arm64-v8a"],
   "engines": [
     { "id": "web", "default": true },
-    { "id": "vitro", "maturity": "labs", "published": false }
+    { "id": "vitro", "maturity": "beta", "published": false }
   ],
   "specs": [
     {
@@ -125,7 +127,7 @@
   "panes": {
     "radio": {
       "support": "alpha",
-      "note": "EFR32MG21 EZSP v8 (EmberZNet 6.10.1-216) on /dev/ttyS5 (115200 8N1, XON/XOFF). Offers Off (SONOFF's stock Zigbee stack stays untouched) and Zigbee coordinator (TCP) for ZHA behind the radio firewall, with an automatic read-only backup of SONOFF's Zigbee network before opening beyond loopback."
+      "note": "One EFR32MG21 on /dev/ttyS5. Off and Zigbee coordinator over TCP on 3.x and 4.x. The signed frame bundle on 4.5.3 adds experimental Zigbee repeater, Thread border router and Thread repeater roles. One protocol at a time. Firmware round trips verified, integrated roles awaiting panel tests."
     },
     "relay": {
       "support": "no",
@@ -133,7 +135,7 @@
     }
   },
   "install": {
-    "how": "Automatic browser install in Chrome or Edge over USB (no command line). Open the case to reach the internal micro-USB port and bridge UBOOT to GND once; Kiln backs up your stock software first, installs Glassworks, and supports one-click Undo. Verified on stock 3.7.0 (alpha)."
+    "how": "Automatic browser install in Chrome or Edge over USB (no command line). Open the case to reach the internal micro-USB port and bridge UBOOT to GND once; Kiln backs up your stock software first, installs Glassworks, and supports one-click Undo. Verified on stock 3.7.0 (beta)."
   },
   "ratings": {
     "difficulty": {
@@ -171,6 +173,6 @@
       "value": "ha"
     }
   },
-  "ratingsNote": "Verified on a real NSPanel Pro 120 running stock 3.7.0 (install, warm Undo, frame agent, Bluetooth proxy, touch, SSH closed, Glassworks_NNNN hotspot overlay). Zigbee coordinator mode is planned as an OTA update. The research and bench log are in research/hardware.md.",
+  "ratingsNote": "Verified on a real NSPanel Pro 120 running stock 3.7.0 (install, warm Undo, frame agent, Bluetooth proxy, touch, SSH closed, Glassworks_NNNN hotspot overlay). Zigbee coordinator mode is in alpha. The research and bench log are in research/hardware.md.",
   "recovery": "recovery.json"
 }

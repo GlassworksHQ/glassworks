@@ -5,8 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.Gravity
-import android.view.KeyEvent
-import android.view.MotionEvent
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -16,7 +15,6 @@ import dev.glassworks.engine.vitro.model.jsTruthy
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import org.json.JSONObject
-import kotlin.math.abs
 
 /** more-info-switch, more-info-input_boolean and more-info-siren share ha-state-control-toggle (20261125.1). */
 internal object MoreInfoTogglePresenter : MoreInfoPresenter {
@@ -50,8 +48,8 @@ private class MoreInfoToggle(private val host: MoreInfoHost, private val entityI
         gravity = Gravity.CENTER_HORIZONTAL
         addView(header, MATCH_PARENT, WRAP_CONTENT)
         MoreInfoFlex.addGap(this)
-        val height = ctx.px((resources.displayMetrics.heightPixels / ctx.dp * 0.45f).coerceIn(200f, 320f))
-        addView(control, ctx.px(130f), height)
+        addView(control, MATCH_PARENT, host.controlHeightPx)
+        host.onResize { control.layoutParams = control.layoutParams.apply { height = host.controlHeightPx } }
         more?.let { addView(it, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { topMargin = ctx.px(24f) }) }
         MoreInfoFlex.addGap(this)
     }
@@ -81,7 +79,7 @@ internal class HaStateControlToggle(
     private val entityId: String,
     private val iconOn: String,
     private val iconOff: String,
-) : LinearLayout(host.ctx.context) {
+) : ViewGroup(host.ctx.context) {
     private val ctx = host.ctx
     private val domain = entityId.substringBefore('.')
     // ha-state-control-toggle._callService routes group commands through homeassistant.
@@ -89,66 +87,70 @@ internal class HaStateControlToggle(
     private val toggle = HaControlSwitchView(ctx, iconOn, iconOff)
     private val turnOn = command(true)
     private val turnOff = command(false)
-    private val buttons = LinearLayout(context).apply {
-        orientation = VERTICAL
-        val gap = ctx.px(6f)
-        setPadding(gap, gap, gap, gap)
-        addView(turnOn, LayoutParams(MATCH_PARENT, 0, 1f).apply { bottomMargin = gap })
-        addView(turnOff, LayoutParams(MATCH_PARENT, 0, 1f))
-    }
+    private val track = ctx.px(130f)
+    private val gap = ctx.px(6f)
+    private val cancelSwitchGesture: () -> Unit
 
     init {
-        orientation = VERTICAL
-        addView(toggle, MATCH_PARENT, MATCH_PARENT)
-        addView(buttons, MATCH_PARENT, MATCH_PARENT)
+        addView(toggle)
+        addView(turnOn)
+        addView(turnOff)
         VitroAccess.role(toggle, A11yRole.SWITCH) { ctx.store[entityId]?.state == "on" }
         toggle.onToggle = { on ->
             val state = ctx.store[entityId]
-            if (isShown && !host.isDismissed && state != null && state.state != "unavailable" && !explicit(state)) {
+            if (isShown && !host.isDismissed && state != null && state.state != "unavailable" && !isExplicitToggle(state)) {
                 host.optimisticToggle(entityId, serviceDomain, on)
             }
         }
-        toggle.setOnKeyListener { _, key, event ->
-            if (key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_SPACE) {
-                if (event.action == KeyEvent.ACTION_DOWN) toggle.performClick()
-                return@setOnKeyListener true
-            }
-            if (key != KeyEvent.KEYCODE_DPAD_UP && key != KeyEvent.KEYCODE_DPAD_DOWN) return@setOnKeyListener false
-            val on = key == KeyEvent.KEYCODE_DPAD_UP
-            if (event.action == KeyEvent.ACTION_DOWN && on != (ctx.store[entityId]?.state == "on")) toggle.onToggle?.invoke(on)
-            true
+        installControlSwitchKeys(
+            toggle,
+            vertical = true,
+            reversed = true,
+            arrows = true,
+            isChecked = { ctx.store[entityId]?.state == "on" },
+        ) { on -> toggle.onToggle?.invoke(on) }
+        cancelSwitchGesture = installControlSwitchGestures(
+            toggle,
+            ctx.dp,
+            vertical = true,
+            reversed = true,
+            tapToken = { ctx.store[entityId]?.state == "on" },
+        ) { on ->
+            toggle.onToggle?.invoke(on)
         }
-        gestures()
     }
 
-    // ha-control-switch uses Hammer's vertical Swipe, Tap and Press (on release). A swipe sets a direction even when already there.
-    private fun gestures() {
-        var x = 0f
-        var y = 0f
-        var single = false
-        toggle.setOnTouchListener { view, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    view.parent.requestDisallowInterceptTouchEvent(true)
-                    single = true
-                    x = event.x
-                    y = event.y
-                }
-                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> single = false
-                MotionEvent.ACTION_UP -> {
-                    if (!single) return@setOnTouchListener true
-                    val dx = abs(event.x - x)
-                    val dy = event.y - y
-                    val elapsed = event.eventTime - event.downTime
-                    if (abs(dy) > dx && abs(dy) > 10 * ctx.dp && abs(dy) > 0.3f * elapsed * ctx.dp) {
-                        toggle.onToggle?.invoke(dy < 0)
-                    } else if (dx < 9 * ctx.dp && abs(dy) < 9 * ctx.dp) {
-                        view.performClick()
-                    }
-                }
-            }
-            true
+    // state-control-styles.ts: center the 130px column, then snap its edges and the
+    // flex split independently. Android weights give an odd pixel to the last button.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        fun exact(px: Int) = MeasureSpec.makeMeasureSpec(px.coerceAtLeast(0), MeasureSpec.EXACTLY)
+        if (toggle.visibility == VISIBLE) {
+            toggle.measure(exact(track), exact(measuredHeight))
+        } else {
+            val width = exact(track - 2 * gap)
+            val available = measuredHeight - 3 * gap
+            turnOn.measure(width, exact((available + 1) / 2))
+            turnOff.measure(width, exact(available / 2))
         }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val x = Math.round((width - track) / 2f)
+        if (toggle.visibility == VISIBLE) {
+            toggle.layout(x, 0, x + track, height)
+        } else {
+            val half = (height - 3 * gap) / 2f
+            place(turnOn, x + gap, gap, gap + half / 2)
+            place(turnOff, x + gap, height - gap - turnOff.measuredHeight, height - gap - half / 2)
+        }
+    }
+
+    // Center the SVG in the original flex box, before rounding the button's own bounds.
+    private fun place(button: HaControlButton, x: Int, y: Int, center: Float) {
+        button.layout(x, y, x + button.measuredWidth, y + button.measuredHeight)
+        val icon = button.iconView
+        icon.offsetTopAndBottom(Math.round(center - icon.height / 2f) - y - icon.top)
     }
 
     private fun command(on: Boolean): HaControlButton {
@@ -156,17 +158,19 @@ internal class HaStateControlToggle(
         return HaControlButton(ctx, if (on) iconOn else iconOff, label, 36f, 24f).apply {
             setOnGuardedClick {
                 val state = ctx.store[entityId] ?: return@setOnGuardedClick
-                if (!isShown || host.isDismissed || state.state == "unavailable" || !explicit(state)) return@setOnGuardedClick
+                if (!isShown || host.isDismissed || state.state == "unavailable" || !isExplicitToggle(state)) return@setOnGuardedClick
                 ctx.callService(serviceDomain, if (on) "turn_on" else "turn_off", JSONObject().put("entity_id", entityId), null)
             }
         }
     }
 
     fun bind(state: EntityState?) {
-        val pair = state != null && explicit(state)
+        val pair = state != null && isExplicitToggle(state)
         val enabled = state != null && state.state != "unavailable"
+        if (!enabled || pair) cancelSwitchGesture()
         toggle.visibility = if (pair) GONE else VISIBLE
-        buttons.visibility = if (pair) VISIBLE else GONE
+        turnOn.visibility = if (pair) VISIBLE else GONE
+        turnOff.visibility = turnOn.visibility
         val on = state?.let { HaStateColor.of(ctx, it, "on") } ?: ctx.theme.activeColor(domain)
         val off = state?.let { HaStateColor.of(ctx, it, "off") } ?: disabledColor(ctx)
         toggle.bind(state?.state == "on", on, off, enabled)
@@ -175,6 +179,4 @@ internal class HaStateControlToggle(
         turnOn.setActiveColor(on.takeIf { state?.state == "on" })
         turnOff.setActiveColor(off.takeIf { state?.state == "off" })
     }
-
-    private fun explicit(state: EntityState) = state.state == "unknown" || jsTruthy(state.attributes["assumed_state"])
 }

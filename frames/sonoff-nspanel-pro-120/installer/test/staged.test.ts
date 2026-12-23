@@ -1,8 +1,9 @@
 // Offline handoff check. Neither a matching source file nor the manifest alone proves what Kiln serves.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { sha256Hex } from '@glassworks/kiln-core';
+import { assets } from '../../../../kiln/assets.lock.json';
 
 const staged = process.env.NSPANEL_STAGED_ASSETS;
 const own = join(__dirname, '../../tools/root');
@@ -11,6 +12,15 @@ const inputs = [
   ['ns-rc', own, 'glassworks.rc'],
   ['ns-frame-sh', own, 'glassworks_frame.sh'],
   ['ns-agent-sh', own, 'glassworks_agent.sh'],
+  ['ns-radio-sh', own, 'glassworks_radio.sh'],
+  // built by tools/serial-bridge/build.sh --arch aarch64 (kiln/assets.lock.json pins its URL and SHA-256)
+  ['ns-serial-bridge', join(own, '../serial-bridge/out'), 'glassworks_serial_bridge-aarch64'],
+  ['ns-modes-sh', own, 'glassworks_modes.sh'],
+  ['ns-radio-tool', join(own, '../radio/out'), 'radio-tool'],
+  ['ns-otbr-agent', join(own, '../radio/out'), 'otbr-agent'],
+  ['ns-ot-ctl', join(own, '../radio/out'), 'ot-ctl'],
+  ['ns-rcp', join(own, '../radio/out'), 'rcp.gbl'],
+  ['ns-router', join(own, '../radio/out'), 'router.gbl'],
   ['loader-sh', shared, 'glassworks_loader.sh'],
   ['agent-lib-sh', shared, 'glassworks_agent_lib.sh'],
   ['update-sh', shared, 'glassworks_update.sh'],
@@ -41,5 +51,8 @@ it.runIf(staged).each(inputs)('staged %s matches the manifest and offline test i
   expect(bytes.length).toBe(entry.size);
   const digest = await sha256Hex(bytes);
   expect(digest).toBe(entry.sha256);
-  expect(digest, `Hold the build. Staged ${name} differs from the tested input.`).toBe(await sha256Hex(readFileSync(join(base, file))));
+  // Remote stages need no local SDK or Docker build. Compare against the lock in a clean checkout.
+  const path = join(base, file);
+  const expected = existsSync(path) ? await sha256Hex(readFileSync(path)) : assets.find(a => a.name === name)?.sha256;
+  expect(digest, `Hold the build. Staged ${name} differs from the tested input.`).toBe(expected);
 });

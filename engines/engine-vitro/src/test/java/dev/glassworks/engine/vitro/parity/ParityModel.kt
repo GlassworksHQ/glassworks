@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.device.CardTapStep
+import dev.glassworks.engine.vitro.cards.withEntityVariable
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONArray
@@ -130,8 +132,12 @@ data class ParityFrame(
  * How far a case may drift before it counts. The host harness judges structure only: the card's bounds, its texts'
  * sizes and the texts it shows. How the card looks is the device run's to judge (DeviceParityReportTest), on Android:
  * desktop Chromium against Robolectric can't tell a Vitro bug from how two hosts rasterize.
+ *
+ * [bounds] is 3 CSS px (2 before #3086): the host's references are Chromium's, and a dialog of many lines drifts by
+ * Chromium's per-line rounding, which isn't GeckoView's (Chromium rounds a line's descent to the nearest pixel,
+ * GeckoView rounds it up). The device run judges what a panel draws, with its own limits.
  */
-data class Threshold(val bounds: Double = 2.0, val font: Double = 1.0, val missingText: Int = 0, val extraText: Int = 0) {
+data class Threshold(val bounds: Double = 3.0, val font: Double = 1.0, val missingText: Int = 0, val extraText: Int = 0) {
     companion object {
         fun parse(o: JSONObject?): Threshold {
             val d = Threshold()
@@ -189,13 +195,18 @@ data class ParityCase(
      * fixture server.
      */
     val resources: List<LovelaceResource> = emptyList(),
+    /** `card_tap`: where a finger taps the card once it has drawn, before the picture (tools/vitro-parity/lib/cardtap.mjs). */
+    val cardTap: CardTapStep? = null,
     /** A whole view (`view_config`), for the view layouts: drawn as written, and compared slot by slot and as a page. */
     val viewConfig: JSONObject? = null,
     /**
-     * `more_info`: an entity whose More Info dialog opens over the card's view (#885). The one slot compared is the
-     * dialog's surface (HA's `<dialog>`, Vitro's sheet), and its texts are the dialog's own.
+     * `more_info`: an entity whose More Info dialog opens over the card's view (#885), or over the case's [viewConfig]
+     * when it has no card (an empty view keeps the dashboard out of the 8 px around the dialog, #3056). The one slot
+     * compared is the dialog's surface (HA's `<dialog>`, Vitro's sheet), and its texts are the dialog's own.
      */
     val moreInfo: String? = null,
+    /** A home with an explicit list of loaded integrations, as returned by get_config. */
+    val components: JSONArray? = null,
     /**
      * `more_info_clean_areas` (#1907): the vacuum's dialog opens its clean-areas view ("Cleaning · By area"), and the
      * areas listed (area ids) are picked in that order; an empty list opens it with none picked.
@@ -203,6 +214,25 @@ data class ParityCase(
     val moreInfoCleanAreas: List<String>? = null,
     /** Switch the light group to color mode and wait for its member scrubbers (#1899). */
     val moreInfoLightColor: Boolean = false,
+    /**
+     * `more_info_camera_talk` (#2880): the two-way camera's dialog shows its Talk row in this microphone state (`off`,
+     * `connecting` or `on`, [dev.glassworks.engine.vitro.device.CameraTalkProbe]) on a WebRTC stream, as HA's dialog is
+     * sent `ha-camera-player`'s events. Both sides still play the fake's HLS, and no microphone opens.
+     */
+    val moreInfoCameraTalk: String? = null,
+    /**
+     * A two-way camera's case (its fixture's `camera_capabilities`, #2880), with a Talk step or not: Vitro gets a WebRTC
+     * player that can talk and never plays ([dev.glassworks.engine.vitro.device.CameraTalkProbe]), as a panel with
+     * engine-vitro-webrtc has, so it keeps the dialog as HA's does.
+     */
+    val cameraCanTalk: Boolean = false,
+    /**
+     * `more_info_handoff` (#1908): Vitro hands this More Info to HA's own dialog ([dev.glassworks.engine.vitro.cards.MoreInfoRoute]),
+     * at open or once an answer it waits for comes (a camera's capabilities), so it draws no sheet. The host checks
+     * that it hands off, and a sheet drawn instead fails the case, as the device's HandoffProbe fails it there; the
+     * device run compares HA's dialog in Vitro's frontend tab with GeckoView's.
+     */
+    val moreInfoHandoff: Boolean = false,
     /**
      * `route`: where the strict compat rule sends the case's card ([ParityRoute]): `native` (the default), `island`
      * (a custom card the island draws when its script is a Lovelace resource; without one, the native card is what's
@@ -245,13 +275,44 @@ data class ParityCase(
     val panel: String? = null,
     /**
      * `panel_action` (#1736): a step after the panel's page settles, as a user takes it. `add_target`: the History
-     * panel's sources pane opens its add-target picker. filter_types and filter_integrations open a list.
+     * panel's sources pane opens its add-target picker. Type, Integrations and Activity Causes open lists.
      * filter_types_scrolled also scrolls Type to the bottom. [panelSearch] (`panel_search`) is then typed into its search.
      */
     val panelAction: String? = null,
     val panelSearch: String? = null,
     val recorder: JSONObject? = null,
+    /** What the case's page has in `localStorage`, by key: HA's web UI's own settings on the panel. */
+    val storage: JSONObject? = null,
+    /** What the card's energy period is compared with once it's drawn (`previous` or `yoy`), as the energy date picker does. */
+    val energyCompare: String? = null,
+    /** Frontend cases have no image to compare, but their entities still have native More Info sheets to walk. */
+    val frontendFixture: JSONObject? = null,
+    /**
+     * The case's own theme variables (`theme_vars`, #3438), HA's theme format: over its [theme]'s, as a theme named
+     * after the case ([viewTheme], [themesFor]). capture.mjs has the fake HA serve the same theme while it captures the
+     * case (lib/batches.mjs caseTheme), so the shared themes stay as they are.
+     */
+    val themeVars: JSONObject? = null,
 ) {
+    /** The theme the case's view names: its own when it has [themeVars] (lib/batches.mjs viewThemeOf), else [theme]. */
+    val viewTheme: String? get() = if (themeVars != null) "$CASE_THEME_PREFIX$id" else theme
+
+    /**
+     * HA's themes ([shared]: `frontend/get_themes`' answer, refs/shared.json) with the case's own added, as the fake HA
+     * answered while it was captured: [themeVars] over its [theme]'s variables (HA's default with none). A copy; the
+     * shared themes themselves are [shared] as given, for a case with none.
+     */
+    fun themesFor(shared: JSONObject): JSONObject {
+        val own = themeVars ?: return shared
+        val out = JSONObject(shared.toString())
+        val all = out.optJSONObject("themes") ?: JSONObject().also { out.put("themes", it) }
+        val base = theme ?: viewConfig?.optString("theme")?.ifBlank { null }
+        val vars = base?.let { all.optJSONObject(it) }?.let { JSONObject(it.toString()) } ?: JSONObject()
+        for (k in own.keys()) vars.put(k, own.get(k))
+        all.put("$CASE_THEME_PREFIX$id", vars)
+        return out
+    }
+
     /** Mount with the same saved selections for route classification and rendering. */
     fun recorderQuery(now: Long): HistoryQuery {
         val items = JSONObject()
@@ -272,17 +333,21 @@ data class ParityCase(
         buttonCardTemplates?.let { out.put("button_card_templates", JSONObject(it.toString())) }
         if (viewConfig != null) {
             val view = JSONObject(viewConfig.toString()).put("title", id).put("path", id)
+            viewTheme?.let { view.put("theme", it) }
             return out.put("views", JSONArray().put(view))
         }
         val section = JSONObject().put("type", "grid").put("cards", JSONArray().put(JSONObject(card!!.toString())))
         if (span > 1) section.put("column_span", span)
         val view = JSONObject().put("title", id).put("path", id).put("type", "sections").put("max_columns", span)
             .put("sections", JSONArray().put(section))
-        theme?.let { view.put("theme", it) }
+        viewTheme?.let { view.put("theme", it) }
         return out.put("views", JSONArray().put(view))
     }
 
     companion object {
+        /** Where a case's own theme is named, its id after it: lib/batches.mjs CASE_THEME_PREFIX. */
+        const val CASE_THEME_PREFIX = "Parity case "
+
         fun loadAll(root: File): List<ParityCase> {
             val dir = File(root, "corpus")
             val files = dir.listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.name }.orEmpty()
@@ -299,10 +364,34 @@ data class ParityCase(
                 title = o.optString("title", id),
                 card = o.optJSONObject("card"),
                 dashboard = o.optString("dashboard").ifBlank { null },
-                viewConfig = o.optJSONObject("view_config"),
-                moreInfo = o.optString("more_info").ifBlank { null }?.also { require(o.has("card")) { "$id: `more_info` opens over a card's view: the case needs a `card`" } },
+                viewConfig = o.optJSONObject("view_config").also {
+                    // `"view_config": null` is no view: it would quietly make the case a card case.
+                    require(it != null || !o.has("view_config")) { "$id: `view_config` is a view object, not ${o.opt("view_config")}" }
+                },
+                moreInfo = o.optString("more_info").ifBlank { null }?.also {
+                    require(o.optJSONObject("card") != null || o.optJSONObject("view_config") != null) {
+                        "$id: `more_info` opens over a card's view or a `view_config`: the case needs one"
+                    }
+                },
                 moreInfoLightColor = o.optBoolean("more_info_light_color").also {
                     require(!it || o.optString("more_info").startsWith("light.")) { "$id: color mode needs a light dialog" }
+                },
+                moreInfoHandoff = o.optBoolean("more_info_handoff").also {
+                    require(!it || o.has("more_info")) { "$id: `more_info_handoff` hands a More Info dialog off: the case needs `more_info`" }
+                    // As the device runner refuses them (batches.mjs): each works the dialog, which a hand-off doesn't draw.
+                    require(!it || listOf("more_info_light_color", "more_info_clean_areas", "more_info_tab", "more_info_camera_talk").none(o::has)) {
+                        "$id: a hand-off has no sheet of Vitro's to work (`more_info_light_color`, `more_info_clean_areas`, `more_info_tab`, `more_info_camera_talk`)"
+                    }
+                },
+                components = o.optJSONObject("fixture")?.optJSONArray("components"),
+                cameraCanTalk = o.optJSONObject("fixture")?.optJSONObject("camera_capabilities")?.let { caps ->
+                    caps.keys().asSequence().any { caps.optJSONObject(it)?.optBoolean("two_way_audio") == true }
+                } == true,
+                moreInfoCameraTalk = o.optString("more_info_camera_talk").ifBlank { null }?.also {
+                    require(o.optString("more_info").startsWith("camera.")) { "$id: `more_info_camera_talk` works a camera's dialog: the case needs a camera's `more_info`" }
+                    require(it in dev.glassworks.engine.vitro.device.CameraTalkProbe.STATES) {
+                        "$id: `more_info_camera_talk` is one of ${dev.glassworks.engine.vitro.device.CameraTalkProbe.STATES}, not $it"
+                    }
                 },
                 moreInfoCleanAreas = o.optJSONArray("more_info_clean_areas")?.let { a ->
                     require(o.has("more_info")) { "$id: `more_info_clean_areas` opens a More Info dialog's view: the case needs `more_info`" }
@@ -314,6 +403,21 @@ data class ParityCase(
                 },
                 route = o.optString("route", ParityRoute.NATIVE).also {
                     require(it in ParityRoute.ALL) { "$id: `route` is one of ${ParityRoute.ALL}, not $it" }
+                },
+                frontendFixture = o.optJSONObject("fixture")?.takeIf { o.optString("route") == ParityRoute.FRONTEND },
+                themeVars = if (!o.has("theme_vars") || o.isNull("theme_vars")) {
+                    null
+                } else {
+                    val vars = o.opt("theme_vars") as? JSONObject
+                        ?: throw IllegalArgumentException("$id: `theme_vars` is an object of theme variables")
+                    require(vars.length() > 0) { "$id: `theme_vars` is an object of theme variables" }
+                    require(o.optJSONObject("card") != null || o.optJSONObject("view_config") != null) { "$id: `theme_vars` is for a card or view case; a dashboard or panel picks its own theme" }
+                    for (k in vars.keys()) {
+                        require(!k.startsWith("--") && vars.opt(k) is String) {
+                            "$id: theme variable $k is written as HA's themes write it: no leading --, a string value"
+                        }
+                    }
+                    vars
                 },
                 compareRouteOnly = when (val c = o.optString("compare", "render")) {
                     "render" -> false
@@ -335,15 +439,24 @@ data class ParityCase(
                 },
                 panelAction = o.optString("panel_action").ifBlank { null }?.also { a ->
                     require(o.has("panel")) { "$id: `panel_action` is a step on a panel's page: the case needs `panel`" }
-                    require(a in setOf("add_target", "filter_types", "filter_types_scrolled", "filter_integrations")) { "$id: unknown panel action $a" }
+                    require(a in setOf("add_target", "filter_types", "filter_types_scrolled", "filter_integrations", "filter_causes")) { "$id: unknown panel action $a" }
+                    if (a == "filter_causes") require(o.getString("panel").substringBefore('?') == "/logbook") {
+                        "$id: only Activity has a Causes list"
+                    }
                 },
                 recorder = o.optJSONObject("recorder"),
+                storage = o.optJSONObject("storage"),
+                energyCompare = o.optString("energy_compare").ifBlank { null }?.also {
+                    require(it == "previous" || it == "yoy") { "$id: `energy_compare` is previous or yoy, not $it" }
+                    require(o.optJSONObject("card")?.optString("collection_key")?.startsWith("energy_") == true) { "$id: `energy_compare` is for a card with a `collection_key`" }
+                },
                 panelSearch = o.optString("panel_search").ifBlank { null }?.also {
                     require(o.optString("panel_action") in setOf("add_target", "filter_types", "filter_types_scrolled", "filter_integrations")) { "$id: panel search needs a picker or filter" }
                 },
                 buttonCardTemplates = o.optJSONObject("button_card_templates")?.also {
                     require(o.optString("dashboard").isBlank()) { "$id: `button_card_templates` is for a card or a view_config; a dashboard has its own" }
                 },
+                cardTap = o.optJSONObject("card_tap")?.let(CardTapStep::of),
                 frames = frames,
                 dark = o.optBoolean("dark", true),
                 theme = o.optString("theme").ifBlank { null },
@@ -408,8 +521,35 @@ object ParityRoute {
 /** A text run HA drew: where (CSS px, relative to its card slot), and in what font. */
 data class RefText(
     val slot: Int, val text: String, val box: CssRect, val size: Double, val weight: Int, val transform: String,
-    /** HA cuts this text itself (overflow, an ellipsis): null in references taken before the capture recorded it. */
+    /**
+     * HA cuts this text itself across (overflow, an ellipsis): null in references taken before the capture recorded it.
+     * A text cut vertically isn't: its lines that show are [shown].
+     */
     val clipped: Boolean? = null,
+    /**
+     * Where each later line of HA's wrapped text starts, as offsets into its whitespace-collapsed text (#2589): null for
+     * one line, and in a reference at a text revision before [ParityReference.TEXT_REV_BREAKS].
+     */
+    val breaks: List<Int>? = null,
+    /** HA's line height for a wrapped text (CSS px), recorded with [breaks] (#2589): null where they are. */
+    val lh: Double? = null,
+    /**
+     * How many of a wrapped text's lines show where an ancestor cuts it from below (a line clamp, a max-height that hides
+     * its overflow; #2987): counted from its first line, any an ancestor hides from above too, to its last that shows.
+     * [box], [breaks] and [lh] stay the whole text's. Null where its last line shows, and in a reference at a text
+     * revision before [ParityReference.TEXT_REV_SHOWN], where it isn't known.
+     */
+    val shown: Int? = null,
+    /**
+     * Where a line clamp's ellipsis cuts HA's last line that shows, with [shown] (#2997), or on a one-line text HA cuts
+     * across ([clipped], #3013): an offset into its whitespace-collapsed text, in UTF-16 units, after the last character
+     * the ellipsis leaves showing. Null where no ellipsis cuts it (a max-height or an overflow clip draws none), and in a
+     * reference at a text revision before [ParityReference.TEXT_REV_CUT] (a clamp) or
+     * [ParityReference.TEXT_REV_ONE_LINE_CUT] (one line), where it isn't known.
+     */
+    val cut: Int? = null,
+    /** Nearest vertical scrollport in slot coordinates, when the capture saw the text scroll with it. */
+    val scroll: CssRect? = null,
 )
 
 /** What capture.mjs recorded for one case on one frame. */
@@ -417,6 +557,13 @@ class ParityReference(val png: File, val json: JSONObject) {
     val now: Long get() = json.getLong("now")
     val clip: CssRect get() = CssRect.finite(json.getJSONObject("clip"), "clip")
     val stable: Boolean get() = json.optBoolean("stable", true)
+
+    /**
+     * Its text records' revision (#2589): at [TEXT_REV_BREAKS] each wrapped text records its line starts
+     * ([RefText.breaks]) and HA's line height ([RefText.lh]); one taken before (no `textRev`) is revision 1, with only
+     * its texts' heights.
+     */
+    val textRev: Int get() = json.optInt("textRev", 1)
     val states: JSONObject get() = json.optJSONObject("states") ?: JSONObject()
 
     /** A transition case's states before its change (`transition` in the case): what the card drew first. */
@@ -461,7 +608,12 @@ class ParityReference(val png: File, val json: JSONObject) {
                 val size = it.optDouble("size")
                 require(size.isFinite()) { "reference text $i has a missing or invalid size" }
                 RefText(it.optInt("slot"), it.getString("text"), CssRect.finite(it, "text $i"), size, it.optInt("weight", 400), it.optString("transform", "none"),
-                    if (it.has("clipped")) it.optBoolean("clipped") else null)
+                    if (it.has("clipped")) it.optBoolean("clipped") else null,
+                    it.optJSONArray("breaks")?.let { b -> (0 until b.length()).map(b::getInt) },
+                    it.optDouble("lh").takeIf { lh -> lh.isFinite() && lh > 0 },
+                    it.optInt("shown").takeIf { n -> n > 0 },
+                    if (it.has("cut")) it.getInt("cut") else null,
+                    it.optJSONObject("scroll")?.let { box -> CssRect.finite(box, "text $i scrollport") })
             }.filter { t -> slotRects.getOrNull(t.slot)?.let { s -> touchesOnly(t.box, s) } != true }
         }.orEmpty()
     }
@@ -475,6 +627,27 @@ class ParityReference(val png: File, val json: JSONObject) {
     companion object {
         /** The most text runs the capture keeps for a page (`lib/texts.mjs`'s `out.slice(0, 300)`). */
         const val TEXT_CAP = 300
+
+        /** The text revision from which a wrapped text records its line starts (lib/args.mjs `TEXT_REV`). */
+        const val TEXT_REV_BREAKS = 2
+
+        /**
+         * The text revision from which a wrapped text an ancestor cuts from below records how many of its lines show
+         * ([RefText.shown]), so one without the count shows its last line (#2987).
+         */
+        const val TEXT_REV_SHOWN = 3
+
+        /**
+         * The text revision from which a text with [RefText.shown] records where a line clamp's ellipsis cuts its last
+         * line that shows ([RefText.cut]), so one with the count and no cut has no ellipsis (#2997).
+         */
+        const val TEXT_REV_CUT = 4
+
+        /**
+         * The text revision from which a one-line text HA cuts across records where an ellipsis cuts it ([RefText.cut]),
+         * so one cut with no cut has no ellipsis (#3013).
+         */
+        const val TEXT_REV_ONE_LINE_CUT = 5
 
         /** Whether [box] (relative to [slot]) overlaps the slot by no more than 1 CSS px on either axis. */
         internal fun touchesOnly(box: CssRect, slot: CssRect): Boolean =
@@ -527,8 +700,26 @@ class ParityWs(recorded: JSONArray?) {
      * once, the last one: its answer is the one HA held when the screenshot was taken.
      */
     fun find(msg: JSONObject): JSONObject? {
-        val want = canonical(msg)
-        return calls.lastOrNull { canonical(it.getJSONObject("request")) == want }
+        val want = comparable(msg)
+        return calls.lastOrNull { comparable(it.getJSONObject("request")) == want }
+    }
+
+    /**
+     * [msg] to compare: core makes a set of the logbook's `entity_ids`, and a target's come in the order of the page's
+     * registries, which the reference doesn't keep.
+     */
+    private fun comparable(msg: JSONObject): String {
+        val ids = msg.optJSONArray("entity_ids")?.takeIf { msg.optString("type") == "logbook/event_stream" } ?: return canonical(msg)
+        return canonical(JSONObject(msg.toString()).put("entity_ids", JSONArray((0 until ids.length()).map(ids::getString).sorted())))
+    }
+
+    // A new Mushroom recording covers every field, including strict renders with no event.
+    // A different request must surface as unmatched, even if the old text map has the same key.
+    private val hasMushroomCalls = calls.any { isMushroomRender(it.getJSONObject("request")) }
+
+    fun templateKey(msg: JSONObject): String? {
+        if (hasMushroomCalls && isMushroomRender(msg)) return null
+        return islandTemplate(msg)?.takeIf { find(msg) == null }
     }
 
     /** A one-shot command: its recorded result, or its recorded error. */
@@ -574,41 +765,51 @@ class ParityWs(recorded: JSONArray?) {
     }
 
     /**
-     * The REST history HA's page read for exactly [ids] over the last [hours] before [nowMs] (mini-graph-card's
+     * The REST history HA's page read for exactly [ids] over the [hours] before [endMs] (mini-graph-card's
      * `GET /api/history/period`), as Vitro's `fetchHistory` gets it from HaDashboardClient: numeric points per entity
      * (on/off and the like as 1/0). Like a WebSocket call, it must match HA's field for field, its window included: a
      * read HA never made (other entities, or another start or end) is listed in [unmatched], and nothing is answered
      * then, as a failed request answers nothing.
      */
-    fun restHistory(ids: List<String>, hours: Int, nowMs: Long, done: (Map<String, List<dev.glassworks.engine.vitro.data.HistoryPoint>>) -> Unit) {
-        val startMs = nowMs - hours * 3_600_000L
+    fun restHistory(ids: List<String>, hours: Int, endMs: Long, done: (Map<String, List<dev.glassworks.engine.vitro.data.HistoryPoint>>) -> Unit) =
+        restHistory(ids, hours, endMs, { eid ->
+            val numericOnly = eid.startsWith("sensor.") || eid.startsWith("number.") || eid.startsWith("input_number.")
+            fun(text: String): Double? = text.toDoubleOrNull() ?: if (!numericOnly) when (text.lowercase()) {
+                "on", "open", "home", "playing", "heating", "cooling", "detected" -> 1.0
+                "off", "closed", "not_home", "idle", "paused", "clear" -> 0.0
+                else -> null
+            } else null
+        }, done)
+
+    /** [restHistory] with each entity's states read by its own of [valueOf], as Vitro's `fetchStateHistory` reads them. */
+    fun restHistory(
+        ids: List<String>, hours: Int, endMs: Long, valueOf: (id: String) -> (String) -> Double?,
+        done: (Map<String, List<dev.glassworks.engine.vitro.data.HistoryPoint>>) -> Unit,
+    ) {
+        val startMs = endMs - hours * 3_600_000L
         fun at(iso: String?): Long? = iso?.takeIf { it.isNotEmpty() }?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
         val hit = calls.lastOrNull { c ->
             val r = c.getJSONObject("request")
             r.optString("type") == "rest/history/period" &&
                 r.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).map { a.getString(it) } } == ids &&
                 at(r.optString("start_time")) == startMs &&
-                (r.isNull("end_time") || at(r.optString("end_time")) == nowMs)
+                (r.isNull("end_time") || at(r.optString("end_time")) == endMs)
         }
         val result = hit?.optJSONArray("result")
         if (result == null) {
-            unmatched += "rest/history/period ${ids.joinToString(",")} from ${java.time.Instant.ofEpochMilli(startMs)} to ${java.time.Instant.ofEpochMilli(nowMs)}"
+            unmatched += "rest/history/period ${ids.joinToString(",")} from ${java.time.Instant.ofEpochMilli(startMs)} to ${java.time.Instant.ofEpochMilli(endMs)}"
             return
         }
         val out = LinkedHashMap<String, List<dev.glassworks.engine.vitro.data.HistoryPoint>>()
         for (i in 0 until result.length()) {
             val rows = result.optJSONArray(i) ?: continue
             val eid = rows.optJSONObject(0)?.optString("entity_id")?.takeIf { it.isNotEmpty() } ?: continue
-            val numericOnly = eid.startsWith("sensor.") || eid.startsWith("number.") || eid.startsWith("input_number.")
+            val valueIn = valueOf(eid)
             val pts = ArrayList<dev.glassworks.engine.vitro.data.HistoryPoint>()
             for (k in 0 until rows.length()) {
                 val p = rows.optJSONObject(k) ?: continue
                 val text = p.opt("state")?.toString()?.trim().orEmpty()
-                val v = text.toDoubleOrNull() ?: if (!numericOnly) when (text.lowercase()) {
-                    "on", "open", "home", "playing", "heating", "cooling", "detected" -> 1.0
-                    "off", "closed", "not_home", "idle", "paused", "clear" -> 0.0
-                    else -> null
-                } else null
+                val v = valueIn(text)
                 val t = dev.glassworks.engine.vitro.data.EntityStore.parseTimestamp(p.opt("last_updated") ?: p.opt("last_changed"))
                 if (v != null && t > 0.0) pts += dev.glassworks.engine.vitro.data.HistoryPoint(t, v)
             }
@@ -643,18 +844,33 @@ class ParityWs(recorded: JSONArray?) {
     }
 
     companion object {
+        private val MUSHROOM_CONTEXT = Regex("""\b(user|config|area)\b""")
+        private fun isMushroomRender(msg: JSONObject): Boolean {
+            if (msg.optString("type") != "render_template") return false
+            val type = msg.optJSONObject("variables")?.optJSONObject("config")?.optString("type")
+            return type == "template" || type == "custom:mushroom-title-card"
+        }
+
         private val TEMPLATE_KEYS = setOf("id", "type", "template", "variables", "entity_ids", "strict", "timeout", "report_errors")
 
         /**
-         * The template of an island card's own `render_template` subscription ([msg]), when HA's rendering of the bare
-         * template is its answer: the reference's `templates` hold what HA rendered for it without the card's
-         * variables, so one that names a variable it passes (Mushroom's `config`, `user`, `entity`) isn't. Null otherwise.
+         * The text key in the reference's `templates` for [msg], or null when replay needs the exact call.
+         * Older chip recordings bind the entity in the key itself. Other card variables require the full request.
          */
         fun islandTemplate(msg: JSONObject): String? {
             if (msg.optString("type") != "render_template" || !msg.keys().asSequence().all { it in TEMPLATE_KEYS }) return null
             val tpl = msg.opt("template") as? String ?: return null
-            val vars = msg.optJSONObject("variables")?.keys()?.asSequence()?.toList().orEmpty()
-            return tpl.takeIf { vars.none { v -> Regex("\\b" + Regex.escape(v) + "\\b").containsMatchIn(it) } }
+            val variables = msg.optJSONObject("variables")
+            val type = variables?.optJSONObject("config")?.optString("type")
+            // Older text maps cannot supply the signed-in user, the config or strict undefined area.
+            val chip = type == "template"
+            if (isMushroomRender(msg) && MUSHROOM_CONTEXT.containsMatchIn(tpl)) return null
+            val entity = if (chip) variables.opt("entity") as? String else null
+            for (key in variables?.keys()?.asSequence().orEmpty()) {
+                if (key == "entity" && entity != null) continue
+                if (Regex("\\b" + Regex.escape(key) + "\\b").containsMatchIn(tpl)) return null
+            }
+            return withEntityVariable(tpl, entity)
         }
 
         /** HA's `render_template` event for [result]: what a card reads (`result`), and no listeners to follow. */

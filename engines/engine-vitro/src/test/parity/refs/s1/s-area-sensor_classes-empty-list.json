@@ -2,8 +2,9 @@
  "case": "s-area-sensor_classes-empty-list",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2f8ace71f284b27262da1be90808952cb7ea1c11e342be07b0d977b4e46e13b6",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "60a52841ae3ebd6db684a8ff9647de7d158e67832069e840891dfd1963482f11",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -70,5 +71,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

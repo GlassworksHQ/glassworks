@@ -2,8 +2,9 @@
  "case": "alert",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "c2594a6a2f396dfae772f6f56cb73e29ba9bca6bc82843c5f49611d8326af65c",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7c6a2561c2260debaa8f99c14bc4937f996f7e14b48f81a8154f79666b9f03af",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -167,10 +168,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

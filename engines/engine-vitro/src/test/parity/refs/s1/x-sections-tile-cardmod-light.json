@@ -2,8 +2,9 @@
  "case": "x-sections-tile-cardmod-light",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "68e728301662b8ef99679a2cfbc7a6a4adb006c63b91a8914db4b6170d95fe65",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "b11b386de206a57065912dc664781e2d6bf79f67dd5ead991acb9712ea502a32",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -185,5 +186,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

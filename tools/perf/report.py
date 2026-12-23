@@ -244,6 +244,8 @@ def change_frames(step, period=None):
 # cutoff stays fluid's 250 ms as it was, so the same changes count as before and a stored report's ranks hold.
 NO_FRAME_MS = max(lv["latency_p95_max_ms"] for lv in G.UPDATE_LEVELS)
 UNSHOWN_FLOOR_MS = NO_FRAME_MS + 0.1
+# A sensor's number has its own bars (rubric 3), and its own time after which having no frame says it was late.
+NUMBERS_NO_FRAME_MS = max(lv["numbers_p95_max_ms"] for lv in G.UPDATE_LEVELS)
 # SurfaceFlinger's present times and the page's frame times are on clocks tied by the page's log
 # line; allow this much for that and for vsync jitter when finding the first frame that can show it.
 PRESENT_SLACK_MS = 3
@@ -259,6 +261,8 @@ def change_to_screen(step, page, period=None):
     frames already on their way. A change with no frame by the window's end, at least NO_FRAME_MS
     after it, counts as the time to the window's end (conservative).
     A change SurfaceFlinger's history doesn't reach back to isn't counted.
+    Sensors' numbers and what switches are timed apart too (rubric 3): `numbers` and `switches`, each {n, p95_ms},
+    absent when the window had none that count.
     Returns ({n, median_ms, p95_ms, max_ms, skipped}, None) or (None, why)."""
     sf = step.get("sf") or {}
     pres = sorted(sf.get("presents_ms") or [])
@@ -271,6 +275,7 @@ def change_to_screen(step, page, period=None):
     end = (sf.get("window_ms") or [None, None])[1]
     raf = sorted(step.get("raf_times") or [])
     out, skipped = [], 0
+    apart = {"numbers": [], "switches": []}
     sent_mode = step.get("from") == "sent"
     for c in step["changes"]:
         start, ran = (c[0] if sent_mode else c[1]), c[1]
@@ -290,6 +295,13 @@ def change_to_screen(step, page, period=None):
             m_ran = P.page_to_mono_ms(page, step["t0"] + ran)
             nxt = None if tick is None else next(
                 (t for t in pres if t >= max(P.page_to_mono_ms(page, step["t0"] + tick) + period - PRESENT_SLACK_MS, m_ran)), None)
+        # [due, ran, d, kind, tick]: kind 0 a sensor's number, 2 something switched.
+        kind = {0: "numbers", 2: "switches"}.get(c[3] if len(c) > 3 else None)
+        late = NUMBERS_NO_FRAME_MS if kind == "numbers" else NO_FRAME_MS
+        if kind and nxt is not None:
+            apart[kind].append(round(nxt - m_start, 1))
+        elif kind and end is not None and end - m_start >= late:
+            apart[kind].append(max(round(end - m_start, 1), late + 0.1))
         if nxt is not None:
             out.append(round(nxt - m_start, 1))
         elif end is not None and end - m_start >= NO_FRAME_MS:
@@ -303,6 +315,7 @@ def change_to_screen(step, page, period=None):
     xs = sorted(out)
     return {"n": len(xs), "median_ms": P.nearest_rank(xs, 0.5), "p95_ms": P.nearest_rank(xs, 0.95),
             "max_ms": xs[-1], "skipped": skipped,
+            **{k: {"n": len(v), "p95_ms": P.nearest_rank(sorted(v), 0.95)} for k, v in apart.items() if v},
             # The rule its unshown changes were counted by (Clarity v1): regrade_report trusts a stored p95 with it.
             "unshown_floor_ms": UNSHOWN_FLOOR_MS}, None
 
@@ -331,6 +344,7 @@ def camera_run(line, tier):
     if tier not in G.CAMERA_PAGES or not line:
         return None
     streams = line.get("streams") or []
+    occluded = any(s.get("occluded") for s in streams)
     played = [s for s in streams if s.get("first_frame_ms") is not None and s.get("shown_pct") is not None]
     # Streams that showed a frame but whose stalls or gaps couldn't be measured: their receiver
     # reported no freeze counts (stall_total_ms null), or there was no span to measure gaps over (one
@@ -363,11 +377,13 @@ def camera_run(line, tier):
         **({"transports": shown_on, "fallbacks": fallbacks} if shown_on is not None else {}),
         **({"fell_back": fell_back} if fell_back else {}),
         "first_frame_ms": max(s["first_frame_ms"] for s in played) if whole and played else None,
-        "shown_pct": min(s["shown_pct"] for s in played) if whole and played else None,
+        **({"occluded": True} if occluded else {}),
+        **({"separate": True} if any(s.get("separate") for s in streams) else {}),
+        "shown_pct": min(s["shown_pct"] for s in played) if whole and played and not occluded else None,
         # A stream whose stalls or gaps are n/a (above) makes the run's n/a too, not 0, and its camera
         # level not measured (grade.camera_level).
-        "max_gap_ms": max(s["max_gap_ms"] for s in played) if whole and played and not unreported else None,
-        "stall_total_ms": max(s["stall_total_ms"] for s in played) if whole and played and not unreported else None,
+        "max_gap_ms": max(s["max_gap_ms"] for s in played) if whole and played and not occluded and not unreported else None,
+        "stall_total_ms": max(s["stall_total_ms"] for s in played) if whole and played and not occluded and not unreported else None,
         **({"stalls_reported": False} if whole and played and unreported else {}),
         # The most of the window a stream's receiver counts left out (0 when they cover it; none over HLS).
         **({"uncovered_ms": round(max(left_out), 1)} if whole and left_out else {}),
@@ -642,6 +658,7 @@ def tier_run(tier, entry, presents_ms):
     out["arrivals"] = arrivals(step)
     out["updates_run"] = None if lat is None else {
         "latency_n": lat["n"], "latency_median_ms": lat["median_ms"], "latency_p95_ms": lat["p95_ms"],
+        **{f"{k}_{f}": lat[k][f] for k in ("numbers", "switches") if k in lat for f in ("n", "p95_ms")},
         "frames": frame_facts(pacing) if pacing else None,
         **({"sent": out["arrivals"]["sent"], "arrived": out["arrivals"]["arrived"]} if out["arrivals"] else {})}
     if why:
@@ -928,6 +945,8 @@ def reference_summary(all_runs):
             # The grade's updates: change to screen, each run's level, then the median level.
             "latency_p95_ms": P.spread([(x.get("latency") or {}).get("p95_ms") for x in rs]),
             "latency_median_ms": P.spread([(x.get("latency") or {}).get("median_ms") for x in rs]),
+            **{f"{k}_p95_ms": v for k in ("numbers", "switches")
+               for v in [P.spread([((x.get("latency") or {}).get(k) or {}).get("p95_ms") for x in rs])] if v},
             "camera_runs": [x["camera_run"] for x in rs if x.get("camera_run")],
             "camera_levels": [G.camera_level(x["camera_run"]) for x in rs if x.get("camera_run")],
             "camera_level": G.median_level(G.camera_level(x["camera_run"]) for x in rs if x.get("camera_run")),
@@ -970,7 +989,16 @@ def reference_summary(all_runs):
             tiers[t].update(lost_runs=k, lost_why=sorted({x["lost"] for x in rs if x.get("lost")}))
     lost_views = [[i + 1, t, x["lost"]] for i, r in enumerate(all_runs) if not r.get("error")
                   for t, x in (r.get("tiers") or {}).items() if x.get("lost") and t in G.TIERS]
+    narrow = []
+    for i, run in enumerate(all_runs, 1):
+        for tier, entry in (run.get("tiers") or {}).items():
+            if (entry.get("camera_run") or {}).get("separate"):
+                narrow.append([i, tier])
+        for camera in (run.get("camera_fallback") or {}).values():
+            if camera.get("separate"):
+                narrow.append([i, camera["view"]])
     return {
+        **({"narrow_camera_windows": narrow} if narrow else {}),
         # Graded views whose browser page was closed, as [run, view, why] (lost). Not a reason for "provisional": the
         # panel couldn't hold the page, and every task of it failed in that run. Only when there was one.
         **({"lost": lost_views} if lost_views else {}),
@@ -1060,10 +1088,12 @@ def task_phrase(task, s_):
     if task == "updates":
         if med("latency_p95_ms") is None:
             return "live updates weren't measured"
-        return f"a change takes {med('latency_p95_ms'):.0f} ms to show (p95)"
+        apart = [f"{what} takes {med(k):.0f} ms" for k, what in (("switches_p95_ms", "a switch"), ("numbers_p95_ms", "a sensor's number"))
+                 if (s_ or {}).get(k) and med(k) is not None]
+        return f"{' and '.join(apart)} to show (p95)" if apart else f"a change takes {med('latency_p95_ms'):.0f} ms to show (p95)"
     if task == "camera":
         # Each run's worst stream (camera_run); the median of the runs, as the level is.
-        runs = (s_ or {}).get("camera_runs") or []
+        runs = [r for r in (s_ or {}).get("camera_runs") or [] if not r.get("occluded")]
         if not runs:
             return "the cameras weren't measured"
         gone = sum(1 for r in runs if r.get("lost"))
@@ -1692,6 +1722,9 @@ def coverage_reasons(ref, attempted, touch=True, settled=(), unmeasured=None):
         gap, total = whys.count(G.OPEN_GOOD_GAP), whys.count(G.OPEN_FLUID_TOTAL)
         # Every run open (the page's camera missing) and the letter settled without it: said, not a reason.
         cam = unmeasured if unmeasured is not None and f"{t}.camera" in settled else out
+        hidden = sum(bool(c.get("occluded")) for c in (s_ or {}).get("camera_runs") or [])
+        if hidden:
+            cam.append(f"{t}: cameras not measured in {hidden} run(s) (a video was off screen during playback)")
         if gap:
             cam.append(f"{t}: {gap} camera run(s) whose longest gap, with the part of the window their receiver counts "
                        f"left out, could pass good's {CAMERA_UNCOVERED_MAX_MS} ms: good couldn't be confirmed, not measured")
@@ -2093,7 +2126,7 @@ def device_line(dev, app):
              dev.get("android") and f"Android {dev['android']} (API {dev.get('api')})", dev.get("abi"),
              cpu.get("cores") and f"{cpu['cores']} cores", dev.get("mem_total_kb") and f"{round(dev['mem_total_kb'] / 1024)} MB RAM",
              app.get("version_name") and f"app {app['version_name']}", app.get("geckoview") and f"GeckoView {app['geckoview']}",
-             dev.get("engine") == "vitro" and "measured on Vitro (Settings → Labs)"]
+             dev.get("engine") == "vitro" and "measured on Vitro (Settings → Home Assistant & dashboard)"]
     return ", ".join(p for p in parts if p) + "."
 
 
@@ -2196,7 +2229,9 @@ def camera_detail(ref):
         if fb:
             cells = []
             for k, (r, lv) in enumerate(zip(fb["runs"], fb["levels"]), 1):
-                if r.get("first_frame_ms") is None:
+                if r.get("occluded"):
+                    cells.append(f"run {k}: not measured (a video was off screen during playback)")
+                elif r.get("first_frame_ms") is None:
                     cells.append(f"run {k}: no frame{' (' + r['error'] + ')' if r.get('error') else ''}")
                 else:
                     cells.append(f"run {k}: first frame {fmt_n(r['first_frame_ms'], ' ms')}, {fmt_n(r['shown_pct'], ' %')} shown, "
@@ -2277,6 +2312,8 @@ def camera_cell(s_, b):
     if not runs:
         return "not measured"
     med = lambda k: P.spread([r.get(k) for r in runs])  # noqa: E731
+    if all(r.get("occluded") for r in runs):
+        return "not measured (a video was off screen during playback)"
     ff = med("first_frame_ms")
     late = sum(1 for r in runs if r.get("timed_out"))
     gone = sum(1 for r in runs if r.get("lost"))
@@ -2377,6 +2414,7 @@ def notes_md(n):
 
 # The live-update bars, by level (rubric.json update_levels): what report.md says a page is held to.
 UPDATE_MS = {lv["level"]: lv["latency_p95_max_ms"] for lv in G.UPDATE_LEVELS}
+NUMBERS_MS = {lv["level"]: lv["numbers_p95_max_ms"] for lv in G.UPDATE_LEVELS}
 
 
 # The tasks a frame can be exempt from (rubric.json no_touch), as report.md names them.
@@ -2407,10 +2445,10 @@ def markdown(rep):
     if ref:
         out += ["Each page's tasks (median of runs; scroll and live-update levels are the median of each run's level). "
                 "A page is good when scrolling averages at least 50 fps (p95 at most 50 ms), 95% of live changes "
-                f"show within {UPDATE_MS['good']:.0f} ms, taps within 200 ms, the view is drawn within 4 s and its main thread blocks for at "
+                f"show within {UPDATE_MS['good']:.0f} ms (a sensor's number within {NUMBERS_MS['good']:.0f} ms), taps within 200 ms, the view is drawn within 4 s and its main thread blocks for at "
                 "most 600 ms after that, and HA's more-info dialogs (a light's, a thermostat's and a sensor's with its history "
                 "graph) settle within 1 s (the slowest of them, from the tile's event); fluid at 30 fps (scroll p95 at "
-                f"most 67 ms), changes within {UPDATE_MS['fluid']:.0f} ms and dialogs within 2 s; premium when scrolling, the live changes "
+                f"most 67 ms), changes within {UPDATE_MS['fluid']:.0f} ms (numbers {NUMBERS_MS['fluid']:.0f} ms) and dialogs within 2 s; premium when scrolling, the live changes "
                 "and the dialogs' open animation also hold 60 fps (A+ on heavy). Live-update pacing is detail, not graded.", "",
                 "| Page | Level | Tap (INP) | Scroll | Live updates | Open the view (drawn) | Blocking after it | Cameras | More-info dialog | Holds it back |",
                 "|---|---|---|---|---|---|---|---|---|---|"]
@@ -2480,6 +2518,10 @@ def markdown(rep):
         out += transport_line(rep)
         out += camera_transports(ref)
         out += network_line(rep)
+        if ref.get("narrow_camera_windows"):
+            views = ", ".join(f"run {i} {view}" for i, view in ref["narrow_camera_windows"])
+            out.append(f"Narrow-layout camera window ({views}). A video was off screen during interactions. "
+                       "Playback was timed separately after taps with live updates running.")
         out += camera_detail(ref)
         out += dialog_detail(ref)
         for t, s_ in ref["tiers"].items():

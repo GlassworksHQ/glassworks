@@ -11,7 +11,7 @@ package dev.glassworks.pane
  * every card.
  */
 class PaneChoice(
-    val title: String,
+    private val titleProvider: () -> String,
     val detail: String,
     /** On now. Cheap, main thread. */
     val on: () -> Boolean,
@@ -21,4 +21,10 @@ class PaneChoice(
      * else why not, in words for the person at the panel.
      */
     val apply: (on: Boolean) -> String?,
-)
+) {
+    constructor(title: String, detail: String, on: () -> Boolean, apply: (Boolean) -> String?) :
+        this({ title }, detail, on, apply)
+
+    /** Read on each panel bind and setup channel poll, even when the card is cached. */
+    val title: String get() = titleProvider()
+}

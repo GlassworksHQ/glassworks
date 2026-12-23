@@ -2,8 +2,9 @@
  "case": "s-calendar-add_event_style-below",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "da99f5c78019c9dea091490392e50c6a10ecc5c70c5e2b6cf1debd32ca73b862",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "2bbcd48c060b0ab2d8be98d7bebf9a0aefad25eeb72022524cba2f3773abfec3",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -876,6 +877,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "calendar/event/subscribe",

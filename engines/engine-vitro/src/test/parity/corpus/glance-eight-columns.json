@@ -1,0 +1,82 @@
+{
+ "title": "Glance: eight columns and one item on the next row",
+ "frames": [
+  "s1"
+ ],
+ "span": 2,
+ "card": {
+  "type": "glance",
+  "columns": 8,
+  "show_name": false,
+  "show_state": false,
+  "entities": [
+   "light.lamp_1",
+   "light.lamp_2",
+   "light.lamp_3",
+   "light.lamp_4",
+   "light.lamp_5",
+   "light.lamp_6",
+   "light.lamp_7",
+   "light.lamp_8",
+   "light.lamp_9"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.lamp_1": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Lamp 1"
+    }
+   },
+   "light.lamp_2": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "Lamp 2"
+    }
+   },
+   "light.lamp_3": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Lamp 3"
+    }
+   },
+   "light.lamp_4": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "Lamp 4"
+    }
+   },
+   "light.lamp_5": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Lamp 5"
+    }
+   },
+   "light.lamp_6": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "Lamp 6"
+    }
+   },
+   "light.lamp_7": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Lamp 7"
+    }
+   },
+   "light.lamp_8": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "Lamp 8"
+    }
+   },
+   "light.lamp_9": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Lamp 9"
+    }
+   }
+  }
+ }
+}

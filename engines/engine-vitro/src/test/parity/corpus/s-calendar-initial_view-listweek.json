@@ -10,7 +10,6 @@
    "arm": "listweek"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "calendar",
   "entities": [

@@ -6,12 +6,18 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { FrameCardBody, kindProblems, testedProblems, testedText, type FrameDesign } from '../src';
+import { FrameCardBody, keyProblems, kindProblems, testedProblems, testedText, type FrameDesign } from '../src';
 
 const FRAMES = join(__dirname, '../../../frames');
 const ids = readdirSync(FRAMES, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
 const read = (id: string) => JSON.parse(readFileSync(join(FRAMES, id, 'design', 'frame.json'), 'utf8')) as FrameDesign;
 const all = ids.map(read);
+
+it.each(['facts', 'run', 'serial'])('rejects %s as a frame.json field', (key) => {
+  expect(keyProblems({ ...read('google-pixel-tablet'), [key]: {} })).toEqual([
+    `${key}: not a frame.json field (frames/README.md#designframejson)`,
+  ]);
+});
 
 describe('kindProblems', () => {
   it.each(ids)('%s: its kind passes', (id) => {
@@ -23,8 +29,10 @@ describe('kindProblems', () => {
       'aqara-s1-plus': 'full', 'generic-android': 'device', 'google-pixel-tablet': 'tested', 'lululemon-mirror': 'device',
       'lululemon-mirror-1.1': 'full',
       'samsung-galaxy-tab-a-10-1-2016': 'tested',
+      'shelly-wall-display-x1i': 'full',
       'shelly-wall-display-xl': 'full',
       'sonoff-nspanel-pro-120': 'full',
+      'sonoff-nspanel-pro-gen2': 'full',
     });
     expect(read('google-pixel-tablet').base).toBe('generic-android');
   });

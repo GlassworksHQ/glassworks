@@ -2,8 +2,9 @@
  "case": "s-calendar-entities-unset",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0a236f15a2f8f7ff36eb5ccc68fff65c7bfe23c87cd04440bb502ba1aa5285d7",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "701e15ff137017cd7a23bbfe79e1ea0ad0ec92b75ede930e7c82575b402e0d20",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "m-mushroom-light-horizontal-light-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "bde382e5edfaec023bcb4c95a1d43ec458e461a0d8f81eb177c078ad7565ab5f",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "41c02df5e2109f2ff598c44b03dab200d6d4fccdfdb8f9efd6b578895510410f",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -158,5 +159,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

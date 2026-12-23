@@ -31,7 +31,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.ViewBadge
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -125,7 +125,7 @@ class ActionDefaultsAndNamesTest {
         ButtonCardView(ctx(), card("""{"type": "button", "entity": "group.downstairs"}""")).performClick()
         ButtonCardView(ctx(), card("""{"type": "button", "entity": "light.porch"}""")).performClick()
         // HA's toggleEntity on a group: turnOnOffEntity's `homeassistant` domain, `turn_off` from a state not in STATES_OFF.
-        assertEquals(listOf("homeassistant.turn_off group.downstairs", "light.toggle light.porch"), calls)
+        assertEquals(listOf("homeassistant.turn_off group.downstairs", "light.turn_on light.porch"), calls)
         assertTrue(moreInfo.isEmpty())
         // A configured tap still wins.
         clear()
@@ -159,7 +159,7 @@ class ActionDefaultsAndNamesTest {
         assertEquals(listOf("lock.front_door", "cover.garage"), moreInfo)
         assertTrue(calls.toString(), calls.isEmpty())
         toggle.getChildAt(0).performClick()
-        assertEquals(listOf("light.toggle light.porch"), calls)
+        assertEquals(listOf("light.turn_on light.porch"), calls)
 
         clear()
         val forced = PictureCardView(ctx(), card("""{"type": "picture-glance", "image": "/x.png", "force_dialog": true,
@@ -227,7 +227,7 @@ class ActionDefaultsAndNamesTest {
         LightCardView(ctx(), card("""{"type": "light", "entity": "light.porch"}""")).let { c ->
             all(c).filterIsInstance<BrightnessDialView>().single().performClick()
         }
-        assertEquals(listOf("light.toggle light.porch"), calls)
+        assertEquals(listOf("light.turn_on light.porch"), calls)
         clear()
         LightCardView(ctx(), card("""{"type": "light", "entity": "light.porch",
             "tap_action": {"action": "navigate", "navigation_path": "/lovelace/porch"}}""")).let { c ->
@@ -262,7 +262,7 @@ class ActionDefaultsAndNamesTest {
         clear()
         touch(android.view.MotionEvent.ACTION_DOWN)
         touch(android.view.MotionEvent.ACTION_UP)
-        assertEquals(listOf("light.toggle light.porch"), calls)
+        assertEquals(listOf("light.turn_on light.porch"), calls)
         assertTrue(moreInfo.isEmpty())
     }
 
@@ -325,7 +325,7 @@ class ActionDefaultsAndNamesTest {
         tap()
         assertTrue(calls.toString(), calls.isEmpty())
         wait(dev.glassworks.engine.vitro.ui.ActionGestures.DOUBLE_TAP_MS + 10)
-        assertEquals(listOf("light.toggle light.porch"), calls)
+        assertEquals(listOf("light.turn_on light.porch"), calls)
         // Two inside it: the double tap alone.
         clear()
         tap()
@@ -393,8 +393,8 @@ class ActionDefaultsAndNamesTest {
         assertTrue(texts(entities).toString(), "Porch Front door" in texts(entities))
         val glance = GlanceCardView(ctx(), card("""{"type": "glance", "entities": [{"entity": "light.porch", "name": [{"type": "area"}, {"type": "device"}]}]}"""))
         assertTrue(texts(glance).toString(), "Porch Porch lantern" in texts(glance))
-        val badge = badge("""{"type": "entity", "entity": "light.porch", "name": {"type": "entity"}, "show_state": false}""")
-        assertEquals("Light", VitroView.badgeText(badge, store["light.porch"]))
+        val badge = badge("""{"type": "entity", "entity": "light.porch", "name": {"type": "entity"}, "show_name": true, "show_state": false}""")
+        assertEquals("Light" to null, ViewBadge.lines(badge, store["light.porch"]))
         for (v in listOf(entities, glance)) assertFalse(texts(v).toString(), texts(v).any { "\"type\"" in it })
     }
 

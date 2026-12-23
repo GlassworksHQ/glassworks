@@ -13,19 +13,22 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
@@ -38,10 +41,11 @@ import kotlin.math.roundToInt
  * power button), the volume and media controls under it, and the progress bar along the bottom, laid out as a browser
  * lays out the card's flex rows ([MmpLayout]). [MmpConfig] reads the config, [MmpPlayer] the entity and the calls.
  */
-class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val c = MmpConfig(config.raw)
     private val eid = c.entity
-    private val unit = 40f * c.scale.toFloat()
+    private val look = MmpTheme(ctx.theme)
+    private val unit = 40f * (c.scale?.toFloat() ?: look.scale)
     private val fontCss = unit * 0.35f
     private val art = MmpArtView(ctx).apply { mode = c.artwork; visibility = GONE }
     private val iconView = MdiIconView(ctx.context)
@@ -56,7 +60,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private val durationView = text(fontCss * 0.8f, cut = false).apply { maxLines = 1; setHorizontallyScrolling(true) }
     private val slider = MmpSlider(ctx) { v -> send(player?.setVolume(v / 100.0)) }
     private val progress = MmpProgressBar(ctx).apply {
-        heightCss = if (c.group) 4f else 6f
+        heightCss = look.progressHeight(c.group)
         visibility = GONE
         // progress.js:119-124 handleSeek and 140-143 calcProgress: the position under the finger, kept in 0.1..duration.
         // Only while the bar shows (an active player with progress), as the bar is only on the page then.
@@ -101,12 +105,15 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val parts = shownParts.orEmpty()
         mediaView.text = if (cut) MmpSeparatorSpan.join(parts) else parts.joinToString(" - ")
         // `.entity__info__media`'s lines are HA's 1.6 line height, each with its leading split above and below.
-        lineBox(ctx, mediaView, fontCss / ctx.theme.fontScale, 1.6f, cumulative = true)
+        lineBox(ctx, mediaView, fontCss / ctx.theme.fontScale, 1.6f, cumulative = true, gecko = true)
     }
 
     /** The media line's parts and cut as last set (its text is made again only when they change). */
     private var shownParts: List<String>? = null
     private var shownShort = false
+
+    /** The surface has an opacity of the theme's ([MmpTheme.surface]). */
+    private var surfaceFaded = false
 
     /** `ha-card.--has-artwork[artwork*='cover']`: the art fills the card; text, icons and accent take the overlay's (#1666). */
     private var onArt = false
@@ -119,6 +126,8 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     init {
         if (c.group) dropSurface()
+        nameView.cssTypeface = VitroFonts.typeface(ctx.context, look.nameWeight, fontCss)
+        art.backdropUrl = c.background
         addView(art)
         addView(progress)
         addView(iconView)
@@ -126,7 +135,10 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         for (v in listOf(nameView, mediaView, labelView, levelView, elapsedView, remainingView, durationView)) addView(v)
         mediaView.cssWrap()
         // Its line boxes start at its top; a short one is cut at half a unit (`max-height`), under its 22.4 px line.
-        mediaView.gravity = Gravity.TOP or Gravity.START
+        mediaView.gravity = Gravity.TOP or if (pageRtl(this)) Gravity.RIGHT else Gravity.START
+        mediaView.transformationMethod = PageParagraph
+        // progress.js:71-73: in RTL, "-01:33 | " takes the page's paragraph direction so it reads " | 01:33-".
+        remainingView.transformationMethod = PageParagraph
         addView(slider)
         sourceButton.isClickable = true
         sourceButton.addView(sourceLabel)
@@ -148,16 +160,17 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         cssTypeface = VitroFonts.typeface(ctx.context, 400, sizeCss)
         includeFontPadding = false
         // A one-line text sits in the middle of its CSS line box, as the browser splits the leading.
-        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this@MiniMediaPlayerCardView)) Gravity.RIGHT else Gravity.START
+        if (this is GeckoCutText) pageParagraph = true
         if (cut) {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
     }
 
-    /** An `ha-icon-button` for [key]: 48 px, its icon in the middle, HA's ripple. Made the first time it's needed. */
+    /** An `ha-icon-button` for [key]: 48 px inner button, its icon in the middle, HA's ripple. Made the first time it's needed. */
     private fun button(key: Any, onClick: () -> Unit): FrameLayout = buttons.getOrPut(key) {
-        MmpIconButton(ctx.context, ctx.dp).apply {
+        MmpIconButton(ctx.context, ctx.dp, MmpLayout.buttonTopOffset(unit)).apply {
             isClickable = true
             // `--mdc-icon-size: calc(var(--mmp-unit) * 0.6)`, half a unit for the group button (powerstrip.js:150-152).
             val icon = px(if (key == MmpStrip.GROUP) unit * 0.5f else unit * 0.6f)
@@ -175,13 +188,11 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     // ---- colors (style.ts:4-76): the card's own variables over HA's, and white over the art.
 
-    private fun themeColor(name: String): Int? =
-        ThemeResolver.parseColor(ctx.theme.vars[name]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
+    private fun themeColor(name: String): Int? = look.ownColor(name)
 
     private val accent: Int get() = (if (onArt) themeColor("mini-media-player-overlay-accent-color") else null) ?: themeColor("mini-media-player-accent-color") ?: ctx.theme.accentColor
     private val baseText: Int get() = themeColor("mini-media-player-base-color") ?: ctx.theme.primaryTextColor
-    private val sliderTrack: Int get() = themeColor("ha-slider-track-color") ?: themeColor("disabled-color")
-        ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+    private val sliderTrack: Int get() = themeColor("ha-slider-track-color") ?: ctx.theme.color("disabled-color")
 
     private fun render(s: EntityState?) {
         // main.ts:43-53: the card takes a new player only from an entity HA has; one that goes away leaves the card
@@ -199,15 +210,20 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             return
         }
         loadArt(if (p.hasArtwork) p.picture else null)
-        val fullArt = c.artwork == "cover" || c.artwork.startsWith("full-cover")
-        onArt = p.hasArtwork && bitmap != null && fullArt
+        // main.ts:240–254 draws non-default artwork behind the player. Only cover modes recolor its controls.
+        val backgroundArt = p.hasArtwork && bitmap != null && c.artwork != "default"
+        onArt = backgroundArt && (c.artwork == "cover" || c.artwork.startsWith("full-cover"))
         val text = if (onArt) themeColor("mini-media-player-overlay-base-color") ?: Color.WHITE else baseText
         val iconColor = if (onArt) text else themeColor("mini-media-player-icon-color") ?: themeColor("mini-media-player-base-color") ?: themeColor("paper-item-icon-color") ?: ctx.theme.stateIconColor
         val iconActive = if (onArt) text else themeColor("paper-item-icon-active-color") ?: text
 
-        art.visibility = if (onArt) VISIBLE else GONE
-        art.bitmap = if (onArt) bitmap else null
-        art.setOverlay(themeColor("mini-media-player-overlay-color"), ctx.theme.vars["mini-media-player-overlay-color-stop"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
+        art.visibility = if (backgroundArt || c.background != null) VISIBLE else GONE
+        art.bitmap = if (backgroundArt) bitmap else null
+        art.opacity = if (onArt) look.artworkOpacity else look.backgroundOpacity
+        val surface = look.surface(onArt)
+        if (surface != null || surfaceFaded) fillFromCascade(surface ?: ctx.theme.cardBackgroundColor)
+        surfaceFaded = surface != null
+        art.setOverlay(themeColor("mini-media-player-overlay-color"), look.text("mini-media-player-overlay-color-stop"))
 
         // The icon (main.ts:283-311): the art's thumbnail while active with `artwork: default`, else the state's icon.
         val showIcon = !c.hide("icon")
@@ -244,7 +260,12 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         mediaView.maxLines = if (short) 1 else Int.MAX_VALUE
         if (!short) { mediaView.ellipsize = null; mediaView.setHorizontallyScrolling(false) } else if (mediaView.ellipsize == null) mediaView.ellipsize = TextUtils.TruncateAt.END
         // `.entity__info__media`: the secondary text at 75 %; dimmed to half in the idle view; white over the art.
-        mediaView.setTextColor(if (inactiveCore) text else if (onArt) themeColor("mini-media-player-media-cover-info-color") ?: text else themeColor("secondary-text-color") ?: ctx.theme.secondaryTextColor)
+        mediaView.setTextColor(when {
+            inactiveCore -> text
+            // Its fallback isn't a color (`--mmp-text-color` without `var()`), so the line has the card's.
+            onArt || c.background != null -> themeColor("mini-media-player-media-cover-info-color") ?: if (onArt) text else ctx.theme.primaryTextColor
+            else -> themeColor("secondary-text-color") ?: ctx.theme.secondaryTextColor
+        })
         mediaView.alpha = if (inactiveCore) 0.5f else 0.75f
         mediaView.visibility = if (c.hide("info") || c.flow || p.mediaInfo.isEmpty()) GONE else VISIBLE
 
@@ -283,29 +304,18 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             header = MmpLayout.Header(showIcon, nameView.visibility == VISIBLE, !c.hide("info") && !c.flow, short, inactiveCore),
             stripSpec = MmpLayout.Strip(strip, stripControls, sourceIconOnly, c.sourceMode == "full"),
             adds = adds,
-            padding = padding(p),
+            padding = look.padding(c, p),
             coverRatio = if (onArt && c.artwork.startsWith("full-cover")) {
                 if (c.artwork == "full-cover-fit" || p.content == "music") 1f else 0.56f
             } else 0f,
             responsive = responsive,
             flow = c.flow,
+            rtl = pageRtl(this),
         )
         updateProgress()
         setTicking(shouldTick())
         requestLayout()
         invalidate()
-    }
-
-    /** `.mmp-player`'s padding (style.ts:232-441): 16 px, the group's 2 px 0, and more at the bottom for the bar. */
-    private fun padding(p: MmpPlayer): FloatArray {
-        val runtime = !c.hide("runtime") && p.hasProgress
-        if (!p.isActive) return if (c.group) floatArrayOf(2f, 0f, 2f, 0f) else floatArrayOf(16f, 16f, 16f, 16f)
-        val bottom = when {
-            runtime -> if (c.group) 28f else 32f
-            p.hasProgress -> if (c.group) 10f else 16f
-            else -> if (c.group) 2f else 16f
-        }
-        return if (c.group) floatArrayOf(2f, 0f, bottom, 0f) else floatArrayOf(16f, 16f, bottom, 16f)
     }
 
     /** mediaControls.js:41-67: which controls a `mmp-media-controls` draws for this state. */
@@ -387,7 +397,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (sliderShown) {
             slider.track = if (onArt) themeColor("mini-media-player-overlay-color") ?: Color.argb(0xBF, 255, 255, 255) else sliderTrack
             slider.indicator = if (onArt) accent else themeColor("primary-color") ?: ctx.theme.primaryColor
-            slider.bind(c.minVolume, c.maxVolume, c.volumeStep?.takeIf { it != 0.0 } ?: 1.0, p.volPercent.toDouble(), p.muted, "Volume")
+            slider.bind(c.minVolume, c.maxVolume, c.volumeStep?.takeIf { it != 0.0 } ?: 1.0, p.vol * 100.0, p.muted, "Volume")
         }
         val levelShown = controls?.volume?.contains(MmpControl.LEVEL) == true
         levelView.visibility = if (levelShown) VISIBLE else GONE
@@ -434,33 +444,20 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val p = player ?: return
         val list = p.sources
         if (list.isEmpty()) return
-        sourceMenu?.dismiss()
-        runCatching {
-            sourceMenu = PopupMenu(ctx.context, sourceButton).apply {
-                list.forEachIndexed { i, o -> menu.add(0, i, i, o.orEmpty()) }
-                setOnMenuItemClickListener { item ->
-                    // A click from the menu's window, outside the card's guards.
-                    runGuarded("source") {
-                        val pick = list[item.itemId]
-                        // dropdown.js onChange: only another source than the selected one.
-                        if (pick != player?.source) send(player?.setSource(pick))
-                    }
-                    true
-                }
-                setOnDismissListener { if (sourceMenu === it) sourceMenu = null }
-                show()
-            }
+        val options = list.map { it to it.orEmpty() }
+        sourceMenu.options(sourceButton, ctx.theme, options, p.source, HaDropdown.Placement.MiniSource(unit)) { pick ->
+            if (pick != player?.source) send(player?.setSource(pick))
         }
     }
 
-    /** The source menu while it's open: closed with the card (detached, or failed). */
-    private var sourceMenu: PopupMenu? = null
+    private val sourceMenu = HaDropdownPopup()
 
     private fun loadArt(url: String?) {
         if (url == null || url == artUrl) return
         artUrl = url
         // main.ts:366-376: the old art stays until the new one has loaded.
-        ctx.loadImage(url, this) { bmp -> artArrived(url, bmp) }
+        // Only the untinted background exposes the full gradient behind the text. Keep thumbnails compact.
+        ctx.loadImage(url, this, fullColor = c.artwork.isEmpty()) { bmp -> artArrived(url, bmp) }
     }
 
     /** An image load's answer, from the loader's callback: under the card's guard, so a throw shows HA's error card. */
@@ -540,6 +537,15 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         override fun sourceWidth(): Float = w(sourceLabel) + unit * 0.6f + 16f
     }
 
+    /** [MmpLayout]'s own height, never rounded, in the cell's exact width: cover art is as tall as the card is wide (#3469). */
+    override val exactHeightPx: Float
+        get() {
+            val css = (ExactOrigin.exactWidthOf(this) ?: return Float.NaN) / ctx.dp
+            val i = input ?: return Float.NaN
+            // The layout the measure made, when the cell is as wide as its whole px.
+            return (result?.takeIf { css == measuredWidth / ctx.dp } ?: MmpLayout(unit, borderCss, c.group, measurer).layout(i.at(css))).height * ctx.dp
+        }
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val wPx = MeasureSpec.getSize(widthMeasureSpec)
         val base = input
@@ -580,7 +586,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
                 val want = breakWordLines(plain, mediaView.paint, b.w * ctx.dp, ctx.dp)?.joinToString("\n") ?: plain
                 if (mediaView.text.toString() != want) {
                     mediaView.text = want
-                    lineBox(ctx, mediaView, fontCss / ctx.theme.fontScale, 1.6f, cumulative = true)
+                    lineBox(ctx, mediaView, fontCss / ctx.theme.fontScale, 1.6f, cumulative = true, gecko = true)
                     shownCut = null
                 }
             }
@@ -591,14 +597,25 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     private fun px(css: Float): Int = (css * ctx.dp).roundToInt()
 
+    /**
+     * Where `ha-state-icon`, [g] tall at `vertical-align: middle`, starts in its [line] px line (CSS px): its middle half the
+     * unrounded x-height over GeckoView's baseline ([CssLineBoxSpan.geckoAbove]), 8.97 px down at 1.5x, not 9.3 (#2656).
+     */
+    private fun iconTop(line: Float, g: Float): Float {
+        val p = nameView.paint
+        val fm = p.fontMetrics
+        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, p.textSize, line * ctx.dp)
+        return (above - GeckoMiddleIcon.xHeight(p) / 2f) / ctx.dp - g / 2f
+    }
+
     /** Where [v] goes, CSS px from the card's outer edge, or null to leave it out. */
     private fun boxOf(v: View, r: MmpLayout.Result, widthCss: Float): MmpBox? {
         val line = fontCss * 1.6f
         return when {
             v === art || v === progress -> borderCss.let { b -> MmpBox(b, b, widthCss - 2 * b, r.height - 2 * b) }
-            // ha-state-icon, inline in a unit-tall line, `vertical-align: middle`: 1.3 px under the middle at 14 px text. Its
-            // glyph is `--mdc-icon-size: calc(var(--mmp-unit) * 0.6)`: 24 px at scale 1, 30 at 1.25 (HA's page, #1666).
-            v === iconView -> r.icon?.let { val g = unit * 0.6f; MmpBox(it.x + (it.w - g) / 2f, it.y + (it.h - g) / 2f + 1.3f * unit / 40f, g, g) }
+            // ha-state-icon, inline in a unit-tall line, `vertical-align: middle` ([iconTop]). Its glyph is `--mdc-icon-size:
+            // calc(var(--mmp-unit) * 0.6)`: 24 px at scale 1, 30 at 1.25 (HA's page, #1666).
+            v === iconView -> r.icon?.let { val g = unit * 0.6f; MmpBox(it.x + (it.w - g) / 2f, it.y + iconTop(it.h, g), g, g) }
             v === thumb -> r.icon
             v === nameView -> r.name
             v === mediaView -> r.media
@@ -617,18 +634,18 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         }
     }
 
-    /** progress.js:157-168: the times over the bar, 6 px in from the card's sides and 6 px above the bar. */
+    /** progress.js:157-168: the times over the bar, [MmpTheme.timesInset] in from the card's sides and 6 px above the bar. */
     private fun runtimeBox(v: View, r: MmpLayout.Result, widthCss: Float, line: Float): MmpBox {
         val border = borderCss
-        val barH = if (c.group) 4f else 6f
-        val y = r.height - border - barH - 6f - line
+        val y = r.height - border - look.progressHeight(c.group) - 6f - line
         fun w(tv: TextView) = tv.paint.measureText(tv.text.toString()) / ctx.dp
-        val right = widthCss - border - 2f - 6f
-        return when (v) {
-            elapsedView -> MmpBox(border + 2f + 6f, y, w(elapsedView), line)
+        val right = widthCss - border - look.timesInset
+        val box = when (v) {
+            elapsedView -> MmpBox(border + look.timesInset, y, w(elapsedView), line)
             durationView -> MmpBox(right - w(durationView), y, w(durationView), line)
             else -> MmpBox(right - w(durationView) - w(remainingView), y, w(remainingView), line)
         }
+        return if (pageRtl(this)) box.copy(x = widthCss - box.x - box.w) else box
     }
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -644,11 +661,13 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             if (v === mediaView) cutLikeGecko(b.w)
             v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
         }
+        for (v in arrayOf(art, progress)) v.reachDown(bottom - top - measuredHeight)
         val radius = (if (c.group) 0f else ctx.theme.cardBorderRadiusDp) * ctx.dp
         art.radiusPx = radius
         val border = borderCss
         art.playerTop = (r.player.y - border) * ctx.dp
-        art.playerBottom = (r.player.bottom - border) * ctx.dp
+        // The player's box ends where the card does (`align-self: flex-end`), a px down in a card a px taller too.
+        art.playerBottom = (r.player.bottom - border) * ctx.dp + (bottom - top - measuredHeight).coerceAtLeast(0)
         progress.radiusPx = radius
     }
 
@@ -689,8 +708,11 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             val lw = (w - icon - px(16f)).coerceAtLeast(0)
             sourceLabel.measure(MeasureSpec.makeMeasureSpec(lw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
             val ly = (h - sourceLabel.measuredHeight) / 2
-            sourceLabel.layout(px(8f), ly, px(8f) + lw, ly + sourceLabel.measuredHeight)
-            sourceIcon.layout(w - px(8f) - icon, (h - icon) / 2, w - px(8f), (h - icon) / 2 + icon)
+            val rtl = pageRtl(this)
+            val lx = if (rtl) w - px(8f) - lw else px(8f)
+            val ix = if (rtl) px(8f) else w - px(8f) - icon
+            sourceLabel.layout(lx, ly, lx + lw, ly + sourceLabel.measuredHeight)
+            sourceIcon.layout(ix, (h - icon) / 2, ix + icon, (h - icon) / 2 + icon)
         } else {
             sourceIcon.layout((w - icon) / 2, (h - icon) / 2, (w - icon) / 2 + icon, (h - icon) / 2 + icon)
         }
@@ -711,7 +733,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     /** The card failed (HA's error card shows): its tick ends. */
     override fun onCardFailed() {
         setTicking(false)
-        sourceMenu?.dismiss()
+        sourceMenu.dismiss()
     }
 
     /**
@@ -721,33 +743,14 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
      */
     private val borderCss: Float get() = if (c.group) 0f else drawnBorderPx / ctx.dp
 
-    /** Reported once: a right-to-left page sends its view to HA's frontend. */
-    private var rtlReported = false
-
-    /**
-     * mini-media-player mirrors itself for a right-to-left language (main.ts:405-411, style.ts's `--rtl` rules) and
-     * Vitro's port draws it left to right only: on a right-to-left page the view goes to HA's frontend instead.
-     */
-    private fun leaveIfRtl() {
-        if (rtlReported || layoutDirection != LAYOUT_DIRECTION_RTL) return
-        rtlReported = true
-        ctx.matchedNeedFrontend(config, "mini-media-player in a right-to-left language")
-    }
-
-    override fun onRtlPropertiesChanged(layoutDirection: Int) {
-        super.onRtlPropertiesChanged(layoutDirection)
-        if (isAttachedToWindow) leaveIfRtl()
-    }
-
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        leaveIfRtl()
         setTicking(shouldTick())
     }
 
     override fun onDetachedFromWindow() {
         setTicking(false)
-        sourceMenu?.dismiss()
+        sourceMenu.dismiss()
         super.onDetachedFromWindow()
     }
 

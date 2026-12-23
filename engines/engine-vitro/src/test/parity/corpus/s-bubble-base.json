@@ -30,11 +30,47 @@
    "arm": "button"
   },
   {
+   "field": "cards",
+   "arm": "unset"
+  },
+  {
    "field": "entity",
    "arm": "light-light-on-dimmed"
   },
   {
+   "field": "hash",
+   "arm": "unset"
+  },
+  {
+   "field": "hue_force_saturation_value",
+   "arm": "unset"
+  },
+  {
    "field": "icon",
+   "arm": "unset"
+  },
+  {
+   "field": "light_transition",
+   "arm": "unset"
+  },
+  {
+   "field": "main_buttons_alignment",
+   "arm": "unset"
+  },
+  {
+   "field": "main_buttons_full_width",
+   "arm": "unset"
+  },
+  {
+   "field": "main_buttons_position",
+   "arm": "unset"
+  },
+  {
+   "field": "max_volume",
+   "arm": "unset"
+  },
+  {
+   "field": "min_volume",
    "arm": "unset"
   },
   {
@@ -43,6 +79,14 @@
   },
   {
    "field": "name",
+   "arm": "unset"
+  },
+  {
+   "field": "read_only_slider",
+   "arm": "unset"
+  },
+  {
+   "field": "relative_slide",
    "arm": "unset"
   },
   {
@@ -67,6 +111,22 @@
   },
   {
    "field": "show_state",
+   "arm": "unset"
+  },
+  {
+   "field": "slider_live_update",
+   "arm": "unset"
+  },
+  {
+   "field": "state_content",
+   "arm": "unset"
+  },
+  {
+   "field": "styles",
+   "arm": "unset"
+  },
+  {
+   "field": "sub_button",
    "arm": "unset"
   },
   {

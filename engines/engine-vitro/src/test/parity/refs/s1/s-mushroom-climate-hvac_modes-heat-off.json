@@ -2,8 +2,10 @@
  "case": "s-mushroom-climate-hvac_modes-heat-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "079e7806516255b57aa249e624652786baabf4314344a2d64a0c96df67b7c937",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "1036546b775d4c0b6787042aa7aac4131c25b8805766c7eac30bad3bd9b52b02",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -51,7 +53,7 @@
    "text": "Heat ⸱ 19.5 °C",
    "x": 56,
    "y": 36,
-   "w": 78.83,
+   "w": 77.83,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -237,5 +239,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

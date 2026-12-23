@@ -1,5 +1,6 @@
 package dev.glassworks.radio
 
+import dev.glassworks.i18n.Language
 import dev.glassworks.s1.radio.AqaraRadio
 import dev.glassworks.s1.radio.RadioHelper
 import org.junit.Assert.assertEquals
@@ -59,6 +60,29 @@ class RadioControllerTest {
 
     // ------------------------------------------------------------------ firewall (helper v3)
     // Documentation addresses only (RFC 5737 / 3849).
+
+    @Test
+    fun theCachedCoordinatorStatusFollowsThePanelWhileTheSensorStaysEnglish() {
+        val init = FakeInit(helper = true, helperVersion = 3)
+        val c = controller(init, initial = "zigbee_tcp", ip = "192.0.2.10")
+        init.props[RadioHelper.PROP_MODE] = "zigbee_tcp"
+        init.props[RadioHelper.PROP_STATUS] = "ok zigbee_tcp: EZSP on tcp:6638"
+        init.props[RadioHelper.PROP_ALLOWED] = "app none"
+        try {
+            Language.setProfile("en")
+            c.start()
+            val sensor = c.statusText()
+            val detail = requireNotNull(c.shown.panelDetail)
+            assertEquals(sensor.substringAfter(" (TCP): "), detail())
+            Language.setProfile("de")
+            assertTrue(detail().startsWith("Port 6638"))
+            assertTrue(detail().contains("socket://192.0.2.10:6638"))
+            assertEquals(sensor, c.statusText())
+        } finally {
+            c.stop()
+            Language.reset()
+        }
+    }
 
     @Test
     fun noHomeAssistantYetMeansNobodyAndTheStatusSaysWhy() {
@@ -144,6 +168,24 @@ class RadioControllerTest {
         c.refresh()
         assertNull(c.allowedNow())
         assertEquals("ok Off: Aqara radio services stopped, radio idle", c.statusText())
+    }
+
+    /** Only a running radio whose helper predates the firewall lets anyone in; one that hasn't reported yet doesn't. */
+    @Test
+    fun aMissingFirewallIsOnlyAnOldHelpersWithTheRadioOn() {
+        fun lacks(version: Int, status: String): Boolean {
+            val init = FakeInit(helper = true, helperVersion = version)
+            val c = controller(init, initial = "off")
+            init.props[RadioHelper.PROP_STATUS] = status
+            c.refresh()
+            return c.lacksFirewall()
+        }
+        assertTrue(lacks(2, "ok zigbee_tcp: listening on :6638"))
+        assertFalse("not reported yet", lacks(3, "ok zigbee_tcp: listening on :6638"))
+        assertFalse(lacks(2, "ok off: Aqara radio services stopped, radio idle"))
+        assertTrue("its REST API is on the network", lacks(2, "ok thread: leader"))
+        assertFalse("a repeater listens on nothing", lacks(2, "ok zigbee_router: joined"))
+        assertFalse("a repeater listens on nothing", lacks(2, "ok thread_router: router"))
     }
 
     @Test

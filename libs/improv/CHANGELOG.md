@@ -7,7 +7,13 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+### Added
+- **`WifiProvisioner` names every reason it gives and every progress line it reports** (`WRONG_PASSWORD`,
+  `TIMED_OUT`, `WAITING_FOR_WIFI`, `PREVIOUS_NETWORK` and the rest), so an app can show them in its own words. The
+  words are the same as before.
+
 ### Fixed
+- **Serial clears its last error when a command arrives.** After a failed join or a malformed command, the next valid Improv Serial command now sends error `0x00` first, as the spec asks, so a browser stops showing the old error. A session with no earlier error sends nothing extra.
 - **`ImprovBleServer` keeps advertising after a failed refresh on Android 6 and 7.** Below Android 8, a refresh of
   the advertisement that failed left nothing advertised, and no later state change tried again, so a phone could no
   longer find the device. It now tries again up to three times, a second or more apart, and then reports the failure

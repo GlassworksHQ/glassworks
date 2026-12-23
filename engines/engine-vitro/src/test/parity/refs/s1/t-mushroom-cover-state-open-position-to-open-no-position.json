@@ -2,8 +2,10 @@
  "case": "t-mushroom-cover-state-open-position-to-open-no-position",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7f481c92388a714047f886752f35f7362b865ff7c0e1c8cefe3a12a57110072a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "9fd457582bcc553ebb1e961dac899d5874bcfbd7a6abe4b99b07446f5602c080",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -129,7 +131,8 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.garage.name": "Garage"
    },
    "entity": {}
   }
@@ -150,5 +153,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -1,0 +1,297 @@
+{
+ "case": "mushroom-css-color4-rgb",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f23e412ae3f10eb742452cc3c580a31f24a64af86ae468ba87983866c6ec3771",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 300
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 284,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21.4 °C",
+   "x": 33.39,
+   "y": 11.59,
+   "w": 35.67,
+   "h": 13,
+   "size": 10.8,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Target temperature",
+   "x": 56,
+   "y": 58,
+   "w": 121.89,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.0 °C",
+   "x": 56,
+   "y": 77,
+   "w": 41.44,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Temperature",
+   "x": 56,
+   "y": 176.61,
+   "w": 81.11,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21.4 °C",
+   "x": 56,
+   "y": 196,
+   "w": 41.44,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Humidity",
+   "x": 56,
+   "y": 240.61,
+   "w": 57.23,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "47%",
+   "x": 56,
+   "y": 260,
+   "w": 23.47,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "input_number.target_temperature": {
+   "s": "22.0",
+   "a": {
+    "min": 18,
+    "max": 26,
+    "step": 0.5,
+    "mode": "box",
+    "unit_of_measurement": "°C",
+    "icon": "mdi:thermometer",
+    "friendly_name": "Target temperature"
+   },
+   "lc": 1794488280,
+   "lu": 1794488280
+  },
+  "sensor.living_room_humidity": {
+   "s": "47",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "%",
+    "device_class": "humidity",
+    "friendly_name": "Living Room Humidity"
+   },
+   "lc": 1794490800,
+   "lu": 1794490800
+  },
+  "sensor.living_room_temperature": {
+   "s": "21.4",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Living Room Temperature"
+   },
+   "lc": 1794491820,
+   "lu": 1794491820
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "input_number.target_temperature",
+    "pl": "input_number",
+    "en": "Target temperature"
+   },
+   {
+    "ei": "sensor.living_room_humidity",
+    "pl": "esphome",
+    "dp": 0,
+    "en": "Humidity"
+   },
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "en": "Temperature"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "input_number",
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "humidity": {
+      "default": "mdi:water-percent"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_number.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_number.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_number.entity_component._.state_attributes.editable.state.true": "Yes",
+    "component.input_number.entity_component._.state_attributes.initial.name": "Initial value",
+    "component.input_number.entity_component._.state_attributes.max.name": "Maximum",
+    "component.input_number.entity_component._.state_attributes.min.name": "Minimum",
+    "component.input_number.entity_component._.state_attributes.mode.name": "Mode",
+    "component.input_number.entity_component._.state_attributes.mode.state.auto": "Automatic",
+    "component.input_number.entity_component._.state_attributes.mode.state.box": "Input field",
+    "component.input_number.entity_component._.state_attributes.mode.state.slider": "Slider",
+    "component.input_number.entity_component._.state_attributes.step.name": "Step",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.temperature.name": "Temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "render_template",
+    "template": "{{ states('sensor.living_room_temperature') }} °C",
+    "variables": {
+     "config": {
+      "tap_action": {
+       "action": "toggle"
+      },
+      "hold_action": {
+       "action": "more-info"
+      },
+      "type": "template",
+      "icon": "mdi:thermometer",
+      "icon_color": "255, 128, 0",
+      "content": "{{ states('sensor.living_room_temperature') }} °C"
+     },
+     "user": "Sam"
+    },
+    "strict": true
+   },
+   "events": [
+    {
+     "result": "21.4 °C",
+     "listeners": {
+      "all": false,
+      "domains": [],
+      "entities": [
+       "input_number.target_temperature",
+       "sensor.living_room_humidity",
+       "sensor.living_room_temperature"
+      ],
+      "time": false
+     }
+    }
+   ],
+   "result": null
+  }
+ ]
+}

@@ -205,6 +205,15 @@ class CompatCheckerTest {
     }
 
     @Test
+    fun theOldNameOfTimeFormatIsNativeWhereHomeAssistantTakesIt() {
+        // migrate-card-config.ts: every row but a custom one, a conditional row's, and a glance card's entities (#3908).
+        assertNative("""{"type": "entities", "entities": [{"entity": "sensor.a", "format": "datetime"},
+            {"type": "simple-entity", "entity": "scene.a", "format": "date"},
+            {"type": "conditional", "conditions": [{"entity": "sensor.a", "state": "on"}], "row": {"entity": "sensor.a", "format": "time", "time_format": "date"}}]}""")
+        assertNative("""{"type": "glance", "entities": [{"entity": "sensor.a", "format": "time"}]}""")
+    }
+
+    @Test
     fun mirrorClockWithDigitalSheetIsNative() {
         assertNative(
             """{"type": "clock", "clock_size": "large", "time_format": "12", "no_background": true,
@@ -493,18 +502,44 @@ class CompatCheckerTest {
 
     @Test
     fun cardOptionsVitroCannotDrawFallBack() {
-        assertFrontend("""{"type": "tile", "entity": "light.a", "features": [{"type": "climate-preset-modes"}]}""", "`features[0].type: climate-preset-modes`")
-        assertFrontend("""{"type": "entities", "entities": [{"type": "custom:slider-entity-row", "entity": "light.a"}]}""", "`entities[0].type: custom:slider-entity-row`")
+        assertFrontend("""{"type": "tile", "entity": "light.a", "features": [{"type": "light-color-favorites"}]}""", "`features[0].type: light-color-favorites`")
+        assertFrontend("""{"type": "entities", "entities": [{"type": "custom:multiple-entity-row", "entity": "light.a"}]}""", "`entities[0].type: custom:multiple-entity-row`")
         assertFrontend("""{"type": "entities", "entities": [{"type": "cast", "dashboard": "lovelace"}]}""", "`entities[0].type: cast`")
         assertFrontend("""{"type": "entities", "entities": ["light.a"], "footer": {"type": "custom:banner"}}""", "`footer.type: custom:banner`")
-        assertFrontend("""{"type": "picture-elements", "image": "/local/p.png", "elements": [{"type": "conditional", "conditions": [], "elements": []}]}""", "conditional elements aren't drawn")
-        assertIsland("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "alarm-control-panel", "entity": "alarm_control_panel.a"}]}""", "`chips[0].type: alarm-control-panel`")
-        assertIsland("""{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#k"}""", "`card_type: pop-up`")
+        assertFrontend("""{"type": "picture-elements", "image": "/local/p.png", "elements": [{"type": "image", "image": "/local/q.png", "filter": "blur(4px)"}]}""", "`elements[0].filter`")
+        assertIsland("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "quickbar"}]}""", "`chips[0].type: quickbar`")
+        assertIsland("""{"type": "custom:bubble-card", "card_type": "climate"}""", "`card_type: climate`")
         assertIsland("""{"type": "custom:layout-card", "layout_type": "custom:foo-layout", "cards": []}""", "`layout_type: custom:foo-layout`")
         assertFrontend("""{"type": "markdown", "content": "<ha-alert alert-type=\"warning\">Door open</ha-alert>"}""", "`<ha-alert>`")
         assertFrontend("""{"type": "markdown", "content": "<details><summary>More</summary>x</details>"}""", "`<details>`")
         // Tags HA's sanitizer escapes show as text there too, so they don't count.
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "markdown", "content": "<script>x</script> <iframe src=\"x\"></iframe>"}""")))
+    }
+
+    /** The same texts as `vitroCompat.test.ts` and `test_audit_vitro_dashboard.py`. */
+    @Test
+    fun gitHubsAlertsAndTaskListsInMarkdownGoToHa() {
+        fun reason(content: String) = dev.glassworks.engine.vitro.compat.WebFallback.cardReason(
+            dev.glassworks.engine.vitro.model.CardConfig("markdown", JSONObject().put("type", "markdown").put("content", content)))
+        for (type in listOf("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning")) {
+            for (text in listOf("> [!$type]\n> Door open", "Hi\n\n>[!$type] Door open", "- a\n    > [!$type]\n    > b", "1. > [!$type]")) {
+                assertTrue(text, reason(text).toString().contains("alerts"))
+            }
+        }
+        // The first line of a quote, wherever it says so. The same texts in vitroCompat.test.ts and test_audit_vitro_dashboard.py.
+        for (text in listOf("> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]")) {
+            assertTrue(text, reason(text).toString().contains("alerts"))
+        }
+        for (text in listOf("- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
+            "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b")) {
+            assertTrue(text, reason(text).toString().contains("checkboxes"))
+        }
+        for (text in listOf(
+            "```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a", "[!NOTE] no quote",
+            "> [!HINT]", "> a quote", "- [link](/a)", "- []", "a - [ ] b", "[ ] a",
+            "```\n    ```\n- [ ] a\n```", "> ```\n> - [ ] a\n> ```", "- ```\n  - [ ] a\n  ```", "> a\n>\n> [!NOTE]", "> a\n> [!NOTE]",
+            "> - [!NOTE]", "- [ ]", "a\n2. [ ] b", "- - -", "* a\n\n      - [ ] code",
+        )) assertNull(text, reason(text))
     }
 
     // ---- Routing ----
@@ -610,6 +645,40 @@ class CompatCheckerTest {
                 "cards": [{"type": "custom:mushroom-entity-card", "entity": "light.a"}, {"type": "custom:acme-card"}]}""",
             "`layout_type: custom:foo-layout`",
         )
+    }
+
+    @Test
+    fun cardModClassStackHostsAcceptClassesWithoutAnInnerSurface() {
+        val stack = """{"type":"vertical-stack","cards":[],"card_mod":{"class":"hero",
+            "style":":host(.hero) { padding: 4px } :host(.hero)>ha-card { opacity: 0.2 }"}}"""
+        assertTrue(assertNative(stack).notes.isEmpty())
+    }
+
+    @Test
+    fun cardModClassPlacementUsesTheMatchingRuleWithHighestSpecificity() {
+        fun config(name: String) = """{"type":"custom:button-card","card_mod":{"class":"$name",
+            "style":":host(.hero) ha-card { position: fixed; left: 10px; right: 10px } :host { position: static }"}}"""
+        assertIsland(config("hero"), "stretch it between them")
+        assertNative(config("plain"))
+    }
+
+    @Test
+    fun cardModClassCenteringChecksTheWinningOffset() {
+        fun config(left: String) = """{"type":"custom:button-card","card_mod":{"class":"hero",
+            "style":":host(.hero) { position: fixed; top: 0; left: $left; transform: translateX(-50%) } :host { position: static; transform: none }"}}"""
+        assertIsland(config("20px"), "only centering")
+        assertNative(config("50%"))
+    }
+
+    @Test
+    fun aClassOnTheHostCanTargetTheCardButNotAnArbitraryDescendant() {
+        fun config(selector: String) = """{"type":"tile","card_mod":{"class":["hero","warn"],"style":"$selector { opacity: 0.5; }"}}"""
+        val checked = assertNative(config(":host(.hero.warn) ha-card"))
+        assertTrue(checked.notes.toString(), checked.notes.isEmpty())
+        assertTrue(assertNative(config(":host(.hero)>ha-card")).notes.isEmpty())
+        assertTrue(assertNative(config("ha-card.hero[foo]")).notes.any { "compound" in it })
+        assertTrue(assertNative(config("ha-card.active")).notes.any { "state or layout" in it })
+        assertIsland(config(":host(.hero.warn) ha-card .label"), "selector")
     }
 
     @Test
@@ -890,9 +959,7 @@ class CompatCheckerTest {
             listOf("View 1 › card 1 (custom:auto-entities)", "View 1 › card 1 (custom:auto-entities) › card 1 (custom:acme-card)"),
             CompatChecker.check(view).entries.map { it.path },
         )
-        // `card_param: cards`: the inner card is checked with the cards auto-entities puts in it, and what the config
-        // wrote in that field is replaced, so it doesn't count. The explicit `entities:` entries are listed (they are
-        // built whatever the states); the cards a filter matches and the replaced ones aren't.
+        // Without an inner cards list, the report lists the explicit outer entries. Filter matches depend on state.
         val generated = LovelaceParser.parseView(
             0,
             JSONObject(
@@ -936,14 +1003,15 @@ class CompatCheckerTest {
             ),
             CompatChecker.check(conditional).entries.map { it.path },
         )
-        val replaced = card(
+        // An explicit inner cards list wins over the outer entries (auto-entities main.ts:167–171).
+        val fixed = card(
             """{"type": "custom:auto-entities", "card_param": "cards", "entities": [{"entity": "light.a", "type": "custom:mushroom-entity-card"}],
                 "card": {"type": "custom:layout-card", "layout_type": "masonry", "cards": [{"type": "custom:acme-card"}]}}""",
         )
-        val types = CardRouter.producedCards(replaced).flatMap { (_, c) -> listOf(c.type) + c.childCards.map { it.type } }
-        assertFalse(types.toString(), "custom:acme-card" in types)
-        assertTrue(types.toString(), "custom:mushroom-entity-card" in types)
-        assertTrue(CompatChecker.check(LovelaceParser.parseView(0, JSONObject("""{"cards": [${replaced.raw}]}"""))).islands.isEmpty())
+        val types = CardRouter.producedCards(fixed).flatMap { (_, c) -> listOf(c.type) + c.childCards.map { it.type } }
+        assertEquals(listOf("custom:layout-card", "custom:acme-card"), types)
+        val fixedView = LovelaceParser.parseView(0, JSONObject("""{"cards": [${fixed.raw}]}"""))
+        assertEquals("custom:acme-card", CompatChecker.check(fixedView).islands.single().verdict.type)
         // Custom cards all the way down: the island runs them all.
         assertIsland(
             """{"type": "custom:auto-entities", "card": {"type": "custom:layout-card"}, "card_param": "cards",
@@ -1091,9 +1159,11 @@ class CompatCheckerTest {
             report.entries.map { it.path },
         )
         assertEquals(0, CardRouter.tierCounts(view)[CardTier.WEB_ISLAND])
-        // In other layouts the marker isn't consumed, so it stays a card.
+        // In other layouts the marker isn't consumed, so it stays a card, which draws nothing (#3814).
         val masonry = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "custom:layout-card", "cards": [{"type": "custom:layout-break"}]}]}"""))
-        assertEquals(1, CompatChecker.check(masonry).islands.size)
+        val inMasonry = CompatChecker.check(masonry)
+        assertEquals(2, inMasonry.entries.size)
+        assertTrue(inMasonry.format(), inMasonry.islands.isEmpty())
     }
 
     @Test

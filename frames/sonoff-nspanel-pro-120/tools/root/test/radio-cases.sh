@@ -35,6 +35,15 @@ no_ipt() { [ ! -e "$T/ipt/calls" ]; }
 host_copies() { ls "$GWR_DIR/zigbee-backup" 2>/dev/null | grep -c '^host-' || true; }
 eq() { [ "$1" = "$2" ]; }
 
+mkdir -p "$GWR_PROC/424242/fd"; ln -s /dev/ttyS5 "$GWR_PROC/424242/fd/7"
+ln -s /dev/ttyS5 "$GWR_PROC/424242/fd/8"
+mkdir -p "$GWR_PROC/424243/fd"; ln -s /dev/ttyS50 "$GWR_PROC/424243/fd/9"
+check "exact UART target, once per owner" eq "$(zr_tty_owners)" 424242
+check "exclude our bridge" eq "$(ZR_BRIDGE_PID=424242 zr_tty_owners)" ""
+rm -rf "${GWR_PROC:?}/424243"
+check "single process without a directory header" eq "$(zr_tty_owners)" 424242
+rm -rf "${GWR_PROC:?}/424242"
+
 sh "$T/bin/guard_process.sh" &
 echo $! > "$T/pids/guard"
 until_true 30 running zgateway
@@ -257,4 +266,428 @@ mode off
 check "...and follows a change within its interval" until_true 40 status_is "ok off"
 zr_stop
 
+echo "--- stock 4.x: no zgateway, SONOFF's app runs the Zigbee stack"
+mode off; zr_check
+g=$(cat "$T/pids/guard"); kill -CONT "$g"; kill -KILL "$g"; wait "$g" 2>/dev/null
+for f in "$T"/pids/zgateway.*; do [ -e "$f" ] && kill -TERM "$(cat "$f")" 2>/dev/null; done
+until_true 30 eval '! running zgateway'
+va_home_ok() { [ ! -e "$T/vendor-home" ]; }
+va_after_stop() { echo check >> "$T/state/focus-checks"; }
+# shellcheck disable=SC2034  # The sourced radio script uses this to detect stock 4.x.
+ZR_HOST_BIN="$T/no-zgateway-on-4x"
+mkdir -p "$GWR_TERMUX/files/usr/bin"
+for T_service in cube mosquitto ssh-agent sshd; do
+  mkdir -p "$ZR_SV_DIR/$T_service/supervise"
+  echo up > "$ZR_SV_DIR/$T_service/supervise/stat"
+done
+cat > "$GWR_TERMUX/files/usr/bin/sv" <<'MOCK'
+#!/bin/sh
+[ "$1 $2" = "-w 3" ] || exit 1
+echo "$3 ${4##*/}" >> "$T/state/sv"
+[ ! -e "$4/fail" ] || exit 1
+echo "$3" > "$4/supervise/stat"
+MOCK
+chmod +x "$GWR_TERMUX/files/usr/bin/sv"
+services_are() {
+  [ "$(cat "$ZR_SV_DIR/cube/supervise/stat")" = "$1" ] &&
+    [ "$(cat "$ZR_SV_DIR/mosquitto/supervise/stat")" = "$1" ]
+}
+sh "$T/bin/com.eWeLinkControlPanel" &
+until_true 30 running com.eWeLinkControlPanel
+zr_check
+check "pause both Termux services even in Off" services_are down
+zr_check
+check "one pause log per transition" eq "$(grep -c 'cube service: paused' "$T/state/log")" 1
+setprop persist.glassworks.vendor_app running
+zr_check
+check "opt-out resumes services" services_are up
+setprop persist.glassworks.vendor_app ""
+touch "$ZR_SV_DIR/cube/fail"
+zr_check
+check "unconfirmed cube blocks UART" eq "$(zr_tty_owners)" cube
+rm "$ZR_SV_DIR/cube/fail"
+zr_check
+check "retry after runsv starts" services_are down
+check "4.x off: ok off, SONOFF's app left alone" status_is "ok off"
+check "...it still runs" running com.eWeLinkControlPanel
+check "...no force-stop" eval '[ ! -e "$T/state/am.log" ]'
+mode zigbee_tcp
+zr_check
+check "4.x zigbee_tcp: SONOFF's app force-stopped" eval 'grep -qx "force-stop com.eWeLinkControlPanel" "$T/state/am.log"'
+check "...it's gone" eval '! running com.eWeLinkControlPanel'
+check "...the bridge holds the UART" status_is "ok zigbee_tcp: EZSP on tcp:6638"
+sh "$T/bin/com.eWeLinkControlPanel" &
+until_true 30 running com.eWeLinkControlPanel
+zr_check
+check "4.x: SONOFF's app started again is stopped again" eval '! running com.eWeLinkControlPanel'
+check "each radio stop checks HOME focus" eq "$(grep -cx check "$T/state/focus-checks")" 2
+check "...still ok" status_is "ok zigbee_tcp: EZSP on tcp:6638"
+touch "$T/vendor-home"
+sh "$T/bin/com.eWeLinkControlPanel" &
+until_true 30 running com.eWeLinkControlPanel
+zr_check; zr_check
+check "Undo resumes both services" services_are up
+check "never control SSH services" eq "$(grep -c ssh "$T/state/sv")" 0
+check "4.x: restoring SONOFF HOME releases the bridge" eval '[ -z "$ZR_BRIDGE_PID" ]'
+check "...persisted zigbee_tcp leaves the launcher running" running com.eWeLinkControlPanel
+rm "$T/vendor-home"
+zr_check
+check "...Glassworks HOME reclaims the bridge" status_is "ok zigbee_tcp: EZSP on tcp:6638"
+mode off
+zr_check
+check "4.x off: ok off at once, no wait for a zgateway that doesn't exist" status_is "ok off"
+check "...the bridge is stopped" eval '[ -z "$ZR_BRIDGE_PID" ]'
+check "...nothing left recorded as stopped" eval '[ ! -e "$GWR_RUN/vendor-stopped" ]'
+
+echo "--- signed modes: only approved images, explicit backup or NO_NETWORK, one fallback"
+RBUNDLE=$T/bundle
+mkdir -p "$RBUNDLE/radio" "$RBUNDLE/bin"
+. "$T/glassworks_modes.sh"
+ZR_TTY=$T/mock-uart
+touch "$ZR_TTY"
+ZR_OEM=$T/oem
+mkdir -p "$ZR_OEM" "$ZR_DIR"
+T_stock=$ZR_OEM/ncp-uart-hw_nspanelpro86-120_other.gbl
+# Native tests exercise the real GBL parser. Use the symbolic image understood by the mock UART.
+cat > "$ZR_BIN/radio-tool" <<'MOCK'
+#!/bin/sh
+[ "$1" = validate-gbl ] || exit 1
+case "$(cat)" in ncp|rcp|router) exit 0 ;; *) exit 1 ;; esac
+MOCK
+chmod +x "$ZR_BIN/radio-tool"
+printf rcp > "$RBUNDLE/radio/rcp.gbl"
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
+ZR_RCP_SHA=$(shasum -a 256 "$RBUNDLE/radio/rcp.gbl" | cut -d' ' -f1)
+sha256sum() { shasum -a 256 "$1"; }
+T_flash=$T/state/flash
+T_app=ncp T_empty=yes T_fail=none
+zr_tool() {
+  echo "$1" >> "$T_flash"
+  case "$1" in
+    probe) [ "$T_app" != silent ] && echo "$T_app" ;;
+    empty) [ "$T_empty" = yes ] ;;
+    enter-*)
+      [ "${1#enter-}" = "$T_app" ] || return 1
+      [ "$T_fail" != unsupported ] || return 3
+      T_image=$T_app; T_app=gecko
+      [ "$T_fail" != stuck ] ;;
+    menu)
+      if [ "$T_fail" = menu ]; then T_fail=none; return 1; fi
+      [ "$T_app" = gecko ] ;;
+    upload)
+      [ "$T_app" = gecko ] || return 1
+      T_image=$(cat)
+      echo "bytes $T_image" >> "$T_flash"
+      [ "$T_fail" != "$T_image" ] ;;
+    run) if [ "$T_fail" = stuck ]; then T_fail=none; return 1; fi
+      T_app=$T_image; if [ "$T_fail" = silent ] && [ "$T_image" = rcp ]; then T_app=silent; fi ;;
+    cancel|join|leave) return 0 ;;
+    state) echo "not joined" ;;
+    *) return 1 ;;
+  esac
+}
+sleep() { :; }
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
+ZR_LAST_MODE=thread; mode thread
+: > "$T_flash"
+check "no OEM firmware blocks switching" eval '! zr_prepare_ncp'
+check "missing firmware explains rollback" eq "$WHY" "SONOFF radio firmware missing. Router and Thread need it to switch back"
+printf altered > "$T_stock"
+check "bad rollback blocks even a good target" eval '! zr_prepare_ncp'
+check "no probe or write" test ! -s "$T_flash"
+printf ncp > "$T_stock"
+check "valid OEM image is frozen" zr_prepare_ncp
+printf altered > "$RBUNDLE/radio/rcp.gbl"
+check "bad destination blocked" eval '! zr_image rcp'
+check "nothing touched" test ! -s "$T_flash"
+printf rcp > "$RBUNDLE/radio/rcp.gbl"
+check "stage validated RCP" zr_image rcp
+touch "$ZR_SV_DIR/cube/fail"
+check "cube must still be down before a switch" eval '! zr_switch rcp'
+check "no UART operation when runsv fails" test ! -s "$T_flash"
+rm "$ZR_SV_DIR/cube/fail"
+# The same digest and validator must work with the boot image's flat, root-only directory.
+(
+  BOOT=$T/boot
+  mkdir "$BOOT"
+  cp "$ZR_BIN/radio-tool" "$BOOT/"
+  cp "$RBUNDLE/radio/rcp.gbl" "$BOOT/"
+  RBUNDLE=
+  . "$T/glassworks_modes.sh"
+  ZR_RCP_SHA=$(shasum -a 256 "$BOOT/rcp.gbl" | cut -d' ' -f1)
+  zr_image rcp
+) || { echo "FAIL boot overlay cannot validate its RCP"; exit 1; }
+T_empty=no
+zr_switch rcp; T_result=$?
+check "network present or unknown requires confirmation" eq "$T_result" 2
+check "loopback backup alone never authorizes" eval '! grep -q enter "$T_flash"'
+echo 'thread_router backup' > "$T/app/files/radio/mode-command"
+zr_command
+check "confirmation for another mode is ignored" eq "$ZR_CMD" ""
+echo 'thread backup' > "$T/app/files/radio/mode-command"
+zr_command
+check "fresh confirmation for pending mode" eq "$ZR_CMD" backup
+: > "$T_flash"
+T_fail=unsupported
+check "unsupported bootloader blocks the switch" eval '! zr_switch rcp'
+check "no recovery commands or writes on refusal" eq "$(paste -sd ' ' - < "$T_flash")" "probe enter-ncp"
+check "refusal leaves the NCP running" eq "$T_app" ncp
+check "refusal clears the stock marker" test ! -e "$ZR_MARK"
+check "refusal explains the version gate" eq "$WHY" "could not confirm Gecko 2.x bootloader, no write"
+: > "$T_flash"
+T_fail=menu
+check "missed entry menu fails the switch" eval '! zr_switch rcp'
+check "run and verify the original NCP without writing" eq "$(paste -sd ' ' - < "$T_flash")" "probe enter-ncp menu run probe"
+check "verified NCP clears the marker" test ! -e "$ZR_MARK"
+: > "$T_flash"
+check "confirmed NCP to RCP" zr_switch rcp
+check "checked Gecko before and after XMODEM and probed after run" eq "$(paste -sd ' ' - < "$T_flash")" "probe enter-ncp menu upload bytes rcp menu run probe"
+check "persistent recovery marker" test -e "$ZR_MARK"
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
+ZR_CMD="" ZR_PENDING=""
+: > "$T_flash"
+check "RCP to RCP needs no flash" zr_switch rcp
+check "only probe" eq "$(cat "$T_flash")" probe
+rm "$T_stock" "$ZR_RUN/ncp.gbl"
+check "rollback survives OEM removal and loss of RAM" zr_prepare_ncp
+printf altered > "$ZR_RUN/ncp.gbl"
+check "upload refuses changed RAM" eval '! zr_upload ncp'
+check "restore original frozen bytes" zr_prepare_ncp
+T_fail=menu
+: > "$T_flash"
+check "missed menu on return to stock" eval '! zr_switch ncp'
+check "resume RCP without writing" eq "$(paste -sd ' ' - < "$T_flash")" "probe enter-rcp menu run probe"
+check "nonstock app keeps recovery marker" test -e "$ZR_MARK"
+check "report previous app accurately" eq "$WHY" "switch failed, previous radio firmware running"
+T_fail=stuck
+: > "$T_flash"
+check "Gecko still present after run" eval '! zr_switch ncp'
+check "verify Gecko before stock fallback" eq "$(paste -sd ' ' - < "$T_flash")" "probe enter-rcp run probe menu upload bytes ncp menu run probe"
+check "back to NCP" zr_switch ncp
+check "rollback verified" test ! -e "$ZR_MARK"
+T_empty=yes T_fail=rcp
+: > "$T_flash"
+check "failed upload is an error" eval '! zr_switch rcp'
+check "recovery writes only stock" eq "$(grep '^bytes' "$T_flash" | paste -sd ' ' -)" "bytes rcp bytes ncp"
+check "reports verified rollback" eq "$WHY" "switch failed, SONOFF firmware restored"
+check "no stale marker" test ! -e "$ZR_MARK"
+T_fail=silent
+: > "$T_flash"
+check "silent app never reports success" eval '! zr_switch rcp'
+check "never uploads blind" eq "$(grep -c '^upload' "$T_flash")" 1
+check "keep recovery marker" test -e "$ZR_MARK"
+check "manual recovery status" eq "$WHY" "recovery failed, keep power connected and check Gecko"
+T_app=gecko
+check "interrupted switch in Gecko returns to stock" zr_switch ncp
+check "stock verified" eq "$T_app" ncp
+
+echo "--- mode loop: 3.x gate, standalone router commands, Off restores NCP"
+T_fail=none
+printf invalid > "$RBUNDLE/radio/router.gbl"
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
+ZR_ROUTER_SHA=$(shasum -a 256 "$RBUNDLE/radio/router.gbl" | cut -d' ' -f1)
+mode zigbee_router
+touch "$ZR_HOST_BIN"
+zr_check
+check "old firmware cannot be upgraded by accident" status_is "error zigbee_router: router and Thread require stock without zgateway"
+rm "$ZR_HOST_BIN"
+setprop ro.product.version NSPanel120P_4.2.0
+for T_fail_op in mkdir chmod; do
+  (
+    mkdir() { [ "$T_fail_op" != mkdir ] && command mkdir "$@"; }
+    chmod() { [ "$T_fail_op" != chmod ] && command chmod "$@"; }
+    ! zr_check
+  ) || exit 1
+  check "$T_fail_op failure blocks switching" status_is "error zigbee_router: radio storage unavailable"
+done
+zr_check
+check "hash match cannot bypass GBL validation" status_is "error zigbee_router: missing or incorrect router image"
+check "bad GBL leaves UART alone" test ! -e "$ZR_RUN/tty.mode"
+printf router > "$RBUNDLE/radio/router.gbl"
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
+ZR_ROUTER_SHA=$(shasum -a 256 "$RBUNDLE/radio/router.gbl" | cut -d' ' -f1)
+zr_check
+check "router status follows CLI" status_is "ok zigbee_router: not joined"
+for T_action in join leave; do
+  echo "zigbee_router $T_action" > "$T/app/files/radio/mode-command"
+  zr_check
+  check "router $T_action handed over" eq "$(tail -1 "$T_flash")" "$T_action"
+  zr_check
+  check "command consumed once" eq "$(tail -1 "$T_flash")" state
+done
+mode off; zr_check
+check "Off returns to stock before releasing the UART" eq "$T_app" ncp
+check "Off status" status_is "ok off"
+check "Off releases UART" test ! -e "$ZR_RUN/tty.mode"
+
+echo "--- Thread router waits for handoff, Leave forgets only router settings"
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
+ZR_TUN=/dev/null
+touch "$ZR_BIN/otbr-agent" "$ZR_BIN/ot-ctl"
+chmod +x "$ZR_BIN/otbr-agent" "$ZR_BIN/ot-ctl"
+mode thread_router; zr_check
+check "no auto-form" status_is "ok thread_router: waiting for a Thread dataset"
+check "no agent without dataset" eq "$OTBR_PID" ""
+check "Thread runs RCP" eq "$T_app" rcp
+mkdir -p "$ZR_DIR/thread" "$ZR_DIR/thread_router"
+echo leave > "$T/app/files/radio/thread-leave"
+zr_check
+check "router settings removed" test ! -e "$ZR_DIR/thread_router"
+check "BR settings untouched" test -d "$ZR_DIR/thread"
+check "no stale network" eq "$(prop sys.glassworks.radio.thread_stored)" no
+mode off; zr_check
+check "Off after Thread" eq "$T_app" ncp
+echo "--- ot-ctl takes the dataset only on stdin and withdraws services before exit"
+cat > "$ZR_BIN/ot-ctl" <<'MOCK'
+#!/bin/sh
+if [ "$#" = 0 ]; then
+  read -r line
+  [ "$line" = "dataset set active placeholder" ] || exit 1
+  printf '> %s\r\n' "$(cat "$T/state/reply")"
+elif [ "$1" = state ]; then
+  cat "$T/state/role"
+else
+  echo "$*" >> "$T/state/ot-commands"
+  if [ "$*" = "$(cat "$T/state/reject" 2>/dev/null)" ]; then echo 'Error 7: InvalidArgs'; else echo Done; fi
+fi
+MOCK
+echo placeholder > "$ZR_DIR/thread-dataset"
+echo 'Error 7: InvalidArgs' > "$T/state/reply"
+check "dataset rejection is not success" eval '! zr_ot_dataset'
+echo Done > "$T/state/reply"
+check "interactive Done confirms dataset" zr_ot_dataset
+# sleep is mocked for firmware transfers. Use a real child to check termination.
+command sleep 60 & OTBR_PID=$!
+echo 'ifconfig down' > "$T/state/reject"
+check "CLI error with exit code zero blocks termination" eval '! zr_ot_stop'
+check "OTBR stays alive until withdrawal is confirmed" alive "$OTBR_PID"
+rm "$T/state/reject"
+: > "$T/state/ot-commands"
+check "retry shutdown on the next pass" zr_check
+check "withdraw before shutdown" eq "$(paste -sd ',' - < "$T/state/ot-commands")" "srp server disable,br disable,thread stop,ifconfig down"
+check "confirmed shutdown clears PID" eq "$OTBR_PID" ""
+
+echo "--- Thread border router waits for adoption and retries IPv6 forwarding"
+printf '#!/bin/sh\nexec sleep 60\n' > "$ZR_BIN/otbr-agent"
+mkdir -p "$ZR_V6/wlan0" "$ZR_V6/all"
+echo 1 > "$ZR_V6/wlan0/accept_ra"
+echo 0 > "$ZR_V6/all/forwarding"
+ip() {
+  case "$*" in
+    "-6 route show table all dev wpan0")
+      case "$T_routes" in
+        missing) return 0 ;;
+        failed) return 1 ;;
+      esac
+      echo "local fe80::1 dev wpan0 table local proto kernel metric 0"
+      echo "fe80::/64 dev wpan0 proto kernel metric 256"
+      case "$T_routes" in
+        local) return 0 ;;
+        unrecognized) echo "2001:db8::/64 dev wpan0 proto kernel metric 256" ;;
+        *) echo "2001:db8::/64 dev wpan0 table 42 proto kernel metric 256" ;;
+      esac ;;
+    "-6 route show table all dev wlan0") echo "default dev wlan0 table 43 proto ra" ;;
+    "-6 rule add "*) [ "$T_routes" = ready ] && echo "$*" >> "$T/state/rules" ;;
+    "-6 rule show"|"-6 rule del "*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+mode thread; zr_check
+T_waiting="ok thread: REST :8081, waiting for Home Assistant to add this border router"
+for T_routes in missing local; do
+  for T_role in disabled detached; do
+    echo "$T_role" > "$T/state/role"
+    zr_check
+    check "$T_role waits for adoption ($T_routes)" status_is "$T_waiting"
+  done
+done
+echo disabled > "$T/state/role"
+for T_routes in failed unrecognized rejected; do
+  zr_check
+  check "route query or rule failure ($T_routes) remains visible" status_is "error thread: REST :8081 (disabled), IPv6 forwarding not ready"
+done
+T_routes=missing
+for T_role in child router leader disabled; do
+  echo "$T_role" > "$T/state/role"
+  zr_check
+  check "after attachment $T_role needs forwarding" status_is "error thread: REST :8081 ($T_role), IPv6 forwarding not ready"
+done
+mode off; zr_check
+mode thread; zr_check
+T_routes=local
+zr_check
+check "leaving Thread resets adoption" status_is "$T_waiting"
+T_routes=ready
+echo leader > "$T/state/role"
+zr_check
+check "forwarding recovers after adoption" status_is "ok thread: REST :8081 (leader)"
+check "mesh table selected alongside link-local" grep -qx -- '-6 rule add pref 14500 iif wlan0 lookup 42' "$T/state/rules"
+check "backbone rule installed" grep -qx -- '-6 rule add pref 14501 iif wpan0 lookup 43' "$T/state/rules"
+T_routes=local
+echo detached > "$T/state/role"
+zr_check
+check "lost mesh after adoption" status_is "error thread: REST :8081 (detached), IPv6 forwarding not ready"
+mode off; zr_check
+mode thread; zr_check
+T_routes=ready
+zr_check
+check "mesh route before attached role" status_is "ok thread: REST :8081 (detached)"
+check "clean up forwarding during an OTBR retry" zr_net_off
+T_routes=missing
+zr_check
+check "route alone established adoption across a retry" status_is "error thread: REST :8081 (detached), IPv6 forwarding not ready"
+mode off; zr_check
+
+echo "--- failed rule cleanup blocks Off and retries even without another mode change"
+ip() {
+  case "$*" in
+    "-6 rule del pref 14500 iif wlan0 lookup 42") [ "$T_rule" = remove ] ;;
+    "-6 rule show")
+      case "$T_rule" in
+        present) echo '14500: from all iif wlan0 lookup 42' ;;
+        unknown) return 1 ;;
+      esac ;;
+    *) return 1 ;;
+  esac
+}
+echo 42 > "$ZR_RUN/rule.14500"
+T_rule=present
+# shellcheck disable=SC2034  # Read by the sourced radio supervisor or shared agent library.
+ZR_LAST_MODE=thread
+check "failed deletion propagates" eval '! zr_check'
+check "failed deletion keeps record" test -s "$ZR_RUN/rule.14500"
+check "cleanup failure visible" status_is "error off: IPv6 rule cleanup failed, retrying"
+T_rule=unknown
+check "failed listing is not absence" eval '! zr_check'
+check "record survives failed listing" test -s "$ZR_RUN/rule.14500"
+T_rule=remove
+zr_check
+check "retry deletes record" test ! -e "$ZR_RUN/rule.14500"
+check "Off completes after cleanup" status_is "ok off"
+echo 42 > "$ZR_RUN/rule.14500"
+T_rule=absent
+check "already gone counts as success" zr_rule_off 14500 wlan0
+check "confirmed absent clears record" test ! -e "$ZR_RUN/rule.14500"
+
+echo "--- OTBR crash retries are bounded and do not block the loop"
+printf '#!/bin/sh\nexit 1\n' > "$ZR_BIN/otbr-agent"
+GWA_UPTIME=100
+mode thread_router; zr_check
+for T_delay in 5 15 60; do
+  check "started before crash" test -n "$OTBR_PID"
+  wait "$OTBR_PID" 2>/dev/null || true
+  zr_check
+  GWA_UPTIME=$((GWA_UPTIME + T_delay - 1))
+  zr_check
+  check "no restart before ${T_delay}s" eq "$OTBR_PID" ""
+  GWA_UPTIME=$((GWA_UPTIME + 1))
+  zr_check
+  check "restart at ${T_delay}s" test -n "$OTBR_PID"
+done
+wait "$OTBR_PID" 2>/dev/null || true
+zr_check; zr_check
+check "hold after third retry" status_is "error thread_router: otbr-agent exited after 3 retries"
+check "no fourth restart" eq "$OTBR_PID" ""
+mode off; zr_check
+check "mode change resets budget" eq "$OT_RETRIES" 0
 echo "NSPanel Pro 120 radio tests passed ($n checks)"

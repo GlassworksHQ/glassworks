@@ -2,8 +2,10 @@
  "case": "t-statistic-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8180a1ce2e86f90f122aace0809d09a67ffc879625ad2500b665c947d9889849",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "b5d79975e9be156a3d03667fe12b4e39538e84cf8f55b2d12193043ae4618655",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -132,6 +134,23 @@
   "enabled": 0
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "recorder/get_statistics_metadata",

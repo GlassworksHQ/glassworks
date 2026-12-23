@@ -12,17 +12,22 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CoverActionButton
 import dev.glassworks.engine.vitro.cards.CoverControlView
+import dev.glassworks.engine.vitro.cards.CoverFavoritesView
 import dev.glassworks.engine.vitro.cards.CoverLogic
 import dev.glassworks.engine.vitro.cards.CoverMode
 import dev.glassworks.engine.vitro.cards.CoverShapes
 import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.PercentSpring
+import dev.glassworks.engine.vitro.cards.VerticalCoverSliderView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -83,6 +88,49 @@ class MoreInfoCoverTest {
     private fun MoreInfoSheet.view(): MoreInfoCoverView? = all(this).filterIsInstance<MoreInfoCoverView>().singleOrNull()
     private fun MoreInfoSheet.texts() = all(this).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
     private fun MoreInfoSheet.button(label: String) = all(this).filterIsInstance<CoverActionButton>().single { it.label == label }
+
+    /**
+     * A closed curtain's or gate's knob sits on the frame's edge, its outer part past the 200-unit drawing. HA's
+     * `svg { overflow: visible }` (ha-state-control-cover) draws it whole, so nothing clips it at the control's edge,
+     * left to right or right to left (CodeRabbit r4981119131).
+     */
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi") @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aClosedHorizontalCoversKnobIsDrawnWhole() {
+        for (rtl in listOf(false, true)) for (deviceClass in listOf("curtain", "gate")) {
+            if (rtl) activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            val s = sheet(cover("closed", 15, "device_class" to deviceClass, "current_position" to 0))
+            val v = s.view()!!
+            if (rtl) v.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+            s.measure(exact(960), exact(480))
+            s.layout(0, 0, 960, 480)
+            val control = all(v).filterIsInstance<CoverControlView>().single()
+            val what = "$deviceClass ${if (rtl) "rtl" else "ltr"}"
+            assertEquals(what, if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR, control.layoutDirection)
+            var left = 0
+            var top = 0
+            var at: View = control
+            while (at !== v) { left += at.left - at.scrollX; top += at.top - at.scrollY; at = at.parent as View }
+            // The drawing's own box: the view keeps room around it (CoverControlView.inset).
+            left += control.inset
+            top += control.inset
+            val size = control.drawingSize
+            val shape = dev.glassworks.engine.vitro.cards.CoverShapes.of(deviceClass, dev.glassworks.engine.vitro.cards.CoverMode.POSITION)
+            val y = top + Math.round(shape.handleAt(0.0)[1] / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * size).toInt()
+            // The first column outside the drawing, where the knob's outer cap is.
+            val x = if (rtl) left - 1 else left + size
+            val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+            v.draw(android.graphics.Canvas(bmp))
+            // The knob's fill inside the control, 9 units in from its centre (past the chevrons): the drawing itself shows.
+            val inward = Math.round(9 / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * size).toInt()
+            val cx = Math.round(shape.handleAt(0.0)[0] / dev.glassworks.engine.vitro.cards.CoverShapes.VIEWBOX * size).toInt()
+            val inside = bmp.getPixel(if (rtl) left + size - cx + inward else left + cx - inward, y)
+            assertTrue("$what: the knob's fill draws: #${Integer.toHexString(inside)}", android.graphics.Color.red(inside) > 200)
+            val px = bmp.getPixel(x, y)
+            assertTrue("$what: the knob at ($x, $y), not the sheet: #${Integer.toHexString(px)}",
+                android.graphics.Color.red(px) > 200 && android.graphics.Color.green(px) > 200 && android.graphics.Color.blue(px) > 200)
+        }
+    }
 
     @Test
     fun aShadeShowsItsValueItsButtonsAndTheDefaultFavorites() {
@@ -219,10 +267,223 @@ class MoreInfoCoverTest {
     }
 
     @Test
-    fun beforeHa202612TheSheetDrawsTheOlderDialog() {
+    fun beforeHa202612TheSheetDrawsTheOlderDialogWithTheRegistryDefaults() {
         val s = sheet(cover("open", 15, "current_position" to 60), ctx(version = "2026.11.3"))
         assertNull(s.view())
+        assertEquals("config/entity_registry/get", ws.single().getString("type"))
+        assertEquals(listOf(0.0, 25.0, 75.0, 100.0), all(s).filterIsInstance<CoverFavoritesView>().single().values)
+    }
+
+    private fun dashboard(version: String): VitroView {
+        val owner = VitroView(activity, store, 0xFF000000.toInt())
+        owner.useTestSession(ctx(version).session)
+        owner.onMoreInfoInFrontend = { _, id, _, _ -> frontend += id }
+        owner.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[]}]}""")), null)
+        activity.setContentView(owner)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        return owner
+    }
+
+    @Test fun legacyTiltButtonsSlidersAndCombinedCoversOpenInHomeAssistant() {
+        val owner = dashboard("2026.11.9")
+        for (features in listOf(16, 32, 64, 128, 240, 255)) {
+            store.putLocal(cover("open", features, "current_tilt_position" to 20))
+            owner.openMoreInfo(ID)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals("features $features", listOf(ID), frontend)
+            assertNull(owner.openSheet)
+            frontend.clear()
+        }
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun legacyTiltLearnedWhileTheDialogIsOpenHandsOffToo() {
+        val owner = dashboard("2026.11.0")
+        store.putLocal(cover("open", 3))
+        owner.openMoreInfo(ID)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(owner.openSheet != null)
         assertTrue(ws.isEmpty())
+        store.putLocal(cover("open", 131, "current_tilt_position" to 20))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(listOf(ID), frontend)
+    }
+
+    private fun returnFromHistoryAfterGainingTilt(version: String): VitroView {
+        val owner = dashboard(version)
+        store.putLocal(cover("open", 15, "current_position" to 60))
+        owner.openMoreInfo(ID)
+        val clock = shadowOf(android.os.Looper.getMainLooper())
+        clock.idle()
+        val sheet = requireNotNull(owner.openSheet)
+        sheet.historyTabButton.performClick()
+        clock.idle()
+        store.putLocal(cover("open", 143, "current_position" to 60, "current_tilt_position" to 20))
+        clock.idle()
+        assertTrue(sheet.isShowingHistory)
+        assertTrue(frontend.isEmpty())
+        all(sheet).single { it.contentDescription == "Back to info" }.performClick()
+        clock.idle()
+        return owner
+    }
+
+    @Test fun modernTiltLearnedInHistoryReturnsToNativeControls() {
+        val owner = returnFromHistoryAfterGainingTilt("2026.12.0")
+        assertTrue(frontend.isEmpty())
+        assertTrue(owner.openSheet?.view() != null)
+    }
+
+    @Test fun legacyTiltLearnedInHistoryHandsOffWhenReturningToControls() {
+        val owner = returnFromHistoryAfterGainingTilt("2026.11.3")
+        assertEquals(listOf(ID), frontend)
+        assertNull(owner.openSheet)
+    }
+
+    @Test fun legacyTiltInTheFirstUnknownStateOpensHaImmediately() {
+        val owner = dashboard("2026.11.3")
+        assertNull(store[ID])
+        owner.openMoreInfo(ID)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(owner.openSheet != null)
+        store.putLocal(cover("unknown", 128))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(listOf(ID), frontend)
+        assertNull(owner.openSheet)
+    }
+
+    @Test fun legacyTiltLearnedWhileUnavailableStillOpensHa() {
+        val owner = dashboard("2026.11.3")
+        store.putLocal(cover("open", 15, "current_position" to 60))
+        owner.openMoreInfo(ID)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val slider = all(requireNotNull(owner.openSheet)).filterIsInstance<VerticalCoverSliderView>().single()
+        store.putLocal(cover("unavailable", 15))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("keep controls mounted while unavailable", slider.isAttachedToWindow)
+        assertTrue(frontend.isEmpty())
+        store.putLocal(cover("unavailable", 31))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(listOf(ID), frontend)
+        assertNull(owner.openSheet)
+    }
+
+    @Test fun theRedesignedDialogStillHandlesBothModesNatively() {
+        val owner = dashboard("2026.12.0b2")
+        store.putLocal(cover("open", 255, "current_position" to 50, "current_tilt_position" to 10))
+        owner.openMoreInfo(ID)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(frontend.isEmpty())
+        assertTrue(owner.openSheet?.view() != null)
+    }
+
+    private fun favorites(vararg values: Number) = JSONObject().put("entity_id", ID).put("options",
+        JSONObject().put("cover", JSONObject().put("favorite_positions", JSONArray(values.toList()))
+            .put("favorite_tilt_positions", JSONArray(listOf(90)))))
+
+    @Test fun aLegacyLiftAppliesItsSavedPositionsWithoutRoundingOrUsingTheTiltList() {
+        val s = sheet(cover("open", 15, "current_position" to 60), ctx("2026.11.3", favorites(15, 62.5)))
+        val row = all(s).filterIsInstance<CoverFavoritesView>().single()
+        assertEquals(listOf(15.0, 62.5), row.values)
+        row.getChildAt(1).performClick()
+        val (service, data) = calls.single()
+        assertEquals("cover.set_cover_position", service)
+        assertEquals(ID, data!!.getString("entity_id"))
+        assertEquals(62.5, data.getDouble("position"), 0.0)
+    }
+
+    @Test fun legacyFavoriteRoundsOnlyTheDisplayedPosition() {
+        val s = sheet(cover("open", 15, "current_position" to 60), ctx("2026.11.3", favorites(62.5, 0.5, 62.25, 99.5, 0.25)))
+        val row = all(s).filterIsInstance<CoverFavoritesView>().single()
+        val slider = all(s).filterIsInstance<VerticalCoverSliderView>().single()
+        // HA checks for the endpoints before rounding the displayed number (computeCoverPositionStateDisplay).
+        listOf(63, 1, 62, 100, 0).forEachIndexed { index, rounded ->
+            row.getChildAt(index).performClick()
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(row.values[index], calls.last().second!!.getDouble("position"), 0.0)
+            assertTrue("header after ${row.values[index]}%: ${s.texts()}", "Open · $rounded%" in s.texts())
+            assertEquals(rounded.toFloat(), slider.createAccessibilityNodeInfo().rangeInfo.current, 0f)
+        }
+    }
+
+    @Test fun legacyMissingRegistryAndExplicitEmptyFavoritesShowNoPresets() {
+        for (entry in listOf(null, favorites())) {
+            val s = sheet(cover("open", 15, "current_position" to 60), ctx("2026.11.3", entry))
+            assertFalse("no preset for $entry", "25%" in s.texts())
+            assertFalse(all(s).filterIsInstance<CoverFavoritesView>().any { it.isShown })
+        }
+    }
+
+    @Test fun legacyFavoritesFollowAvailabilityAndLeaveAdminEditingToHa() {
+        val s = sheet(cover("open", 15, "current_position" to 60), ctx("2026.11.3", favorites(60)))
+        val pill = all(s).filterIsInstance<CoverFavoritesView>().single().getChildAt(0)
+        assertTrue(pill.isEnabled)
+        pill.performLongClick()
+        assertTrue(frontend.single().contains("edit mode"))
+        assertTrue(calls.isEmpty())
+        store.putLocal(cover("unavailable", 15))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(pill.isEnabled)
+        pill.performClick()
+        assertTrue(calls.isEmpty())
+    }
+
+    private fun MoreInfoSheet.legacyButton(icon: String): View =
+        all(this).single { it.isShown && it is MdiIconView && it.icon == icon }.parent as View
+
+    /** The calls the older dialog's three buttons send when each is tapped, for [s] (#3651). */
+    private fun legacyTaps(s: EntityState, version: String = "2026.11.3"): List<String> {
+        val sheet = sheet(s, ctx(version))
+        // The buttons' mode, where the slider shows first.
+        all(sheet).firstOrNull { it.contentDescription == "Buttons" }?.performClick()
+        calls.clear()
+        for (icon in listOf("mdi:arrow-up", "mdi:stop", "mdi:arrow-down")) {
+            val button = sheet.legacyButton(icon)
+            val now = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val e = android.view.MotionEvent.obtain(now, now, action, button.width / 2f, button.height / 2f, 0)
+                button.dispatchTouchEvent(e)
+                e.recycle()
+            }
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        }
+        return calls.map { it.first }
+    }
+
+    @Test fun legacyButtonsAreDisabledWhenTheCoverCantGoThatWay() {
+        val open = "cover.open_cover"
+        val stop = "cover.stop_cover"
+        val close = "cover.close_cover"
+        // `isFullyOpen` before 2026.12: without a position, the state `open` is fully open.
+        assertEquals(listOf(stop, close), legacyTaps(cover("open", 11)))
+        assertEquals(listOf(open, stop), legacyTaps(cover("closed", 11)))
+        assertEquals(listOf(stop, close), legacyTaps(cover("opening", 11)))
+        assertEquals(listOf(open, stop), legacyTaps(cover("closing", 11)))
+        assertEquals(listOf(open, stop, close), legacyTaps(cover("unknown", 11), "2026.10.4"))
+        assertEquals(emptyList<String>(), legacyTaps(cover("unavailable", 11)))
+        assertEquals(listOf(open, stop, close), legacyTaps(cover("open", 11, "assumed_state" to true)))
+        // With a position, that alone says fully open or closed.
+        assertEquals(listOf(open, stop, close), legacyTaps(cover("open", 15, "current_position" to 60)))
+        assertEquals(listOf(stop, close), legacyTaps(cover("open", 15, "current_position" to 100)))
+        assertEquals(listOf(open, stop), legacyTaps(cover("closed", 15, "current_position" to 0)))
+        assertEquals(listOf(open, stop, close), legacyTaps(cover("opening", 15, "current_position" to 100, "assumed_state" to true)))
+        assertEquals(emptyList<String>(), legacyTaps(cover("unavailable", 15, "current_position" to 60)))
+    }
+
+    @Test fun legacyButtonsFollowTheCoverWhileTheDialogIsOpen() {
+        val s = sheet(cover("closed", 11), ctx("2026.11.3"))
+        fun on(icon: String) = s.legacyButton(icon).isEnabled
+        assertTrue(on("mdi:arrow-up"))
+        assertFalse(on("mdi:arrow-down"))
+        store.putLocal(cover("open", 11))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(on("mdi:arrow-up"))
+        assertTrue(on("mdi:arrow-down"))
+    }
+
+    @Test fun legacyButtonsWithoutPositionNeverOfferOrFetchFavorites() {
+        val s = sheet(cover("open", 11), ctx("2026.11.3", favorites(50)))
+        assertTrue(ws.isEmpty())
+        assertTrue(all(s).none { it is CoverFavoritesView })
     }
 
     @Test
@@ -251,9 +512,10 @@ class MoreInfoCoverTest {
 
     // ---- touch: the drawing as HA's pointer handlers read it ----
 
-    /** A touch on the control at [units] of its 200-unit height. */
+    /** A touch on the control at [units] of its 200-unit height (the drawing's box, inside the room it keeps). */
     private fun touch(v: View, action: Int, units: Double, at: Long = 0L): Boolean {
-        val y = (units / 200.0 * v.height).toFloat()
+        val c = v as CoverControlView
+        val y = (c.inset + units / 200.0 * c.drawingSize).toFloat()
         val e = android.view.MotionEvent.obtain(0L, at, action, v.width / 2f, y, 0)
         return v.dispatchTouchEvent(e).also { e.recycle() }
     }
@@ -275,6 +537,76 @@ class MoreInfoCoverTest {
         touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(30.0), 30)
         assertEquals("cover.set_cover_position", calls.single().first)
         assertEquals(30, calls.single().second!!.getInt("position"))
+    }
+
+    // ---- 20261125.5's drawing: the knob, the arrows by the handle, the drag preview (#2223) ----
+
+    private fun drawn(c: View): Double {
+        val f = CoverControlView::class.java.getDeclaredField("drawnPosition").apply { isAccessible = true }
+        return (f.get(c) as PercentSpring).value
+    }
+
+    /**
+     * HA #56433: the cover is drawn where a position drag holds it. Once the drag ends with nothing sent, it springs
+     * back to the cover's position on RETURN_SPRING (stiffness 30). The frames are stepped here 15 ms apart, as the
+     * device draws them: Robolectric would run the whole loop inside one idle. After one frame the drawing is about a
+     * fifth of the way back (the default spring, 7, would barely have moved), and after ten frames past 80 %.
+     */
+    @Test
+    fun aPositionDragPreviewsTheCoverAndASpringBringsItBack() {
+        // The springs run only with animations on (with them off, HA's reduced motion, everything jumps).
+        val scale = dev.glassworks.engine.vitro.cards.AnimatorScale
+        val original = scale.reader
+        scale.reader = { 1f }
+        try {
+            val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+            val c = s.view()!!.controlView
+            val looper = shadowOf(android.os.Looper.getMainLooper())
+            looper.idleFor(java.time.Duration.ofSeconds(1))
+            assertEquals("at rest on the cover", 60.0, drawn(c), 0.0)
+            touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(60.0))
+            touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(45.0), 10)
+            touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(30.0), 20)
+            looper.idleFor(java.time.Duration.ofMillis(50))
+            assertEquals("the drawing follows the drag", 30.0, drawn(c), 0.5)
+            touch(c, android.view.MotionEvent.ACTION_CANCEL, rollerUnits(30.0), 30)
+            val step = CoverControlView::class.java.getDeclaredMethod("step", Long::class.javaPrimitiveType).apply { isAccessible = true }
+            val last = CoverControlView::class.java.getDeclaredField("lastFrameMs").apply { isAccessible = true }
+            fun frame() = step.invoke(c, last.getLong(c) + 15)
+            frame()
+            assertTrue("a spring, not a jump: ${drawn(c)} after one 15 ms frame", drawn(c) in 34.0..40.0)
+            repeat(9) { frame() }
+            val back = (drawn(c) - 30.0) / 30.0
+            assertTrue("springs back on stiffness 30: $back of the way after ten frames", back > 0.8 && back < 1.0)
+            looper.idleFor(java.time.Duration.ofSeconds(2))
+            assertEquals(60.0, drawn(c), 0.0)
+            assertTrue("a cancelled drag sends nothing", calls.isEmpty())
+        } finally {
+            scale.reader = original
+        }
+    }
+
+    /** HA #56435: the moving arrows sit halfway across the open part, measured from the cover's edge or the value asked for. */
+    @Test
+    fun theMovingArrowsSitHalfwayAcrossTheOpenPart() {
+        assertEquals(30.0, CoverShapes.movingHintValue(60.0), 0.0)
+        assertEquals(25.0, CoverShapes.movingHintValue(50.0), 0.0)
+        assertEquals(74.5, CoverShapes.movingHintValue(49.0), 0.0)
+        assertEquals(50.0, CoverShapes.movingHintValue(0.0), 0.0)
+        assertEquals(50.0, CoverShapes.movingHintValue(100.0), 0.0)
+    }
+
+    /** HA #56420: a knob of radius 12 with two chevrons, turned a quarter for a cover that opens up or down. */
+    @Test
+    fun theHandleIsAKnobTurnedToTheWayTheCoverMoves() {
+        assertEquals(12.0, CoverShapes.KNOB_RADIUS, 0.0)
+        assertEquals(0f, CoverShapes.knobRotation(CoverShapes.curtain))
+        assertEquals(0f, CoverShapes.knobRotation(CoverShapes.slide))
+        assertEquals(90f, CoverShapes.knobRotation(CoverShapes.of("shade", CoverMode.POSITION)))
+        assertEquals(90f, CoverShapes.knobRotation(CoverShapes.awning))
+        // "M-2.5 -3.5 L-6 0 L-2.5 3.5 M2.5 -3.5 L6 0 L2.5 3.5"
+        assertEquals(listOf(-2.5, -3.5, -6.0, 0.0, -2.5, 3.5), CoverShapes.KNOB_CHEVRONS[0].toList())
+        assertEquals(listOf(2.5, -3.5, 6.0, 0.0, 2.5, 3.5), CoverShapes.KNOB_CHEVRONS[1].toList())
     }
 
     @Test

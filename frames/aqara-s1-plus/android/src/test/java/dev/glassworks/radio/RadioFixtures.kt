@@ -15,6 +15,7 @@ class FixedReadout(
     private val mode: RadioMode = facts?.mode ?: RadioMode.OFF,
     private val haBase: String? = facts?.haBase,
     private val panelIp: String? = facts?.panelIp,
+    private val lacksFirewall: Boolean = false,
 ) : RadioReadout {
     override fun controller(): RadioController? = null
     override fun running() = running
@@ -24,6 +25,7 @@ class FixedReadout(
     override fun panelIp() = panelIp
     override fun allowedClients() = ""
     override fun allowedNow() = allowedNow
+    override fun lacksFirewall() = lacksFirewall
 }
 
 /** The radio's definition over [readout], with the app's prefs (`kiosk.xml`). */

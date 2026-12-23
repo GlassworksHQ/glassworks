@@ -14,14 +14,14 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewParent
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.subscribeCardModTemplate
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.cards.IslandSpill
-import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CardModStyle
-import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.platform.Platform
@@ -48,6 +48,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         /** A render is queued for it ([requestRender]). Guarded by [renderLock]. */
         var queued = false
 
+        /** The state it last drew: what a new one may wait to replace ([StateDraws]). Written on the main thread, read on the store's. */
+        @Volatile var drawn: EntityState? = null
+
         /** It changed while its view was hidden ([setViewHidden]): it renders when the view shows. Guarded by [renderLock]. */
         var stale = false
     }
@@ -62,6 +65,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private val renderLock = Any()
     private val renderQueue = ArrayList<Subscription>()
     private var renderPosted = false
+
+    /** The render pass posted may wait for the page's other numbers ([StateDraws]). Guarded by [renderLock]. */
+    private var renderWaits = false
     private val renderQueued = Runnable { renderQueued() }
 
     /**
@@ -118,12 +124,14 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * real change is passed on: setClipToOutline damages the parent every time.
      */
     private fun applyOutlineClip() {
-        val clip = outlineClip && when {
-            contentSpills -> OutlineClip.surfaceNeedsClip(this) != null
-            else -> !ScrollPath.contentClip || OutlineClip.needsClip(this) != null
-        }
+        val clip = wantsClip() && !drawsShadow
         if (clipToOutline != clip) clipToOutline = clip
     }
+
+    private fun wantsClip() = outlineClip &&
+        if (contentSpills) OutlineClip.surfaceNeedsClip(this) != null else !ScrollPath.contentClip || OutlineClip.needsClip(this) != null
+
+    override fun dispatchDraw(canvas: Canvas) = insideShadow(canvas, ::wantsClip) { super.dispatchDraw(canvas) }
 
     /**
      * HA's `ha-card` has no `overflow: hidden` (`src/components/ha-card.ts`), so where a card's own styles don't add one,
@@ -313,9 +321,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * the top of each card's `render()`), and themselves again once it does: a card built while its entity was there
      * shows the warning when HA removes it, and the other way round. [missing] puts the warning in the card's place
      * (every view of the card's own put away, its actions off) or takes it out again (the views as they were). Each
-     * render calls it first, and draws nothing more while it returns true.
+     * render calls it first, and draws nothing more while it returns true. [said] is the warning's text when it isn't
+     * about an entity (the area card's).
      */
-    protected fun showEntityNotFound(missing: Boolean): Boolean {
+    protected fun showEntityNotFound(missing: Boolean, said: String? = null): Boolean {
         if (missing == (notFoundWarning != null)) return missing
         if (missing) {
             for (i in 0 until childCount) {
@@ -323,7 +332,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
                 hiddenByWarning += c to c.visibility
                 c.visibility = GONE
             }
-            val w = entityNotFoundWarning(ctx)
+            val w = if (said == null) entityNotFoundWarning(ctx) else entityNotFoundWarning(ctx, said)
             addView(w, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             notFoundWarning = w
         } else {
@@ -382,6 +391,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (failure == null) {
             try {
                 measureCard(widthMeasureSpec, heightMeasureSpec)
+                runPastCell(widthMeasureSpec)
                 return
             } catch (e: Throwable) {
                 VitroFailures.containOrThrow(e)
@@ -394,6 +404,23 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             setMeasuredDimension(resolveSize(suggestedMinimumWidth, widthMeasureSpec), resolveSize(ctx.px(ERROR_CARD_MIN_DP), heightMeasureSpec))
         }
     }
+
+    /**
+     * A card wider than its cell (an `ha-card` with a `min-width`) starts where the cell does and runs out at the other
+     * side: on a right-to-left page it ends at the cell's right edge and runs out at the left. Whatever holds the cards
+     * places each at its cell's left edge, so the card moves itself.
+     */
+    private fun runPastCell(widthMeasureSpec: Int) {
+        val past = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) 0 else (measuredWidth - MeasureSpec.getSize(widthMeasureSpec)).coerceAtLeast(0)
+        val by = if (past > 0 && pageRtl(this)) past else 0
+        if (by == cellShift) return
+        translationX += cellShift - by
+        cellShift = by
+    }
+
+    /** How far left of its place the card moved itself ([runPastCell]), px. */
+    internal var cellShift = 0
+        private set
 
     /**
      * The card failed and is HA's error card now: end what it runs outside [observe], [renewing] and [track] (its own
@@ -602,6 +629,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** The border the card draws now on each side, px, left, top, right, bottom (a copy). */
     val drawnBorderSides: IntArray get() = (drawnBorders ?: NO_BORDER).copyOf()
 
+    /** The bottom side of [drawnBorderSides] and of the CSS padding inside it, px, read in layout without a copy. */
+    internal val drawnBorderBottomPx: Int get() = (drawnBorders ?: NO_BORDER)[3]
+    internal val cssPaddingBottomPx: Int get() = cssPadding?.get(3) ?: 0
+
     /** The border across the card, px: its left and right sides' together ([drawnBorderSides]). */
     protected val drawnBorderAcrossPx: Int get() = (drawnBorders ?: NO_BORDER).let { it[0] + it[2] }
 
@@ -628,40 +659,16 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         setPadding(p[0], p[1], p[2], p[3])
     }
 
-    /**
-     * Each side's border as the card's card_mod and HA's own `ha-card` rule leave it, device px and colors, left, top,
-     * right, bottom; null when the card_mod sets no side apart ([CardModStyle.borderSides]). A side no declaration
-     * sets is HA's: [theme]'s width and color, solid. A `none` or `hidden` style is no border (CSS: its width computes
-     * to 0); any other draws solid (the checker keeps a card with a dashed one off this path).
-     */
-    private fun sideBorders(mod: CardModStyle, theme: ResolvedTheme): Pair<IntArray, IntArray>? {
-        val sides = mod.borderSides ?: return null
-        val widths = IntArray(4)
-        val colors = IntArray(4)
-        // CSS order (top, right, bottom, left) to the view's (left, top, right, bottom).
-        for ((css, view) in intArrayOf(1, 2, 3, 0).withIndex()) {
-            val s = sides.sides[css]
-            val style = s.style ?: "solid"
-            widths[view] = if (style == "none" || style == "hidden") 0 else borderPx(s.widthDp ?: theme.cardBorderWidthDp, ctx.dp)
-            colors[view] = s.color ?: theme.cardBorderColor
-        }
-        return widths to colors
-    }
-
-    /** True when [sides] ([sideBorders]) are one width and one color all round: one border, drawn as before. */
-    private fun uniform(sides: Pair<IntArray, IntArray>): Boolean =
-        sides.first.all { it == sides.first[0] } && sides.second.all { it == sides.second[0] }
-
     fun applyTheme(theme: ResolvedTheme) {
         val strokePx = borderPx(theme.cardBorderWidthDp, ctx.dp)
         val hasSurface = Color.alpha(theme.cardBackgroundColor) > 0 || strokePx > 0
         if (hasSurface) {
             background = HaCardDrawable().apply {
-                cornerRadius = theme.cardBorderRadiusDp * ctx.dp
+                cornerRadius = if (stripRadius) 0f else theme.cardBorderRadiusDp * ctx.dp
                 setColor(theme.cardBackgroundColor)
                 if (strokePx > 0) setStroke(strokePx, theme.cardBorderColor)
             }
-            outlineClip = true
+            outlineClip = !stripRadius
             setBorderInset(strokePx)
         } else {
             background = null
@@ -670,31 +677,48 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
         theme.cardMod.opacity?.let { alpha = it }
         baselineElevationDp = if (shadowless) 0f else theme.cardElevationDp
-        elevation = baselineElevationDp * ctx.dp
+        if (seamless) applySeamlessSurface(activeCardMod)
         if (borderless) dropBorder()
+        updateShadow(theme, CardModStyle())
     }
+
+    /** The card's shadow on the surface it has now ([castShadow]): its card_mod's, else the theme's, or none once a stack took it off. */
+    private fun updateShadow(theme: ResolvedTheme, mod: CardModStyle) = castShadow(
+        if (shadowless) 0f else mod.elevationDp ?: baselineElevationDp,
+        // An island's page draws its own ([cardModSurfaceOnly]).
+        if (cardModSurfaceOnly) null else mod.boxShadow ?: ctx.styleVars()["ha-card-box-shadow"],
+        if (stripRadius) 0f else mod.borderRadiusDp ?: theme.cardBorderRadiusDp,
+        mod.textColor ?: theme.primaryTextColor, ctx.dp,
+    )
 
     /**
      * True once a seamless container (`stack-in-card`) has taken this card's surface off: later `card_mod`
-     * renders still set padding and opacity but no longer bring the background or border back.
+     * renders still set padding and opacity but no longer bring the background back.
      */
     var seamless: Boolean = false
         private set
 
+    /** Whether a seamless container stripped this card's border radius (`keep.border_radius == false`). */
+    private var stripRadius: Boolean = false
+
     /**
-     * Shares a parent card's surface (stack-in-card): no shadow, and unless [keepBackground], no fill and no rounding,
-     * the card keeping only its border ([applySeamlessSurface]).
+     * Shares a parent card's surface (stack-in-card): strips shadow unless [keepBoxShadow], strips fill unless
+     * [keepBackground], and strips rounding unless [keepRadius] ([applySeamlessSurface]).
      */
     fun makeSeamless(keepBackground: Boolean = false, keepRadius: Boolean = false, keepBoxShadow: Boolean = false, keepMargin: Boolean = false) {
         seamless = !keepBackground
-        shadowless = true
-        baselineElevationDp = 0f
-        elevation = 0f
+        stripRadius = !keepRadius
+        if (!keepBoxShadow) {
+            shadowless = true
+            baselineElevationDp = 0f
+        }
         if (!keepBackground) {
             applySeamlessSurface(activeCardMod)
         } else if (!keepRadius) {
-            (background as? GradientDrawable)?.mutate()?.let { (it as GradientDrawable).cornerRadius = 0f }
+            stripDrawableRadius(background)
+            outlineClip = false
         }
+        updateShadow(ctx.theme, activeCardMod)
         onMadeSeamless(keepBackground, keepRadius, keepBoxShadow, keepMargin)
     }
 
@@ -717,8 +741,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         borderless = true
         shadowless = true
         baselineElevationDp = 0f
-        elevation = 0f
         dropBorder()
+        updateShadow(ctx.theme, activeCardMod)
         onMadeBorderless()
     }
 
@@ -728,48 +752,21 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private fun dropBorder() {
         val kept = importantBorderSides(activeCardCss)
         if (kept.all { it }) return
-        val sides = if (kept.any { it }) sideBorders(activeCardMod, ctx.theme) else null
+        val sides = if (kept.any { it }) sideBorders(activeCardMod, ctx.theme, ctx.dp) else null
         val widths = IntArray(4) { i -> if (kept[i]) sides?.first?.get(i) ?: 0 else 0 }
         keepBorderSides(background, widths, sides?.second)
         setBorderInsets(widths)
     }
 
-    /**
-     * stack-in-card's style on a card it holds is inline (`box-shadow: none; background: transparent;
-     * border-radius: 0px`), so card_mod can't bring those back, but the card keeps its border: the theme's, or the one
-     * its card_mod sets (`border: none` takes it off). Square, unfilled, so the stack's cards read as rows of one card.
-     * A card whose own style has no border (a text-only Markdown card's `.text-only`, which outranks card_mod's
-     * `ha-card`) stays without one.
-     */
+    private fun applyAppearance(surface: SurfaceAppearance) {
+        background = surface.background
+        outlineClip = surface.outlineClip
+        setBorderInsets(surface.borderWidths)
+    }
+
+    /** Applies stack-in-card's transparent surface ([buildSeamlessSurface]), keeping radius when [stripRadius] is false. */
     private fun applySeamlessSurface(mod: CardModStyle) {
-        val sides = if (surfaceDropped) null else sideBorders(mod, ctx.theme)
-        if (sides != null && !uniform(sides)) {
-            // Sides that differ (a card_mod `border-left`), square and unfilled as above.
-            val (widths, colors) = sides
-            outlineClip = false
-            background = HaCardDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                setBorderSides(widths, colors)
-            }
-            setBorderInsets(widths)
-            return
-        }
-        val strokePx = when {
-            surfaceDropped -> 0
-            sides != null -> sides.first[0]
-            else -> borderPx(mod.borderWidthDp ?: ctx.theme.cardBorderWidthDp, ctx.dp)
-        }
-        val strokeColor = sides?.second?.get(0) ?: mod.borderColor ?: ctx.theme.cardBorderColor
-        outlineClip = false
-        background = if (strokePx > 0 && Color.alpha(strokeColor) > 0) {
-            HaCardDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                setStroke(strokePx, strokeColor)
-            }
-        } else {
-            null
-        }
-        setBorderInset(strokePx)
+        applyAppearance(buildSeamlessSurface(mod, ctx.theme, ctx.dp, surfaceDropped, keepRadius = !stripRadius))
     }
 
     /** The card's own `card_mod` as last applied (re-rendered live for templated styles). Empty when none. */
@@ -783,21 +780,18 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     fun applyCardMod(config: CardConfig, surfaceOnly: Boolean = false) {
         cardModSurfaceOnly = surfaceOnly
         val base = defaultCardModCss
-        val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod")) ?: run { base?.let(::applyStyleCss); return }
-        if ("{{" in rawStyle || "{%" in rawStyle) {
-            val entity = config.entity
-            val tpl = if (entity != null && ENTITY_WORD.containsMatchIn(rawStyle)) "{% set entity = '$entity' %}$rawStyle" else rawStyle
-            renewing { ctx.subscribeTemplate(tpl) { r -> ctx.main.post { applyStyleCss(if (base != null) "$base\n$r" else r) } } }
-        } else applyStyleCss(if (base != null) "$base\n$rawStyle" else rawStyle)
+        fun apply(css: String?) {
+            val style = ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css)
+            if (style != null) applyStyleCss(if (base == null) style else "$base\n$style") else base?.let(::applyStyleCss)
+        }
+        val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
+        if (rawStyle != null && ("{{" in rawStyle || "{%" in rawStyle)) {
+            apply(null)
+            renewing { ctx.subscribeCardModTemplate(rawStyle, config.source, ::apply) }
+        } else apply(rawStyle)
     }
 
-    /**
-     * Only the surface of the card's `card_mod` applies here (its border, radius and shadow, and its fill when opaque),
-     * not its padding or opacity: an island that loads card-mod styles its own `ha-card` with all of it, and this
-     * surface lies under that page, where it has to show what the card's `ha-card` shows (none at all for
-     * `background: none; border: none`), while a padding, an opacity or a translucent fill applied here too would
-     * count twice.
-     */
+    /** The island applies its own padding, opacity and translucent fills. */
     private var cardModSurfaceOnly = false
 
     /** The card's own `card_mod` CSS as last applied (templates rendered), for cards that read more of it. */
@@ -814,37 +808,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** Parses one rendered `card_mod` CSS string and restyles the surface from it. */
     fun applyStyleCss(css: String) {
         val theme = ctx.theme
-        val mod = ThemeResolver.parseCardMod(css, theme.vars)
+        val mod = ThemeResolver.parseCardMod(css, ctx.styleVars())
         val previous = activeCardMod
         activeCardMod = mod
         activeCardCss = css
-        val radiusPx = (mod.borderRadiusDp ?: theme.cardBorderRadiusDp) * ctx.dp
-        // A card_mod that sets a side apart (`border-left: 4px solid …`): each side's border. When the sides still come
-        // out one width and one color, that is the border all round, drawn as before.
-        val sides = sideBorders(mod, theme)
-        val sidesApart = sides?.takeUnless(::uniform)
-        val strokePx = when {
-            sidesApart != null -> 0
-            sides != null -> sides.first[0]
-            else -> borderPx(mod.borderWidthDp ?: theme.cardBorderWidthDp, ctx.dp)
-        }
-        val strokeColor = sides?.second?.get(0) ?: mod.borderColor ?: theme.cardBorderColor
-        val anyBorder = strokePx > 0 || sidesApart != null && sidesApart.first.any { it > 0 }
-        /** The border on [d]: one all round, or each side's. */
-        fun border(d: HaCardDrawable) {
-            if (sidesApart != null) d.setBorderSides(sidesApart.first, sidesApart.second)
-            else if (strokePx > 0) d.setStroke(strokePx, strokeColor)
-        }
         val restyle = mod.backgroundGradient != null || mod.backgroundLayers != null || mod.backgroundColor != null ||
             mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null || mod.borderSides != null
-        // Under an island that paints its own ha-card ([cardModSurfaceOnly]), a fill that lets anything through would
-        // be painted twice, once here and once in the page: `rgba(0,0,0,0.3)` over a picture or gradient dashboard
-        // came out at about 0.51 (#1102). The frame keeps an opaque solid fill (the same either way, and there before
-        // the page draws) and leaves any other to the page.
-        val frameFill = !cardModSurfaceOnly || (mod.backgroundGradient == null && mod.backgroundLayers == null &&
-            Color.alpha(mod.backgroundColor ?: theme.cardBackgroundColor) == 0xFF)
-        val gradient = mod.backgroundGradient?.takeIf { frameFill }
-        val layers = mod.backgroundLayers?.takeIf { frameFill }
         if (restyle && !seamless && !restyled) {
             baseBackground = background
             baseClip = outlineClip
@@ -855,43 +824,13 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             // A template that no longer styles the surface: back to the card's own, border inset included (the
             // content sits inside the theme border again).
             background = baseBackground
-            outlineClip = baseClip
+            outlineClip = baseClip && !stripRadius
+            if (stripRadius) stripDrawableRadius(background)
             setBorderInsets(baseBorderWidths)
             restyled = false
         }
         if (restyle && !seamless) {
-            val fillColor = if (frameFill) mod.backgroundColor ?: theme.cardBackgroundColor else Color.TRANSPARENT
-            val invisibleSurface = gradient == null && layers == null && Color.alpha(fillColor) == 0 && !anyBorder
-            if (invisibleSurface) {
-                // Transparent, borderless card (`background: transparent; border: none;`): drop the rounded
-                // outline so Android's clipToOutline never clips text at the card's corners.
-                background = null
-                outlineClip = false
-                setBorderInset(0)
-            } else if (layers != null) {
-                // Gradients paint like the browser (angle, stop positions, layers), under the card's border.
-                background = android.graphics.drawable.LayerDrawable(arrayOf(
-                    // The layers lie on the card's resolved fill (a `background-color`, the shorthand's own color, or the
-                    // theme's card color under a lone `background-image`).
-                    CssBackgroundDrawable(CssBackground(layers.layers, fillColor), ctx.dp, radiusPx),
-                    HaCardDrawable().apply {
-                        cornerRadius = radiusPx
-                        setColor(Color.TRANSPARENT)
-                        border(this)
-                    },
-                ))
-                outlineClip = true
-            } else {
-                background = (if (gradient != null) HaCardDrawable(orientationFor(gradient.angleDeg), gradient.colors) else HaCardDrawable()).apply {
-                    if (gradient == null) setColor(fillColor)
-                    cornerRadius = radiusPx
-                    border(this)
-                }
-                outlineClip = true
-            }
-            if (!invisibleSurface) {
-                if (sidesApart != null) setBorderInsets(sidesApart.first) else setBorderInset(strokePx)
-            }
+            applyAppearance(buildCardModSurface(mod, theme, ctx.dp, cardModSurfaceOnly, stripRadius))
         }
         val pad = if (cardModSurfaceOnly) null else mod.paddingInsets ?: mod.paddingDp?.let { dev.glassworks.engine.vitro.theme.EdgeInsetsDp(it, it, it, it) }
         if (pad != null) {
@@ -921,7 +860,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (seamless) applySeamlessSurface(mod)
         if (borderless) dropBorder()
         // A templated style re-renders here: when it stops setting `box-shadow`, the theme's shadow comes back.
-        if (!shadowless) elevation = (mod.elevationDp ?: baselineElevationDp) * ctx.dp
+        updateShadow(theme, mod)
         onCardModApplied(mod)
     }
 
@@ -947,18 +886,29 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         bindDoubleTapAction(ctx, action, entityId)
     }
 
-    protected fun observe(entityId: String, onState: (EntityState?) -> Unit) {
+    protected fun observe(entityId: String, onState: (EntityState?) -> Unit) = observe(entityId, { false }, onState)
+
+    /**
+     * [observe], where [numbersWait] says that all [onState] does with a sensor's new number is show it: it may wait
+     * ([StateDraws]). Asked for each change, on the store's thread.
+     */
+    protected fun observe(entityId: String, numbersWait: () -> Boolean, onState: (EntityState?) -> Unit) {
         // Subscribed before the first read, so a change between the two isn't missed; each render reads the store
         // then, not the value a dispatch carried, so dispatches posted out of order never leave an older one on screen.
         // A change queues the card's render pass ([requestRender]): every change before it runs renders once.
         lateinit var sub: Subscription
+        fun draw() {
+            val s = ctx.store[entityId]
+            sub.drawn = s
+            onState(s)
+        }
         sub = Subscription(
-            subscribe = { ctx.store.subscribe(entityId) { _ -> requestRender(sub) } },
+            subscribe = { ctx.store.subscribe(entityId) { s -> requestRender(sub, mayWait = StateDraws.mayWait(sub.drawn, s) && numbersWait()) } },
             renewable = !isAttachedToWindow,
-            catchUp = { rendersRun++; guarded("update") { onState(ctx.store[entityId]) } },
+            catchUp = { rendersRun++; guarded("update") { draw() } },
         )
         add(sub)
-        guarded("update") { onState(ctx.store[entityId]) }
+        guarded("update") { draw() }
     }
 
     /**
@@ -978,9 +928,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /**
      * [s]'s entity changed (any thread): its render is queued, and the card posts one pass for everything queued
-     * before it runs. Hidden in a cached view, nothing is posted: the render waits for the view to show.
+     * before it runs. Hidden in a cached view, nothing is posted: the render waits for the view to show. [mayWait]: the
+     * pass may be drawn with other cards' ([StateDraws]); one change that may not wait takes the whole pass along.
      */
-    private fun requestRender(s: Subscription) {
+    private fun requestRender(s: Subscription, mayWait: Boolean = false) {
         synchronized(renderLock) {
             if (viewHidden) {
                 s.stale = true
@@ -990,10 +941,11 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
                 s.queued = true
                 renderQueue += s
             }
-            if (renderPosted) return
+            if (renderPosted && (mayWait || !renderWaits)) return
             renderPosted = true
+            renderWaits = mayWait
         }
-        ctx.main.post(renderQueued)
+        ctx.session.stateDraws.draw(renderQueued, mayWait)
     }
 
     private fun renderQueued() {
@@ -1017,6 +969,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      */
     internal fun setViewHidden(hidden: Boolean) {
         hiddenByView = hidden
+        if (hidden) waitedOutOfSight = false // also for a card that already waits, which applyHidden leaves alone
         applyHidden()
     }
 
@@ -1044,6 +997,13 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     internal val paused: Boolean get() = hiddenByView || culled
 
     /**
+     * Whether the card waits, or last waited, only for being scrolled or laid out away from the screen. That it's back then
+     * says nothing about somebody being there ([Attention]), as its dashboard or the screen coming back does.
+     */
+    protected var waitedOutOfSight = false
+        private set
+
+    /**
      * The card started waiting ([paused]) or stopped: a card with a timer of its own (a clock, a relative time, a
      * progress bar, a pulse) stops it, and on resume brings what it shows up to date at once, before the card draws,
      * then runs it again. Called after the card's stale renders caught up.
@@ -1057,8 +1017,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             viewHidden = hidden
             if (hidden) emptyList() else subscriptions.filter { it.stale }.onEach { it.stale = false }
         }
-        for (s in due) if (s.handle != null) s.catchUp?.invoke()
+        if (due.isNotEmpty()) HaMotion.settled { for (s in due) if (s.handle != null) s.catchUp?.invoke() }
         if (!hidden) TimestampText.resume(this)
+        if (hidden) waitedOutOfSight = !hiddenByView
         onPausedChanged(hidden)
     }
 
@@ -1136,7 +1097,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             val perPx = Math.round(60f / density).coerceAtLeast(1)
             return (au / perPx).coerceAtLeast(1)
         }
-        private val ENTITY_WORD = Regex("""\bentity\b""")
 
         /** CSS gradient angle (0 = to top, clockwise) → the nearest of [GradientDrawable]'s eight orientations. */
         fun orientationFor(angleDeg: Float): GradientDrawable.Orientation {
@@ -1159,33 +1119,4 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
         }
     }
-}
-
-/**
- * HA's `hui-warning` for a card whose entity doesn't exist: hui-error-card as a warning, "Entity not found" for an
- * administrator and the icon alone for anyone else ([errorCardContent]). The card is `height: 100%` of its slot with
- * its 56 px header at the top (a block box), so a slot taller than the header (a tile with features, a card a sections
- * grid sizes) shows the header at the top and the wash below it. The card's background fills it, covering the card's
- * border, with the wash over it.
- */
-internal fun entityNotFoundWarning(ctx: VitroCardContext): View {
-    val header = errorCardContent(ctx, HaErrorSeverity.WARNING, HaText.ui("ui.card.common.entity_not_found"), over = ctx.theme.cardBackgroundColor)
-    return FrameLayout(ctx.context).apply {
-        // The fill and the wash (`ha-card::after`, over the title and the icon) cover the whole slot, not the header.
-        background = header.background
-        header.background = null
-        foreground = header.foreground
-        header.foreground = null
-        // TalkBack reads the warning once, as the card: the title to an administrator, the generic name to anyone else.
-        contentDescription = header.contentDescription
-        header.contentDescription = null
-        addView(header, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP))
-    }
-}
-
-/** HA's `--warning-color` in [ctx]'s theme (#ffa600 by default): hui-warning's and hui-warning-element's. */
-internal fun haWarningColor(ctx: VitroCardContext): Int {
-    val vars = ctx.theme.vars
-    return vars[HaErrorSeverity.WARNING.colorVar]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
-        ?: HaErrorSeverity.WARNING.fallback
 }

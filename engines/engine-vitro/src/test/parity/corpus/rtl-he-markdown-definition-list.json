@@ -1,0 +1,13 @@
+{
+ "title": "HA 2026.12, Markdown definition descriptions indent from the right on a Hebrew page (#3188)",
+ "frames": ["s1"],
+ "card": {
+  "type": "markdown",
+  "content": "<dl><dt>חדר</dt><dd>Kitchen</dd></dl>"
+ },
+ "fixture": {
+  "user_data": { "language": { "language": "he" } },
+  "states": {},
+  "entities": []
+ }
+}

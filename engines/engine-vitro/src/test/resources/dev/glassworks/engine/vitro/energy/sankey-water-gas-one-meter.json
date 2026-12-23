@@ -1,0 +1,2059 @@
+{
+ "about": "One meter of each, sensors in mixed units: the meter is where a flow of now starts.",
+ "local_time_zone": "UTC",
+ "locale": {"language":"en","number_format":"language","time_format":"language","date_format":"language","first_weekday":"language","time_zone":"local"},
+ "dark": true,
+ "theme": {"--energy-solar-color":"#ff9800","--energy-grid-consumption-color":"#488fc2","--energy-grid-consumption-color-1":"#123456","--energy-grid-return-color":"#8353d1","--energy-battery-in-color":"#f06292","--energy-battery-out-color":"#4db6ac","--primary-color":"#009ac7","--state-unavailable-color":"#6f6f6f","--color-1":"#4269d0","--color-2":"#f4bd4a","--color-3":"#ff725c","--color-4":"#6cc5b0","--color-5":"#a463f2","--color-6":"#ff8ab7","--color-7":"#9c6b4e","--color-8":"#97bbf5","--color-9":"#20e728","--color-10":"#24e44d","--color-11":"#28e172","--color-12":"#2cde97","--color-13":"#30dbbc","--color-14":"#34d8e1","--color-15":"#38d506","--color-16":"#3cd22b","--color-17":"#40cf50","--color-18":"#44cc75","--color-19":"#48c99a","--color-20":"#4cc6bf","--color-21":"#50c3e4","--color-22":"#54c009","--color-23":"#58bd2e","--color-24":"#5cba53","--color-25":"#60b778","--color-26":"#64b49d","--color-27":"#68b1c2","--color-28":"#6caee7","--color-29":"#70ab0c","--color-30":"#74a831","--color-31":"#78a556","--color-32":"#7ca27b","--color-33":"#809fa0","--color-34":"#849cc5","--color-35":"#8899ea","--color-36":"#8c960f","--color-37":"#909334","--color-38":"#949059","--color-39":"#988d7e","--color-40":"#9c8aa3","--color-41":"#a087c8","--color-42":"#a484ed","--color-43":"#a88112","--color-44":"#ac7e37","--color-45":"#b07b5c","--color-46":"#b47881","--color-47":"#b875a6","--color-48":"#bc72cb","--color-49":"#c06ff0","--color-50":"#c46c15","--color-51":"#c8693a","--color-52":"#cc665f","--color-53":"#d06384","--color-54":"#d460a9","--energy-water-color":"#00bcd4","--energy-gas-color":"#8e021b"},
+ "meters": true,
+ "gas_unit": "m³/h",
+ "prefs": {
+  "energy_sources": [
+   {"type":"water","stat_energy_from":"sensor.water_meter_0","stat_cost":null,"stat_rate":"sensor.water_meter_0_rate"},
+   {"type":"gas","stat_energy_from":"sensor.gas_meter_0","stat_cost":null,"stat_rate":"sensor.gas_meter_0_rate"}
+  ],
+  "device_consumption": [],
+  "device_consumption_water": [
+   {"stat_consumption":"sensor.water_washer","stat_rate":"sensor.water_washer_rate"},
+   {"stat_consumption":"sensor.water_sink","stat_rate":"sensor.water_sink_rate","included_in_stat":"sensor.water_washer"},
+   {"stat_consumption":"sensor.water_hot","stat_rate":"sensor.water_hot_rate","included_in_stat":"sensor.water_sink"},
+   {"stat_consumption":"sensor.water_shower","stat_rate":"sensor.water_shower_rate","name":"Shower"},
+   {"stat_consumption":"sensor.water_toilet","stat_rate":"sensor.water_toilet_rate"},
+   {"stat_consumption":"sensor.water_drip","stat_rate":"sensor.water_drip_rate"},
+   {"stat_consumption":"sensor.water_barrel","stat_rate":"sensor.water_barrel_rate"},
+   {"stat_consumption":"sensor.water_gone","stat_rate":"sensor.water_gone_rate","included_in_stat":"sensor.water_shower"}
+  ],
+  "device_consumption_gas": [
+   {"stat_consumption":"sensor.gas_washer","stat_rate":"sensor.gas_washer_rate"},
+   {"stat_consumption":"sensor.gas_sink","stat_rate":"sensor.gas_sink_rate","included_in_stat":"sensor.gas_washer"},
+   {"stat_consumption":"sensor.gas_hot","stat_rate":"sensor.gas_hot_rate","included_in_stat":"sensor.gas_sink"},
+   {"stat_consumption":"sensor.gas_shower","stat_rate":"sensor.gas_shower_rate","name":"Shower"},
+   {"stat_consumption":"sensor.gas_toilet","stat_rate":"sensor.gas_toilet_rate"},
+   {"stat_consumption":"sensor.gas_drip","stat_rate":"sensor.gas_drip_rate"},
+   {"stat_consumption":"sensor.gas_barrel","stat_rate":"sensor.gas_barrel_rate"},
+   {"stat_consumption":"sensor.gas_gone","stat_rate":"sensor.gas_gone_rate","included_in_stat":"sensor.gas_shower"}
+  ]
+ },
+ "metadata": {},
+ "states": {
+  "sensor.water_meter_0": {
+   "entity_id": "sensor.water_meter_0",
+   "state": "1",
+   "name": "Water Meter 0",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L","friendly_name":"Water Meter 0"}
+  },
+  "sensor.water_meter_0_rate": {
+   "entity_id": "sensor.water_meter_0_rate",
+   "state": "12.4",
+   "name": "Water Meter 0 Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L/min","friendly_name":"Water Meter 0 Rate"}
+  },
+  "sensor.water_washer": {
+   "entity_id": "sensor.water_washer",
+   "state": "1",
+   "name": "Water Washer",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L","friendly_name":"Water Washer"}
+  },
+  "sensor.water_washer_rate": {
+   "entity_id": "sensor.water_washer_rate",
+   "state": "4.2",
+   "name": "Water Washer Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L/min","friendly_name":"Water Washer Rate"}
+  },
+  "sensor.water_sink": {
+   "entity_id": "sensor.water_sink",
+   "state": "1",
+   "name": "Water Sink",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L","friendly_name":"Water Sink"}
+  },
+  "sensor.water_sink_rate": {
+   "entity_id": "sensor.water_sink_rate",
+   "state": "0",
+   "name": "Water Sink Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³/h","friendly_name":"Water Sink Rate"}
+  },
+  "sensor.water_hot": {
+   "entity_id": "sensor.water_hot",
+   "state": "1",
+   "name": "Water Hot",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L","friendly_name":"Water Hot"}
+  },
+  "sensor.water_hot_rate": {
+   "entity_id": "sensor.water_hot_rate",
+   "state": "1.5",
+   "name": "Water Hot Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L/min","friendly_name":"Water Hot Rate"}
+  },
+  "sensor.water_shower": {
+   "entity_id": "sensor.water_shower",
+   "state": "1",
+   "name": "Water Shower",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L","friendly_name":"Water Shower"}
+  },
+  "sensor.water_shower_rate": {
+   "entity_id": "sensor.water_shower_rate",
+   "state": "2.75",
+   "name": "Water Shower Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L/min","friendly_name":"Water Shower Rate"}
+  },
+  "sensor.water_toilet": {
+   "entity_id": "sensor.water_toilet",
+   "state": "1",
+   "name": "Water Toilet",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L","friendly_name":"Water Toilet"}
+  },
+  "sensor.water_toilet_rate": {
+   "entity_id": "sensor.water_toilet_rate",
+   "state": "0.004",
+   "name": "Water Toilet Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L/min","friendly_name":"Water Toilet Rate"}
+  },
+  "sensor.water_drip": {
+   "entity_id": "sensor.water_drip",
+   "state": "1",
+   "name": "Water Drip",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L","friendly_name":"Water Drip"}
+  },
+  "sensor.water_drip_rate": {
+   "entity_id": "sensor.water_drip_rate",
+   "state": "0.002",
+   "name": "Water Drip Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³/h","friendly_name":"Water Drip Rate"}
+  },
+  "sensor.water_barrel": {
+   "entity_id": "sensor.water_barrel",
+   "state": "1",
+   "name": "Water Barrel",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L","friendly_name":"Water Barrel"}
+  },
+  "sensor.water_barrel_rate": {
+   "entity_id": "sensor.water_barrel_rate",
+   "state": "0.9",
+   "name": "Water Barrel Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L/min","friendly_name":"Water Barrel Rate"}
+  },
+  "sensor.gas_meter_0": {
+   "entity_id": "sensor.gas_meter_0",
+   "state": "1",
+   "name": "Gas Meter 0",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³","friendly_name":"Gas Meter 0"}
+  },
+  "sensor.gas_meter_0_rate": {
+   "entity_id": "sensor.gas_meter_0_rate",
+   "state": "0.6200000000000001",
+   "name": "Gas Meter 0 Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³/h","friendly_name":"Gas Meter 0 Rate"}
+  },
+  "sensor.gas_washer": {
+   "entity_id": "sensor.gas_washer",
+   "state": "1",
+   "name": "Gas Washer",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³","friendly_name":"Gas Washer"}
+  },
+  "sensor.gas_washer_rate": {
+   "entity_id": "sensor.gas_washer_rate",
+   "state": "0.21000000000000002",
+   "name": "Gas Washer Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³/h","friendly_name":"Gas Washer Rate"}
+  },
+  "sensor.gas_sink": {
+   "entity_id": "sensor.gas_sink",
+   "state": "1",
+   "name": "Gas Sink",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³","friendly_name":"Gas Sink"}
+  },
+  "sensor.gas_sink_rate": {
+   "entity_id": "sensor.gas_sink_rate",
+   "state": "0.0",
+   "name": "Gas Sink Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L/min","friendly_name":"Gas Sink Rate"}
+  },
+  "sensor.gas_hot": {
+   "entity_id": "sensor.gas_hot",
+   "state": "1",
+   "name": "Gas Hot",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³","friendly_name":"Gas Hot"}
+  },
+  "sensor.gas_hot_rate": {
+   "entity_id": "sensor.gas_hot_rate",
+   "state": "0.07500000000000001",
+   "name": "Gas Hot Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³/h","friendly_name":"Gas Hot Rate"}
+  },
+  "sensor.gas_shower": {
+   "entity_id": "sensor.gas_shower",
+   "state": "1",
+   "name": "Gas Shower",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³","friendly_name":"Gas Shower"}
+  },
+  "sensor.gas_shower_rate": {
+   "entity_id": "sensor.gas_shower_rate",
+   "state": "0.1375",
+   "name": "Gas Shower Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³/h","friendly_name":"Gas Shower Rate"}
+  },
+  "sensor.gas_toilet": {
+   "entity_id": "sensor.gas_toilet",
+   "state": "1",
+   "name": "Gas Toilet",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³","friendly_name":"Gas Toilet"}
+  },
+  "sensor.gas_toilet_rate": {
+   "entity_id": "sensor.gas_toilet_rate",
+   "state": "0.0002",
+   "name": "Gas Toilet Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³/h","friendly_name":"Gas Toilet Rate"}
+  },
+  "sensor.gas_drip": {
+   "entity_id": "sensor.gas_drip",
+   "state": "1",
+   "name": "Gas Drip",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³","friendly_name":"Gas Drip"}
+  },
+  "sensor.gas_drip_rate": {
+   "entity_id": "sensor.gas_drip_rate",
+   "state": "0.0001",
+   "name": "Gas Drip Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"L/min","friendly_name":"Gas Drip Rate"}
+  },
+  "sensor.gas_barrel": {
+   "entity_id": "sensor.gas_barrel",
+   "state": "1",
+   "name": "Gas Barrel",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³","friendly_name":"Gas Barrel"}
+  },
+  "sensor.gas_barrel_rate": {
+   "entity_id": "sensor.gas_barrel_rate",
+   "state": "0.045000000000000005",
+   "name": "Gas Barrel Rate",
+   "device": null,
+   "attributes": {"unit_of_measurement":"m³/h","friendly_name":"Gas Barrel Rate"}
+  }
+ },
+ "registries": {
+  "entities": {
+   "sensor.water_meter_0": {"entity_id":"sensor.water_meter_0","area_id":null,"device_id":null},
+   "sensor.water_meter_0_rate": {"entity_id":"sensor.water_meter_0_rate","area_id":null,"device_id":null},
+   "sensor.water_washer": {"entity_id":"sensor.water_washer","area_id":"kitchen","device_id":null},
+   "sensor.water_washer_rate": {"entity_id":"sensor.water_washer_rate","area_id":"kitchen","device_id":null},
+   "sensor.water_sink": {"entity_id":"sensor.water_sink","area_id":"kitchen","device_id":null},
+   "sensor.water_sink_rate": {"entity_id":"sensor.water_sink_rate","area_id":"kitchen","device_id":null},
+   "sensor.water_hot": {"entity_id":"sensor.water_hot","area_id":"kitchen","device_id":null},
+   "sensor.water_hot_rate": {"entity_id":"sensor.water_hot_rate","area_id":"kitchen","device_id":null},
+   "sensor.water_shower": {"entity_id":"sensor.water_shower","area_id":"bath","device_id":null},
+   "sensor.water_shower_rate": {"entity_id":"sensor.water_shower_rate","area_id":"bath","device_id":null},
+   "sensor.water_toilet": {"entity_id":"sensor.water_toilet","area_id":"bath","device_id":null},
+   "sensor.water_toilet_rate": {"entity_id":"sensor.water_toilet_rate","area_id":"bath","device_id":null},
+   "sensor.water_drip": {"entity_id":"sensor.water_drip","area_id":null,"device_id":null},
+   "sensor.water_drip_rate": {"entity_id":"sensor.water_drip_rate","area_id":null,"device_id":null},
+   "sensor.water_barrel": {"entity_id":"sensor.water_barrel","area_id":"shed","device_id":null},
+   "sensor.water_barrel_rate": {"entity_id":"sensor.water_barrel_rate","area_id":"shed","device_id":null},
+   "sensor.gas_meter_0": {"entity_id":"sensor.gas_meter_0","area_id":null,"device_id":null},
+   "sensor.gas_meter_0_rate": {"entity_id":"sensor.gas_meter_0_rate","area_id":null,"device_id":null},
+   "sensor.gas_washer": {"entity_id":"sensor.gas_washer","area_id":"kitchen","device_id":null},
+   "sensor.gas_washer_rate": {"entity_id":"sensor.gas_washer_rate","area_id":"kitchen","device_id":null},
+   "sensor.gas_sink": {"entity_id":"sensor.gas_sink","area_id":"kitchen","device_id":null},
+   "sensor.gas_sink_rate": {"entity_id":"sensor.gas_sink_rate","area_id":"kitchen","device_id":null},
+   "sensor.gas_hot": {"entity_id":"sensor.gas_hot","area_id":"kitchen","device_id":null},
+   "sensor.gas_hot_rate": {"entity_id":"sensor.gas_hot_rate","area_id":"kitchen","device_id":null},
+   "sensor.gas_shower": {"entity_id":"sensor.gas_shower","area_id":"bath","device_id":null},
+   "sensor.gas_shower_rate": {"entity_id":"sensor.gas_shower_rate","area_id":"bath","device_id":null},
+   "sensor.gas_toilet": {"entity_id":"sensor.gas_toilet","area_id":"bath","device_id":null},
+   "sensor.gas_toilet_rate": {"entity_id":"sensor.gas_toilet_rate","area_id":"bath","device_id":null},
+   "sensor.gas_drip": {"entity_id":"sensor.gas_drip","area_id":null,"device_id":null},
+   "sensor.gas_drip_rate": {"entity_id":"sensor.gas_drip_rate","area_id":null,"device_id":null},
+   "sensor.gas_barrel": {"entity_id":"sensor.gas_barrel","area_id":"shed","device_id":null},
+   "sensor.gas_barrel_rate": {"entity_id":"sensor.gas_barrel_rate","area_id":"shed","device_id":null}
+  },
+  "devices": {},
+  "areas": {
+   "kitchen": {"area_id":"kitchen","name":"Kitchen","floor_id":"ground"},
+   "bath": {"area_id":"bath","name":"Bath","floor_id":"first"},
+   "shed": {"area_id":"shed","name":"Shed","floor_id":null}
+  },
+  "floors": {
+   "ground": {"floor_id":"ground","name":"Ground","level":0},
+   "first": {"floor_id":"first","name":"First","level":1}
+  }
+ },
+ "boxes": [
+  [438,120],
+  [428,468]
+ ],
+ "configs": [
+  {},
+  {"combine_sources":true},
+  {"group_by_floor":false},
+  {"group_by_area":false,"max_devices":2},
+  {"group_by_floor":false,"group_by_area":false}
+ ],
+ "stats": {
+  "sensor.water_meter_0": [
+   {"start":1794400000000,"end":1794403600000,"change":82.1},
+   {"start":1794403600000,"end":1794407200000,"change":205.25},
+   {"start":1794407200000,"end":1794410800000,"change":123.15}
+  ],
+  "sensor.water_washer": [
+   {"start":1794400000000,"end":1794403600000,"change":24.1},
+   {"start":1794403600000,"end":1794407200000,"change":60.25},
+   {"start":1794407200000,"end":1794410800000,"change":36.15}
+  ],
+  "sensor.water_sink": [
+   {"start":1794400000000,"end":1794403600000,"change":0},
+   {"start":1794403600000,"end":1794407200000,"change":0},
+   {"start":1794407200000,"end":1794410800000,"change":0}
+  ],
+  "sensor.water_hot": [
+   {"start":1794400000000,"end":1794403600000,"change":4.42},
+   {"start":1794403600000,"end":1794407200000,"change":11.05},
+   {"start":1794407200000,"end":1794410800000,"change":6.63}
+  ],
+  "sensor.water_shower": [
+   {"start":1794400000000,"end":1794403600000,"change":19},
+   {"start":1794403600000,"end":1794407200000,"change":47.5},
+   {"start":1794407200000,"end":1794410800000,"change":28.5}
+  ],
+  "sensor.water_toilet": [
+   {"start":1794400000000,"end":1794403600000,"change":0.04},
+   {"start":1794403600000,"end":1794407200000,"change":0.1},
+   {"start":1794407200000,"end":1794410800000,"change":0.06}
+  ],
+  "sensor.water_drip": [
+   {"start":1794400000000,"end":1794403600000,"change":0.02},
+   {"start":1794403600000,"end":1794407200000,"change":0.05},
+   {"start":1794407200000,"end":1794410800000,"change":0.03}
+  ],
+  "sensor.water_barrel": [
+   {"start":1794400000000,"end":1794403600000,"change":6},
+   {"start":1794403600000,"end":1794407200000,"change":15},
+   {"start":1794407200000,"end":1794410800000,"change":9}
+  ],
+  "sensor.gas_meter_0": [
+   {"start":1794400000000,"end":1794403600000,"change":82.1},
+   {"start":1794403600000,"end":1794407200000,"change":205.25},
+   {"start":1794407200000,"end":1794410800000,"change":123.15}
+  ],
+  "sensor.gas_washer": [
+   {"start":1794400000000,"end":1794403600000,"change":24.1},
+   {"start":1794403600000,"end":1794407200000,"change":60.25},
+   {"start":1794407200000,"end":1794410800000,"change":36.15}
+  ],
+  "sensor.gas_sink": [
+   {"start":1794400000000,"end":1794403600000,"change":0},
+   {"start":1794403600000,"end":1794407200000,"change":0},
+   {"start":1794407200000,"end":1794410800000,"change":0}
+  ],
+  "sensor.gas_hot": [
+   {"start":1794400000000,"end":1794403600000,"change":4.42},
+   {"start":1794403600000,"end":1794407200000,"change":11.05},
+   {"start":1794407200000,"end":1794410800000,"change":6.63}
+  ],
+  "sensor.gas_shower": [
+   {"start":1794400000000,"end":1794403600000,"change":19},
+   {"start":1794403600000,"end":1794407200000,"change":47.5},
+   {"start":1794407200000,"end":1794410800000,"change":28.5}
+  ],
+  "sensor.gas_toilet": [
+   {"start":1794400000000,"end":1794403600000,"change":0.04},
+   {"start":1794403600000,"end":1794407200000,"change":0.1},
+   {"start":1794407200000,"end":1794410800000,"change":0.06}
+  ],
+  "sensor.gas_drip": [
+   {"start":1794400000000,"end":1794403600000,"change":0.02},
+   {"start":1794403600000,"end":1794407200000,"change":0.05},
+   {"start":1794407200000,"end":1794410800000,"change":0.03}
+  ],
+  "sensor.gas_barrel": [
+   {"start":1794400000000,"end":1794403600000,"change":6},
+   {"start":1794403600000,"end":1794407200000,"change":15},
+   {"start":1794407200000,"end":1794410800000,"change":9}
+  ]
+ },
+ "expected": [
+  {
+   "water": {
+    "nodes": [
+     {"id":"home","label":"Home","value":410.5,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"source-sensor.water_meter_0","label":"Water Meter 0","value":410.5,"color":"#00bcd4","index":0,"opens":null,"group":null},
+     {"id":"floor_first","label":"First","value":95,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_bath","label":"Bath","value":95,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"floor_ground","label":"Ground","value":120.5,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":120.5,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_shed","label":"Shed","value":30,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.water_washer","label":"Water Washer","value":120.5,"color":"#4269d0","index":4,"opens":"sensor.water_washer","group":null},
+     {"id":"sensor.water_hot","label":"Water Hot","value":22.1,"color":"#ff725c","index":5,"opens":"sensor.water_hot","group":null},
+     {"id":"sensor.water_shower","label":"Shower","value":95,"color":"#6cc5b0","index":5,"opens":"sensor.water_shower","group":null},
+     {"id":"sensor.water_barrel","label":"Water Barrel","value":30,"color":"#9c6b4e","index":5,"opens":"sensor.water_barrel","group":null},
+     {"id":"other_home","label":"energy_devices_detail_graph.other","value":0.30000000000000004,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.water_washer","label":"energy_devices_detail_graph.untracked_consumption","value":98.4,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":164.7,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["source-sensor.water_meter_0","home",410.5],
+     ["sensor.water_washer","sensor.water_hot",null],
+     ["sensor.water_washer","untracked_sensor.water_washer",98.4],
+     ["home","floor_first",null],
+     ["floor_first","area_bath",95],
+     ["area_bath","sensor.water_shower",95],
+     ["home","floor_ground",null],
+     ["floor_ground","area_kitchen",120.5],
+     ["area_kitchen","sensor.water_washer",120.5],
+     ["home","area_shed",30],
+     ["area_shed","sensor.water_barrel",30],
+     ["home","other_home",0.30000000000000004],
+     ["home","untracked",164.7]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_bath",219,7.166666666666667,15,15],
+      ["area_kitchen",219,29.333333333333336,15,19],
+      ["area_shed",219,55.5,15,4],
+      ["floor_first",146,7.166666666666667,15,15],
+      ["floor_ground",146,29.333333333333336,15,19],
+      ["home",73,21.5,15,65],
+      ["other_home",365,68.42857142857142,15,1],
+      ["sensor.water_barrel",365,58.14285714285714,15,4],
+      ["sensor.water_hot",365,27.57142857142857,15,3],
+      ["sensor.water_shower",365,6.285714285714286,15,15],
+      ["sensor.water_washer",292,29.333333333333336,15,19],
+      ["source-sensor.water_meter_0",0,21.5,15,65],
+      ["untracked",365,75.71428571428571,15,26],
+      ["untracked_sensor.water_washer",365,36.857142857142854,15,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.water_shower",15,234,7.166666666666667,292,7.166666666666667,1,307,7.166666666666667,0,365,6.285714285714286,1],
+      ["area_kitchen > sensor.water_washer",19,234,29.333333333333336,292,29.333333333333336,1],
+      ["area_shed > sensor.water_barrel",4,234,55.5,292,55.5,1,307,55.5,0,365,58.14285714285714,1],
+      ["floor_first > area_bath",15,161,7.166666666666667,219,7.166666666666667,1],
+      ["floor_ground > area_kitchen",19,161,29.333333333333336,219,29.333333333333336,1],
+      ["home > area_shed",4.750304506699147,88,55.62302070645554,146,55.5,1,161,55.5,0,219,55.5,1],
+      ["home > floor_first",15.042630937880634,88,21.5,146,7.166666666666667,1],
+      ["home > floor_ground",19.080389768574907,88,36.54263093788063,146,29.333333333333336,1],
+      ["home > other_home",0.04750304506699148,88,60.373325213154686,146,66.66666666666667,1,161,66.66666666666667,0,219,66.66666666666667,1,234,66.66666666666667,0,292,66.66666666666667,1,307,66.66666666666667,0,365,68.42857142857142,1],
+      ["home > untracked",26.079171741778318,88,60.420828258221675,146,74.83333333333334,1,161,74.83333333333334,0,219,74.83333333333334,1,234,74.83333333333334,0,292,74.83333333333334,1,307,74.83333333333334,0,365,75.71428571428571,1],
+      ["sensor.water_washer > sensor.water_hot",3.4846473029045644,307,29.333333333333336,365,27.57142857142857,1],
+      ["sensor.water_washer > untracked_sensor.water_washer",15.515352697095437,307,32.8179806362379,365,36.857142857142854,1],
+      ["source-sensor.water_meter_0 > home",65,15,21.5,73,21.5,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_bath",7.333333333333333,234,86,15],
+      ["area_kitchen",100.66666666666666,234,109,15],
+      ["area_shed",217,234,27,15],
+      ["floor_first",7.333333333333333,156,86,15],
+      ["floor_ground",100.66666666666666,156,109,15],
+      ["home",21.5,78,373,15],
+      ["other_home",253.42857142857144,390,1,15],
+      ["sensor.water_barrel",220.14285714285717,390,27,15],
+      ["sensor.water_hot",98.57142857142858,390,20,15],
+      ["sensor.water_shower",6.285714285714286,390,86,15],
+      ["sensor.water_washer",100.66666666666666,312,109,15],
+      ["source-sensor.water_meter_0",21.5,0,373,15],
+      ["untracked",260.7142857142857,390,149,15],
+      ["untracked_sensor.water_washer",124.85714285714286,390,89,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.water_shower",86,7.333333333333333,249,7.333333333333333,312,1,7.333333333333333,327,0,6.285714285714286,390,1],
+      ["area_kitchen > sensor.water_washer",109,100.66666666666666,249,100.66666666666666,312,1],
+      ["area_shed > sensor.water_barrel",27,217,249,217,312,1,217,327,0,220.14285714285717,390,1],
+      ["floor_first > area_bath",86,7.333333333333333,171,7.333333333333333,234,1],
+      ["floor_ground > area_kitchen",109,100.66666666666666,171,100.66666666666666,234,1],
+      ["home > area_shed",27.259439707673568,217.3136419001218,93,217,156,1,217,171,0,217,234,1],
+      ["home > floor_first",86.32155907429964,21.5,93,7.333333333333333,156,1],
+      ["home > floor_ground",109.49208282582215,107.82155907429964,93,100.66666666666666,156,1],
+      ["home > other_home",0.2725943970767357,244.5730816077954,93,251.33333333333334,156,1,251.33333333333334,171,0,251.33333333333334,234,1,251.33333333333334,249,0,251.33333333333334,312,1,251.33333333333334,327,0,253.42857142857144,390,1],
+      ["home > untracked",149.6543239951279,244.84567600487213,93,259.6666666666667,156,1,259.6666666666667,171,0,259.6666666666667,234,1,259.6666666666667,249,0,259.6666666666667,312,1,259.6666666666667,327,0,260.7142857142857,390,1],
+      ["sensor.water_washer > sensor.water_hot",19.990871369294606,100.66666666666666,327,98.57142857142858,390,1],
+      ["sensor.water_washer > untracked_sensor.water_washer",89.0091286307054,120.65753803596127,327,124.85714285714286,390,1],
+      ["source-sensor.water_meter_0 > home",373,21.5,15,21.5,78,1]
+     ]
+    }
+   },
+   "gas": {
+    "nodes": [
+     {"id":"home","label":"Home","value":410.5,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"source-sensor.gas_meter_0","label":"Gas Meter 0","value":410.5,"color":"#8e021b","index":0,"opens":null,"group":null},
+     {"id":"floor_first","label":"First","value":95,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_bath","label":"Bath","value":95,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"floor_ground","label":"Ground","value":120.5,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":120.5,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_shed","label":"Shed","value":30,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.gas_washer","label":"Gas Washer","value":120.5,"color":"#4269d0","index":4,"opens":"sensor.gas_washer","group":null},
+     {"id":"sensor.gas_hot","label":"Gas Hot","value":22.1,"color":"#ff725c","index":5,"opens":"sensor.gas_hot","group":null},
+     {"id":"sensor.gas_shower","label":"Shower","value":95,"color":"#6cc5b0","index":5,"opens":"sensor.gas_shower","group":null},
+     {"id":"sensor.gas_barrel","label":"Gas Barrel","value":30,"color":"#9c6b4e","index":5,"opens":"sensor.gas_barrel","group":null},
+     {"id":"other_home","label":"energy_devices_detail_graph.other","value":0.30000000000000004,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.gas_washer","label":"energy_devices_detail_graph.untracked_consumption","value":98.4,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":164.7,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["source-sensor.gas_meter_0","home",410.5],
+     ["sensor.gas_washer","sensor.gas_hot",null],
+     ["sensor.gas_washer","untracked_sensor.gas_washer",98.4],
+     ["home","floor_first",null],
+     ["floor_first","area_bath",95],
+     ["area_bath","sensor.gas_shower",95],
+     ["home","floor_ground",null],
+     ["floor_ground","area_kitchen",120.5],
+     ["area_kitchen","sensor.gas_washer",120.5],
+     ["home","area_shed",30],
+     ["area_shed","sensor.gas_barrel",30],
+     ["home","other_home",0.30000000000000004],
+     ["home","untracked",164.7]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_bath",219,7.166666666666667,15,15],
+      ["area_kitchen",219,29.333333333333336,15,19],
+      ["area_shed",219,55.5,15,4],
+      ["floor_first",146,7.166666666666667,15,15],
+      ["floor_ground",146,29.333333333333336,15,19],
+      ["home",73,21.5,15,65],
+      ["other_home",365,68.42857142857142,15,1],
+      ["sensor.gas_barrel",365,58.14285714285714,15,4],
+      ["sensor.gas_hot",365,27.57142857142857,15,3],
+      ["sensor.gas_shower",365,6.285714285714286,15,15],
+      ["sensor.gas_washer",292,29.333333333333336,15,19],
+      ["source-sensor.gas_meter_0",0,21.5,15,65],
+      ["untracked",365,75.71428571428571,15,26],
+      ["untracked_sensor.gas_washer",365,36.857142857142854,15,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.gas_shower",15,234,7.166666666666667,292,7.166666666666667,1,307,7.166666666666667,0,365,6.285714285714286,1],
+      ["area_kitchen > sensor.gas_washer",19,234,29.333333333333336,292,29.333333333333336,1],
+      ["area_shed > sensor.gas_barrel",4,234,55.5,292,55.5,1,307,55.5,0,365,58.14285714285714,1],
+      ["floor_first > area_bath",15,161,7.166666666666667,219,7.166666666666667,1],
+      ["floor_ground > area_kitchen",19,161,29.333333333333336,219,29.333333333333336,1],
+      ["home > area_shed",4.750304506699147,88,55.62302070645554,146,55.5,1,161,55.5,0,219,55.5,1],
+      ["home > floor_first",15.042630937880634,88,21.5,146,7.166666666666667,1],
+      ["home > floor_ground",19.080389768574907,88,36.54263093788063,146,29.333333333333336,1],
+      ["home > other_home",0.04750304506699148,88,60.373325213154686,146,66.66666666666667,1,161,66.66666666666667,0,219,66.66666666666667,1,234,66.66666666666667,0,292,66.66666666666667,1,307,66.66666666666667,0,365,68.42857142857142,1],
+      ["home > untracked",26.079171741778318,88,60.420828258221675,146,74.83333333333334,1,161,74.83333333333334,0,219,74.83333333333334,1,234,74.83333333333334,0,292,74.83333333333334,1,307,74.83333333333334,0,365,75.71428571428571,1],
+      ["sensor.gas_washer > sensor.gas_hot",3.4846473029045644,307,29.333333333333336,365,27.57142857142857,1],
+      ["sensor.gas_washer > untracked_sensor.gas_washer",15.515352697095437,307,32.8179806362379,365,36.857142857142854,1],
+      ["source-sensor.gas_meter_0 > home",65,15,21.5,73,21.5,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_bath",7.333333333333333,234,86,15],
+      ["area_kitchen",100.66666666666666,234,109,15],
+      ["area_shed",217,234,27,15],
+      ["floor_first",7.333333333333333,156,86,15],
+      ["floor_ground",100.66666666666666,156,109,15],
+      ["home",21.5,78,373,15],
+      ["other_home",253.42857142857144,390,1,15],
+      ["sensor.gas_barrel",220.14285714285717,390,27,15],
+      ["sensor.gas_hot",98.57142857142858,390,20,15],
+      ["sensor.gas_shower",6.285714285714286,390,86,15],
+      ["sensor.gas_washer",100.66666666666666,312,109,15],
+      ["source-sensor.gas_meter_0",21.5,0,373,15],
+      ["untracked",260.7142857142857,390,149,15],
+      ["untracked_sensor.gas_washer",124.85714285714286,390,89,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.gas_shower",86,7.333333333333333,249,7.333333333333333,312,1,7.333333333333333,327,0,6.285714285714286,390,1],
+      ["area_kitchen > sensor.gas_washer",109,100.66666666666666,249,100.66666666666666,312,1],
+      ["area_shed > sensor.gas_barrel",27,217,249,217,312,1,217,327,0,220.14285714285717,390,1],
+      ["floor_first > area_bath",86,7.333333333333333,171,7.333333333333333,234,1],
+      ["floor_ground > area_kitchen",109,100.66666666666666,171,100.66666666666666,234,1],
+      ["home > area_shed",27.259439707673568,217.3136419001218,93,217,156,1,217,171,0,217,234,1],
+      ["home > floor_first",86.32155907429964,21.5,93,7.333333333333333,156,1],
+      ["home > floor_ground",109.49208282582215,107.82155907429964,93,100.66666666666666,156,1],
+      ["home > other_home",0.2725943970767357,244.5730816077954,93,251.33333333333334,156,1,251.33333333333334,171,0,251.33333333333334,234,1,251.33333333333334,249,0,251.33333333333334,312,1,251.33333333333334,327,0,253.42857142857144,390,1],
+      ["home > untracked",149.6543239951279,244.84567600487213,93,259.6666666666667,156,1,259.6666666666667,171,0,259.6666666666667,234,1,259.6666666666667,249,0,259.6666666666667,312,1,259.6666666666667,327,0,260.7142857142857,390,1],
+      ["sensor.gas_washer > sensor.gas_hot",19.990871369294606,100.66666666666666,327,98.57142857142858,390,1],
+      ["sensor.gas_washer > untracked_sensor.gas_washer",89.0091286307054,120.65753803596127,327,124.85714285714286,390,1],
+      ["source-sensor.gas_meter_0 > home",373,21.5,15,21.5,78,1]
+     ]
+    }
+   },
+   "water-flow": {
+    "nodes": [
+     {"id":"sensor.water_meter_0_rate","label":"Water Meter 0 Rate","value":12.4,"color":"#00bcd4","index":0,"opens":"sensor.water_meter_0_rate","group":null},
+     {"id":"floor_first","label":"First","value":2.754,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_bath","label":"Bath","value":2.754,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"floor_ground","label":"Ground","value":4.2,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":4.2,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_shed","label":"Shed","value":0.9,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.water_washer_rate","label":"Water Washer Rate","value":4.2,"color":"#4269d0","index":4,"opens":"sensor.water_washer_rate","group":null},
+     {"id":"sensor.water_hot_rate","label":"Water Hot Rate","value":1.5,"color":"#ff725c","index":5,"opens":"sensor.water_hot_rate","group":null},
+     {"id":"sensor.water_shower_rate","label":"Shower","value":2.75,"color":"#6cc5b0","index":5,"opens":"sensor.water_shower_rate","group":null},
+     {"id":"sensor.water_drip_rate","label":"Water Drip Rate","value":0.03333333333333334,"color":"#ff8ab7","index":5,"opens":"sensor.water_drip_rate","group":null},
+     {"id":"sensor.water_barrel_rate","label":"Water Barrel Rate","value":0.9,"color":"#9c6b4e","index":5,"opens":"sensor.water_barrel_rate","group":null},
+     {"id":"sensor.water_toilet_rate","label":"Water Toilet Rate","value":0.004,"color":"#a463f2","index":5,"opens":"sensor.water_toilet_rate","group":null},
+     {"id":"untracked_sensor.water_washer_rate","label":"energy_devices_detail_graph.untracked_consumption","value":2.7,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":4.512666666666666,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["sensor.water_washer_rate","sensor.water_hot_rate",null],
+     ["sensor.water_washer_rate","untracked_sensor.water_washer_rate",2.7],
+     ["sensor.water_meter_0_rate","floor_first",null],
+     ["floor_first","area_bath",2.754],
+     ["area_bath","sensor.water_shower_rate",2.75],
+     ["area_bath","sensor.water_toilet_rate",0.004],
+     ["sensor.water_meter_0_rate","floor_ground",null],
+     ["floor_ground","area_kitchen",4.2],
+     ["area_kitchen","sensor.water_washer_rate",4.2],
+     ["sensor.water_meter_0_rate","area_shed",0.9],
+     ["area_shed","sensor.water_barrel_rate",0.9],
+     ["sensor.water_meter_0_rate","sensor.water_drip_rate",0.03333333333333334],
+     ["sensor.water_meter_0_rate","untracked",4.512666666666666]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_bath",175.2,8.5,15,12],
+      ["area_kitchen",175.2,29,15,19],
+      ["area_shed",175.2,56.5,15,4],
+      ["floor_first",87.6,8.5,15,12],
+      ["floor_ground",87.6,29,15,19],
+      ["sensor.water_barrel_rate",350.4,63.25,15,4],
+      ["sensor.water_drip_rate",350.4,73.5,15,1],
+      ["sensor.water_hot_rate",350.4,31.75,15,7],
+      ["sensor.water_meter_0_rate",0,25,15,58],
+      ["sensor.water_shower_rate",350.4,6.25,15,12],
+      ["sensor.water_toilet_rate",350.4,24.5,15,1],
+      ["sensor.water_washer_rate",262.79999999999995,34.42857142857143,15,19],
+      ["untracked",350.4,80.75,15,21],
+      ["untracked_sensor.water_washer_rate",350.4,45,15,12]
+     ],
+     "bands": [
+      ["area_bath > sensor.water_shower_rate",11.982570806100217,190.2,8.5,262.79999999999995,7.142857142857143,1,277.79999999999995,7.142857142857143,0,350.4,6.25,1],
+      ["area_bath > sensor.water_toilet_rate",0.017429193899782133,190.2,20.482570806100217,262.79999999999995,26.285714285714285,1,277.79999999999995,26.285714285714285,0,350.4,24.5,1],
+      ["area_kitchen > sensor.water_washer_rate",19,190.2,29,262.79999999999995,34.42857142857143,1],
+      ["area_shed > sensor.water_barrel_rate",4,190.2,56.5,262.79999999999995,60.57142857142857,1,277.79999999999995,60.57142857142857,0,350.4,63.25,1],
+      ["floor_first > area_bath",12,102.6,8.5,175.2,8.5,1],
+      ["floor_ground > area_kitchen",19,102.6,29,175.2,29,1],
+      ["sensor.water_meter_0_rate > area_shed",4.209677419354839,15,57.52677419354839,87.6,56.5,1,102.6,56.5,0,175.2,56.5,1],
+      ["sensor.water_meter_0_rate > floor_first",12.881612903225806,15,25,87.6,8.5,1],
+      ["sensor.water_meter_0_rate > floor_ground",19.645161290322584,15,37.88161290322581,87.6,29,1],
+      ["sensor.water_meter_0_rate > sensor.water_drip_rate",0.15591397849462368,15,61.73645161290323,87.6,69,1,102.6,69,0,175.2,69,1,190.2,69,0,262.79999999999995,71.71428571428571,1,277.79999999999995,71.71428571428571,0,350.4,73.5,1],
+      ["sensor.water_meter_0_rate > untracked",21.10763440860215,15,61.892365591397855,87.6,78.5,1,102.6,78.5,0,175.2,78.5,1,190.2,78.5,0,262.79999999999995,79.85714285714285,1,277.79999999999995,79.85714285714285,0,350.4,80.75,1],
+      ["sensor.water_washer_rate > sensor.water_hot_rate",6.785714285714286,277.79999999999995,34.42857142857143,350.4,31.75,1],
+      ["sensor.water_washer_rate > untracked_sensor.water_washer_rate",12.214285714285715,277.79999999999995,41.214285714285715,350.4,45,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_bath",8.666666666666666,187.2,81,15],
+      ["area_kitchen",98.33333333333334,187.2,123,15],
+      ["area_shed",230,187.2,26,15],
+      ["floor_first",8.666666666666666,93.6,81,15],
+      ["floor_ground",98.33333333333334,93.6,123,15],
+      ["sensor.water_barrel_rate",236.875,374.4,26,15],
+      ["sensor.water_drip_rate",269.25,374.4,1,15],
+      ["sensor.water_hot_rate",101.125,374.4,44,15],
+      ["sensor.water_meter_0_rate",25,0,366,15],
+      ["sensor.water_shower_rate",6.375,374.4,81,15],
+      ["sensor.water_toilet_rate",93.75,374.4,1,15],
+      ["sensor.water_washer_rate",103.85714285714286,280.79999999999995,123,15],
+      ["untracked",276.625,374.4,133,15],
+      ["untracked_sensor.water_washer_rate",151.5,374.4,79,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.water_shower_rate",80.88235294117646,8.666666666666666,202.2,7.285714285714286,280.79999999999995,1,7.285714285714286,295.79999999999995,0,6.375,374.4,1],
+      ["area_bath > sensor.water_toilet_rate",0.11764705882352941,89.54901960784314,202.2,95.57142857142858,280.79999999999995,1,95.57142857142858,295.79999999999995,0,93.75,374.4,1],
+      ["area_kitchen > sensor.water_washer_rate",123,98.33333333333334,202.2,103.85714285714286,280.79999999999995,1],
+      ["area_shed > sensor.water_barrel_rate",26,230,202.2,234.14285714285714,280.79999999999995,1,234.14285714285714,295.79999999999995,0,236.875,374.4,1],
+      ["floor_first > area_bath",81,8.666666666666666,108.6,8.666666666666666,187.2,1],
+      ["floor_ground > area_kitchen",123,98.33333333333334,108.6,98.33333333333334,187.2,1],
+      ["sensor.water_meter_0_rate > area_shed",26.56451612903226,230.25516129032258,15,230,93.6,1,230,108.6,0,230,187.2,1],
+      ["sensor.water_meter_0_rate > floor_first",81.2874193548387,25,15,8.666666666666666,93.6,1],
+      ["sensor.water_meter_0_rate > floor_ground",123.96774193548389,106.2874193548387,15,98.33333333333334,93.6,1],
+      ["sensor.water_meter_0_rate > sensor.water_drip_rate",0.9838709677419357,256.81967741935483,15,264.6666666666667,93.6,1,264.6666666666667,108.6,0,264.6666666666667,187.2,1,264.6666666666667,202.2,0,267.42857142857144,280.79999999999995,1,267.42857142857144,295.79999999999995,0,269.25,374.4,1],
+      ["sensor.water_meter_0_rate > untracked",133.19645161290322,257.8035483870967,15,274.33333333333337,93.6,1,274.33333333333337,108.6,0,274.33333333333337,187.2,1,274.33333333333337,202.2,0,275.7142857142857,280.79999999999995,1,275.7142857142857,295.79999999999995,0,276.625,374.4,1],
+      ["sensor.water_washer_rate > sensor.water_hot_rate",43.92857142857143,103.85714285714286,295.79999999999995,101.125,374.4,1],
+      ["sensor.water_washer_rate > untracked_sensor.water_washer_rate",79.07142857142858,147.78571428571428,295.79999999999995,151.5,374.4,1]
+     ]
+    }
+   },
+   "gas-flow": {
+    "nodes": [
+     {"id":"sensor.gas_meter_0_rate","label":"Gas Meter 0 Rate","value":0.6200000000000001,"color":"#8e021b","index":0,"opens":"sensor.gas_meter_0_rate","group":null},
+     {"id":"floor_first","label":"First","value":0.1375,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_bath","label":"Bath","value":0.1375,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"floor_ground","label":"Ground","value":0.21000000000000002,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":0.21000000000000002,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_shed","label":"Shed","value":0.045000000000000005,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.gas_washer_rate","label":"Gas Washer Rate","value":0.21000000000000002,"color":"#4269d0","index":4,"opens":"sensor.gas_washer_rate","group":null},
+     {"id":"sensor.gas_hot_rate","label":"Gas Hot Rate","value":0.07500000000000001,"color":"#ff725c","index":5,"opens":"sensor.gas_hot_rate","group":null},
+     {"id":"sensor.gas_shower_rate","label":"Shower","value":0.1375,"color":"#6cc5b0","index":5,"opens":"sensor.gas_shower_rate","group":null},
+     {"id":"sensor.gas_barrel_rate","label":"Gas Barrel Rate","value":0.045000000000000005,"color":"#9c6b4e","index":5,"opens":"sensor.gas_barrel_rate","group":null},
+     {"id":"other_sensor.gas_meter_0_rate","label":"energy_devices_detail_graph.other","value":0.00020600000000000002,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.gas_washer_rate","label":"energy_devices_detail_graph.untracked_consumption","value":0.135,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":0.22729400000000005,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["sensor.gas_washer_rate","sensor.gas_hot_rate",null],
+     ["sensor.gas_washer_rate","untracked_sensor.gas_washer_rate",0.135],
+     ["sensor.gas_meter_0_rate","floor_first",null],
+     ["floor_first","area_bath",0.1375],
+     ["area_bath","sensor.gas_shower_rate",0.1375],
+     ["sensor.gas_meter_0_rate","floor_ground",null],
+     ["floor_ground","area_kitchen",0.21000000000000002],
+     ["area_kitchen","sensor.gas_washer_rate",0.21000000000000002],
+     ["sensor.gas_meter_0_rate","area_shed",0.045000000000000005],
+     ["area_shed","sensor.gas_barrel_rate",0.045000000000000005],
+     ["sensor.gas_meter_0_rate","other_sensor.gas_meter_0_rate",0.00020600000000000002],
+     ["sensor.gas_meter_0_rate","untracked",0.22729400000000005]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_bath",175.2,7.333333333333333,15,14],
+      ["area_kitchen",175.2,28.666666666666664,15,22],
+      ["area_shed",175.2,58,15,4],
+      ["floor_first",87.6,7.333333333333333,15,14],
+      ["floor_ground",87.6,28.666666666666664,15,22],
+      ["other_sensor.gas_meter_0_rate",350.4,71.14285714285715,15,1],
+      ["sensor.gas_barrel_rate",350.4,60.71428571428572,15,4],
+      ["sensor.gas_hot_rate",350.4,26.85714285714286,15,7],
+      ["sensor.gas_meter_0_rate",0,21.5,15,65],
+      ["sensor.gas_shower_rate",350.4,6.428571428571429,15,14],
+      ["sensor.gas_washer_rate",262.79999999999995,28.666666666666664,15,22],
+      ["untracked",350.4,78.57142857142858,15,23],
+      ["untracked_sensor.gas_washer_rate",350.4,40.28571428571429,15,14]
+     ],
+     "bands": [
+      ["area_bath > sensor.gas_shower_rate",14,190.2,7.333333333333333,262.79999999999995,7.333333333333333,1,277.79999999999995,7.333333333333333,0,350.4,6.428571428571429,1],
+      ["area_kitchen > sensor.gas_washer_rate",22,190.2,28.666666666666664,262.79999999999995,28.666666666666664,1],
+      ["area_shed > sensor.gas_barrel_rate",4,190.2,58,262.79999999999995,58,1,277.79999999999995,58,0,350.4,60.71428571428572,1],
+      ["floor_first > area_bath",14,102.6,7.333333333333333,175.2,7.333333333333333,1],
+      ["floor_ground > area_kitchen",22,102.6,28.666666666666664,175.2,28.666666666666664,1],
+      ["sensor.gas_meter_0_rate > area_shed",4.71774193548387,15,57.931451612903224,87.6,58,1,102.6,58,0,175.2,58,1],
+      ["sensor.gas_meter_0_rate > floor_first",14.41532258064516,15,21.5,87.6,7.333333333333333,1],
+      ["sensor.gas_meter_0_rate > floor_ground",22.016129032258064,15,35.91532258064516,87.6,28.666666666666664,1],
+      ["sensor.gas_meter_0_rate > other_sensor.gas_meter_0_rate",0.021596774193548388,15,62.649193548387096,87.6,69.33333333333333,1,102.6,69.33333333333333,0,175.2,69.33333333333333,1,190.2,69.33333333333333,0,262.79999999999995,69.33333333333333,1,277.79999999999995,69.33333333333333,0,350.4,71.14285714285715,1],
+      ["sensor.gas_meter_0_rate > untracked",23.829209677419357,15,62.67079032258064,87.6,77.66666666666666,1,102.6,77.66666666666666,0,175.2,77.66666666666666,1,190.2,77.66666666666666,0,262.79999999999995,77.66666666666666,1,277.79999999999995,77.66666666666666,0,350.4,78.57142857142858,1],
+      ["sensor.gas_washer_rate > sensor.gas_hot_rate",7.857142857142858,277.79999999999995,28.666666666666664,350.4,26.85714285714286,1],
+      ["sensor.gas_washer_rate > untracked_sensor.gas_washer_rate",14.142857142857142,277.79999999999995,36.52380952380952,350.4,40.28571428571429,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_bath",7.333333333333333,187.2,82,15],
+      ["area_kitchen",96.66666666666666,187.2,126,15],
+      ["area_shed",230,187.2,27,15],
+      ["floor_first",7.333333333333333,93.6,82,15],
+      ["floor_ground",96.66666666666666,93.6,126,15],
+      ["other_sensor.gas_meter_0_rate",266.42857142857144,374.4,1,15],
+      ["sensor.gas_barrel_rate",233.14285714285717,374.4,27,15],
+      ["sensor.gas_hot_rate",94.57142857142858,374.4,45,15],
+      ["sensor.gas_meter_0_rate",21.5,0,373,15],
+      ["sensor.gas_shower_rate",6.285714285714286,374.4,82,15],
+      ["sensor.gas_washer_rate",96.66666666666666,280.79999999999995,126,15],
+      ["untracked",273.7142857142857,374.4,136,15],
+      ["untracked_sensor.gas_washer_rate",145.85714285714286,374.4,81,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.gas_shower_rate",82,7.333333333333333,202.2,7.333333333333333,280.79999999999995,1,7.333333333333333,295.79999999999995,0,6.285714285714286,374.4,1],
+      ["area_kitchen > sensor.gas_washer_rate",126,96.66666666666666,202.2,96.66666666666666,280.79999999999995,1],
+      ["area_shed > sensor.gas_barrel_rate",27,230,202.2,230,280.79999999999995,1,230,295.79999999999995,0,233.14285714285717,374.4,1],
+      ["floor_first > area_bath",82,7.333333333333333,108.6,7.333333333333333,187.2,1],
+      ["floor_ground > area_kitchen",126,96.66666666666666,108.6,96.66666666666666,187.2,1],
+      ["sensor.gas_meter_0_rate > area_shed",27.07258064516129,230.56048387096772,15,230,93.6,1,230,108.6,0,230,187.2,1],
+      ["sensor.gas_meter_0_rate > floor_first",82.72177419354837,21.5,15,7.333333333333333,93.6,1],
+      ["sensor.gas_meter_0_rate > floor_ground",126.33870967741935,104.22177419354837,15,96.66666666666666,93.6,1],
+      ["sensor.gas_meter_0_rate > other_sensor.gas_meter_0_rate",0.12393225806451613,257.633064516129,15,264.3333333333333,93.6,1,264.3333333333333,108.6,0,264.3333333333333,187.2,1,264.3333333333333,202.2,0,264.3333333333333,280.79999999999995,1,264.3333333333333,295.79999999999995,0,266.42857142857144,374.4,1],
+      ["sensor.gas_meter_0_rate > untracked",136.74300322580646,257.7569967741935,15,272.66666666666663,93.6,1,272.66666666666663,108.6,0,272.66666666666663,187.2,1,272.66666666666663,202.2,0,272.66666666666663,280.79999999999995,1,272.66666666666663,295.79999999999995,0,273.7142857142857,374.4,1],
+      ["sensor.gas_washer_rate > sensor.gas_hot_rate",45,96.66666666666666,295.79999999999995,94.57142857142858,374.4,1],
+      ["sensor.gas_washer_rate > untracked_sensor.gas_washer_rate",80.99999999999999,141.66666666666666,295.79999999999995,145.85714285714286,374.4,1]
+     ]
+    }
+   }
+  },
+  {
+   "water": {
+    "nodes": [
+     {"id":"home","label":"Home","value":410.5,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"source-sensor.water_meter_0","label":"Water Meter 0","value":410.5,"color":"#00bcd4","index":0,"opens":null,"group":null},
+     {"id":"floor_first","label":"First","value":95,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_bath","label":"Bath","value":95,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"floor_ground","label":"Ground","value":120.5,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":120.5,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_shed","label":"Shed","value":30,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.water_washer","label":"Water Washer","value":120.5,"color":"#4269d0","index":4,"opens":"sensor.water_washer","group":null},
+     {"id":"sensor.water_hot","label":"Water Hot","value":22.1,"color":"#ff725c","index":5,"opens":"sensor.water_hot","group":null},
+     {"id":"sensor.water_shower","label":"Shower","value":95,"color":"#6cc5b0","index":5,"opens":"sensor.water_shower","group":null},
+     {"id":"sensor.water_barrel","label":"Water Barrel","value":30,"color":"#9c6b4e","index":5,"opens":"sensor.water_barrel","group":null},
+     {"id":"other_home","label":"energy_devices_detail_graph.other","value":0.30000000000000004,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.water_washer","label":"energy_devices_detail_graph.untracked_consumption","value":98.4,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":164.7,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["source-sensor.water_meter_0","home",410.5],
+     ["sensor.water_washer","sensor.water_hot",null],
+     ["sensor.water_washer","untracked_sensor.water_washer",98.4],
+     ["home","floor_first",null],
+     ["floor_first","area_bath",95],
+     ["area_bath","sensor.water_shower",95],
+     ["home","floor_ground",null],
+     ["floor_ground","area_kitchen",120.5],
+     ["area_kitchen","sensor.water_washer",120.5],
+     ["home","area_shed",30],
+     ["area_shed","sensor.water_barrel",30],
+     ["home","other_home",0.30000000000000004],
+     ["home","untracked",164.7]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_bath",219,7.166666666666667,15,15],
+      ["area_kitchen",219,29.333333333333336,15,19],
+      ["area_shed",219,55.5,15,4],
+      ["floor_first",146,7.166666666666667,15,15],
+      ["floor_ground",146,29.333333333333336,15,19],
+      ["home",73,21.5,15,65],
+      ["other_home",365,68.42857142857142,15,1],
+      ["sensor.water_barrel",365,58.14285714285714,15,4],
+      ["sensor.water_hot",365,27.57142857142857,15,3],
+      ["sensor.water_shower",365,6.285714285714286,15,15],
+      ["sensor.water_washer",292,29.333333333333336,15,19],
+      ["source-sensor.water_meter_0",0,21.5,15,65],
+      ["untracked",365,75.71428571428571,15,26],
+      ["untracked_sensor.water_washer",365,36.857142857142854,15,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.water_shower",15,234,7.166666666666667,292,7.166666666666667,1,307,7.166666666666667,0,365,6.285714285714286,1],
+      ["area_kitchen > sensor.water_washer",19,234,29.333333333333336,292,29.333333333333336,1],
+      ["area_shed > sensor.water_barrel",4,234,55.5,292,55.5,1,307,55.5,0,365,58.14285714285714,1],
+      ["floor_first > area_bath",15,161,7.166666666666667,219,7.166666666666667,1],
+      ["floor_ground > area_kitchen",19,161,29.333333333333336,219,29.333333333333336,1],
+      ["home > area_shed",4.750304506699147,88,55.62302070645554,146,55.5,1,161,55.5,0,219,55.5,1],
+      ["home > floor_first",15.042630937880634,88,21.5,146,7.166666666666667,1],
+      ["home > floor_ground",19.080389768574907,88,36.54263093788063,146,29.333333333333336,1],
+      ["home > other_home",0.04750304506699148,88,60.373325213154686,146,66.66666666666667,1,161,66.66666666666667,0,219,66.66666666666667,1,234,66.66666666666667,0,292,66.66666666666667,1,307,66.66666666666667,0,365,68.42857142857142,1],
+      ["home > untracked",26.079171741778318,88,60.420828258221675,146,74.83333333333334,1,161,74.83333333333334,0,219,74.83333333333334,1,234,74.83333333333334,0,292,74.83333333333334,1,307,74.83333333333334,0,365,75.71428571428571,1],
+      ["sensor.water_washer > sensor.water_hot",3.4846473029045644,307,29.333333333333336,365,27.57142857142857,1],
+      ["sensor.water_washer > untracked_sensor.water_washer",15.515352697095437,307,32.8179806362379,365,36.857142857142854,1],
+      ["source-sensor.water_meter_0 > home",65,15,21.5,73,21.5,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_bath",7.333333333333333,234,86,15],
+      ["area_kitchen",100.66666666666666,234,109,15],
+      ["area_shed",217,234,27,15],
+      ["floor_first",7.333333333333333,156,86,15],
+      ["floor_ground",100.66666666666666,156,109,15],
+      ["home",21.5,78,373,15],
+      ["other_home",253.42857142857144,390,1,15],
+      ["sensor.water_barrel",220.14285714285717,390,27,15],
+      ["sensor.water_hot",98.57142857142858,390,20,15],
+      ["sensor.water_shower",6.285714285714286,390,86,15],
+      ["sensor.water_washer",100.66666666666666,312,109,15],
+      ["source-sensor.water_meter_0",21.5,0,373,15],
+      ["untracked",260.7142857142857,390,149,15],
+      ["untracked_sensor.water_washer",124.85714285714286,390,89,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.water_shower",86,7.333333333333333,249,7.333333333333333,312,1,7.333333333333333,327,0,6.285714285714286,390,1],
+      ["area_kitchen > sensor.water_washer",109,100.66666666666666,249,100.66666666666666,312,1],
+      ["area_shed > sensor.water_barrel",27,217,249,217,312,1,217,327,0,220.14285714285717,390,1],
+      ["floor_first > area_bath",86,7.333333333333333,171,7.333333333333333,234,1],
+      ["floor_ground > area_kitchen",109,100.66666666666666,171,100.66666666666666,234,1],
+      ["home > area_shed",27.259439707673568,217.3136419001218,93,217,156,1,217,171,0,217,234,1],
+      ["home > floor_first",86.32155907429964,21.5,93,7.333333333333333,156,1],
+      ["home > floor_ground",109.49208282582215,107.82155907429964,93,100.66666666666666,156,1],
+      ["home > other_home",0.2725943970767357,244.5730816077954,93,251.33333333333334,156,1,251.33333333333334,171,0,251.33333333333334,234,1,251.33333333333334,249,0,251.33333333333334,312,1,251.33333333333334,327,0,253.42857142857144,390,1],
+      ["home > untracked",149.6543239951279,244.84567600487213,93,259.6666666666667,156,1,259.6666666666667,171,0,259.6666666666667,234,1,259.6666666666667,249,0,259.6666666666667,312,1,259.6666666666667,327,0,260.7142857142857,390,1],
+      ["sensor.water_washer > sensor.water_hot",19.990871369294606,100.66666666666666,327,98.57142857142858,390,1],
+      ["sensor.water_washer > untracked_sensor.water_washer",89.0091286307054,120.65753803596127,327,124.85714285714286,390,1],
+      ["source-sensor.water_meter_0 > home",373,21.5,15,21.5,78,1]
+     ]
+    }
+   },
+   "gas": {
+    "nodes": [
+     {"id":"home","label":"Home","value":410.5,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"source-sensor.gas_meter_0","label":"Gas Meter 0","value":410.5,"color":"#8e021b","index":0,"opens":null,"group":null},
+     {"id":"floor_first","label":"First","value":95,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_bath","label":"Bath","value":95,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"floor_ground","label":"Ground","value":120.5,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":120.5,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_shed","label":"Shed","value":30,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.gas_washer","label":"Gas Washer","value":120.5,"color":"#4269d0","index":4,"opens":"sensor.gas_washer","group":null},
+     {"id":"sensor.gas_hot","label":"Gas Hot","value":22.1,"color":"#ff725c","index":5,"opens":"sensor.gas_hot","group":null},
+     {"id":"sensor.gas_shower","label":"Shower","value":95,"color":"#6cc5b0","index":5,"opens":"sensor.gas_shower","group":null},
+     {"id":"sensor.gas_barrel","label":"Gas Barrel","value":30,"color":"#9c6b4e","index":5,"opens":"sensor.gas_barrel","group":null},
+     {"id":"other_home","label":"energy_devices_detail_graph.other","value":0.30000000000000004,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.gas_washer","label":"energy_devices_detail_graph.untracked_consumption","value":98.4,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":164.7,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["source-sensor.gas_meter_0","home",410.5],
+     ["sensor.gas_washer","sensor.gas_hot",null],
+     ["sensor.gas_washer","untracked_sensor.gas_washer",98.4],
+     ["home","floor_first",null],
+     ["floor_first","area_bath",95],
+     ["area_bath","sensor.gas_shower",95],
+     ["home","floor_ground",null],
+     ["floor_ground","area_kitchen",120.5],
+     ["area_kitchen","sensor.gas_washer",120.5],
+     ["home","area_shed",30],
+     ["area_shed","sensor.gas_barrel",30],
+     ["home","other_home",0.30000000000000004],
+     ["home","untracked",164.7]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_bath",219,7.166666666666667,15,15],
+      ["area_kitchen",219,29.333333333333336,15,19],
+      ["area_shed",219,55.5,15,4],
+      ["floor_first",146,7.166666666666667,15,15],
+      ["floor_ground",146,29.333333333333336,15,19],
+      ["home",73,21.5,15,65],
+      ["other_home",365,68.42857142857142,15,1],
+      ["sensor.gas_barrel",365,58.14285714285714,15,4],
+      ["sensor.gas_hot",365,27.57142857142857,15,3],
+      ["sensor.gas_shower",365,6.285714285714286,15,15],
+      ["sensor.gas_washer",292,29.333333333333336,15,19],
+      ["source-sensor.gas_meter_0",0,21.5,15,65],
+      ["untracked",365,75.71428571428571,15,26],
+      ["untracked_sensor.gas_washer",365,36.857142857142854,15,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.gas_shower",15,234,7.166666666666667,292,7.166666666666667,1,307,7.166666666666667,0,365,6.285714285714286,1],
+      ["area_kitchen > sensor.gas_washer",19,234,29.333333333333336,292,29.333333333333336,1],
+      ["area_shed > sensor.gas_barrel",4,234,55.5,292,55.5,1,307,55.5,0,365,58.14285714285714,1],
+      ["floor_first > area_bath",15,161,7.166666666666667,219,7.166666666666667,1],
+      ["floor_ground > area_kitchen",19,161,29.333333333333336,219,29.333333333333336,1],
+      ["home > area_shed",4.750304506699147,88,55.62302070645554,146,55.5,1,161,55.5,0,219,55.5,1],
+      ["home > floor_first",15.042630937880634,88,21.5,146,7.166666666666667,1],
+      ["home > floor_ground",19.080389768574907,88,36.54263093788063,146,29.333333333333336,1],
+      ["home > other_home",0.04750304506699148,88,60.373325213154686,146,66.66666666666667,1,161,66.66666666666667,0,219,66.66666666666667,1,234,66.66666666666667,0,292,66.66666666666667,1,307,66.66666666666667,0,365,68.42857142857142,1],
+      ["home > untracked",26.079171741778318,88,60.420828258221675,146,74.83333333333334,1,161,74.83333333333334,0,219,74.83333333333334,1,234,74.83333333333334,0,292,74.83333333333334,1,307,74.83333333333334,0,365,75.71428571428571,1],
+      ["sensor.gas_washer > sensor.gas_hot",3.4846473029045644,307,29.333333333333336,365,27.57142857142857,1],
+      ["sensor.gas_washer > untracked_sensor.gas_washer",15.515352697095437,307,32.8179806362379,365,36.857142857142854,1],
+      ["source-sensor.gas_meter_0 > home",65,15,21.5,73,21.5,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_bath",7.333333333333333,234,86,15],
+      ["area_kitchen",100.66666666666666,234,109,15],
+      ["area_shed",217,234,27,15],
+      ["floor_first",7.333333333333333,156,86,15],
+      ["floor_ground",100.66666666666666,156,109,15],
+      ["home",21.5,78,373,15],
+      ["other_home",253.42857142857144,390,1,15],
+      ["sensor.gas_barrel",220.14285714285717,390,27,15],
+      ["sensor.gas_hot",98.57142857142858,390,20,15],
+      ["sensor.gas_shower",6.285714285714286,390,86,15],
+      ["sensor.gas_washer",100.66666666666666,312,109,15],
+      ["source-sensor.gas_meter_0",21.5,0,373,15],
+      ["untracked",260.7142857142857,390,149,15],
+      ["untracked_sensor.gas_washer",124.85714285714286,390,89,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.gas_shower",86,7.333333333333333,249,7.333333333333333,312,1,7.333333333333333,327,0,6.285714285714286,390,1],
+      ["area_kitchen > sensor.gas_washer",109,100.66666666666666,249,100.66666666666666,312,1],
+      ["area_shed > sensor.gas_barrel",27,217,249,217,312,1,217,327,0,220.14285714285717,390,1],
+      ["floor_first > area_bath",86,7.333333333333333,171,7.333333333333333,234,1],
+      ["floor_ground > area_kitchen",109,100.66666666666666,171,100.66666666666666,234,1],
+      ["home > area_shed",27.259439707673568,217.3136419001218,93,217,156,1,217,171,0,217,234,1],
+      ["home > floor_first",86.32155907429964,21.5,93,7.333333333333333,156,1],
+      ["home > floor_ground",109.49208282582215,107.82155907429964,93,100.66666666666666,156,1],
+      ["home > other_home",0.2725943970767357,244.5730816077954,93,251.33333333333334,156,1,251.33333333333334,171,0,251.33333333333334,234,1,251.33333333333334,249,0,251.33333333333334,312,1,251.33333333333334,327,0,253.42857142857144,390,1],
+      ["home > untracked",149.6543239951279,244.84567600487213,93,259.6666666666667,156,1,259.6666666666667,171,0,259.6666666666667,234,1,259.6666666666667,249,0,259.6666666666667,312,1,259.6666666666667,327,0,260.7142857142857,390,1],
+      ["sensor.gas_washer > sensor.gas_hot",19.990871369294606,100.66666666666666,327,98.57142857142858,390,1],
+      ["sensor.gas_washer > untracked_sensor.gas_washer",89.0091286307054,120.65753803596127,327,124.85714285714286,390,1],
+      ["source-sensor.gas_meter_0 > home",373,21.5,15,21.5,78,1]
+     ]
+    }
+   },
+   "water-flow": {
+    "nodes": [
+     {"id":"sensor.water_meter_0_rate","label":"Water Meter 0 Rate","value":12.4,"color":"#00bcd4","index":0,"opens":"sensor.water_meter_0_rate","group":null},
+     {"id":"floor_first","label":"First","value":2.754,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_bath","label":"Bath","value":2.754,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"floor_ground","label":"Ground","value":4.2,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":4.2,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_shed","label":"Shed","value":0.9,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.water_washer_rate","label":"Water Washer Rate","value":4.2,"color":"#4269d0","index":4,"opens":"sensor.water_washer_rate","group":null},
+     {"id":"sensor.water_hot_rate","label":"Water Hot Rate","value":1.5,"color":"#ff725c","index":5,"opens":"sensor.water_hot_rate","group":null},
+     {"id":"sensor.water_shower_rate","label":"Shower","value":2.75,"color":"#6cc5b0","index":5,"opens":"sensor.water_shower_rate","group":null},
+     {"id":"sensor.water_drip_rate","label":"Water Drip Rate","value":0.03333333333333334,"color":"#ff8ab7","index":5,"opens":"sensor.water_drip_rate","group":null},
+     {"id":"sensor.water_barrel_rate","label":"Water Barrel Rate","value":0.9,"color":"#9c6b4e","index":5,"opens":"sensor.water_barrel_rate","group":null},
+     {"id":"sensor.water_toilet_rate","label":"Water Toilet Rate","value":0.004,"color":"#a463f2","index":5,"opens":"sensor.water_toilet_rate","group":null},
+     {"id":"untracked_sensor.water_washer_rate","label":"energy_devices_detail_graph.untracked_consumption","value":2.7,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":4.512666666666666,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["sensor.water_washer_rate","sensor.water_hot_rate",null],
+     ["sensor.water_washer_rate","untracked_sensor.water_washer_rate",2.7],
+     ["sensor.water_meter_0_rate","floor_first",null],
+     ["floor_first","area_bath",2.754],
+     ["area_bath","sensor.water_shower_rate",2.75],
+     ["area_bath","sensor.water_toilet_rate",0.004],
+     ["sensor.water_meter_0_rate","floor_ground",null],
+     ["floor_ground","area_kitchen",4.2],
+     ["area_kitchen","sensor.water_washer_rate",4.2],
+     ["sensor.water_meter_0_rate","area_shed",0.9],
+     ["area_shed","sensor.water_barrel_rate",0.9],
+     ["sensor.water_meter_0_rate","sensor.water_drip_rate",0.03333333333333334],
+     ["sensor.water_meter_0_rate","untracked",4.512666666666666]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_bath",175.2,8.5,15,12],
+      ["area_kitchen",175.2,29,15,19],
+      ["area_shed",175.2,56.5,15,4],
+      ["floor_first",87.6,8.5,15,12],
+      ["floor_ground",87.6,29,15,19],
+      ["sensor.water_barrel_rate",350.4,63.25,15,4],
+      ["sensor.water_drip_rate",350.4,73.5,15,1],
+      ["sensor.water_hot_rate",350.4,31.75,15,7],
+      ["sensor.water_meter_0_rate",0,25,15,58],
+      ["sensor.water_shower_rate",350.4,6.25,15,12],
+      ["sensor.water_toilet_rate",350.4,24.5,15,1],
+      ["sensor.water_washer_rate",262.79999999999995,34.42857142857143,15,19],
+      ["untracked",350.4,80.75,15,21],
+      ["untracked_sensor.water_washer_rate",350.4,45,15,12]
+     ],
+     "bands": [
+      ["area_bath > sensor.water_shower_rate",11.982570806100217,190.2,8.5,262.79999999999995,7.142857142857143,1,277.79999999999995,7.142857142857143,0,350.4,6.25,1],
+      ["area_bath > sensor.water_toilet_rate",0.017429193899782133,190.2,20.482570806100217,262.79999999999995,26.285714285714285,1,277.79999999999995,26.285714285714285,0,350.4,24.5,1],
+      ["area_kitchen > sensor.water_washer_rate",19,190.2,29,262.79999999999995,34.42857142857143,1],
+      ["area_shed > sensor.water_barrel_rate",4,190.2,56.5,262.79999999999995,60.57142857142857,1,277.79999999999995,60.57142857142857,0,350.4,63.25,1],
+      ["floor_first > area_bath",12,102.6,8.5,175.2,8.5,1],
+      ["floor_ground > area_kitchen",19,102.6,29,175.2,29,1],
+      ["sensor.water_meter_0_rate > area_shed",4.209677419354839,15,57.52677419354839,87.6,56.5,1,102.6,56.5,0,175.2,56.5,1],
+      ["sensor.water_meter_0_rate > floor_first",12.881612903225806,15,25,87.6,8.5,1],
+      ["sensor.water_meter_0_rate > floor_ground",19.645161290322584,15,37.88161290322581,87.6,29,1],
+      ["sensor.water_meter_0_rate > sensor.water_drip_rate",0.15591397849462368,15,61.73645161290323,87.6,69,1,102.6,69,0,175.2,69,1,190.2,69,0,262.79999999999995,71.71428571428571,1,277.79999999999995,71.71428571428571,0,350.4,73.5,1],
+      ["sensor.water_meter_0_rate > untracked",21.10763440860215,15,61.892365591397855,87.6,78.5,1,102.6,78.5,0,175.2,78.5,1,190.2,78.5,0,262.79999999999995,79.85714285714285,1,277.79999999999995,79.85714285714285,0,350.4,80.75,1],
+      ["sensor.water_washer_rate > sensor.water_hot_rate",6.785714285714286,277.79999999999995,34.42857142857143,350.4,31.75,1],
+      ["sensor.water_washer_rate > untracked_sensor.water_washer_rate",12.214285714285715,277.79999999999995,41.214285714285715,350.4,45,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_bath",8.666666666666666,187.2,81,15],
+      ["area_kitchen",98.33333333333334,187.2,123,15],
+      ["area_shed",230,187.2,26,15],
+      ["floor_first",8.666666666666666,93.6,81,15],
+      ["floor_ground",98.33333333333334,93.6,123,15],
+      ["sensor.water_barrel_rate",236.875,374.4,26,15],
+      ["sensor.water_drip_rate",269.25,374.4,1,15],
+      ["sensor.water_hot_rate",101.125,374.4,44,15],
+      ["sensor.water_meter_0_rate",25,0,366,15],
+      ["sensor.water_shower_rate",6.375,374.4,81,15],
+      ["sensor.water_toilet_rate",93.75,374.4,1,15],
+      ["sensor.water_washer_rate",103.85714285714286,280.79999999999995,123,15],
+      ["untracked",276.625,374.4,133,15],
+      ["untracked_sensor.water_washer_rate",151.5,374.4,79,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.water_shower_rate",80.88235294117646,8.666666666666666,202.2,7.285714285714286,280.79999999999995,1,7.285714285714286,295.79999999999995,0,6.375,374.4,1],
+      ["area_bath > sensor.water_toilet_rate",0.11764705882352941,89.54901960784314,202.2,95.57142857142858,280.79999999999995,1,95.57142857142858,295.79999999999995,0,93.75,374.4,1],
+      ["area_kitchen > sensor.water_washer_rate",123,98.33333333333334,202.2,103.85714285714286,280.79999999999995,1],
+      ["area_shed > sensor.water_barrel_rate",26,230,202.2,234.14285714285714,280.79999999999995,1,234.14285714285714,295.79999999999995,0,236.875,374.4,1],
+      ["floor_first > area_bath",81,8.666666666666666,108.6,8.666666666666666,187.2,1],
+      ["floor_ground > area_kitchen",123,98.33333333333334,108.6,98.33333333333334,187.2,1],
+      ["sensor.water_meter_0_rate > area_shed",26.56451612903226,230.25516129032258,15,230,93.6,1,230,108.6,0,230,187.2,1],
+      ["sensor.water_meter_0_rate > floor_first",81.2874193548387,25,15,8.666666666666666,93.6,1],
+      ["sensor.water_meter_0_rate > floor_ground",123.96774193548389,106.2874193548387,15,98.33333333333334,93.6,1],
+      ["sensor.water_meter_0_rate > sensor.water_drip_rate",0.9838709677419357,256.81967741935483,15,264.6666666666667,93.6,1,264.6666666666667,108.6,0,264.6666666666667,187.2,1,264.6666666666667,202.2,0,267.42857142857144,280.79999999999995,1,267.42857142857144,295.79999999999995,0,269.25,374.4,1],
+      ["sensor.water_meter_0_rate > untracked",133.19645161290322,257.8035483870967,15,274.33333333333337,93.6,1,274.33333333333337,108.6,0,274.33333333333337,187.2,1,274.33333333333337,202.2,0,275.7142857142857,280.79999999999995,1,275.7142857142857,295.79999999999995,0,276.625,374.4,1],
+      ["sensor.water_washer_rate > sensor.water_hot_rate",43.92857142857143,103.85714285714286,295.79999999999995,101.125,374.4,1],
+      ["sensor.water_washer_rate > untracked_sensor.water_washer_rate",79.07142857142858,147.78571428571428,295.79999999999995,151.5,374.4,1]
+     ]
+    }
+   },
+   "gas-flow": {
+    "nodes": [
+     {"id":"sensor.gas_meter_0_rate","label":"Gas Meter 0 Rate","value":0.6200000000000001,"color":"#8e021b","index":0,"opens":"sensor.gas_meter_0_rate","group":null},
+     {"id":"floor_first","label":"First","value":0.1375,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_bath","label":"Bath","value":0.1375,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"floor_ground","label":"Ground","value":0.21000000000000002,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":0.21000000000000002,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_shed","label":"Shed","value":0.045000000000000005,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.gas_washer_rate","label":"Gas Washer Rate","value":0.21000000000000002,"color":"#4269d0","index":4,"opens":"sensor.gas_washer_rate","group":null},
+     {"id":"sensor.gas_hot_rate","label":"Gas Hot Rate","value":0.07500000000000001,"color":"#ff725c","index":5,"opens":"sensor.gas_hot_rate","group":null},
+     {"id":"sensor.gas_shower_rate","label":"Shower","value":0.1375,"color":"#6cc5b0","index":5,"opens":"sensor.gas_shower_rate","group":null},
+     {"id":"sensor.gas_barrel_rate","label":"Gas Barrel Rate","value":0.045000000000000005,"color":"#9c6b4e","index":5,"opens":"sensor.gas_barrel_rate","group":null},
+     {"id":"other_sensor.gas_meter_0_rate","label":"energy_devices_detail_graph.other","value":0.00020600000000000002,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.gas_washer_rate","label":"energy_devices_detail_graph.untracked_consumption","value":0.135,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":0.22729400000000005,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["sensor.gas_washer_rate","sensor.gas_hot_rate",null],
+     ["sensor.gas_washer_rate","untracked_sensor.gas_washer_rate",0.135],
+     ["sensor.gas_meter_0_rate","floor_first",null],
+     ["floor_first","area_bath",0.1375],
+     ["area_bath","sensor.gas_shower_rate",0.1375],
+     ["sensor.gas_meter_0_rate","floor_ground",null],
+     ["floor_ground","area_kitchen",0.21000000000000002],
+     ["area_kitchen","sensor.gas_washer_rate",0.21000000000000002],
+     ["sensor.gas_meter_0_rate","area_shed",0.045000000000000005],
+     ["area_shed","sensor.gas_barrel_rate",0.045000000000000005],
+     ["sensor.gas_meter_0_rate","other_sensor.gas_meter_0_rate",0.00020600000000000002],
+     ["sensor.gas_meter_0_rate","untracked",0.22729400000000005]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_bath",175.2,7.333333333333333,15,14],
+      ["area_kitchen",175.2,28.666666666666664,15,22],
+      ["area_shed",175.2,58,15,4],
+      ["floor_first",87.6,7.333333333333333,15,14],
+      ["floor_ground",87.6,28.666666666666664,15,22],
+      ["other_sensor.gas_meter_0_rate",350.4,71.14285714285715,15,1],
+      ["sensor.gas_barrel_rate",350.4,60.71428571428572,15,4],
+      ["sensor.gas_hot_rate",350.4,26.85714285714286,15,7],
+      ["sensor.gas_meter_0_rate",0,21.5,15,65],
+      ["sensor.gas_shower_rate",350.4,6.428571428571429,15,14],
+      ["sensor.gas_washer_rate",262.79999999999995,28.666666666666664,15,22],
+      ["untracked",350.4,78.57142857142858,15,23],
+      ["untracked_sensor.gas_washer_rate",350.4,40.28571428571429,15,14]
+     ],
+     "bands": [
+      ["area_bath > sensor.gas_shower_rate",14,190.2,7.333333333333333,262.79999999999995,7.333333333333333,1,277.79999999999995,7.333333333333333,0,350.4,6.428571428571429,1],
+      ["area_kitchen > sensor.gas_washer_rate",22,190.2,28.666666666666664,262.79999999999995,28.666666666666664,1],
+      ["area_shed > sensor.gas_barrel_rate",4,190.2,58,262.79999999999995,58,1,277.79999999999995,58,0,350.4,60.71428571428572,1],
+      ["floor_first > area_bath",14,102.6,7.333333333333333,175.2,7.333333333333333,1],
+      ["floor_ground > area_kitchen",22,102.6,28.666666666666664,175.2,28.666666666666664,1],
+      ["sensor.gas_meter_0_rate > area_shed",4.71774193548387,15,57.931451612903224,87.6,58,1,102.6,58,0,175.2,58,1],
+      ["sensor.gas_meter_0_rate > floor_first",14.41532258064516,15,21.5,87.6,7.333333333333333,1],
+      ["sensor.gas_meter_0_rate > floor_ground",22.016129032258064,15,35.91532258064516,87.6,28.666666666666664,1],
+      ["sensor.gas_meter_0_rate > other_sensor.gas_meter_0_rate",0.021596774193548388,15,62.649193548387096,87.6,69.33333333333333,1,102.6,69.33333333333333,0,175.2,69.33333333333333,1,190.2,69.33333333333333,0,262.79999999999995,69.33333333333333,1,277.79999999999995,69.33333333333333,0,350.4,71.14285714285715,1],
+      ["sensor.gas_meter_0_rate > untracked",23.829209677419357,15,62.67079032258064,87.6,77.66666666666666,1,102.6,77.66666666666666,0,175.2,77.66666666666666,1,190.2,77.66666666666666,0,262.79999999999995,77.66666666666666,1,277.79999999999995,77.66666666666666,0,350.4,78.57142857142858,1],
+      ["sensor.gas_washer_rate > sensor.gas_hot_rate",7.857142857142858,277.79999999999995,28.666666666666664,350.4,26.85714285714286,1],
+      ["sensor.gas_washer_rate > untracked_sensor.gas_washer_rate",14.142857142857142,277.79999999999995,36.52380952380952,350.4,40.28571428571429,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_bath",7.333333333333333,187.2,82,15],
+      ["area_kitchen",96.66666666666666,187.2,126,15],
+      ["area_shed",230,187.2,27,15],
+      ["floor_first",7.333333333333333,93.6,82,15],
+      ["floor_ground",96.66666666666666,93.6,126,15],
+      ["other_sensor.gas_meter_0_rate",266.42857142857144,374.4,1,15],
+      ["sensor.gas_barrel_rate",233.14285714285717,374.4,27,15],
+      ["sensor.gas_hot_rate",94.57142857142858,374.4,45,15],
+      ["sensor.gas_meter_0_rate",21.5,0,373,15],
+      ["sensor.gas_shower_rate",6.285714285714286,374.4,82,15],
+      ["sensor.gas_washer_rate",96.66666666666666,280.79999999999995,126,15],
+      ["untracked",273.7142857142857,374.4,136,15],
+      ["untracked_sensor.gas_washer_rate",145.85714285714286,374.4,81,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.gas_shower_rate",82,7.333333333333333,202.2,7.333333333333333,280.79999999999995,1,7.333333333333333,295.79999999999995,0,6.285714285714286,374.4,1],
+      ["area_kitchen > sensor.gas_washer_rate",126,96.66666666666666,202.2,96.66666666666666,280.79999999999995,1],
+      ["area_shed > sensor.gas_barrel_rate",27,230,202.2,230,280.79999999999995,1,230,295.79999999999995,0,233.14285714285717,374.4,1],
+      ["floor_first > area_bath",82,7.333333333333333,108.6,7.333333333333333,187.2,1],
+      ["floor_ground > area_kitchen",126,96.66666666666666,108.6,96.66666666666666,187.2,1],
+      ["sensor.gas_meter_0_rate > area_shed",27.07258064516129,230.56048387096772,15,230,93.6,1,230,108.6,0,230,187.2,1],
+      ["sensor.gas_meter_0_rate > floor_first",82.72177419354837,21.5,15,7.333333333333333,93.6,1],
+      ["sensor.gas_meter_0_rate > floor_ground",126.33870967741935,104.22177419354837,15,96.66666666666666,93.6,1],
+      ["sensor.gas_meter_0_rate > other_sensor.gas_meter_0_rate",0.12393225806451613,257.633064516129,15,264.3333333333333,93.6,1,264.3333333333333,108.6,0,264.3333333333333,187.2,1,264.3333333333333,202.2,0,264.3333333333333,280.79999999999995,1,264.3333333333333,295.79999999999995,0,266.42857142857144,374.4,1],
+      ["sensor.gas_meter_0_rate > untracked",136.74300322580646,257.7569967741935,15,272.66666666666663,93.6,1,272.66666666666663,108.6,0,272.66666666666663,187.2,1,272.66666666666663,202.2,0,272.66666666666663,280.79999999999995,1,272.66666666666663,295.79999999999995,0,273.7142857142857,374.4,1],
+      ["sensor.gas_washer_rate > sensor.gas_hot_rate",45,96.66666666666666,295.79999999999995,94.57142857142858,374.4,1],
+      ["sensor.gas_washer_rate > untracked_sensor.gas_washer_rate",80.99999999999999,141.66666666666666,295.79999999999995,145.85714285714286,374.4,1]
+     ]
+    }
+   }
+  },
+  {
+   "water": {
+    "nodes": [
+     {"id":"home","label":"Home","value":410.5,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"source-sensor.water_meter_0","label":"Water Meter 0","value":410.5,"color":"#00bcd4","index":0,"opens":null,"group":null},
+     {"id":"area_bath","label":"Bath","value":95,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":120.5,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_shed","label":"Shed","value":30,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.water_washer","label":"Water Washer","value":120.5,"color":"#4269d0","index":4,"opens":"sensor.water_washer","group":null},
+     {"id":"sensor.water_hot","label":"Water Hot","value":22.1,"color":"#ff725c","index":5,"opens":"sensor.water_hot","group":null},
+     {"id":"sensor.water_shower","label":"Shower","value":95,"color":"#6cc5b0","index":5,"opens":"sensor.water_shower","group":null},
+     {"id":"sensor.water_barrel","label":"Water Barrel","value":30,"color":"#9c6b4e","index":5,"opens":"sensor.water_barrel","group":null},
+     {"id":"other_home","label":"energy_devices_detail_graph.other","value":0.30000000000000004,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.water_washer","label":"energy_devices_detail_graph.untracked_consumption","value":98.4,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":164.7,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["source-sensor.water_meter_0","home",410.5],
+     ["sensor.water_washer","sensor.water_hot",null],
+     ["sensor.water_washer","untracked_sensor.water_washer",98.4],
+     ["home","area_bath",95],
+     ["area_bath","sensor.water_shower",95],
+     ["home","area_kitchen",120.5],
+     ["area_kitchen","sensor.water_washer",120.5],
+     ["home","area_shed",30],
+     ["area_shed","sensor.water_barrel",30],
+     ["home","other_home",0.30000000000000004],
+     ["home","untracked",164.7]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_bath",175.2,7.166666666666667,15,15],
+      ["area_kitchen",175.2,29.333333333333336,15,19],
+      ["area_shed",175.2,55.5,15,4],
+      ["home",87.6,21.5,15,65],
+      ["other_home",350.4,68.42857142857142,15,1],
+      ["sensor.water_barrel",350.4,58.14285714285714,15,4],
+      ["sensor.water_hot",350.4,27.57142857142857,15,3],
+      ["sensor.water_shower",350.4,6.285714285714286,15,15],
+      ["sensor.water_washer",262.79999999999995,29.333333333333336,15,19],
+      ["source-sensor.water_meter_0",0,21.5,15,65],
+      ["untracked",350.4,75.71428571428571,15,26],
+      ["untracked_sensor.water_washer",350.4,36.857142857142854,15,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.water_shower",15,190.2,7.166666666666667,262.79999999999995,7.166666666666667,1,277.79999999999995,7.166666666666667,0,350.4,6.285714285714286,1],
+      ["area_kitchen > sensor.water_washer",19,190.2,29.333333333333336,262.79999999999995,29.333333333333336,1],
+      ["area_shed > sensor.water_barrel",4,190.2,55.5,262.79999999999995,55.5,1,277.79999999999995,55.5,0,350.4,58.14285714285714,1],
+      ["home > area_bath",15.042630937880634,102.6,21.5,175.2,7.166666666666667,1],
+      ["home > area_kitchen",19.080389768574907,102.6,36.54263093788063,175.2,29.333333333333336,1],
+      ["home > area_shed",4.750304506699147,102.6,55.62302070645554,175.2,55.5,1],
+      ["home > other_home",0.04750304506699148,102.6,60.373325213154686,175.2,66.66666666666667,1,190.2,66.66666666666667,0,262.79999999999995,66.66666666666667,1,277.79999999999995,66.66666666666667,0,350.4,68.42857142857142,1],
+      ["home > untracked",26.079171741778318,102.6,60.420828258221675,175.2,74.83333333333334,1,190.2,74.83333333333334,0,262.79999999999995,74.83333333333334,1,277.79999999999995,74.83333333333334,0,350.4,75.71428571428571,1],
+      ["sensor.water_washer > sensor.water_hot",3.4846473029045644,277.79999999999995,29.333333333333336,350.4,27.57142857142857,1],
+      ["sensor.water_washer > untracked_sensor.water_washer",15.515352697095437,277.79999999999995,32.8179806362379,350.4,36.857142857142854,1],
+      ["source-sensor.water_meter_0 > home",65,15,21.5,87.6,21.5,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_bath",7.333333333333333,187.2,86,15],
+      ["area_kitchen",100.66666666666666,187.2,109,15],
+      ["area_shed",217,187.2,27,15],
+      ["home",21.5,93.6,373,15],
+      ["other_home",253.42857142857144,374.4,1,15],
+      ["sensor.water_barrel",220.14285714285717,374.4,27,15],
+      ["sensor.water_hot",98.57142857142858,374.4,20,15],
+      ["sensor.water_shower",6.285714285714286,374.4,86,15],
+      ["sensor.water_washer",100.66666666666666,280.79999999999995,109,15],
+      ["source-sensor.water_meter_0",21.5,0,373,15],
+      ["untracked",260.7142857142857,374.4,149,15],
+      ["untracked_sensor.water_washer",124.85714285714286,374.4,89,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.water_shower",86,7.333333333333333,202.2,7.333333333333333,280.79999999999995,1,7.333333333333333,295.79999999999995,0,6.285714285714286,374.4,1],
+      ["area_kitchen > sensor.water_washer",109,100.66666666666666,202.2,100.66666666666666,280.79999999999995,1],
+      ["area_shed > sensor.water_barrel",27,217,202.2,217,280.79999999999995,1,217,295.79999999999995,0,220.14285714285717,374.4,1],
+      ["home > area_bath",86.32155907429964,21.5,108.6,7.333333333333333,187.2,1],
+      ["home > area_kitchen",109.49208282582215,107.82155907429964,108.6,100.66666666666666,187.2,1],
+      ["home > area_shed",27.259439707673568,217.3136419001218,108.6,217,187.2,1],
+      ["home > other_home",0.2725943970767357,244.5730816077954,108.6,251.33333333333334,187.2,1,251.33333333333334,202.2,0,251.33333333333334,280.79999999999995,1,251.33333333333334,295.79999999999995,0,253.42857142857144,374.4,1],
+      ["home > untracked",149.6543239951279,244.84567600487213,108.6,259.6666666666667,187.2,1,259.6666666666667,202.2,0,259.6666666666667,280.79999999999995,1,259.6666666666667,295.79999999999995,0,260.7142857142857,374.4,1],
+      ["sensor.water_washer > sensor.water_hot",19.990871369294606,100.66666666666666,295.79999999999995,98.57142857142858,374.4,1],
+      ["sensor.water_washer > untracked_sensor.water_washer",89.0091286307054,120.65753803596127,295.79999999999995,124.85714285714286,374.4,1],
+      ["source-sensor.water_meter_0 > home",373,21.5,15,21.5,93.6,1]
+     ]
+    }
+   },
+   "gas": {
+    "nodes": [
+     {"id":"home","label":"Home","value":410.5,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"source-sensor.gas_meter_0","label":"Gas Meter 0","value":410.5,"color":"#8e021b","index":0,"opens":null,"group":null},
+     {"id":"area_bath","label":"Bath","value":95,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":120.5,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_shed","label":"Shed","value":30,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.gas_washer","label":"Gas Washer","value":120.5,"color":"#4269d0","index":4,"opens":"sensor.gas_washer","group":null},
+     {"id":"sensor.gas_hot","label":"Gas Hot","value":22.1,"color":"#ff725c","index":5,"opens":"sensor.gas_hot","group":null},
+     {"id":"sensor.gas_shower","label":"Shower","value":95,"color":"#6cc5b0","index":5,"opens":"sensor.gas_shower","group":null},
+     {"id":"sensor.gas_barrel","label":"Gas Barrel","value":30,"color":"#9c6b4e","index":5,"opens":"sensor.gas_barrel","group":null},
+     {"id":"other_home","label":"energy_devices_detail_graph.other","value":0.30000000000000004,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.gas_washer","label":"energy_devices_detail_graph.untracked_consumption","value":98.4,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":164.7,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["source-sensor.gas_meter_0","home",410.5],
+     ["sensor.gas_washer","sensor.gas_hot",null],
+     ["sensor.gas_washer","untracked_sensor.gas_washer",98.4],
+     ["home","area_bath",95],
+     ["area_bath","sensor.gas_shower",95],
+     ["home","area_kitchen",120.5],
+     ["area_kitchen","sensor.gas_washer",120.5],
+     ["home","area_shed",30],
+     ["area_shed","sensor.gas_barrel",30],
+     ["home","other_home",0.30000000000000004],
+     ["home","untracked",164.7]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_bath",175.2,7.166666666666667,15,15],
+      ["area_kitchen",175.2,29.333333333333336,15,19],
+      ["area_shed",175.2,55.5,15,4],
+      ["home",87.6,21.5,15,65],
+      ["other_home",350.4,68.42857142857142,15,1],
+      ["sensor.gas_barrel",350.4,58.14285714285714,15,4],
+      ["sensor.gas_hot",350.4,27.57142857142857,15,3],
+      ["sensor.gas_shower",350.4,6.285714285714286,15,15],
+      ["sensor.gas_washer",262.79999999999995,29.333333333333336,15,19],
+      ["source-sensor.gas_meter_0",0,21.5,15,65],
+      ["untracked",350.4,75.71428571428571,15,26],
+      ["untracked_sensor.gas_washer",350.4,36.857142857142854,15,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.gas_shower",15,190.2,7.166666666666667,262.79999999999995,7.166666666666667,1,277.79999999999995,7.166666666666667,0,350.4,6.285714285714286,1],
+      ["area_kitchen > sensor.gas_washer",19,190.2,29.333333333333336,262.79999999999995,29.333333333333336,1],
+      ["area_shed > sensor.gas_barrel",4,190.2,55.5,262.79999999999995,55.5,1,277.79999999999995,55.5,0,350.4,58.14285714285714,1],
+      ["home > area_bath",15.042630937880634,102.6,21.5,175.2,7.166666666666667,1],
+      ["home > area_kitchen",19.080389768574907,102.6,36.54263093788063,175.2,29.333333333333336,1],
+      ["home > area_shed",4.750304506699147,102.6,55.62302070645554,175.2,55.5,1],
+      ["home > other_home",0.04750304506699148,102.6,60.373325213154686,175.2,66.66666666666667,1,190.2,66.66666666666667,0,262.79999999999995,66.66666666666667,1,277.79999999999995,66.66666666666667,0,350.4,68.42857142857142,1],
+      ["home > untracked",26.079171741778318,102.6,60.420828258221675,175.2,74.83333333333334,1,190.2,74.83333333333334,0,262.79999999999995,74.83333333333334,1,277.79999999999995,74.83333333333334,0,350.4,75.71428571428571,1],
+      ["sensor.gas_washer > sensor.gas_hot",3.4846473029045644,277.79999999999995,29.333333333333336,350.4,27.57142857142857,1],
+      ["sensor.gas_washer > untracked_sensor.gas_washer",15.515352697095437,277.79999999999995,32.8179806362379,350.4,36.857142857142854,1],
+      ["source-sensor.gas_meter_0 > home",65,15,21.5,87.6,21.5,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_bath",7.333333333333333,187.2,86,15],
+      ["area_kitchen",100.66666666666666,187.2,109,15],
+      ["area_shed",217,187.2,27,15],
+      ["home",21.5,93.6,373,15],
+      ["other_home",253.42857142857144,374.4,1,15],
+      ["sensor.gas_barrel",220.14285714285717,374.4,27,15],
+      ["sensor.gas_hot",98.57142857142858,374.4,20,15],
+      ["sensor.gas_shower",6.285714285714286,374.4,86,15],
+      ["sensor.gas_washer",100.66666666666666,280.79999999999995,109,15],
+      ["source-sensor.gas_meter_0",21.5,0,373,15],
+      ["untracked",260.7142857142857,374.4,149,15],
+      ["untracked_sensor.gas_washer",124.85714285714286,374.4,89,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.gas_shower",86,7.333333333333333,202.2,7.333333333333333,280.79999999999995,1,7.333333333333333,295.79999999999995,0,6.285714285714286,374.4,1],
+      ["area_kitchen > sensor.gas_washer",109,100.66666666666666,202.2,100.66666666666666,280.79999999999995,1],
+      ["area_shed > sensor.gas_barrel",27,217,202.2,217,280.79999999999995,1,217,295.79999999999995,0,220.14285714285717,374.4,1],
+      ["home > area_bath",86.32155907429964,21.5,108.6,7.333333333333333,187.2,1],
+      ["home > area_kitchen",109.49208282582215,107.82155907429964,108.6,100.66666666666666,187.2,1],
+      ["home > area_shed",27.259439707673568,217.3136419001218,108.6,217,187.2,1],
+      ["home > other_home",0.2725943970767357,244.5730816077954,108.6,251.33333333333334,187.2,1,251.33333333333334,202.2,0,251.33333333333334,280.79999999999995,1,251.33333333333334,295.79999999999995,0,253.42857142857144,374.4,1],
+      ["home > untracked",149.6543239951279,244.84567600487213,108.6,259.6666666666667,187.2,1,259.6666666666667,202.2,0,259.6666666666667,280.79999999999995,1,259.6666666666667,295.79999999999995,0,260.7142857142857,374.4,1],
+      ["sensor.gas_washer > sensor.gas_hot",19.990871369294606,100.66666666666666,295.79999999999995,98.57142857142858,374.4,1],
+      ["sensor.gas_washer > untracked_sensor.gas_washer",89.0091286307054,120.65753803596127,295.79999999999995,124.85714285714286,374.4,1],
+      ["source-sensor.gas_meter_0 > home",373,21.5,15,21.5,93.6,1]
+     ]
+    }
+   },
+   "water-flow": {
+    "nodes": [
+     {"id":"sensor.water_meter_0_rate","label":"Water Meter 0 Rate","value":12.4,"color":"#00bcd4","index":0,"opens":"sensor.water_meter_0_rate","group":null},
+     {"id":"area_bath","label":"Bath","value":2.754,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":4.2,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_shed","label":"Shed","value":0.9,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.water_washer_rate","label":"Water Washer Rate","value":4.2,"color":"#4269d0","index":4,"opens":"sensor.water_washer_rate","group":null},
+     {"id":"sensor.water_hot_rate","label":"Water Hot Rate","value":1.5,"color":"#ff725c","index":5,"opens":"sensor.water_hot_rate","group":null},
+     {"id":"sensor.water_shower_rate","label":"Shower","value":2.75,"color":"#6cc5b0","index":5,"opens":"sensor.water_shower_rate","group":null},
+     {"id":"sensor.water_drip_rate","label":"Water Drip Rate","value":0.03333333333333334,"color":"#ff8ab7","index":5,"opens":"sensor.water_drip_rate","group":null},
+     {"id":"sensor.water_barrel_rate","label":"Water Barrel Rate","value":0.9,"color":"#9c6b4e","index":5,"opens":"sensor.water_barrel_rate","group":null},
+     {"id":"sensor.water_toilet_rate","label":"Water Toilet Rate","value":0.004,"color":"#a463f2","index":5,"opens":"sensor.water_toilet_rate","group":null},
+     {"id":"untracked_sensor.water_washer_rate","label":"energy_devices_detail_graph.untracked_consumption","value":2.7,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":4.512666666666666,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["sensor.water_washer_rate","sensor.water_hot_rate",null],
+     ["sensor.water_washer_rate","untracked_sensor.water_washer_rate",2.7],
+     ["sensor.water_meter_0_rate","area_bath",2.754],
+     ["area_bath","sensor.water_shower_rate",2.75],
+     ["area_bath","sensor.water_toilet_rate",0.004],
+     ["sensor.water_meter_0_rate","area_kitchen",4.2],
+     ["area_kitchen","sensor.water_washer_rate",4.2],
+     ["sensor.water_meter_0_rate","area_shed",0.9],
+     ["area_shed","sensor.water_barrel_rate",0.9],
+     ["sensor.water_meter_0_rate","sensor.water_drip_rate",0.03333333333333334],
+     ["sensor.water_meter_0_rate","untracked",4.512666666666666]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_bath",109.5,8.5,15,12],
+      ["area_kitchen",109.5,29,15,19],
+      ["area_shed",109.5,56.5,15,4],
+      ["sensor.water_barrel_rate",328.5,63.25,15,4],
+      ["sensor.water_drip_rate",328.5,73.5,15,1],
+      ["sensor.water_hot_rate",328.5,31.75,15,7],
+      ["sensor.water_meter_0_rate",0,25,15,58],
+      ["sensor.water_shower_rate",328.5,6.25,15,12],
+      ["sensor.water_toilet_rate",328.5,24.5,15,1],
+      ["sensor.water_washer_rate",219,34.42857142857143,15,19],
+      ["untracked",328.5,80.75,15,21],
+      ["untracked_sensor.water_washer_rate",328.5,45,15,12]
+     ],
+     "bands": [
+      ["area_bath > sensor.water_shower_rate",11.982570806100217,124.5,8.5,219,7.142857142857143,1,234,7.142857142857143,0,328.5,6.25,1],
+      ["area_bath > sensor.water_toilet_rate",0.017429193899782133,124.5,20.482570806100217,219,26.285714285714285,1,234,26.285714285714285,0,328.5,24.5,1],
+      ["area_kitchen > sensor.water_washer_rate",19,124.5,29,219,34.42857142857143,1],
+      ["area_shed > sensor.water_barrel_rate",4,124.5,56.5,219,60.57142857142857,1,234,60.57142857142857,0,328.5,63.25,1],
+      ["sensor.water_meter_0_rate > area_bath",12.881612903225806,15,25,109.5,8.5,1],
+      ["sensor.water_meter_0_rate > area_kitchen",19.645161290322584,15,37.88161290322581,109.5,29,1],
+      ["sensor.water_meter_0_rate > area_shed",4.209677419354839,15,57.52677419354839,109.5,56.5,1],
+      ["sensor.water_meter_0_rate > sensor.water_drip_rate",0.15591397849462368,15,61.73645161290323,109.5,69,1,124.5,69,0,219,71.71428571428571,1,234,71.71428571428571,0,328.5,73.5,1],
+      ["sensor.water_meter_0_rate > untracked",21.10763440860215,15,61.892365591397855,109.5,78.5,1,124.5,78.5,0,219,79.85714285714285,1,234,79.85714285714285,0,328.5,80.75,1],
+      ["sensor.water_washer_rate > sensor.water_hot_rate",6.785714285714286,234,34.42857142857143,328.5,31.75,1],
+      ["sensor.water_washer_rate > untracked_sensor.water_washer_rate",12.214285714285715,234,41.214285714285715,328.5,45,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_bath",8.666666666666666,117,81,15],
+      ["area_kitchen",98.33333333333334,117,123,15],
+      ["area_shed",230,117,26,15],
+      ["sensor.water_barrel_rate",236.875,351,26,15],
+      ["sensor.water_drip_rate",269.25,351,1,15],
+      ["sensor.water_hot_rate",101.125,351,44,15],
+      ["sensor.water_meter_0_rate",25,0,366,15],
+      ["sensor.water_shower_rate",6.375,351,81,15],
+      ["sensor.water_toilet_rate",93.75,351,1,15],
+      ["sensor.water_washer_rate",103.85714285714286,234,123,15],
+      ["untracked",276.625,351,133,15],
+      ["untracked_sensor.water_washer_rate",151.5,351,79,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.water_shower_rate",80.88235294117646,8.666666666666666,132,7.285714285714286,234,1,7.285714285714286,249,0,6.375,351,1],
+      ["area_bath > sensor.water_toilet_rate",0.11764705882352941,89.54901960784314,132,95.57142857142858,234,1,95.57142857142858,249,0,93.75,351,1],
+      ["area_kitchen > sensor.water_washer_rate",123,98.33333333333334,132,103.85714285714286,234,1],
+      ["area_shed > sensor.water_barrel_rate",26,230,132,234.14285714285714,234,1,234.14285714285714,249,0,236.875,351,1],
+      ["sensor.water_meter_0_rate > area_bath",81.2874193548387,25,15,8.666666666666666,117,1],
+      ["sensor.water_meter_0_rate > area_kitchen",123.96774193548389,106.2874193548387,15,98.33333333333334,117,1],
+      ["sensor.water_meter_0_rate > area_shed",26.56451612903226,230.25516129032258,15,230,117,1],
+      ["sensor.water_meter_0_rate > sensor.water_drip_rate",0.9838709677419357,256.81967741935483,15,264.6666666666667,117,1,264.6666666666667,132,0,267.42857142857144,234,1,267.42857142857144,249,0,269.25,351,1],
+      ["sensor.water_meter_0_rate > untracked",133.19645161290322,257.8035483870967,15,274.33333333333337,117,1,274.33333333333337,132,0,275.7142857142857,234,1,275.7142857142857,249,0,276.625,351,1],
+      ["sensor.water_washer_rate > sensor.water_hot_rate",43.92857142857143,103.85714285714286,249,101.125,351,1],
+      ["sensor.water_washer_rate > untracked_sensor.water_washer_rate",79.07142857142858,147.78571428571428,249,151.5,351,1]
+     ]
+    }
+   },
+   "gas-flow": {
+    "nodes": [
+     {"id":"sensor.gas_meter_0_rate","label":"Gas Meter 0 Rate","value":0.6200000000000001,"color":"#8e021b","index":0,"opens":"sensor.gas_meter_0_rate","group":null},
+     {"id":"area_bath","label":"Bath","value":0.1375,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":0.21000000000000002,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_shed","label":"Shed","value":0.045000000000000005,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.gas_washer_rate","label":"Gas Washer Rate","value":0.21000000000000002,"color":"#4269d0","index":4,"opens":"sensor.gas_washer_rate","group":null},
+     {"id":"sensor.gas_hot_rate","label":"Gas Hot Rate","value":0.07500000000000001,"color":"#ff725c","index":5,"opens":"sensor.gas_hot_rate","group":null},
+     {"id":"sensor.gas_shower_rate","label":"Shower","value":0.1375,"color":"#6cc5b0","index":5,"opens":"sensor.gas_shower_rate","group":null},
+     {"id":"sensor.gas_barrel_rate","label":"Gas Barrel Rate","value":0.045000000000000005,"color":"#9c6b4e","index":5,"opens":"sensor.gas_barrel_rate","group":null},
+     {"id":"other_sensor.gas_meter_0_rate","label":"energy_devices_detail_graph.other","value":0.00020600000000000002,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.gas_washer_rate","label":"energy_devices_detail_graph.untracked_consumption","value":0.135,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":0.22729400000000005,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["sensor.gas_washer_rate","sensor.gas_hot_rate",null],
+     ["sensor.gas_washer_rate","untracked_sensor.gas_washer_rate",0.135],
+     ["sensor.gas_meter_0_rate","area_bath",0.1375],
+     ["area_bath","sensor.gas_shower_rate",0.1375],
+     ["sensor.gas_meter_0_rate","area_kitchen",0.21000000000000002],
+     ["area_kitchen","sensor.gas_washer_rate",0.21000000000000002],
+     ["sensor.gas_meter_0_rate","area_shed",0.045000000000000005],
+     ["area_shed","sensor.gas_barrel_rate",0.045000000000000005],
+     ["sensor.gas_meter_0_rate","other_sensor.gas_meter_0_rate",0.00020600000000000002],
+     ["sensor.gas_meter_0_rate","untracked",0.22729400000000005]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_bath",109.5,7.333333333333333,15,14],
+      ["area_kitchen",109.5,28.666666666666664,15,22],
+      ["area_shed",109.5,58,15,4],
+      ["other_sensor.gas_meter_0_rate",328.5,71.14285714285715,15,1],
+      ["sensor.gas_barrel_rate",328.5,60.71428571428572,15,4],
+      ["sensor.gas_hot_rate",328.5,26.85714285714286,15,7],
+      ["sensor.gas_meter_0_rate",0,21.5,15,65],
+      ["sensor.gas_shower_rate",328.5,6.428571428571429,15,14],
+      ["sensor.gas_washer_rate",219,28.666666666666664,15,22],
+      ["untracked",328.5,78.57142857142858,15,23],
+      ["untracked_sensor.gas_washer_rate",328.5,40.28571428571429,15,14]
+     ],
+     "bands": [
+      ["area_bath > sensor.gas_shower_rate",14,124.5,7.333333333333333,219,7.333333333333333,1,234,7.333333333333333,0,328.5,6.428571428571429,1],
+      ["area_kitchen > sensor.gas_washer_rate",22,124.5,28.666666666666664,219,28.666666666666664,1],
+      ["area_shed > sensor.gas_barrel_rate",4,124.5,58,219,58,1,234,58,0,328.5,60.71428571428572,1],
+      ["sensor.gas_meter_0_rate > area_bath",14.41532258064516,15,21.5,109.5,7.333333333333333,1],
+      ["sensor.gas_meter_0_rate > area_kitchen",22.016129032258064,15,35.91532258064516,109.5,28.666666666666664,1],
+      ["sensor.gas_meter_0_rate > area_shed",4.71774193548387,15,57.931451612903224,109.5,58,1],
+      ["sensor.gas_meter_0_rate > other_sensor.gas_meter_0_rate",0.021596774193548388,15,62.649193548387096,109.5,69.33333333333333,1,124.5,69.33333333333333,0,219,69.33333333333333,1,234,69.33333333333333,0,328.5,71.14285714285715,1],
+      ["sensor.gas_meter_0_rate > untracked",23.829209677419357,15,62.67079032258064,109.5,77.66666666666666,1,124.5,77.66666666666666,0,219,77.66666666666666,1,234,77.66666666666666,0,328.5,78.57142857142858,1],
+      ["sensor.gas_washer_rate > sensor.gas_hot_rate",7.857142857142858,234,28.666666666666664,328.5,26.85714285714286,1],
+      ["sensor.gas_washer_rate > untracked_sensor.gas_washer_rate",14.142857142857142,234,36.52380952380952,328.5,40.28571428571429,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_bath",7.333333333333333,117,82,15],
+      ["area_kitchen",96.66666666666666,117,126,15],
+      ["area_shed",230,117,27,15],
+      ["other_sensor.gas_meter_0_rate",266.42857142857144,351,1,15],
+      ["sensor.gas_barrel_rate",233.14285714285717,351,27,15],
+      ["sensor.gas_hot_rate",94.57142857142858,351,45,15],
+      ["sensor.gas_meter_0_rate",21.5,0,373,15],
+      ["sensor.gas_shower_rate",6.285714285714286,351,82,15],
+      ["sensor.gas_washer_rate",96.66666666666666,234,126,15],
+      ["untracked",273.7142857142857,351,136,15],
+      ["untracked_sensor.gas_washer_rate",145.85714285714286,351,81,15]
+     ],
+     "bands": [
+      ["area_bath > sensor.gas_shower_rate",82,7.333333333333333,132,7.333333333333333,234,1,7.333333333333333,249,0,6.285714285714286,351,1],
+      ["area_kitchen > sensor.gas_washer_rate",126,96.66666666666666,132,96.66666666666666,234,1],
+      ["area_shed > sensor.gas_barrel_rate",27,230,132,230,234,1,230,249,0,233.14285714285717,351,1],
+      ["sensor.gas_meter_0_rate > area_bath",82.72177419354837,21.5,15,7.333333333333333,117,1],
+      ["sensor.gas_meter_0_rate > area_kitchen",126.33870967741935,104.22177419354837,15,96.66666666666666,117,1],
+      ["sensor.gas_meter_0_rate > area_shed",27.07258064516129,230.56048387096772,15,230,117,1],
+      ["sensor.gas_meter_0_rate > other_sensor.gas_meter_0_rate",0.12393225806451613,257.633064516129,15,264.3333333333333,117,1,264.3333333333333,132,0,264.3333333333333,234,1,264.3333333333333,249,0,266.42857142857144,351,1],
+      ["sensor.gas_meter_0_rate > untracked",136.74300322580646,257.7569967741935,15,272.66666666666663,117,1,272.66666666666663,132,0,272.66666666666663,234,1,272.66666666666663,249,0,273.7142857142857,351,1],
+      ["sensor.gas_washer_rate > sensor.gas_hot_rate",45,96.66666666666666,249,94.57142857142858,351,1],
+      ["sensor.gas_washer_rate > untracked_sensor.gas_washer_rate",80.99999999999999,141.66666666666666,249,145.85714285714286,351,1]
+     ]
+    }
+   }
+  },
+  {
+   "water": {
+    "nodes": [
+     {"id":"home","label":"Home","value":410.5,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"source-sensor.water_meter_0","label":"Water Meter 0","value":410.5,"color":"#00bcd4","index":0,"opens":null,"group":null},
+     {"id":"floor_ground","label":"Ground","value":120.5,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"sensor.water_washer","label":"Water Washer","value":120.5,"color":"#4269d0","index":4,"opens":"sensor.water_washer","group":null},
+     {"id":"sensor.water_hot","label":"Water Hot","value":22.1,"color":"#ff725c","index":5,"opens":"sensor.water_hot","group":null},
+     {"id":"other_home","label":"energy_devices_detail_graph.other","value":125.3,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.water_washer","label":"energy_devices_detail_graph.untracked_consumption","value":98.4,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":164.7,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["source-sensor.water_meter_0","home",410.5],
+     ["sensor.water_washer","sensor.water_hot",null],
+     ["sensor.water_washer","untracked_sensor.water_washer",98.4],
+     ["home","floor_ground",null],
+     ["floor_ground","sensor.water_washer",120.5],
+     ["home","other_home",125.3],
+     ["home","untracked",164.7]
+    ],
+    "wide": {
+     "boxes": [
+      ["floor_ground",175.2,8,15,22],
+      ["home",87.6,15,15,78],
+      ["other_home",350.4,41.2,15,23],
+      ["sensor.water_hot",350.4,6.4,15,4],
+      ["sensor.water_washer",262.79999999999995,8,15,22],
+      ["source-sensor.water_meter_0",0,15,15,78],
+      ["untracked",350.4,70.6,15,31],
+      ["untracked_sensor.water_washer",350.4,16.8,15,18]
+     ],
+     "bands": [
+      ["floor_ground > sensor.water_washer",22,190.2,8,262.79999999999995,8,1],
+      ["home > floor_ground",22.896467722289888,102.6,15,175.2,8,1],
+      ["home > other_home",23.808526187576124,102.6,37.896467722289884,175.2,38,1,190.2,38,0,262.79999999999995,38,1,277.79999999999995,38,0,350.4,41.2,1],
+      ["home > untracked",31.29500609013398,102.6,61.70499390986601,175.2,69,1,190.2,69,0,262.79999999999995,69,1,277.79999999999995,69,0,350.4,70.6,1],
+      ["sensor.water_washer > sensor.water_hot",4.034854771784232,277.79999999999995,8,350.4,6.4,1],
+      ["sensor.water_washer > untracked_sensor.water_washer",17.96514522821577,277.79999999999995,12.034854771784232,350.4,16.8,1],
+      ["source-sensor.water_meter_0 > home",78,15,15,87.6,15,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["floor_ground",8,187.2,113,15],
+      ["home",15,93.6,386,15],
+      ["other_home",131.8,374.4,117,15],
+      ["sensor.water_hot",6.6,374.4,20,15],
+      ["sensor.water_washer",8,280.79999999999995,113,15],
+      ["source-sensor.water_meter_0",15,0,386,15],
+      ["untracked",255.4,374.4,154,15],
+      ["untracked_sensor.water_washer",33.2,374.4,92,15]
+     ],
+     "bands": [
+      ["floor_ground > sensor.water_washer",113,8,202.2,8,280.79999999999995,1],
+      ["home > floor_ground",113.30816077953713,15,108.6,8,187.2,1],
+      ["home > other_home",117.82168087697929,128.30816077953713,108.6,129,187.2,1,129,202.2,0,129,280.79999999999995,1,129,295.79999999999995,0,131.8,374.4,1],
+      ["home > untracked",154.87015834348355,246.12984165651642,108.6,254,187.2,1,254,202.2,0,254,280.79999999999995,1,254,295.79999999999995,0,255.4,374.4,1],
+      ["sensor.water_washer > sensor.water_hot",20.72448132780083,8,295.79999999999995,6.6,374.4,1],
+      ["sensor.water_washer > untracked_sensor.water_washer",92.27551867219918,28.72448132780083,295.79999999999995,33.2,374.4,1],
+      ["source-sensor.water_meter_0 > home",386,15,15,15,93.6,1]
+     ]
+    }
+   },
+   "gas": {
+    "nodes": [
+     {"id":"home","label":"Home","value":410.5,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"source-sensor.gas_meter_0","label":"Gas Meter 0","value":410.5,"color":"#8e021b","index":0,"opens":null,"group":null},
+     {"id":"floor_ground","label":"Ground","value":120.5,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"sensor.gas_washer","label":"Gas Washer","value":120.5,"color":"#4269d0","index":4,"opens":"sensor.gas_washer","group":null},
+     {"id":"sensor.gas_hot","label":"Gas Hot","value":22.1,"color":"#ff725c","index":5,"opens":"sensor.gas_hot","group":null},
+     {"id":"other_home","label":"energy_devices_detail_graph.other","value":125.3,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.gas_washer","label":"energy_devices_detail_graph.untracked_consumption","value":98.4,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":164.7,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["source-sensor.gas_meter_0","home",410.5],
+     ["sensor.gas_washer","sensor.gas_hot",null],
+     ["sensor.gas_washer","untracked_sensor.gas_washer",98.4],
+     ["home","floor_ground",null],
+     ["floor_ground","sensor.gas_washer",120.5],
+     ["home","other_home",125.3],
+     ["home","untracked",164.7]
+    ],
+    "wide": {
+     "boxes": [
+      ["floor_ground",175.2,8,15,22],
+      ["home",87.6,15,15,78],
+      ["other_home",350.4,41.2,15,23],
+      ["sensor.gas_hot",350.4,6.4,15,4],
+      ["sensor.gas_washer",262.79999999999995,8,15,22],
+      ["source-sensor.gas_meter_0",0,15,15,78],
+      ["untracked",350.4,70.6,15,31],
+      ["untracked_sensor.gas_washer",350.4,16.8,15,18]
+     ],
+     "bands": [
+      ["floor_ground > sensor.gas_washer",22,190.2,8,262.79999999999995,8,1],
+      ["home > floor_ground",22.896467722289888,102.6,15,175.2,8,1],
+      ["home > other_home",23.808526187576124,102.6,37.896467722289884,175.2,38,1,190.2,38,0,262.79999999999995,38,1,277.79999999999995,38,0,350.4,41.2,1],
+      ["home > untracked",31.29500609013398,102.6,61.70499390986601,175.2,69,1,190.2,69,0,262.79999999999995,69,1,277.79999999999995,69,0,350.4,70.6,1],
+      ["sensor.gas_washer > sensor.gas_hot",4.034854771784232,277.79999999999995,8,350.4,6.4,1],
+      ["sensor.gas_washer > untracked_sensor.gas_washer",17.96514522821577,277.79999999999995,12.034854771784232,350.4,16.8,1],
+      ["source-sensor.gas_meter_0 > home",78,15,15,87.6,15,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["floor_ground",8,187.2,113,15],
+      ["home",15,93.6,386,15],
+      ["other_home",131.8,374.4,117,15],
+      ["sensor.gas_hot",6.6,374.4,20,15],
+      ["sensor.gas_washer",8,280.79999999999995,113,15],
+      ["source-sensor.gas_meter_0",15,0,386,15],
+      ["untracked",255.4,374.4,154,15],
+      ["untracked_sensor.gas_washer",33.2,374.4,92,15]
+     ],
+     "bands": [
+      ["floor_ground > sensor.gas_washer",113,8,202.2,8,280.79999999999995,1],
+      ["home > floor_ground",113.30816077953713,15,108.6,8,187.2,1],
+      ["home > other_home",117.82168087697929,128.30816077953713,108.6,129,187.2,1,129,202.2,0,129,280.79999999999995,1,129,295.79999999999995,0,131.8,374.4,1],
+      ["home > untracked",154.87015834348355,246.12984165651642,108.6,254,187.2,1,254,202.2,0,254,280.79999999999995,1,254,295.79999999999995,0,255.4,374.4,1],
+      ["sensor.gas_washer > sensor.gas_hot",20.72448132780083,8,295.79999999999995,6.6,374.4,1],
+      ["sensor.gas_washer > untracked_sensor.gas_washer",92.27551867219918,28.72448132780083,295.79999999999995,33.2,374.4,1],
+      ["source-sensor.gas_meter_0 > home",386,15,15,15,93.6,1]
+     ]
+    }
+   },
+   "water-flow": {
+    "nodes": [
+     {"id":"sensor.water_meter_0_rate","label":"Water Meter 0 Rate","value":12.4,"color":"#00bcd4","index":0,"opens":"sensor.water_meter_0_rate","group":null},
+     {"id":"floor_first","label":"First","value":2.75,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"floor_ground","label":"Ground","value":4.2,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"sensor.water_washer_rate","label":"Water Washer Rate","value":4.2,"color":"#4269d0","index":4,"opens":"sensor.water_washer_rate","group":null},
+     {"id":"sensor.water_hot_rate","label":"Water Hot Rate","value":1.5,"color":"#ff725c","index":5,"opens":"sensor.water_hot_rate","group":null},
+     {"id":"sensor.water_shower_rate","label":"Shower","value":2.75,"color":"#6cc5b0","index":5,"opens":"sensor.water_shower_rate","group":null},
+     {"id":"other_sensor.water_meter_0_rate","label":"energy_devices_detail_graph.other","value":1,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.water_washer_rate","label":"energy_devices_detail_graph.untracked_consumption","value":2.7,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":4.512666666666666,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["sensor.water_washer_rate","sensor.water_hot_rate",null],
+     ["sensor.water_washer_rate","untracked_sensor.water_washer_rate",2.7],
+     ["sensor.water_meter_0_rate","floor_first",null],
+     ["floor_first","sensor.water_shower_rate",2.75],
+     ["sensor.water_meter_0_rate","floor_ground",null],
+     ["floor_ground","sensor.water_washer_rate",4.2],
+     ["sensor.water_meter_0_rate","other_sensor.water_meter_0_rate",1],
+     ["sensor.water_meter_0_rate","untracked",4.512666666666666]
+    ],
+    "wide": {
+     "boxes": [
+      ["floor_first",109.5,7.8,15,15],
+      ["floor_ground",109.5,30.6,15,24],
+      ["other_sensor.water_meter_0_rate",328.5,64,15,5],
+      ["sensor.water_hot_rate",328.5,28,15,8],
+      ["sensor.water_meter_0_rate",0,18.5,15,71],
+      ["sensor.water_shower_rate",328.5,6.5,15,15],
+      ["sensor.water_washer_rate",219,30.6,15,24],
+      ["untracked",328.5,75.5,15,26],
+      ["untracked_sensor.water_washer_rate",328.5,42.5,15,15]
+     ],
+     "bands": [
+      ["floor_first > sensor.water_shower_rate",15,124.5,7.8,219,7.8,1,234,7.8,0,328.5,6.5,1],
+      ["floor_ground > sensor.water_washer_rate",24,124.5,30.6,219,30.6,1],
+      ["sensor.water_meter_0_rate > floor_first",15.745967741935484,15,18.5,109.5,7.8,1],
+      ["sensor.water_meter_0_rate > floor_ground",24.048387096774196,15,34.24596774193549,109.5,30.6,1],
+      ["sensor.water_meter_0_rate > other_sensor.water_meter_0_rate",5.725806451612903,15,58.29435483870968,109.5,62.400000000000006,1,124.5,62.400000000000006,0,219,62.400000000000006,1,234,62.400000000000006,0,328.5,64,1],
+      ["sensor.water_meter_0_rate > untracked",25.47983870967742,15,64.02016129032259,109.5,75.2,1,124.5,75.2,0,219,75.2,1,234,75.2,0,328.5,75.5,1],
+      ["sensor.water_washer_rate > sensor.water_hot_rate",8.571428571428571,234,30.6,328.5,28,1],
+      ["sensor.water_washer_rate > untracked_sensor.water_washer_rate",15.42857142857143,234,39.17142857142857,328.5,42.5,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["floor_first",8,117,83,15],
+      ["floor_ground",99,117,128,15],
+      ["other_sensor.water_meter_0_rate",236,351,30,15],
+      ["sensor.water_hot_rate",96,351,45,15],
+      ["sensor.water_meter_0_rate",19,0,378,15],
+      ["sensor.water_shower_rate",6.5,351,83,15],
+      ["sensor.water_washer_rate",99,234,128,15],
+      ["untracked",272.5,351,137,15],
+      ["untracked_sensor.water_washer_rate",147.5,351,82,15]
+     ],
+     "bands": [
+      ["floor_first > sensor.water_shower_rate",83,8,132,8,234,1,8,249,0,6.5,351,1],
+      ["floor_ground > sensor.water_washer_rate",128,99,132,99,234,1],
+      ["sensor.water_meter_0_rate > floor_first",83.83064516129032,19,15,8,117,1],
+      ["sensor.water_meter_0_rate > floor_ground",128.03225806451613,102.83064516129032,15,99,117,1],
+      ["sensor.water_meter_0_rate > other_sensor.water_meter_0_rate",30.483870967741936,230.86290322580646,15,235,117,1,235,132,0,235,234,1,235,249,0,236,351,1],
+      ["sensor.water_meter_0_rate > untracked",135.65322580645162,261.3467741935484,15,273,117,1,273,132,0,273,234,1,273,249,0,272.5,351,1],
+      ["sensor.water_washer_rate > sensor.water_hot_rate",45.714285714285715,99,249,96,351,1],
+      ["sensor.water_washer_rate > untracked_sensor.water_washer_rate",82.28571428571429,144.71428571428572,249,147.5,351,1]
+     ]
+    }
+   },
+   "gas-flow": {
+    "nodes": [
+     {"id":"sensor.gas_meter_0_rate","label":"Gas Meter 0 Rate","value":0.6200000000000001,"color":"#8e021b","index":0,"opens":"sensor.gas_meter_0_rate","group":null},
+     {"id":"floor_ground","label":"Ground","value":0.21000000000000002,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"sensor.gas_washer_rate","label":"Gas Washer Rate","value":0.21000000000000002,"color":"#4269d0","index":4,"opens":"sensor.gas_washer_rate","group":null},
+     {"id":"sensor.gas_hot_rate","label":"Gas Hot Rate","value":0.07500000000000001,"color":"#ff725c","index":5,"opens":"sensor.gas_hot_rate","group":null},
+     {"id":"other_sensor.gas_meter_0_rate","label":"energy_devices_detail_graph.other","value":0.18270600000000004,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.gas_washer_rate","label":"energy_devices_detail_graph.untracked_consumption","value":0.135,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":0.22729400000000005,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["sensor.gas_washer_rate","sensor.gas_hot_rate",null],
+     ["sensor.gas_washer_rate","untracked_sensor.gas_washer_rate",0.135],
+     ["sensor.gas_meter_0_rate","floor_ground",null],
+     ["floor_ground","sensor.gas_washer_rate",0.21000000000000002],
+     ["sensor.gas_meter_0_rate","other_sensor.gas_meter_0_rate",0.18270600000000004],
+     ["sensor.gas_meter_0_rate","untracked",0.22729400000000005]
+    ],
+    "wide": {
+     "boxes": [
+      ["floor_ground",109.5,8,15,26],
+      ["other_sensor.gas_meter_0_rate",328.5,44.8,15,22],
+      ["sensor.gas_hot_rate",328.5,6.6,15,9],
+      ["sensor.gas_meter_0_rate",0,15,15,78],
+      ["sensor.gas_washer_rate",219,8,15,26],
+      ["untracked",328.5,73.4,15,28],
+      ["untracked_sensor.gas_washer_rate",328.5,22.2,15,16]
+     ],
+     "bands": [
+      ["floor_ground > sensor.gas_washer_rate",26,124.5,8,219,8,1],
+      ["sensor.gas_meter_0_rate > floor_ground",26.419354838709676,15,15,109.5,8,1],
+      ["sensor.gas_meter_0_rate > other_sensor.gas_meter_0_rate",22.9855935483871,15,41.41935483870968,109.5,42,1,124.5,42,0,219,42,1,234,42,0,328.5,44.8,1],
+      ["sensor.gas_meter_0_rate > untracked",28.59505161290323,15,64.40494838709678,109.5,72,1,124.5,72,0,219,72,1,234,72,0,328.5,73.4,1],
+      ["sensor.gas_washer_rate > sensor.gas_hot_rate",9.285714285714286,234,8,328.5,6.6,1],
+      ["sensor.gas_washer_rate > untracked_sensor.gas_washer_rate",16.71428571428571,234,17.285714285714285,328.5,22.2,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["floor_ground",8,117,130,15],
+      ["other_sensor.gas_meter_0_rate",149.2,351,113,15],
+      ["sensor.gas_hot_rate",6.4,351,46,15],
+      ["sensor.gas_meter_0_rate",15,0,386,15],
+      ["sensor.gas_washer_rate",8,234,130,15],
+      ["untracked",268.6,351,141,15],
+      ["untracked_sensor.gas_washer_rate",58.8,351,84,15]
+     ],
+     "bands": [
+      ["floor_ground > sensor.gas_washer_rate",130,8,132,8,234,1],
+      ["sensor.gas_meter_0_rate > floor_ground",130.74193548387095,15,15,8,117,1],
+      ["sensor.gas_meter_0_rate > other_sensor.gas_meter_0_rate",113.74921935483871,145.74193548387095,15,146,117,1,146,132,0,146,234,1,146,249,0,149.2,351,1],
+      ["sensor.gas_meter_0_rate > untracked",141.50884516129034,259.4911548387097,15,267,117,1,267,132,0,267,234,1,267,249,0,268.6,351,1],
+      ["sensor.gas_washer_rate > sensor.gas_hot_rate",46.42857142857143,8,249,6.4,351,1],
+      ["sensor.gas_washer_rate > untracked_sensor.gas_washer_rate",83.57142857142857,54.42857142857143,249,58.8,351,1]
+     ]
+    }
+   }
+  },
+  {
+   "water": {
+    "nodes": [
+     {"id":"home","label":"Home","value":410.5,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"source-sensor.water_meter_0","label":"Water Meter 0","value":410.5,"color":"#00bcd4","index":0,"opens":null,"group":null},
+     {"id":"sensor.water_washer","label":"Water Washer","value":120.5,"color":"#4269d0","index":4,"opens":"sensor.water_washer","group":null},
+     {"id":"sensor.water_hot","label":"Water Hot","value":22.1,"color":"#ff725c","index":5,"opens":"sensor.water_hot","group":null},
+     {"id":"sensor.water_shower","label":"Shower","value":95,"color":"#6cc5b0","index":5,"opens":"sensor.water_shower","group":null},
+     {"id":"sensor.water_barrel","label":"Water Barrel","value":30,"color":"#9c6b4e","index":5,"opens":"sensor.water_barrel","group":null},
+     {"id":"other_home","label":"energy_devices_detail_graph.other","value":0.30000000000000004,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.water_washer","label":"energy_devices_detail_graph.untracked_consumption","value":98.4,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":164.7,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["source-sensor.water_meter_0","home",410.5],
+     ["sensor.water_washer","sensor.water_hot",null],
+     ["sensor.water_washer","untracked_sensor.water_washer",98.4],
+     ["home","sensor.water_washer",120.5],
+     ["home","sensor.water_shower",95],
+     ["home","sensor.water_barrel",30],
+     ["home","other_home",0.30000000000000004],
+     ["home","untracked",164.7]
+    ],
+    "wide": {
+     "boxes": [
+      ["home",109.5,21.5,15,65],
+      ["other_home",328.5,68.42857142857142,15,1],
+      ["sensor.water_barrel",328.5,58.14285714285714,15,4],
+      ["sensor.water_hot",328.5,6.285714285714286,15,3],
+      ["sensor.water_shower",328.5,36.857142857142854,15,15],
+      ["sensor.water_washer",219,7.166666666666667,15,19],
+      ["source-sensor.water_meter_0",0,21.5,15,65],
+      ["untracked",328.5,75.71428571428571,15,26],
+      ["untracked_sensor.water_washer",328.5,15.57142857142857,15,15]
+     ],
+     "bands": [
+      ["home > other_home",0.04750304506699148,124.5,60.373325213154686,219,66.66666666666667,1,234,66.66666666666667,0,328.5,68.42857142857142,1],
+      ["home > sensor.water_barrel",4.750304506699147,124.5,55.62302070645554,219,55.5,1,234,55.5,0,328.5,58.14285714285714,1],
+      ["home > sensor.water_shower",15.042630937880634,124.5,40.5803897685749,219,33.333333333333336,1,234,33.333333333333336,0,328.5,36.857142857142854,1],
+      ["home > sensor.water_washer",19.080389768574907,124.5,21.5,219,7.166666666666667,1],
+      ["home > untracked",26.079171741778318,124.5,60.420828258221675,219,74.83333333333334,1,234,74.83333333333334,0,328.5,75.71428571428571,1],
+      ["sensor.water_washer > sensor.water_hot",3.4846473029045644,234,7.166666666666667,328.5,6.285714285714286,1],
+      ["sensor.water_washer > untracked_sensor.water_washer",15.515352697095437,234,10.65131396957123,328.5,15.57142857142857,1],
+      ["source-sensor.water_meter_0 > home",65,15,21.5,109.5,21.5,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["home",21.5,117,373,15],
+      ["other_home",253.42857142857144,351,1,15],
+      ["sensor.water_barrel",220.14285714285717,351,27,15],
+      ["sensor.water_hot",6.285714285714286,351,20,15],
+      ["sensor.water_shower",127.85714285714286,351,86,15],
+      ["sensor.water_washer",7.333333333333333,234,109,15],
+      ["source-sensor.water_meter_0",21.5,0,373,15],
+      ["untracked",260.7142857142857,351,149,15],
+      ["untracked_sensor.water_washer",32.57142857142857,351,89,15]
+     ],
+     "bands": [
+      ["home > other_home",0.2725943970767357,244.5730816077954,132,251.33333333333334,234,1,251.33333333333334,249,0,253.42857142857144,351,1],
+      ["home > sensor.water_barrel",27.259439707673568,217.3136419001218,132,217,234,1,217,249,0,220.14285714285717,351,1],
+      ["home > sensor.water_shower",86.32155907429964,130.99208282582214,132,123.66666666666666,234,1,123.66666666666666,249,0,127.85714285714286,351,1],
+      ["home > sensor.water_washer",109.49208282582215,21.5,132,7.333333333333333,234,1],
+      ["home > untracked",149.6543239951279,244.84567600487213,132,259.6666666666667,234,1,259.6666666666667,249,0,260.7142857142857,351,1],
+      ["sensor.water_washer > sensor.water_hot",19.990871369294606,7.333333333333333,249,6.285714285714286,351,1],
+      ["sensor.water_washer > untracked_sensor.water_washer",89.0091286307054,27.324204702627938,249,32.57142857142857,351,1],
+      ["source-sensor.water_meter_0 > home",373,21.5,15,21.5,117,1]
+     ]
+    }
+   },
+   "gas": {
+    "nodes": [
+     {"id":"home","label":"Home","value":410.5,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"source-sensor.gas_meter_0","label":"Gas Meter 0","value":410.5,"color":"#8e021b","index":0,"opens":null,"group":null},
+     {"id":"sensor.gas_washer","label":"Gas Washer","value":120.5,"color":"#4269d0","index":4,"opens":"sensor.gas_washer","group":null},
+     {"id":"sensor.gas_hot","label":"Gas Hot","value":22.1,"color":"#ff725c","index":5,"opens":"sensor.gas_hot","group":null},
+     {"id":"sensor.gas_shower","label":"Shower","value":95,"color":"#6cc5b0","index":5,"opens":"sensor.gas_shower","group":null},
+     {"id":"sensor.gas_barrel","label":"Gas Barrel","value":30,"color":"#9c6b4e","index":5,"opens":"sensor.gas_barrel","group":null},
+     {"id":"other_home","label":"energy_devices_detail_graph.other","value":0.30000000000000004,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.gas_washer","label":"energy_devices_detail_graph.untracked_consumption","value":98.4,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":164.7,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["source-sensor.gas_meter_0","home",410.5],
+     ["sensor.gas_washer","sensor.gas_hot",null],
+     ["sensor.gas_washer","untracked_sensor.gas_washer",98.4],
+     ["home","sensor.gas_washer",120.5],
+     ["home","sensor.gas_shower",95],
+     ["home","sensor.gas_barrel",30],
+     ["home","other_home",0.30000000000000004],
+     ["home","untracked",164.7]
+    ],
+    "wide": {
+     "boxes": [
+      ["home",109.5,21.5,15,65],
+      ["other_home",328.5,68.42857142857142,15,1],
+      ["sensor.gas_barrel",328.5,58.14285714285714,15,4],
+      ["sensor.gas_hot",328.5,6.285714285714286,15,3],
+      ["sensor.gas_shower",328.5,36.857142857142854,15,15],
+      ["sensor.gas_washer",219,7.166666666666667,15,19],
+      ["source-sensor.gas_meter_0",0,21.5,15,65],
+      ["untracked",328.5,75.71428571428571,15,26],
+      ["untracked_sensor.gas_washer",328.5,15.57142857142857,15,15]
+     ],
+     "bands": [
+      ["home > other_home",0.04750304506699148,124.5,60.373325213154686,219,66.66666666666667,1,234,66.66666666666667,0,328.5,68.42857142857142,1],
+      ["home > sensor.gas_barrel",4.750304506699147,124.5,55.62302070645554,219,55.5,1,234,55.5,0,328.5,58.14285714285714,1],
+      ["home > sensor.gas_shower",15.042630937880634,124.5,40.5803897685749,219,33.333333333333336,1,234,33.333333333333336,0,328.5,36.857142857142854,1],
+      ["home > sensor.gas_washer",19.080389768574907,124.5,21.5,219,7.166666666666667,1],
+      ["home > untracked",26.079171741778318,124.5,60.420828258221675,219,74.83333333333334,1,234,74.83333333333334,0,328.5,75.71428571428571,1],
+      ["sensor.gas_washer > sensor.gas_hot",3.4846473029045644,234,7.166666666666667,328.5,6.285714285714286,1],
+      ["sensor.gas_washer > untracked_sensor.gas_washer",15.515352697095437,234,10.65131396957123,328.5,15.57142857142857,1],
+      ["source-sensor.gas_meter_0 > home",65,15,21.5,109.5,21.5,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["home",21.5,117,373,15],
+      ["other_home",253.42857142857144,351,1,15],
+      ["sensor.gas_barrel",220.14285714285717,351,27,15],
+      ["sensor.gas_hot",6.285714285714286,351,20,15],
+      ["sensor.gas_shower",127.85714285714286,351,86,15],
+      ["sensor.gas_washer",7.333333333333333,234,109,15],
+      ["source-sensor.gas_meter_0",21.5,0,373,15],
+      ["untracked",260.7142857142857,351,149,15],
+      ["untracked_sensor.gas_washer",32.57142857142857,351,89,15]
+     ],
+     "bands": [
+      ["home > other_home",0.2725943970767357,244.5730816077954,132,251.33333333333334,234,1,251.33333333333334,249,0,253.42857142857144,351,1],
+      ["home > sensor.gas_barrel",27.259439707673568,217.3136419001218,132,217,234,1,217,249,0,220.14285714285717,351,1],
+      ["home > sensor.gas_shower",86.32155907429964,130.99208282582214,132,123.66666666666666,234,1,123.66666666666666,249,0,127.85714285714286,351,1],
+      ["home > sensor.gas_washer",109.49208282582215,21.5,132,7.333333333333333,234,1],
+      ["home > untracked",149.6543239951279,244.84567600487213,132,259.6666666666667,234,1,259.6666666666667,249,0,260.7142857142857,351,1],
+      ["sensor.gas_washer > sensor.gas_hot",19.990871369294606,7.333333333333333,249,6.285714285714286,351,1],
+      ["sensor.gas_washer > untracked_sensor.gas_washer",89.0091286307054,27.324204702627938,249,32.57142857142857,351,1],
+      ["source-sensor.gas_meter_0 > home",373,21.5,15,21.5,117,1]
+     ]
+    }
+   },
+   "water-flow": {
+    "nodes": [
+     {"id":"sensor.water_meter_0_rate","label":"Water Meter 0 Rate","value":12.4,"color":"#00bcd4","index":0,"opens":"sensor.water_meter_0_rate","group":null},
+     {"id":"sensor.water_washer_rate","label":"Water Washer Rate","value":4.2,"color":"#4269d0","index":4,"opens":"sensor.water_washer_rate","group":null},
+     {"id":"sensor.water_hot_rate","label":"Water Hot Rate","value":1.5,"color":"#ff725c","index":5,"opens":"sensor.water_hot_rate","group":null},
+     {"id":"sensor.water_shower_rate","label":"Shower","value":2.75,"color":"#6cc5b0","index":5,"opens":"sensor.water_shower_rate","group":null},
+     {"id":"sensor.water_drip_rate","label":"Water Drip Rate","value":0.03333333333333334,"color":"#ff8ab7","index":5,"opens":"sensor.water_drip_rate","group":null},
+     {"id":"sensor.water_barrel_rate","label":"Water Barrel Rate","value":0.9,"color":"#9c6b4e","index":5,"opens":"sensor.water_barrel_rate","group":null},
+     {"id":"sensor.water_toilet_rate","label":"Water Toilet Rate","value":0.004,"color":"#a463f2","index":5,"opens":"sensor.water_toilet_rate","group":null},
+     {"id":"untracked_sensor.water_washer_rate","label":"energy_devices_detail_graph.untracked_consumption","value":2.7,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":4.512666666666666,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["sensor.water_washer_rate","sensor.water_hot_rate",null],
+     ["sensor.water_washer_rate","untracked_sensor.water_washer_rate",2.7],
+     ["sensor.water_meter_0_rate","sensor.water_washer_rate",4.2],
+     ["sensor.water_meter_0_rate","sensor.water_shower_rate",2.75],
+     ["sensor.water_meter_0_rate","sensor.water_drip_rate",0.03333333333333334],
+     ["sensor.water_meter_0_rate","sensor.water_barrel_rate",0.9],
+     ["sensor.water_meter_0_rate","sensor.water_toilet_rate",0.004],
+     ["sensor.water_meter_0_rate","untracked",4.512666666666666]
+    ],
+    "wide": {
+     "boxes": [
+      ["sensor.water_barrel_rate",292,63.25,15,4],
+      ["sensor.water_drip_rate",292,56,15,1],
+      ["sensor.water_hot_rate",292,6.25,15,7],
+      ["sensor.water_meter_0_rate",0,25,15,58],
+      ["sensor.water_shower_rate",292,37.75,15,12],
+      ["sensor.water_toilet_rate",292,73.5,15,1],
+      ["sensor.water_washer_rate",146,7.142857142857143,15,19],
+      ["untracked",292,80.75,15,21],
+      ["untracked_sensor.water_washer_rate",292,19.5,15,12]
+     ],
+     "bands": [
+      ["sensor.water_meter_0_rate > sensor.water_barrel_rate",4.209677419354839,15,57.66397849462366,146,60.57142857142857,1,161,60.57142857142857,0,292,63.25,1],
+      ["sensor.water_meter_0_rate > sensor.water_drip_rate",0.15591397849462368,15,57.50806451612904,146,52.42857142857143,1,161,52.42857142857143,0,292,56,1],
+      ["sensor.water_meter_0_rate > sensor.water_shower_rate",12.862903225806452,15,44.645161290322584,146,33.285714285714285,1,161,33.285714285714285,0,292,37.75,1],
+      ["sensor.water_meter_0_rate > sensor.water_toilet_rate",0.01870967741935484,15,61.8736559139785,146,71.71428571428571,1,161,71.71428571428571,0,292,73.5,1],
+      ["sensor.water_meter_0_rate > sensor.water_washer_rate",19.645161290322584,15,25,146,7.142857142857143,1],
+      ["sensor.water_meter_0_rate > untracked",21.10763440860215,15,61.892365591397855,146,79.85714285714285,1,161,79.85714285714285,0,292,80.75,1],
+      ["sensor.water_washer_rate > sensor.water_hot_rate",6.785714285714286,161,7.142857142857143,292,6.25,1],
+      ["sensor.water_washer_rate > untracked_sensor.water_washer_rate",12.214285714285715,161,13.928571428571429,292,19.5,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["sensor.water_barrel_rate",236.875,312,26,15],
+      ["sensor.water_drip_rate",229.5,312,1,15],
+      ["sensor.water_hot_rate",6.375,312,44,15],
+      ["sensor.water_meter_0_rate",25,0,366,15],
+      ["sensor.water_shower_rate",142.125,312,81,15],
+      ["sensor.water_toilet_rate",269.25,312,1,15],
+      ["sensor.water_washer_rate",7.285714285714286,156,123,15],
+      ["untracked",276.625,312,133,15],
+      ["untracked_sensor.water_washer_rate",56.75,312,79,15]
+     ],
+     "bands": [
+      ["sensor.water_meter_0_rate > sensor.water_barrel_rate",26.56451612903226,231.1209677419355,15,234.1428571428571,156,1,234.1428571428571,171,0,236.875,312,1],
+      ["sensor.water_meter_0_rate > sensor.water_drip_rate",0.9838709677419357,230.13709677419357,15,225.85714285714283,156,1,225.85714285714283,171,0,229.5,312,1],
+      ["sensor.water_meter_0_rate > sensor.water_shower_rate",81.16935483870968,148.9677419354839,15,137.57142857142856,156,1,137.57142857142856,171,0,142.125,312,1],
+      ["sensor.water_meter_0_rate > sensor.water_toilet_rate",0.11806451612903225,257.68548387096774,15,267.4285714285714,156,1,267.4285714285714,171,0,269.25,312,1],
+      ["sensor.water_meter_0_rate > sensor.water_washer_rate",123.96774193548389,25,15,7.285714285714286,156,1],
+      ["sensor.water_meter_0_rate > untracked",133.19645161290322,257.8035483870968,15,275.71428571428567,156,1,275.71428571428567,171,0,276.625,312,1],
+      ["sensor.water_washer_rate > sensor.water_hot_rate",43.92857142857143,7.285714285714286,171,6.375,312,1],
+      ["sensor.water_washer_rate > untracked_sensor.water_washer_rate",79.07142857142858,51.214285714285715,171,56.75,312,1]
+     ]
+    }
+   },
+   "gas-flow": {
+    "nodes": [
+     {"id":"sensor.gas_meter_0_rate","label":"Gas Meter 0 Rate","value":0.6200000000000001,"color":"#8e021b","index":0,"opens":"sensor.gas_meter_0_rate","group":null},
+     {"id":"sensor.gas_washer_rate","label":"Gas Washer Rate","value":0.21000000000000002,"color":"#4269d0","index":4,"opens":"sensor.gas_washer_rate","group":null},
+     {"id":"sensor.gas_hot_rate","label":"Gas Hot Rate","value":0.07500000000000001,"color":"#ff725c","index":5,"opens":"sensor.gas_hot_rate","group":null},
+     {"id":"sensor.gas_shower_rate","label":"Shower","value":0.1375,"color":"#6cc5b0","index":5,"opens":"sensor.gas_shower_rate","group":null},
+     {"id":"sensor.gas_barrel_rate","label":"Gas Barrel Rate","value":0.045000000000000005,"color":"#9c6b4e","index":5,"opens":"sensor.gas_barrel_rate","group":null},
+     {"id":"other_sensor.gas_meter_0_rate","label":"energy_devices_detail_graph.other","value":0.00020600000000000002,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked_sensor.gas_washer_rate","label":"energy_devices_detail_graph.untracked_consumption","value":0.135,"color":"#6f6f6f","index":5,"opens":null,"group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":0.22729400000000005,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["sensor.gas_washer_rate","sensor.gas_hot_rate",null],
+     ["sensor.gas_washer_rate","untracked_sensor.gas_washer_rate",0.135],
+     ["sensor.gas_meter_0_rate","sensor.gas_washer_rate",0.21000000000000002],
+     ["sensor.gas_meter_0_rate","sensor.gas_shower_rate",0.1375],
+     ["sensor.gas_meter_0_rate","sensor.gas_barrel_rate",0.045000000000000005],
+     ["sensor.gas_meter_0_rate","other_sensor.gas_meter_0_rate",0.00020600000000000002],
+     ["sensor.gas_meter_0_rate","untracked",0.22729400000000005]
+    ],
+    "wide": {
+     "boxes": [
+      ["other_sensor.gas_meter_0_rate",292,71.14285714285715,15,1],
+      ["sensor.gas_barrel_rate",292,60.71428571428572,15,4],
+      ["sensor.gas_hot_rate",292,6.428571428571429,15,7],
+      ["sensor.gas_meter_0_rate",0,21.5,15,65],
+      ["sensor.gas_shower_rate",292,40.28571428571429,15,14],
+      ["sensor.gas_washer_rate",146,7.333333333333333,15,22],
+      ["untracked",292,78.57142857142858,15,23],
+      ["untracked_sensor.gas_washer_rate",292,19.857142857142858,15,14]
+     ],
+     "bands": [
+      ["sensor.gas_meter_0_rate > other_sensor.gas_meter_0_rate",0.021596774193548388,15,62.649193548387096,146,69.33333333333333,1,161,69.33333333333333,0,292,71.14285714285715,1],
+      ["sensor.gas_meter_0_rate > sensor.gas_barrel_rate",4.71774193548387,15,57.931451612903224,146,58,1,161,58,0,292,60.71428571428572,1],
+      ["sensor.gas_meter_0_rate > sensor.gas_shower_rate",14.41532258064516,15,43.516129032258064,146,36.666666666666664,1,161,36.666666666666664,0,292,40.28571428571429,1],
+      ["sensor.gas_meter_0_rate > sensor.gas_washer_rate",22.016129032258064,15,21.5,146,7.333333333333333,1],
+      ["sensor.gas_meter_0_rate > untracked",23.829209677419357,15,62.67079032258064,146,77.66666666666666,1,161,77.66666666666666,0,292,78.57142857142858,1],
+      ["sensor.gas_washer_rate > sensor.gas_hot_rate",7.857142857142858,161,7.333333333333333,292,6.428571428571429,1],
+      ["sensor.gas_washer_rate > untracked_sensor.gas_washer_rate",14.142857142857142,161,15.19047619047619,292,19.857142857142858,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["other_sensor.gas_meter_0_rate",266.42857142857144,312,1,15],
+      ["sensor.gas_barrel_rate",233.14285714285717,312,27,15],
+      ["sensor.gas_hot_rate",6.285714285714286,312,45,15],
+      ["sensor.gas_meter_0_rate",21.5,0,373,15],
+      ["sensor.gas_shower_rate",144.85714285714286,312,82,15],
+      ["sensor.gas_washer_rate",7.333333333333333,156,126,15],
+      ["untracked",273.7142857142857,312,136,15],
+      ["untracked_sensor.gas_washer_rate",57.57142857142857,312,81,15]
+     ],
+     "bands": [
+      ["sensor.gas_meter_0_rate > other_sensor.gas_meter_0_rate",0.12393225806451613,257.633064516129,15,264.3333333333333,156,1,264.3333333333333,171,0,266.42857142857144,312,1],
+      ["sensor.gas_meter_0_rate > sensor.gas_barrel_rate",27.07258064516129,230.56048387096772,15,230,156,1,230,171,0,233.14285714285717,312,1],
+      ["sensor.gas_meter_0_rate > sensor.gas_shower_rate",82.72177419354837,147.83870967741933,15,140.66666666666669,156,1,140.66666666666669,171,0,144.85714285714286,312,1],
+      ["sensor.gas_meter_0_rate > sensor.gas_washer_rate",126.33870967741935,21.5,15,7.333333333333333,156,1],
+      ["sensor.gas_meter_0_rate > untracked",136.74300322580646,257.7569967741935,15,272.66666666666663,156,1,272.66666666666663,171,0,273.7142857142857,312,1],
+      ["sensor.gas_washer_rate > sensor.gas_hot_rate",45,7.333333333333333,171,6.285714285714286,312,1],
+      ["sensor.gas_washer_rate > untracked_sensor.gas_washer_rate",80.99999999999999,52.333333333333336,171,57.57142857142857,312,1]
+     ]
+    }
+   }
+  }
+ ],
+ "frontend": "20261125.5"
+}

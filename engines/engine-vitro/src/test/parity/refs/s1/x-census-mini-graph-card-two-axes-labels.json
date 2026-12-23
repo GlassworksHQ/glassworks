@@ -2,8 +2,9 @@
  "case": "x-census-mini-graph-card-two-axes-labels",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8f2d819423e6c4f5e7f977db1be927fd4eb7d4140334843ee7534faef8d40152",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7a4ff3dae79dd6b3ff0d72676704c9599b857a71d392146e614dc16f855a6518",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Lounge climate",
    "x": 17,
    "y": 20.39,
-   "w": 115.67,
+   "w": 116,
    "h": 20,
    "size": 16.8,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "21.4",
    "x": 17,
    "y": 57.3,
-   "w": 63.88,
+   "w": 65,
    "h": 39,
    "size": 33.6,
    "weight": 300,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 84.38,
+   "x": 85.5,
    "y": 70.25,
-   "w": 20.09,
+   "w": 20,
    "h": 23,
    "size": 19.6,
    "weight": 400,
@@ -77,7 +78,7 @@
    "text": "23.85",
    "x": 13.72,
    "y": 164.66,
-   "w": 26.61,
+   "w": 27,
    "h": 13,
    "size": 10.6,
    "weight": 400,
@@ -90,7 +91,7 @@
    "text": "18.85",
    "x": 13.72,
    "y": 230.38,
-   "w": 26.61,
+   "w": 27,
    "h": 13,
    "size": 10.6,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "74",
-   "x": 474.38,
+   "x": 474.28,
    "y": 164.66,
-   "w": 11.91,
+   "w": 12,
    "h": 13,
    "size": 10.6,
    "weight": 400,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "58",
-   "x": 474.38,
+   "x": 474.28,
    "y": 230.38,
-   "w": 11.91,
+   "w": 12,
    "h": 13,
    "size": 10.6,
    "weight": 400,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Temperature",
-   "x": 130.7,
+   "x": 130.66,
    "y": 122.2,
-   "w": 79.03,
+   "w": 79,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -140,9 +141,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Humidity",
-   "x": 329.03,
+   "x": 328.91,
    "y": 122.2,
-   "w": 55.86,
+   "w": 56,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -235,12 +236,31 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "rest/history/period",

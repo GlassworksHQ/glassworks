@@ -1,0 +1,47 @@
+{
+ "title": "Toast notification with action button and close button (light, wide & narrow, #2213).",
+ "frames": [],
+ "dark": false,
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "toast": {
+  "message": "Dashboard changes saved",
+  "action": "Undo",
+  "dismissable": true
+ },
+ "view_config": {
+  "title": "Toast",
+  "type": "sections",
+  "max_columns": 1,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

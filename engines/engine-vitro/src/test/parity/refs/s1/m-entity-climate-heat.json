@@ -2,8 +2,9 @@
  "case": "m-entity-climate-heat",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d78b996ba1664cccd5edd0e6832fb1a5678f0b92db40f5cd2791322821a1046d",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "9951b03e65753950392eeddcfa2c36cf8e53d558527c1180736ec26ad446394c",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -237,5 +238,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

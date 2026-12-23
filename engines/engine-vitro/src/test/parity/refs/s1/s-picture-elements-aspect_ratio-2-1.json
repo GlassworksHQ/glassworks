@@ -2,8 +2,9 @@
  "case": "s-picture-elements-aspect_ratio-2-1",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "aaf05dcd5e62a2abde150f4ced03d5a6064b4e55a829761ada38c4d9f5592207",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "c89898d75279fcc7d25c78ff7ec68c0770ba80e0bff380f95a80a293cd4920be",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "74%",
-   "x": 336.6,
+   "x": 336.59,
    "y": 167.1,
-   "w": 25.98,
+   "w": 26,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -207,5 +208,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

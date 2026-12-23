@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -65,10 +66,20 @@ class AreaCardTest {
         return true
     }
 
-    private fun card(config: String, cardLayout: String? = null, haVersion: String? = null, fontScale: Float = 1f): AreaCardView {
+    private fun card(
+        config: String,
+        cardLayout: String? = null,
+        haVersion: String? = null,
+        fontScale: Float = 1f,
+        dark: Boolean = true,
+        vars: Map<String, String> = emptyMap(),
+    ): AreaCardView {
+        val base = ThemeResolver.resolve(ThemeCatalog(), dark)
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(),
+            theme = base.copy(fontScale = fontScale, vars = base.vars + vars), resources = emptyList(),
+            // The warnings' words are for an administrator.
+            haUser = { JSONObject().put("is_admin", true) },
             haConfig = { haVersion?.let { JSONObject().put("version", it) } ?: JSONObject() },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -83,6 +94,64 @@ class AreaCardTest {
     private fun layout(v: View, w: Int, h: Int) {
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         v.layout(0, 0, w, h)
+    }
+
+    private fun pictureGrid(width: Int, track: Float): AreaCardView {
+        kitchen()
+        return card("""{"type":"area","area":"kitchen","color":"red"}""", cardLayout = "grid").apply {
+            layoutParams = HaGridLayout.LayoutParams(span = 12).apply { exactWidthCss = track }
+            this@AreaCardTest.layout(this, width, 276)
+        }
+    }
+
+    private fun bounds(card: AreaCardView, child: View) = android.graphics.Rect().also {
+        child.getDrawingRect(it)
+        card.offsetDescendantRectToMyCoords(child, it)
+    }
+
+    @Test
+    fun aDeletedAreaIsAWarningOnceTheAreaListIsIn() {
+        // #3740: hui-area-card's `if (!area)`.
+        HaDisplay.reset()
+        val said = dev.glassworks.engine.vitro.data.HaText.ui("ui.card.area.area_not_found")
+        val card = card("""{"type": "area", "area": "kitchen", "display_type": "compact"}""")
+        activity.setContentView(card)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("the list is on its way: no warning", listOf("Kitchen"), shownTexts(card).filter { it.isNotEmpty() })
+        kitchen()
+        store.renotifyAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("Kitchen"), shownTexts(card).filter { it.isNotEmpty() })
+        HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "hall").put("name", "Hall")))
+        store.renotifyAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("deleted while the card is on screen", listOf(said), shownTexts(card).filter { it.isNotEmpty() })
+        kitchen()
+        store.renotifyAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("and back", listOf("Kitchen"), shownTexts(card).filter { it.isNotEmpty() })
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun pictureGridKeepsTheFractionalTileMarginsAboveAndBelowTheRow() {
+        // GeckoView at 184 CSS px: the picture ends at y194. The smaller tile icon stays put.
+        val card = pictureGrid(225, 150f)
+        assertEquals(194, bounds(card, header(card)).bottom)
+        assertEquals(217, bounds(card, shownIcons(card).last()).top)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun pictureGridCentersTheArtworkBeforeSnappingTheTrack() {
+        // The 498 track is 497.8 CSS px across. Rounding its width first moves the icon right.
+        for ((width, css, x) in listOf(Triple(225, 150f, 77), Triple(486, 324f, 207),
+            Triple(747, 497.8f, 337), Triple(1008, 672f, 468))) {
+            val card = pictureGrid(width, css)
+            val icon = bounds(card, shownIcons(card).first())
+            assertEquals("x at $css", x, icon.left)
+            assertEquals("y at $css", 62, icon.top)
+        }
     }
 
     @Test
@@ -354,6 +423,35 @@ class AreaCardTest {
             assertEquals("$version horizontal compact right padding", p10, row.paddingRight)
             assertEquals("$version horizontal compact top padding", 0, row.paddingTop)
             assertEquals("$version horizontal compact bottom padding", 0, row.paddingBottom)
+        }
+    }
+
+    @Test
+    fun areaColorResolvesNewHaNamesAndThemeOverrides() {
+        // #3387 review: @cssColor is shared with the area card, so light-grey, dark-grey, primary-text and
+        // secondary-text (plus disabled in light/dark and theme overrides like red-color) resolve via HaStateColor.cssColor.
+        kitchen()
+        for (dark in listOf(false, true)) {
+            val theme = ThemeResolver.resolve(ThemeCatalog(), dark)
+            val cases = listOf(
+                "light-grey" to 0xFFBDBDBD.toInt(),
+                "dark-grey" to 0xFF606060.toInt(),
+                "primary-text" to theme.primaryTextColor,
+                "secondary-text" to theme.secondaryTextColor,
+                "disabled" to if (dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt(),
+            )
+            for ((name, want) in cases) {
+                val c = card("""{"type": "area", "area": "kitchen", "color": "$name"}""", dark = dark)
+                val icons = shownIcons(c)
+                assertEquals("$name header icon (dark=$dark)", want, icons.first().tintColor)
+                assertEquals("$name tile icon (dark=$dark)", want, icons.last().tintColor)
+                val hdrBg = (header(c).background as android.graphics.drawable.ColorDrawable).color
+                assertEquals("$name header tint (dark=$dark)", dev.glassworks.engine.vitro.ui.CardSurface.withAlpha(want, 0.12f), hdrBg)
+            }
+            val overridden = card("""{"type": "area", "area": "kitchen", "color": "red"}""", dark = dark, vars = mapOf("red-color" to "#123456"))
+            assertEquals("theme red-color override (dark=$dark)", 0xFF123456.toInt(), shownIcons(overridden).last().tintColor)
+            val fallback = card("""{"type": "area", "area": "kitchen", "color": "not-a-color"}""", dark = dark)
+            assertEquals("unknown color falls back to stateIconColor (dark=$dark)", theme.stateIconColor, shownIcons(fallback).last().tintColor)
         }
     }
 }

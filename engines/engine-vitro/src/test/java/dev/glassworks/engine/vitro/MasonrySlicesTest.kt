@@ -11,6 +11,8 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.clarity.ClarityHttp
+import dev.glassworks.engine.vitro.clarity.VitroClarity
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -31,7 +33,12 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.util.ReflectionHelpers
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A masonry view builds its first screen in one pass, so its first frame shows that screen whole, then adds the cards
@@ -60,6 +67,7 @@ class MasonrySlicesTest {
 
     /** The chunks waiting for the main thread ([BuildScheduler.postSlice]), oldest first. */
     private val queued = ArrayDeque<Runnable>()
+    private lateinit var harness: VitroClarity
 
     /** For each chunk posted, whether it waits for the next frame. */
     private val firstAfterFrame = ArrayList<Boolean>()
@@ -522,12 +530,86 @@ class MasonrySlicesTest {
         assertEquals("no frame known: the whole budget, as a short one", short, unknown)
     }
 
+    @Test
+    fun repeatedSlowTraversalsDoNotForceOneLayoutPerCard() {
+        val config = dashboard("heavy" to 100)
+        val expected = layoutDump(vitroView(config, sliced = false))
+        val vv = vitroView(config, sliced = true)
+        layOut(vv)
+        val remaining = vv.scheduler.building!!.steps.size
+        val sizes = ArrayList<Int>()
+        vv.scheduler.onChunk = { sizes += it.size }
+        // Each card costs 10 ms on this clock. Layout and draw alone take 60 ms, so shaving a
+        // chunk down to 8 ms buys no on-time frame and makes every card pay for a traversal.
+        var now = 100L
+        vv.scheduler.sliceClock = { now += 10; now }
+        while (vv.buildInProgress && sizes.size <= remaining) {
+            assertTrue("a build in progress has its next chunk waiting", queued.isNotEmpty())
+            vv.scheduler.frameWorkStartedAt = now - 50
+            chunk()
+            layOut(vv)
+        }
+        assertFalse(vv.buildInProgress)
+        assertEquals(remaining, sizes.sum())
+        assertEquals("an isolated slow frame keeps the short budget", 1, sizes.first())
+        assertTrue("bounded chunks: $sizes", sizes.all { it in 1..2 })
+        assertTrue("$remaining cards needed ${sizes.size} attachment passes", sizes.size <= 1 + remaining / 2)
+        assertEquals(expected, layoutDump(vv))
+    }
+
+    @Test
+    fun aCancelledChunkCannotSpendTheNewBuildsFrameBudget() {
+        val view = vitroView(dashboard("heavy" to 80, "next" to 80), sliced = true)
+        val scheduler = view.scheduler
+        val old = queued.first()
+        assertTrue(view.navigateToView("next"))
+        val next = checkNotNull(scheduler.building)
+        scheduler.sliceClock = { 100L }
+        scheduler.frameWorkStartedAt = 40L
+        // Simulate a late delivery after cancellation. The new build still gets its first slow frame.
+        old.run()
+        assertEquals(8L, scheduler.restBudget(next))
+        scheduler.frameWorkStartedAt = 40L
+        assertEquals(16L, scheduler.restBudget(next))
+    }
+
+    @Test
+    fun aFastFrameEndsTheRunOfSlowTraversals() {
+        val view = vitroView(dashboard("heavy" to 80), sliced = true)
+        val scheduler = view.scheduler
+        val build = checkNotNull(scheduler.building)
+        scheduler.sliceClock = { 100L }
+        fun budget(frameMs: Long): Long {
+            scheduler.frameWorkStartedAt = 100L - frameMs
+            return scheduler.restBudget(build)
+        }
+        assertEquals(listOf(8L, 16L, 24L, 8L), listOf(60L, 60L, 2L, 60L).map(::budget))
+    }
+
     // A chunk's cards fill their empty slots, and the next frame measures and lays out those alone: the cards already
     // in the columns keep their place and size, and nothing measures or lays them out again (on the S1 a frame had laid
     // the whole dashboard out). Their columns are the ones that grow.
     @Test
-    fun aChunkLaysOutOnlyTheCardsItPlaced() {
-        val vv = vitroView(dashboard("heavy" to 80), sliced = true)
+    fun aChunkLaysOutOnlyTheCardsItPlaced() = eachChunkLaysOutOnlyItsCards()
+
+    // With the fonts' own metrics two paragraphs are 92.8 px, so in a column of them every card from the third is drawn off
+    // the whole px the column's own layout puts it at, and moved there (#3244). Only its wrapper is: the card in it stays.
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test
+    fun aChunkLaysOutOnlyTheCardsItPlacedUnderCardsAFractionOfAPxTall() {
+        val same = JSONArray().apply { repeat(80) { put(JSONObject().put("type", "markdown").put("content", "same $it\n\nline")) } }
+        val heavy = JSONObject().put("views", JSONArray().put(JSONObject().put("path", "heavy").put("title", "HEAVY").put("cards", same))).toString()
+        eachChunkLaysOutOnlyItsCards(heavy) { row ->
+            val column = (row.getChildAt(0) as ViewGroup).let { c -> (0 until c.childCount).map(c::getChildAt).filter { !isSlot(it) } }
+            val exact = column.map { dev.glassworks.engine.vitro.ui.ExactHeight.of(it, it.measuredHeight) }
+            assertEquals("each card's height", List(column.size) { 92.8 }, exact.map { Math.round(it * 1000) / 1000.0 })
+            val gap = column[1].top - column[0].bottom
+            assertEquals("the last one's top", Math.floor(column[0].top + (column.size - 1) * (92.8 + gap) + 0.5).toInt(), column.last().top)
+        }
+    }
+
+    private fun eachChunkLaysOutOnlyItsCards(dashboard: String = dashboard("heavy" to 80), atTheEnd: (MasonryColumnsLayout) -> Unit = {}) {
+        val vv = vitroView(dashboard, sliced = true)
         val row = columns(vv)
         layOut(vv)
         chunk()
@@ -543,6 +625,7 @@ class MasonrySlicesTest {
         }
         assertFalse(vv.buildInProgress)
         assertEquals(80, attached(row).sum())
+        atTheEnd(row)
     }
 
     // A card a chunk made is in its column at once, inside the view's tree: a build dropped then (a view switch)
@@ -573,6 +656,100 @@ class MasonrySlicesTest {
             assertEquals("nothing follows the tile's entity any more", 0, store.listenerCount("light.porch"))
         } finally {
             server.stop()
+        }
+    }
+
+    @Test
+    fun clarityRestartBeforeVsyncDoesNotLeaveTwoCallbacks() {
+        val store = EntityStore()
+        val view = vitroView(dashboard("light" to 2), sliced = false, store = store)
+        val probe = VitroClarity("http://homeassistant.local", view, store, "light")
+        ShadowChoreographer.setPaused(true)
+        try {
+            ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+            // Do all three on the same turn. A queued callback can otherwise fire and clear its flag
+            // while the worker is getting to clock sync, even if stopTicks forgot to cancel it.
+            ReflectionHelpers.callInstanceMethod<Unit>(probe, "startTicks")
+            ReflectionHelpers.callInstanceMethod<Unit>(probe, "stopTicks")
+            assertFalse(ReflectionHelpers.getField<Boolean>(probe, "frameCallbackPosted"))
+            ReflectionHelpers.callInstanceMethod<Unit>(probe, "startTicks")
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+            val frames = ReflectionHelpers.getField<List<Double>>(probe, "frames")
+            assertTrue("sampling resumed", frames.isNotEmpty())
+            assertEquals("one sample per vsync", frames.distinct().size, frames.size)
+        } finally {
+            ShadowChoreographer.setPaused(false)
+            probe.stop()
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    @Test
+    fun clarityStopsSamplingFramesWhileWaitingForTheNextMeasurement() {
+        val store = EntityStore()
+        val waiting = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val updating = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val lines = CopyOnWriteArrayList<String>()
+        val config = """{"VIEWS":["start","light","heavy"],"HEAD_CARDS":1,"PROTOCOL":1,"CLARITY":1,
+            "HEAD_ENTITIES":{},"LIVE":{"updatesPerS":5,"flipEveryMs":1000},
+            "DIALOG":{"entities":[],"beforeMs":100},"PHASES":{"freeWindowMs":16,"stillAfterUsableMs":0,"scrollRoomScreens":1}}"""
+        val command = """{"nonce":"open","view":"heavy","swipes":0,"dialogs":0}"""
+        val http = ClarityHttp { url, _ ->
+            when {
+                url.endsWith("/config.json") -> 200 to config
+                "/next?" in url -> 200 to command
+                url.endsWith("/time") -> {
+                    waiting.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    204 to null
+                }
+                "/live?" in url -> {
+                    updating.countDown()
+                    finish.await(10, TimeUnit.SECONDS)
+                    200 to """{"gen":1}"""
+                }
+                else -> 204 to null
+            }
+        }
+        ShadowChoreographer.setPaused(true)
+        try {
+            ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+            val view = vitroView(dashboard("light" to 2, "heavy" to 80), sliced = true, store = store) { v ->
+                harness = VitroClarity("http://homeassistant.local", v, store, "light", transport = http, log = { lines += it })
+                v.attachClarity(harness)
+            }
+            harness.start()
+            // The clock sync waits for the fake after the open's blocking span, before the update window.
+            // Keep the next chunk queued, so the view is still building with a stable first screen.
+            fun advanceTo(stage: CountDownLatch) {
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+                while (!stage.await(2, TimeUnit.MILLISECONDS) && System.nanoTime() < deadline && harness.workerAlive) {
+                    ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+                }
+                assertEquals(lines.toString(), 0L, stage.count)
+            }
+            advanceTo(waiting)
+            assertTrue(view.buildInProgress)
+            val frames = ReflectionHelpers.getField<List<Double>>(harness, "frames")
+            assertTrue("the open was sampled", frames.size >= 2)
+            assertFalse("no callback pending during clock sync", ReflectionHelpers.getField<Boolean>(harness, "frameCallbackPosted"))
+            val atRest = frames.size
+            repeat(60) { ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS) }
+            assertEquals("no frame samples between measurements", 0, frames.size - atRest)
+
+            release.countDown()
+            advanceTo(updating)
+            val resumed = frames.size
+            repeat(3) { ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS) }
+            assertEquals("one sample per update frame", 3, frames.size - resumed)
+        } finally {
+            ShadowChoreographer.setPaused(false)
+            if (::harness.isInitialized) harness.stop()
+            release.countDown()
+            finish.countDown()
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
         }
     }
 
@@ -732,5 +909,29 @@ class MasonrySlicesTest {
         }
         frame()
         assertEquals("back where it was", 1200, rebuilt.scrollY)
+    }
+
+    @Test
+    fun negativeCardMarginsCollapseInMasonryColumn() {
+        fun gapFor(marginCss: String): Int {
+            val catalog = dev.glassworks.engine.vitro.theme.ThemeCatalog(
+                defaultTheme = "neg",
+                themes = mapOf(
+                    "neg" to dev.glassworks.engine.vitro.theme.ThemeCatalog.ThemeDefinition(
+                        base = mapOf("masonry-view-card-margin" to marginCss),
+                    ),
+                ),
+            )
+            val vv = vitroView(dashboard("home" to 2), sliced = false) { it.setThemes(catalog) }
+            ShadowLooper.idleMainLooper()
+            val col = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.CardColumn>().first { it.childCount >= 2 }
+            val first = col.getChildAt(0)
+            val second = col.getChildAt(1)
+            return second.top - first.bottom
+        }
+        // CSS 2.2 §8.3.1: bottom 4px + top -8px -> -4px overlap (not +4px gap).
+        assertEquals(-4, gapFor("-8px 0 4px"))
+        // Both negative: bottom -4px, top -8px -> min(-4, -8) = -8px overlap.
+        assertEquals(-8, gapFor("-8px 0 -4px"))
     }
 }

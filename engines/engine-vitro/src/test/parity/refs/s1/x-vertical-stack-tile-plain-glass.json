@@ -2,8 +2,9 @@
  "case": "x-vertical-stack-tile-plain-glass",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8b0bc0bbb65e728549252e03c0963ed29c99c1aa563590451bcd52edccba07a1",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0b5c34112b9016a3a30d6ac62cce12c582507da24c323e2ce2c0b8ff0c485162",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 56,
    "y": 11.61,
-   "w": 111.66,
+   "w": 111.67,
    "h": 17,
    "size": 14,
    "weight": 500,
@@ -64,7 +65,7 @@
    "text": "Patio Heater",
    "x": 56,
    "y": 75.61,
-   "w": 83.55,
+   "w": 83.56,
    "h": 17,
    "size": 14,
    "weight": 500,
@@ -211,5 +212,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

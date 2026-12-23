@@ -79,8 +79,8 @@ class NotificationsDefinitionTest {
         val t = texts(d.settings().single().items)
         assertEquals("2 on the panel · 1 held · last one 2 min ago", t.first())
         assertTrue("Notifications on the panel: 2 · open the list" in t)
-        assertTrue("Send a test notification: Sends a sample notification with a chime and one button" in t)
-        assertTrue("Do not disturb: Off" in t)
+        assertTrue(t.any { it.startsWith("Send a test notification") })
+        assertEquals("once, as the switch", 1, t.count { it.startsWith("Do not disturb") })
         assertTrue("Button taps: event esphome.notification_action" in t)
     }
 

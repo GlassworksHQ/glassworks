@@ -2,8 +2,9 @@
  "case": "s-glance-title-living-room",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "bb0cfe89000b75ef3affd50ca1842199357cbc0d895acdc12c9d8dc2c39096d8",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "094e7924b790118af4998a5ee0e0b1cb6ce6de86d7ec83d33d8203e7c5b901cd",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -224,5 +225,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

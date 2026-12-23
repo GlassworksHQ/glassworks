@@ -25,6 +25,7 @@ peer, and reads nothing from the device.
 import asyncio
 import fractions
 import hashlib
+import math
 import os
 import re
 import socket
@@ -126,11 +127,14 @@ def _install_pion_liveness():
 TRANSPORTS = ("adb", "lan-turn", "lan-udp")
 
 
-def client_config(turn_port, transport="adb", addr=None):
+def client_config(turn_port, transport="adb", addr=None, channel=None):
     """camera/webrtc/get_client_config's result. HA sends only iceServers (webrtc-models'
     RTCConfiguration); the relay-only policy is the fake's one addition, so a browser on the same
     network as this computer can't pair its own address and skip the relay. `lan-udp` gives no
-    servers, as HA would on a LAN (it adds public STUN servers, which a LAN doesn't need)."""
+    servers, as HA would on a LAN (it adds public STUN servers, which a LAN doesn't need). `channel`:
+    the data channel HA names for some cameras (Nest's)."""
+    if channel:
+        return dict(client_config(turn_port, transport, addr), dataChannel=channel)
     if transport == "lan-udp":
         return {"configuration": {"iceServers": []}}
     host = addr if transport == "lan-turn" else "localhost"
@@ -166,6 +170,44 @@ def _track_class():
             self.n += 1
             return p
     return Camera
+
+
+def check_nest_offer(sdp):
+    """What Google's Nest cameras ask of an offer, and their words when it isn't so (#3910)."""
+    if re.findall(r"^m=(\w+)", sdp, re.M) != ["audio", "video", "application"]:
+        raise RuntimeError("Invalid offer SDP: Offer must contain each of audio, video and application m lines in that order.")
+
+
+def _tone_class():
+    from aiortc import MediaStreamTrack
+
+    class Tone(MediaStreamTrack):
+        """A doorbell's sound: a steady 440 Hz tone, 20 ms at a time."""
+        kind = "audio"
+        RATE, SAMPLES = 48000, 960
+
+        def __init__(self, on_sound=None):
+            super().__init__()
+            self.n, self.t0, self.on_sound = 0, None, on_sound
+            # 440 Hz fits a whole number of times in 100 ms: five frames that repeat.
+            wave = struct.pack("<4800h", *(round(12000 * math.sin(2 * math.pi * 440 * i / self.RATE)) for i in range(4800)))
+            self.parts = [wave[i:i + 2 * self.SAMPLES] for i in range(0, len(wave), 2 * self.SAMPLES)]
+
+        async def recv(self):
+            import av
+            if self.t0 is None:
+                self.t0 = time.monotonic()
+            wait = self.t0 + self.n * self.SAMPLES / self.RATE - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            f = av.AudioFrame(format="s16", layout="mono", samples=self.SAMPLES)
+            f.planes[0].update(self.parts[self.n % len(self.parts)])
+            f.sample_rate, f.pts, f.time_base = self.RATE, self.n * self.SAMPLES, fractions.Fraction(1, self.RATE)
+            self.n += 1
+            if self.on_sound:
+                self.on_sound(self.n)
+            return f
+    return Tone
 
 
 # ---- TURN (RFC 5766) over TCP: what a browser needs for one relayed UDP allocation per connection
@@ -368,6 +410,9 @@ class WebRTC:
             raise ValueError(f"transport {transport!r} isn't one of {', '.join(TRANSPORTS)}")
         self.transport = transport
         self.sessions, self.aus = {}, {}
+        # Cameras that take an offer as a Nest doorbell does (check_nest_offer) and send a sound.
+        self.doorbells = set()
+        self.with_sound = set()         # cameras that send their sound to whoever asks for it
         # The peer's only candidate is the media address: aioice's own list would add every
         # interface (and leaves loopback out).
         self.addr = media_address()
@@ -487,6 +532,9 @@ class WebRTC:
         s = self.sessions[sid] = {"ready": asyncio.Event(), "pc": None, "entity_id": entity_id}
         try:
             aus = await self._access_units(profile)
+            doorbell = entity_id in self.doorbells
+            if doorbell:
+                check_nest_offer(sdp)
             if not any("H264" in line for line in sdp.splitlines() if line.startswith("a=rtpmap")):
                 raise RuntimeError("the offer has no H.264 video")
             first = {}
@@ -504,6 +552,8 @@ class WebRTC:
             pc.addTransceiver(_track_class()(aus, self.fps, on_frame), direction="sendonly")
             pc.getTransceivers()[0].setCodecPreferences(
                 [c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType == "video/H264"])
+            if doorbell or (entity_id in self.with_sound and re.search(r"^m=audio", sdp, re.M)):
+                pc.addTransceiver(_tone_class()(lambda n: s.update(sound=n)), direction="sendonly")
             await pc.setRemoteDescription(RTCSessionDescription(sdp=sdp, type="offer"))
 
             @pc.on("iceconnectionstatechange")

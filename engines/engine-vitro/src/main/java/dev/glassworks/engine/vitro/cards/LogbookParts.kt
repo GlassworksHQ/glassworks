@@ -16,15 +16,16 @@ import android.widget.ImageView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 
 /**
  * The users `ha-logbook` names a row's cause from (`_updateUsers`, ha-logbook.ts 530-560, frontend 20261125.1): every
@@ -92,7 +93,8 @@ internal class LogbookUsersFeed(private val ctx: VitroCardContext, private val o
             personWatches += ctx.store.subscribe(id) { _ ->
                 ctx.main.post { if (gen == generation && refresh()) onChange() }
             }
-            if (ctx.store[id] == null) ctx.watchEntity(id)
+            // Asked for even with a state: a dialog may have brought it, and takes it along when it closes.
+            ctx.watchEntity(id)
         }
     }
 }
@@ -112,8 +114,14 @@ internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users:
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
     }
-    val radius = USER_BADGE_RADIUS * ctx.dp
     val picture = c.userId?.let { HaLogbook.userPicture(it, users) { id -> ctx.store[id] } }
+    return logbookUserBadge(ctx, c.name, picture, 9f)
+}
+
+/** ha-user-badge: the cause chip and Activity's filter use different inherited font sizes. */
+internal fun logbookUserBadge(ctx: VitroCardContext, name: String, picture: String?, fontSize: Float): View {
+    val theme = ctx.theme
+    val radius = USER_BADGE_RADIUS * ctx.dp
     if (picture != null) {
         val image = ImageView(ctx.context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -124,20 +132,20 @@ internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users:
         ctx.loadImage(picture, image) { bmp -> if (bmp != null) image.setImageBitmap(bmp) }
         return image
     }
-    val initials = HaLogbook.initials(c.name)
+    val initials = HaLogbook.initials(name)
     return TextView(ctx.context).apply {
         text = initials
         gravity = Gravity.CENTER
         includeFontPadding = false
         maxLines = 1
         // .initials (9 px at the cause's size; `.long`, three letters, `--ha-font-size-s`).
-        val size = if (initials.length > 2) 12f else 9f
+        val size = if (initials.length > 2) 12f else fontSize
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * theme.fontScale)
         cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
-        setTextColor(ThemeResolver.parseColor(theme.vars["text-light-primary-color"]) ?: TEXT_LIGHT_PRIMARY)
+        setTextColor(theme.color("text-light-primary-color"))
         background = GradientDrawable().apply {
             cornerRadius = radius
-            setColor(ThemeResolver.parseColor(theme.vars["light-primary-color"]) ?: LIGHT_PRIMARY)
+            setColor(theme.color("light-primary-color"))
         }
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -145,8 +153,9 @@ internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users:
 
 /** `--ha-picture-border-radius` (`--ha-border-radius-lg`). */
 private const val USER_BADGE_RADIUS = 12f
-private const val LIGHT_PRIMARY = 0xFFB3E5FC.toInt()
-private const val TEXT_LIGHT_PRIMARY = 0xFF212121.toInt()
+
+/** GeckoView's app units to a CSS px, at any density. */
+internal const val AU_PER_CSS = 60
 
 /**
  * An inline `ha-logbook-entry`'s body (`layout-inline`, ha-logbook-entry.ts 382-760): `.content` (`flex: 1;
@@ -252,7 +261,7 @@ internal class LogbookInlineLine(
         // `.content` is centered in `.body`'s content box: above its border.
         val h = b - t - borderPx
         val w = r - l
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         fun place(v: View, x: Int) {
             val left = if (rtl) w - x - v.measuredWidth else x
             val top = (h - v.measuredHeight) / 2
@@ -295,63 +304,163 @@ internal class LogbookValueText(context: Context) : TextView(context) {
  */
 internal class LogbookDate(context: Context, private val linePx: Float) : TextView(context), FractionalHeight {
     override fun fractionalHeight(): Float = compoundPaddingTop + compoundPaddingBottom + lineCount * linePx
+
+    /**
+     * A one-line header's baseline where GeckoView draws it: under its padding (`.date`'s 8 px margin and 8 px padding,
+     * whole CSS px) from its exact top, its line's leading split in app units, on the nearest device px. Its whole-px
+     * line put it a px low when the header starts 0.4 px over its px: the wide Activity panel's second day, whose item
+     * lit-virtualizer stacks at 273.6 px (HA 489, Vitro 490 at 1.5 in the device run's GeckoView dump, #3039).
+     */
+    override fun placeAt(exactTop: Float, top: Int) {
+        val dp = resources.displayMetrics.density
+        val padAu = Math.round(paddingTop / dp) * AU_PER_CSS
+        baselineAt(GeckoSnap.snap(GeckoSnap.au(exactTop, dp) + padAu + GeckoSnap.baselineInLine(paint, GeckoSnap.au(linePx, dp), dp), dp))
+    }
 }
 
 /**
- * The logbook's rows and day headers, one under another as HA's flex column stacks them ([FractionalColumn]): a
- * three-line value is 101.8 device px with its border, and rows of 102 or 100.8 each added a pixel when they were whole,
- * so three rows put the next day's header 3 px low. Its [originOffset] is the card's title lines' remainder: the header
- * is whole px of lines (43 for a 43.2 px title line), where Gecko's stack of them is not, so a card with a two-line title
- * starts its list 0.4 px lower than the px it sits on (`s-logbook-title-living-room`). A listed row's height is fixed.
+ * One `ha-logbook-entry`'s row takes its unrounded height from [LogbookInlineLine] or [LogbookListLines].
+ * A flex row: the glyph on the right in a right-to-left page ([MirrorLinearLayout], #3104).
  */
-internal class LogbookList(context: Context) : FractionalColumn(context) {
-    override fun exact(c: View): (() -> Float)? = if (c is LogbookRow && c.line == null) null else super.exact(c)
-}
-
-/** One `ha-logbook-entry`'s row: its height is its inline line's ([LogbookInlineLine]), unrounded; a listed row's is fixed. */
-internal class LogbookRow(context: Context) : android.widget.LinearLayout(context), FractionalHeight {
+internal class LogbookRow(context: Context, private val fontScale: Float) : MirrorLinearLayout(context), FractionalHeight {
     var line: FractionalHeight? = null
-    override fun fractionalHeight(): Float = line?.fractionalHeight() ?: measuredHeight.toFloat()
-    override fun placeAt(exactTop: Float, top: Int) { line?.placeAt(exactTop, top) }
-}
 
-/**
- * A list row's first line (`.primary`, a flex row 8 px apart, baselines aligned): the [subject] takes what [value]
- * leaves (`flex: 1 1 auto`, cut short), and the value its own width, at most 60 % (`flex: 0 0 auto; max-width: 60%`).
- */
-internal class LogbookListPrimary(context: Context, private val subject: ClippedNameText, private val value: TextView, private val gap: Int) : ViewGroup(context) {
-    init {
-        addView(subject)
-        addView(value)
+    /**
+     * A one-line text the row centers as a flex column does (`.time`: `justify-content: center`), on the baseline
+     * GeckoView gives it ([GeckoSnap.centeredBaseline]: halved in app units, drawn on the nearest device px), not on
+     * Android's floored center, a device px higher at 1.5 (#2285).
+     */
+    var centered: android.widget.TextView? = null
+
+    /**
+     * The wide timeline's `.content` stack, centered in `.body` less its bottom border ([bodyBorderCss], 0 on a day's
+     * last row) with each single-line child snapped to GeckoView's baseline from the row's exact top (#3024).
+     */
+    var bodyContent: android.widget.LinearLayout? = null
+    var bodyBorderCss: Float = 0f
+
+    /** A card or narrow panel list row: its own layout, its lines placed from its exact top (#3038, #3122, #3779). */
+    var listLines: LogbookListLines? = null
+
+    // Reused across layout passes to collect visible TextView children and their line counts once.
+    private val contentTexts = ArrayList<android.widget.TextView>(3)
+    private var contentLines = IntArray(3)
+
+    /**
+     * How far below its whole px the row's exact top lies, px: where its column stacked it ([placeAt], a list item at a
+     * fraction under a 57.6 px day header), 0 until then. GeckoView snaps [centered]'s baseline from there.
+     */
+    private var topFraction = 0f
+
+    override fun fractionalHeight(): Float {
+        line?.let { return it.fractionalHeight() }
+        val lines = listLines ?: return measuredHeight.toFloat()
+        val dp = resources.displayMetrics.density
+        return lines.trackAu(dp) / GeckoSnap.perPx(dp).toFloat()
+    }
+
+    override fun placeAt(exactTop: Float, top: Int) {
+        line?.placeAt(exactTop, top)
+        val f = exactTop - top
+        if (f == topFraction) return
+        topFraction = f
+        center()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
-        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        val hasValue = value.text.isNotEmpty()
-        val limit = w * 0.6f
-        val valueW = if (hasValue) {
-            value.measure(MeasureSpec.makeMeasureSpec(limit.roundToInt(), MeasureSpec.AT_MOST), unspecified)
-            value.measuredWidth
-        } else 0
-        // Keep the fractional flex allocation when the value reaches its 60% limit.
-        val used = if (hasValue && valueW == limit.roundToInt()) limit else valueW.toFloat()
-        val subjectPx = (w - used - if (hasValue) gap else 0).coerceAtLeast(0f)
-        subject.fitName(subjectPx / resources.displayMetrics.density)
-        val subjectW = subjectPx.roundToInt()
-        subject.measure(MeasureSpec.makeMeasureSpec(subjectW, MeasureSpec.EXACTLY), unspecified)
-        if (!hasValue) value.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), unspecified)
-        setMeasuredDimension(w, maxOf(subject.measuredHeight, value.measuredHeight))
+        val lines = listLines ?: return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val height = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else -1
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        setMeasuredDimension(width, lines.measure(this, width, height))
+    }
+
+    /** A text in it changed, or its font: the list row measures them again. */
+    override fun requestLayout() {
+        // View's own constructor asks for one too, before there's a list row.
+        listLines?.stale()
+        super.requestLayout()
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        // `align-items: baseline`: both on the first line's baseline.
-        val base = maxOf(subject.baseline, value.baseline)
-        val sTop = base - subject.baseline
-        subject.layout(0, sTop, subject.measuredWidth, sTop + subject.measuredHeight)
-        val vTop = base - value.baseline
-        value.layout(r - l - value.measuredWidth, vTop, r - l, vTop + value.measuredHeight)
+        val lines = listLines
+        if (lines == null) super.onLayout(changed, l, t, r, b) else lines.layout(this)
+        center()
     }
+
+    /** The timeline's primary line is 14 CSS px, its time, context and cause 12 px, all on 1.6 lines. */
+    private fun timelineLineAu(text: TextView, dp: Float): Int {
+        val css = if (text is LogbookValueText) 14f else 12f
+        return GeckoSnap.au(1.6f * css * dp * fontScale, dp)
+    }
+
+    /** [centered], [listLines] and [bodyContent]'s single-line texts on Gecko's baselines from the row's exact top. */
+    private fun center() {
+        val dp = resources.displayMetrics.density
+        val topAu = GeckoSnap.au(topFraction, dp)
+        listLines?.place(this, topAu, dp)
+        centered?.let { text ->
+            val paint = text.paint
+            text.baselineAt(GeckoSnap.centeredBaseline(topAu, GeckoSnap.au(height.toFloat(), dp), timelineLineAu(text, dp), paint, dp))
+        }
+        val content = bodyContent ?: return
+        val borderAu = Math.round(bodyBorderCss * AU_PER_CSS)
+        val padAu = 8 * AU_PER_CSS
+        val gapAu = 2 * AU_PER_CSS
+        var contentAu = 2 * padAu
+        contentTexts.clear()
+        if (contentLines.size < content.childCount) contentLines = IntArray(content.childCount)
+        for (i in 0 until content.childCount) {
+            val child = content.getChildAt(i)
+            if (child.visibility == GONE || child !is android.widget.TextView) continue
+            val lines = child.layout?.lineCount ?: return
+            val idx = contentTexts.size
+            contentTexts += child
+            contentLines[idx] = lines
+            if (idx > 0) contentAu += gapAu
+            contentAu += lines * timelineLineAu(child, dp)
+        }
+        // HA's layout-timeline row is minmax(72px, auto); the 36 px glyph and 19.2 px time are shorter unless scaled.
+        val boxAu = maxOf(72 * AU_PER_CSS, contentAu + borderAu)
+        val contentTopAu = topAu + maxOf(0, (boxAu - borderAu - contentAu) / 2)
+        val contentTop = GeckoSnap.topIn(content, this)
+        var yAu = contentTopAu + padAu
+        for (idx in contentTexts.indices) {
+            val child = contentTexts[idx]
+            val lines = contentLines[idx]
+            if (idx > 0) yAu += gapAu
+            val lineAu = timelineLineAu(child, dp)
+            if (lines == 1) {
+                child.baselineAt(GeckoSnap.snap(yAu + GeckoSnap.baselineInLine(child.paint, lineAu, dp), dp) - contentTop)
+            }
+            yAu += lines * lineAu
+        }
+    }
+}
+
+/**
+ * One item of the Activity panel's list: a day's header, when the item starts the day, over its row. HA's
+ * lit-virtualizer puts each item at the sum of the measured heights above it, unrounded, and GeckoView snaps what's in
+ * it from there. A ListView puts it at whole px, so each 57.6 px header put the items under it 0.4 px lower, and the
+ * second day's a whole px low (logbook-panel-light, wide). [fraction] is how far below that whole px the item's exact
+ * top lies; the list carries it down from the item above ([nextFraction]), and the column stacks from it (#2285).
+ */
+internal class LogbookItem(context: Context) : FractionalColumn(context) {
+    /** The adapter position this item shows, so the list can tell it's the one above another. */
+    var position = -1
+
+    /** How far below its whole px the item's exact top lies, px (-0.5 to 0.5). Set before the list measures it. */
+    var fraction = 0f
+        set(v) {
+            if (field == v) return
+            field = v
+            settleOrigin()
+            forceLayout()
+        }
+
+    init { originOffset = { fraction } }
+
+    /** Where the next item's exact top lies past its whole px, once this one is measured. */
+    val nextFraction: Float get() = fraction + exactHeight - measuredHeight
 }
 
 /** `.arrow`: its text in [color], [padPx] either side (`padding: 0 2px`). */
@@ -414,7 +523,7 @@ internal class LogbookGlyphNode(
         if (!unavailable) return
         // `.node-badge`: 9 px, 1 px out of the glyph's top end corner, in a 1.5 px ring of the card's color.
         val r = 18f * dp
-        val bx = if (layoutDirection == LAYOUT_DIRECTION_RTL) width / 2f - r - dp + 4.5f * dp else width / 2f + r + dp - 4.5f * dp
+        val bx = if (pageRtl(this)) width / 2f - r - dp + 4.5f * dp else width / 2f + r + dp - 4.5f * dp
         val by = height / 2f - r - dp + 4.5f * dp
         paint.style = android.graphics.Paint.Style.FILL
         paint.color = base

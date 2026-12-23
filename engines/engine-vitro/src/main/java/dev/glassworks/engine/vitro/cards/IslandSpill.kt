@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.paintsPastEdges
 
 /**
  * What a card that runs past its edges paints onto an island, handed to the island's page to paint under its card.
@@ -622,7 +623,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
                 if (walk(c as ViewGroup, ancestors, spills, out)) return true
                 continue
             }
-            if (c is CardSurface && (spills || c.contentSpills)) {
+            if (c is CardSurface && (spills || c.paintsPastEdges)) {
                 if (!hasSurface(c)) out += c
                 continue
             }

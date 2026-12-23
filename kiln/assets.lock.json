@@ -72,6 +72,13 @@
       "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-120/tools/root/overlays/hotspot-name (built with frames/sonoff-nspanel-pro-120/tools/root/overlays/build.sh)"
     },
     {
+      "name": "ns-serial-bridge",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/nspanel-serial-bridge/v1.0.0/glassworks_serial_bridge-aarch64",
+      "sha256": "b658ad451db4206eb6cf74aab90f9be87a140ebcc6cb3b0777b3bd6b1a179f07",
+      "license": "MIT",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-120/tools/serial-bridge (static musl aarch64, built with frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64)"
+    },
+    {
       "name": "mirror11-rro-hotspot-name",
       "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/mirror11-overlays/v1.0.0/hotspot-name.apk",
       "sha256": "572c88c5d543b479154ac4e0bdbe6348118021f2046b19026819cd182f69eac5",
@@ -91,6 +98,62 @@
       "sha256": "a6224924010bd4f169d2317064ccd0c307b9560bc7d8f500551d179d4f94918a",
       "license": "Apache-2.0",
       "source": "https://github.com/rkkr/simple-keyboard"
+    },
+    {
+      "name": "ns-radio-tool",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/nspanel-radio/v1.2.0/radio-tool",
+      "sha256": "242efb0381e2dc32dc1245315950a3a8ff23e1f4ebed9d07ff689ca769620c1c",
+      "license": "MIT AND (Apache-2.0 WITH LLVM-exception)",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-120/tools/radio (built with frames/sonoff-nspanel-pro-120/tools/radio/build.sh)"
+    },
+    {
+      "name": "ns-otbr-agent",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/nspanel-radio/v1.1.0/otbr-agent",
+      "sha256": "636b2b953a619e6b7c3a073005a5b826a1b832acbb13313fb5386ad608f1471a",
+      "license": "BSD-3-Clause AND MIT AND Apache-2.0 AND (Apache-2.0 WITH LLVM-exception)",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-120/tools/radio (built with frames/sonoff-nspanel-pro-120/tools/radio/build.sh)"
+    },
+    {
+      "name": "ns-ot-ctl",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/nspanel-radio/v1.1.0/ot-ctl",
+      "sha256": "f6b7e93848d6571e9310cae277aa9cbd45ed5ee8765b05a549669e5c3967b66e",
+      "license": "BSD-3-Clause AND MIT AND Apache-2.0 AND (Apache-2.0 WITH LLVM-exception)",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-120/tools/radio (built with frames/sonoff-nspanel-pro-120/tools/radio/build.sh)"
+    },
+    {
+      "name": "ns-rcp",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/nspanel-radio/v1.1.0/rcp.gbl",
+      "sha256": "366863af322badb52d5735638491d940aa07b6859eaba57031cadbe561cf94fe",
+      "license": "LicenseRef-Silabs-MSLA AND Zlib AND BSD-3-Clause",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-120/tools/radio (built with frames/sonoff-nspanel-pro-120/tools/radio/build.sh)"
+    },
+    {
+      "name": "ns-router",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/nspanel-radio/v1.1.0/router.gbl",
+      "sha256": "5e7d1c8f614517c4a8031e623205e754cca6054383f99e2bf29891364542ce77",
+      "license": "LicenseRef-Silabs-MSLA AND Zlib AND BSD-3-Clause",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-120/tools/radio (built with frames/sonoff-nspanel-pro-120/tools/radio/build.sh)"
+    },
+    {
+      "name": "gen2-ncp",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/nspanel-gen2-radio/v1.0.0/ncp.gbl",
+      "sha256": "5d85b7f6f353936466dcb593537b562a0eb7da0b7d1a44e7cdaab13420830500",
+      "license": "LicenseRef-Silabs-MSLA AND Zlib AND BSD-3-Clause",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-gen2/tools/radio (built with frames/sonoff-nspanel-pro-gen2/tools/radio/build.sh)"
+    },
+    {
+      "name": "gen2-rcp",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/nspanel-gen2-radio/v1.0.0/rcp.gbl",
+      "sha256": "b51cda4873478a0b7dc647fd2211fed08601822138cbaa951e399fde7e57e58f",
+      "license": "LicenseRef-Silabs-MSLA AND Zlib AND BSD-3-Clause",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-gen2/tools/radio (built with frames/sonoff-nspanel-pro-gen2/tools/radio/build.sh)"
+    },
+    {
+      "name": "gen2-router",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/nspanel-gen2-radio/v1.0.0/router.gbl",
+      "sha256": "1e06a750c82b2baa18f08e762a3025a5349d1a8f261fec29dfb97d167b3ec072",
+      "license": "LicenseRef-Silabs-MSLA AND Zlib AND BSD-3-Clause",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-gen2/tools/radio (built with frames/sonoff-nspanel-pro-gen2/tools/radio/build.sh)"
     }
   ]
 }

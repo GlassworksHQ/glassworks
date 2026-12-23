@@ -1,0 +1,36 @@
+{
+ "title": "Bubble Card slider button: white (#3363)",
+ "frames": [
+  "s1"
+ ],
+ "dark": true,
+ "expect": {
+  "light.bedroom": "on"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "slider",
+  "entity": "light.bedroom",
+  "light_slider_type": "white_temp"
+ },
+ "fixture": {
+  "states": {
+   "light.bedroom": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Bedroom",
+     "brightness": 200,
+     "color_mode": "color_temp",
+     "color_temp_kelvin": 3400,
+     "min_color_temp_kelvin": 2202,
+     "max_color_temp_kelvin": 6535,
+     "supported_color_modes": [
+      "color_temp"
+     ]
+    }
+   }
+  }
+ }
+}

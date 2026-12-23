@@ -1,0 +1,81 @@
+package dev.glassworks.relays
+
+import dev.glassworks.net.HttpClient
+import java.io.IOException
+import javax.net.ssl.SSLException
+
+/**
+ * Whether Home Assistant has been out of reach long enough to say so: at least [FAILURES] checks in a row failed, over
+ * at least [GRACE_MS], or one did after the dashboard itself failed to load ([pageFailed]). One answer clears it. Pure;
+ * one thread.
+ *
+ * It asks Home Assistant itself rather than reading the ESPHome connection or the page: a dashboard stays on screen
+ * after its connection drops, a panel may not be added to ESPHome at all, and a server that lost power leaves a dead
+ * connection open for minutes.
+ */
+class HomeAssistantReach(private val clock: () -> Long) {
+    private var failures = 0
+    private var failedAt = 0L
+    private var checkedAt: Long? = null
+    private var pageFailed = false
+
+    val unreachable: Boolean get() = gone || (pageFailed && failures > 0)
+
+    /** The checks alone say so, whatever the dashboard did: for what acts in Home Assistant's place, and mustn't on one missed answer. */
+    val gone: Boolean get() = failures >= FAILURES && clock() - failedAt >= GRACE_MS
+
+    /** Time for another check: often while it fails, seldom while it answers, and seldomer with the screen off. */
+    fun due(screenOn: Boolean): Boolean {
+        val last = checkedAt ?: return true
+        val every = when {
+            !screenOn -> ASLEEP_MS
+            failures > 0 -> FAILING_MS
+            else -> ANSWERING_MS
+        }
+        return clock() - last >= every
+    }
+
+    fun checked(answered: Boolean) {
+        val now = clock()
+        checkedAt = now
+        if (answered) { failures = 0; pageFailed = false; return }
+        if (failures++ == 0) failedAt = now
+    }
+
+    /** The dashboard didn't load: check now, and one failed check is enough. */
+    fun pageFailed() {
+        pageFailed = true
+        checkedAt = null
+    }
+
+    /** The dashboard loaded after all: back to the full grace. */
+    fun pageLoaded() { pageFailed = false }
+
+    /** Another Home Assistant, or none to ask: start over. */
+    fun reset() {
+        failures = 0
+        checkedAt = null
+        pageFailed = false
+    }
+
+    companion object {
+        const val FAILURES = 2
+        const val GRACE_MS = 10_000L
+        const val ANSWERING_MS = 10_000L
+        const val FAILING_MS = 2_000L
+        const val ASLEEP_MS = 60_000L
+        private const val TIMEOUT_MS = 4_000
+
+        /**
+         * Home Assistant at [base] answers. Asks for its web manifest, which needs no sign-in. A 5xx is a proxy whose
+         * Home Assistant is down. A certificate this client refuses still means something answered. Blocking.
+         */
+        fun answers(base: String, http: HttpClient = HttpClient(connectTimeoutMs = TIMEOUT_MS, readTimeoutMs = TIMEOUT_MS)): Boolean = try {
+            http.request("GET", base.trimEnd('/') + "/manifest.json", bodyIf = { false }).status < 500
+        } catch (e: SSLException) {
+            true
+        } catch (e: IOException) {
+            false
+        }
+    }
+}

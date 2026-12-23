@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.view.View
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -19,6 +20,9 @@ import org.json.JSONObject
  * default code, as Mushroom's `_onTap` does.
  */
 class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
+    /** `shouldPulse`: the shape fades out and back; made with the first state that has it pulse. */
+    internal var pulse: MushroomPulse? = null
+        private set
     private val states = stringList(config.raw, "states").filter { it in BUTTON_ICONS }
     private val row = if (states.isNotEmpty()) controlRow() else null
     // Mushroom's buttons: one icon each (its `_n` map), no label.
@@ -48,10 +52,13 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
         val disarm = mode == "disarmed"
         val needsCode = if (disarm) s.attributes["code_format"] != null else s.attributes["code_arm_required"] == true
         if (!needsCode) return send(null)
+        val home = HaConfirmDialog.home
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
             val defaultCode = (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("alarm_control_panel")
                 ?.opt("default_code")?.takeIf { ok && it != JSONObject.NULL && it.toString().isNotEmpty() }
             ctx.main.post {
+                // Another Home Assistant or sign-in since: the press was for the last one's alarm (#3934).
+                if (home != HaConfirmDialog.home) return@post
                 if (defaultCode != null) send(null)
                 else HaCodeDialog.ask(
                     ctx,
@@ -64,16 +71,11 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
 
     override fun render(s: EntityState?) {
         val state = s?.state.orEmpty()
-        // Mushroom's alarm colors, by the state's first word: disarmed --rgb-info, armed --rgb-success, triggered
-        // --rgb-danger, unavailable --rgb-warning, the rest grey. The icon is HA's for the state.
-        val color = when (state.substringBefore('_')) {
-            "disarmed" -> INFO_BLUE
-            "armed" -> SUCCESS_GREEN
-            "triggered" -> DANGER_RED
-            "unavailable" -> WARNING_ORANGE
-            else -> GREY
-        }
-        setShape(MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:shield", color, s != null)
+        // Mushroom's color for the state ([mushroomAlarmColor]). The icon is HA's for it.
+        setShape(MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:shield", mushroomAlarmColor(ctx, state), s != null)
+        val pulses = mushroomAlarmPulses(state)
+        if (pulses && pulse == null) pulse = MushroomPulse(shape)
+        pulse?.on = pulses
         setSecondary(s?.formattedState() ?: "…")
         val disarmed = state == "disarmed"
         armButtons.values.forEach { it.visibility = if (disarmed) VISIBLE else GONE }
@@ -81,6 +83,21 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
         // `.disabled=${!isAvailable}`: only an unavailable alarm's button is disabled.
         val enabled = state != "unavailable"
         (armButtons.values + listOfNotNull(disarmButton)).forEach { setMushroomButtonEnabled(it, enabled) }
+    }
+
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        pulse?.paused = paused
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        pulse?.sync()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        pulse?.sync()
     }
 
     private companion object {
@@ -91,11 +108,6 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
             "armed_vacation" to "mdi:airplane",
             "armed_custom_bypass" to "mdi:shield",
         )
-        val INFO_BLUE = 0xFF2196F3.toInt()
-        val SUCCESS_GREEN = 0xFF4CAF50.toInt()
-        val DANGER_RED = 0xFFDB4437.toInt()
-        val WARNING_ORANGE = 0xFFFFA600.toInt()
-        val GREY = 0xFF9E9E9E.toInt()
     }
 }
 

@@ -28,8 +28,8 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-beta-on-dark.svg">
-    <img alt="Status: beta" src="https://www.glassworks.dev/brand/badge-status-beta-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-stable-on-dark.svg">
+    <img alt="Status: stable" src="https://www.glassworks.dev/brand/badge-status-stable-on-light.svg" height="30">
   </picture>
   <a href="https://github.com/orgs/GlassworksHQ/projects/1">
     <picture>
@@ -45,11 +45,19 @@
   </a>
 </p>
 
-**Status: beta.** The Shelly Wall Display XL (model `SAWD-3A1XE10EU2`, codename Blake) is a **full frame** for
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/shelly-wall-display-xl">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/shelly-wall-display-xl">Install with Kiln</a> ·
+  <a href="https://www.glassworks.dev/frames">All frames</a>
+</p>
+
+**Status: stable.** The Shelly Wall Display XL (model `SAWD-3A1XE10EU2`, codename Blake) is a **full frame** for
 Glassworks on a Rockchip RK3566 panel. Its catalog profile lives in [`design/frame.json`](design/frame.json) (see
-[frames/README.md](../README.md)). Browser installation via [Kiln](https://kiln.glassworks.dev/shelly-wall-display-xl),
-one-click Undo back to stock Shelly software, the Glassworks app, root side, hardened USB ADB, and boot branding have
-all been verified end to end on a real panel.
+[frames/README.md](../README.md)) and is published at
+[glassworks.dev/frames/shelly-wall-display-xl](https://www.glassworks.dev/frames/shelly-wall-display-xl). Browser
+installation via [Kiln](https://kiln.glassworks.dev/shelly-wall-display-xl), one-click Undo back to stock Shelly
+software, the Glassworks app, background frame agent, hardened USB ADB, and boot branding have all been verified end to
+end on a real panel.
 
 ## Status
 
@@ -62,11 +70,13 @@ What works today:
   checks the partition layout and both copies of U-Boot, writes a temporary read-unlocked loader to Copy A only, backs
   up stock `boot` and `recovery` with double-read verification, patches `boot` with ARM64 Magisk and Glassworks' root
   side, flashes and verifies every byte, restores stock Copy A, and finishes provisioning over USB ADB. Undo puts the
-  backed-up stock software back the same way. **Keep your settings** removes Glassworks and brings Shelly's launcher
-  back with your Wi-Fi and settings (from there, use Factory reset in Shelly's own settings to start fresh while
-  keeping Shelly Cloud provisioning intact), while **Restore original software (recovery only)** restores stock boot
-  and U-Boot directly in Loader mode without erasing `/data` if Android won't start. Details in
-  [hardware.md](research/hardware.md).
+  backed-up stock software back the same way: Undo removes Glassworks and brings Shelly's launcher back with your Wi-Fi
+  and settings (from there, use Factory reset in Shelly's own settings to start fresh while keeping Shelly Cloud
+  provisioning intact), and offers a **Restore boot only** escape hatch on the Remove Glassworks step if Android won't
+  start. Details in [hardware.md](research/hardware.md).
+  Use a USB-C to USB-A cable and a USB port with power to spare. Many computer ports are too weak once Android turns
+  the 10.1" screen on, and the panel then keeps restarting. Connect it through a
+  powered USB hub that supplies 5 V / 3 A, or put it on its powered wall base and leave USB-C connected.
 - **Hardened USB ADB.** Stock firmware exposes unauthenticated network ADB on TCP port 5555 (`ro.adb.secure=0`).
   Glassworks closes port 5555, enforces `ro.adb.secure=1`, bakes Kiln's installer key into the boot image, and lets
   you approve or revoke USB computers in Manage → Security.
@@ -80,11 +90,10 @@ What works today:
   presence (`KEY_F5`/`KEY_F6`), bezel buttons (`KEY_F1`–`KEY_F4`), bezel LEDs (`gpio147`–`150`), latching relay
   (`relay1`), root side ([`tools/root/`](tools/root)), early Rockchip RSCE boot splash, and 1280 × 800 boot animation
   all run on real hardware.
-- **Vitro, the native dashboard renderer** (*Settings → Labs*, [Try Vitro](../../docs/vitro.md)). 🧪 Experimental · off
+- **Vitro, the native dashboard renderer** (*Settings → Home Assistant & dashboard*, [Try Vitro](../../docs/vitro.md)). Beta · off
   by default; turns itself off if the app keeps crashing right after it starts.
 
-What is still to confirm during beta: wired wall-switch polarity (`event5` open vs. closed) and long-term field testing
-across additional units.
+Still to confirm: wired wall-switch polarity (`event5` open vs. closed).
 
 Shelly's own launcher, Stargate, keeps working until it is disabled, and a Glassworks install is meant to
 leave it installed so it can be turned back on.
@@ -95,7 +104,7 @@ leave it installed so it can be turned back on.
 |---|---|
 | SoC | Rockchip RK3566 (quad-core Cortex-A55), about 2 GB RAM |
 | OS | Android 11 (64-bit and 32-bit apps) |
-| Shelly software | Tested with versions 2.5.0 through 2.8.6. We expect all current versions to work. |
+| Shelly software | Verified on Shelly 2.5.0 through 2.8.7 on a real XL (installation and Undo). |
 | Dimensions | 272.5 × 155.8 mm; 38.3 mm deep with the rear relay box |
 | Display | 10.1-inch capacitive touchscreen, 1280 × 800 |
 | Radio | Wi-Fi and Bluetooth LE (AIC8800). No Zigbee or Thread radio |
@@ -112,18 +121,18 @@ The nodes, addresses and read-from-firmware details behind every row are in
 
 | Pane | Support | Notes |
 |---|---|---|
-| Assist | Beta | Needs the microphone and speaker, which the panel has |
-| Timers | Beta | Needs the microphone and speaker, which the panel has |
-| Sendspin | Beta | Needs the speaker, which the panel has |
+| Assist | Stable | Needs the microphone and speaker, which the panel has |
+| Timers | Stable | Needs the microphone and speaker, which the panel has |
+| Sendspin | Stable | Needs the speaker, which the panel has |
 | Zigbee / Thread radio | Not supported | No Zigbee or Thread radio |
 | Time zone | Not supported | Keeps the time zone Aqara resets at every boot; the S1 only |
-| Diagnostics | Beta | System and app health sensors |
-| Bluetooth proxy | Beta | Runs on the built-in AIC8800 Bluetooth LE adapter |
-| Notifications | Beta | Rich alerts, snapshots, buttons and dashboard views |
-| Video | Alpha | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge you can pull up; off by default |
+| Diagnostics | Stable | System and app health sensors |
+| Bluetooth proxy | Stable | Runs on the built-in AIC8800 Bluetooth LE adapter |
+| Notifications | Stable | Rich alerts, snapshots, buttons and dashboard views |
+| Video | Stable | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge you can pull up; off by default |
 | Camera | Not supported | The panel has no camera |
 | Wall base | Not supported | The S1's wall base only |
-| Relay | Beta | The mains relay, wall switch input, four bezel buttons and button LEDs; on by default |
+| Relay | Stable | The mains relay, wall switch input, four bezel buttons and button LEDs; on by default |
 
 Panes without an explicit override in `frame.json` derive their support from the frame's declared hardware
 ([how it works](../README.md#the-panes-a-frame-runs)). The radar and the light sensor aren't panes: they feed the
@@ -149,10 +158,20 @@ switch in Home Assistant.
 | Button 1 LED to Button 4 LED (`button_1_led` … `button_4_led`) | Switch | Each bezel button's LED (top to bottom) |
 | Wall switch linked to relay (`wall_switch_link`) | Switch (Config) | When on *(default)*, flipping the wired wall switch toggles `relay_1` locally; turn off for detached mode |
 | Button 1 mode to Button 4 mode (`button_1_mode` … `button_4_mode`) | Select (Config) | Per-button local behavior: **Button** *(default, events only, HA drives LED)*, **Switch** *(short press toggles its LED)*, or **Relay** *(short press toggles `relay_1` and its LED mirrors the relay)* |
+| Relay name (`relay_1_name`) | Text (Config) | What the panel's own screens call the relay, up to 32 characters; off until you enable it |
 
 All entities stay registered regardless of mode so changing a button or wall switch mode never orphans automations
 in Home Assistant. The relay keeps its state over a restart of the app or the panel, and Glassworks never switches
 it on its own at boot or during updates.
+
+If Home Assistant stops answering, the relay fills the panel's screen within about 25 seconds, as one large card. Tap it
+to switch the relay. Give it a name on the relay page, or from Home Assistant with *Relay name* (off until you enable
+it): the name stays on the panel, so it shows during an outage too. The relay page in the panel's settings and on the Manage page has the same toggle at any time.
+
+While Home Assistant is away, the **top bezel button** switches the relay too, and its LED shows whether the relay is on. This
+works in Button and Switch mode, and Home Assistant doesn't get those presses. When Home Assistant is back, the button and its LED
+go back to how they were. The button keeps its own job if another button is in Relay mode, or if the wall switch isn't
+linked to the relay (a relay with smart bulbs behind it should stay on).
 
 The relay toggle (`0` on, `1` off), bezel button order (`KEY_F1` top through `KEY_F4` bottom), radar keys
 (`KEY_F5` approach, `KEY_F6` clear), and button LEDs (`gpio147`–`150`, active-high top-to-bottom) are all

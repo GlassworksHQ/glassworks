@@ -2,8 +2,9 @@
  "case": "x-census-button-card-template-name-state-states",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "356fd5cb3a1d1521abe9f2f9f24c907896ef9eb6b49302c945fb898e8055a539",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "a1f5e24dc67b1f3f36c5050e5664c556befc3ef73a62d7c0563541d892ebeb76",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -16,7 +17,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 40
+  "height": 42
  },
  "docSize": {
   "width": 960,
@@ -27,7 +28,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 24,
+   "h": 26,
    "type": "button-card"
   }
  ],
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Back door: Open",
-   "x": 198.84,
-   "y": 4,
-   "w": 102.31,
+   "x": 199,
+   "y": 5,
+   "w": 102,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -103,10 +104,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -1,21 +1,27 @@
 package dev.glassworks.voice
 
+import android.Manifest
 import android.app.Application
+import android.media.AudioRecord
+import dev.glassworks.esphome.Msg
+import dev.glassworks.esphome.ProtoMessage
+import dev.glassworks.esphome.WakeWordInfo
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import dev.glassworks.esphome.Msg
-import dev.glassworks.esphome.ProtoMessage
-import dev.glassworks.esphome.WakeWordInfo
-import java.nio.file.Files
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.TimeUnit
+import org.robolectric.shadows.ShadowAudioRecord
 
 /** Switching words: what Home Assistant hears while a new word loads, and when it can't. */
 @RunWith(RobolectricTestRunner::class)
@@ -23,7 +29,11 @@ import java.util.concurrent.TimeUnit
 class VoiceEngineSwitchTest {
     private class Always : WakeDetector {
         @Volatile var closed = false
-        override fun process(frame: ShortArray) = 1f
+        val detected = CountDownLatch(1)
+        override fun process(frame: ShortArray): Float {
+            detected.countDown()
+            return 1f
+        }
         override fun close() { closed = true }
     }
 
@@ -35,11 +45,16 @@ class VoiceEngineSwitchTest {
     private var nabuFails = false
     private lateinit var engine: VoiceEngine
 
-    private fun engine(word: String = "hey_jarvis"): VoiceEngine {
+    /** [launch]: by default frames are fed explicitly, without opening Android's recorder; a handoff needs the real one. */
+    private fun engine(
+        word: String = "hey_jarvis",
+        launch: (Microphone) -> Unit = {},
+        awaitReader: (Thread) -> Unit = { it.join(Microphone.STOP_WAIT_MS) },
+    ): VoiceEngine {
         val dir = Files.createTempDirectory("models").toFile()
-        // Feed frames explicitly without opening Android's recorder. Wake words require an unmuted engine.
+        // Wake words require an unmuted engine.
         return VoiceEngine(RuntimeEnvironment.getApplication(), VoiceConfig(modelsDir = dir, refractoryMs = 0),
-            word, onActiveWordChanged = {}, launchMicrophone = {}) { word ->
+            word, onActiveWordChanged = {}, launchMicrophone = launch, awaitMicReader = awaitReader) { word ->
             when (word.id) {
                 "hey_jarvis" -> jarvis
                 "okay_nabu" -> {
@@ -61,7 +76,92 @@ class VoiceEngineSwitchTest {
         }
     }
 
-    @After fun stop() = engine.stop()
+    @Test fun aClaimOutlastsUnmuteAndRetryAndHandsTheRecorderBack() {
+        val e = engine()
+        e.setMuted(false)
+        eventually("mic opens") { e.hasMicrophone }
+        assertTrue(e.yieldMicrophone())
+        assertTrue(!e.hasMicrophone)
+        e.setMuted(true)
+        e.setMuted(false)
+        e.retryNow()
+        e.exec.submit {}.get(5, TimeUnit.SECONDS)
+        assertTrue(!e.hasMicrophone)
+        e.resumeMicrophone()
+        eventually("mic returns") { e.hasMicrophone }
+        assertTrue(e.yieldMicrophone())
+        e.setMuted(true)
+        e.resumeMicrophone()
+        e.exec.submit {}.get(5, TimeUnit.SECONDS)
+        assertTrue(!e.hasMicrophone)
+    }
+
+    @Test fun handoffWaitsForAudioRecordReleaseAndReturnRestartsWakeDetection() = handoff(timeout = false)
+
+    @Test fun aStuckReaderRefusesTheHandoffAndWakeDetectionRecoversWhenItExits() = handoff(timeout = true)
+
+    private fun handoff(timeout: Boolean) {
+        val giveUp = CountDownLatch(1)
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val reading = CountDownLatch(1)
+        val interrupted = CountDownLatch(1)
+        val finishRead = CountDownLatch(1)
+        lateinit var original: AudioRecord
+        ShadowAudioRecord.setSourceProvider { recorder ->
+            object : ShadowAudioRecord.AudioRecordSource {
+                override fun readInShortArray(data: ShortArray, offset: Int, size: Int, blocking: Boolean): Int {
+                    if (reading.count > 0) {
+                        original = recorder
+                        reading.countDown()
+                        // Like a driver stuck in read(): an interrupt alone cannot free the device.
+                        while (finishRead.count > 0) {
+                            try { finishRead.await() } catch (_: InterruptedException) { interrupted.countDown() }
+                        }
+                    } else if (recorder === original || jarvis.detected.count == 0L) {
+                        return try { Thread.sleep(10_000); 0 } catch (_: InterruptedException) { 0 }
+                    }
+                    return size
+                }
+            }
+        }
+        // The stop's wait for the stuck reader ends when the test says, with no clock at all: a slow runner can't let it
+        // time out before the handoff is checked still waiting (#3256). The cleanup below releases it whatever happens.
+        // Without a timeout, it waits for the reader, which the test lets finish.
+        // Started last: it opens the microphone at once, and without the permission it only tries again 5 s later (#3990).
+        val e = engine(launch = Microphone::start, awaitReader = { reader -> if (timeout) giveUp.await() else reader.join(10_000) })
+        val caller = Executors.newSingleThreadExecutor()
+        try {
+            e.setMuted(false)
+            assertTrue("recording", reading.await(5, TimeUnit.SECONDS))
+            val result = caller.submit<Pair<Boolean, Int>> { e.yieldMicrophone() to original.state }
+            assertTrue("stop requested", interrupted.await(5, TimeUnit.SECONDS))
+            assertFalse(result.isDone)
+            assertEquals(AudioRecord.STATE_INITIALIZED, original.state)
+            if (timeout) {
+                giveUp.countDown()
+                assertEquals(false to AudioRecord.STATE_INITIALIZED, result.get(5, TimeUnit.SECONDS))
+                assertFalse(e.microphoneReleased)
+                finishRead.countDown()
+            } else {
+                finishRead.countDown()
+                assertEquals(true to AudioRecord.STATE_UNINITIALIZED, result.get(5, TimeUnit.SECONDS))
+                assertTrue(e.microphoneReleased)
+                assertEquals(1L, jarvis.detected.count)
+                e.resumeMicrophone()
+            }
+            assertTrue("a new recorder feeds the wake detector", jarvis.detected.await(5, TimeUnit.SECONDS))
+            assertEquals(AudioRecord.STATE_UNINITIALIZED, original.state)
+        } finally {
+            giveUp.countDown()
+            finishRead.countDown()
+            caller.shutdownNow()
+        }
+    }
+
+    @After fun stop() {
+        engine.stop()
+        ShadowAudioRecord.clearSource()
+    }
 
     @Test fun aFrameArrivingDuringMuteCannotRestartTheCancelledRun() {
         val e = engine()

@@ -2,8 +2,9 @@
  "case": "s-row-simple-entity-time_format-time",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7e3239d15e9677fe4d63fde15d5a43ff131945835fb48ce11303256205626a05",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "20654f51b60899f9f2678b1c32bf90bb376c381fabdc3859d7b59d2dd9d28457",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Restart",
    "x": 73,
    "y": 28.8,
-   "w": 46,
+   "w": 45.11,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "9:08 AM",
-   "x": 432,
+   "x": 431.2,
    "y": 28.8,
-   "w": 51,
+   "w": 51.8,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -169,5 +170,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -1,0 +1,196 @@
+{
+  "$comment": "Kiln's install for this frame, as data. Format: docs/design/kiln/frames-as-data.md. Over the RockUSB Loader (transport rockusb) on the shared wizard, with this frame's recipe (installer/src/recipe.ts).",
+  "route": "/sonoff-nspanel-pro-gen2",
+  "releases": [
+    {
+      "line": "sonoff-nspanel-pro-gen2",
+      "tag": "^sonoff-nspanel-pro-gen2-v(\\d+\\.\\d+\\.\\d+)$",
+      "assets": ["glassworks-sonoff-nspanel-pro-gen2-{abi}-{version}.apk"],
+      "why": "Glassworks for the SONOFF NSPanel Pro (Gen 2): sonoff-nspanel-pro-gen2-vX.Y.Z, arm64-v8a APK"
+    }
+  ],
+  "apk": {
+    "line": "sonoff-nspanel-pro-gen2",
+    "asset": "gen2-apk",
+    "why": "The app is the newest NSPanel Pro (Gen 2) release's APK, read when someone installs, so a release reaches Kiln with no deploy. A staged gen2-apk (local build) still wins for testing."
+  },
+  "touch": true,
+  "flows": {
+    "install": {
+      "steps": [
+        {
+          "id": "connect",
+          "route": "",
+          "transport": "rockusb",
+          "enter": {
+            "how": "button",
+            "reachable": true,
+            "why": "Removing the 4 back-plate screws, loosening the 4 top board screws, and unclipping the two side clips tilts the PCB enough to plug in USB-C; holding the internal UBOOT button (lower of the two switches next to the Zigbee chip) while plugging in USB-C starts the RockUSB Loader (2207:330d)."
+          },
+          "checks": ["chip", "layout", "loader-copies"],
+          "backup": true,
+          "downloads": [
+            "magisk",
+            "gen2-rc",
+            "gen2-frame-sh",
+            "loader-sh",
+            "agent-lib-sh",
+            "gen2-agent-sh",
+            "ns-radio-sh",
+            "ns-serial-bridge",
+            "ns-modes-sh",
+            "ns-radio-tool",
+            "ns-otbr-agent",
+            "ns-ot-ctl",
+            "gen2-ncp",
+            "gen2-rcp",
+            "gen2-router",
+            "update-sh",
+            "firstboot-sh",
+            "xl-verify",
+            "bundle-keys"
+          ]
+        },
+        {
+          "id": "unlock",
+          "route": "install",
+          "title": "Install",
+          "transport": "rockusb",
+          "checks": ["copy-a-read-back", "copy-b-stock"],
+          "writes": true,
+          "reboots": true
+        },
+        {
+          "id": "install",
+          "route": "install",
+          "title": "Install",
+          "transport": "rockusb",
+          "enter": { "how": "loader" },
+          "checks": ["read-wall-gone", "layout", "boot-read-twice"],
+          "backup": true,
+          "writes": true,
+          "reboots": true,
+          "downloads": ["gen2-bootanimation", "gen2-splash"]
+        },
+        {
+          "id": "first-boot",
+          "route": "set-up",
+          "transport": "adb",
+          "enter": {
+            "how": "boot",
+            "why": "Kiln bakes its ADB public key into the boot image, stops SONOFF's launcher watchdog, closes TCP ADB, and enforces ro.adb.secure=1 before adbd starts."
+          }
+        },
+        {
+          "id": "app",
+          "route": "set-up",
+          "transport": "adb",
+          "writes": true,
+          "inputs": ["locale", "timezone", "clock"],
+          "downloads": ["gen2-apk"]
+        }
+      ],
+      "then": "set-up"
+    }
+  },
+  "wayBack": {
+    "how": "restore-backup",
+    "depths": ["keep"],
+    "why": "Undo switches the MG24 radio back to Zigbee NCP firmware over ADB, gives eWeLink the home screen back, and removes Glassworks before restoring stock boot and U-Boot Copy A from Kiln's backup; if Android won't start, recovery-only restore skips ADB without erasing /data (if Thread or Zigbee router was active, reinstall Glassworks and run normal Undo afterward to restore Zigbee NCP firmware)."
+  },
+  "words": {
+    "name": "SONOFF NSPanel Pro (Gen 2)",
+    "short": "NSPanel Pro (Gen 2)",
+    "the": "the panel",
+    "app": "Glassworks",
+    "photoAlt": "Inside the SONOFF NSPanel Pro (Gen 2) with the back plate removed: the UBOOT button is the lower of the two tactile switches in the upper right next to the Zigbee chip, and the internal USB-C port is on the lower right edge.",
+    "asks": {
+      "fastboot": {
+        "title": "One click to continue",
+        "body": "The panel restarted into Kiln's temporary installer.",
+        "pick": "Rockchip Loader (2207:330d)"
+      },
+      "adb": {
+        "title": "One last click",
+        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
+        "pick": "PX30_Android11 (2207:0006)"
+      },
+      "connect": {
+        "title": "Connect to your panel",
+        "body": "Plug it into this computer with Glassworks running.",
+        "pick": "PX30_Android11 (2207:0006)"
+      }
+    },
+    "time": {
+      "total": "about 10 minutes",
+      "why": "total: 40 MiB boot (read twice) and 96 MiB recovery over USB 2, Magisk boot patch, first start, and app provisioning"
+    },
+    "recoveryNote": {
+      "title": "Keep mains power disconnected",
+      "body": "Detach the display from its rear mains relay base before opening the cover. Power the panel only through the internal USB-C cable from this computer."
+    },
+    "recoverySteps": [
+      "**Disconnect all power** and detach the display from the rear relay base.",
+      "**Remove the 4 corner screws** and lift off the back plate.",
+      "**Loosen the 4 top board screws** and unclip the two side clips (next to the speaker and the lower pogo pin) so you can tilt the board up slightly to clear the housing.",
+      "**Press and hold the UBOOT button** (the lower of the two tactile switches next to the Zigbee chip, below RST) while plugging a USB-C data cable into the lower-right port.",
+      "**Let go after about 2 seconds.** The screen stays dark in RockUSB Loader."
+    ],
+    "felPick": "Rockchip Loader (2207:330d)",
+    "drivers": {
+      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
+      "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
+    },
+    "help": {
+      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md#status",
+      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md#status",
+      "undoCli": "rkdeveloptool wl 51200 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
+      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md#status",
+      "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md"
+    },
+    "undo": {
+      "factory": {
+        "title": "Restore original software (recovery only)",
+        "detail": "Restores SONOFF's original boot image and U-Boot directly in Loader — use this if Android won't start. Your data and settings are left as they are.",
+        "restored": "Your panel is restarting with SONOFF's original software. Your data and settings are unchanged."
+      },
+      "keep": {
+        "title": "Keep your settings",
+        "detail": "Restores the Zigbee NCP radio firmware, gives eWeLink the home screen back over ADB, removes Glassworks, then restores SONOFF's original boot image and U-Boot from your backup.",
+        "restored": "Your panel is restarting with SONOFF's original software and eWeLink as the home screen, and your Wi-Fi and settings were kept."
+      },
+      "giveBack": {
+        "lede": "Leave the panel powered on and plugged in. Kiln removes Glassworks and hands the home screen back to eWeLink before restoring your backup.",
+        "giving": "Removing Glassworks",
+        "back": "Glassworks is removed and eWeLink is back on",
+        "stillOn": "eWeLink is back on, but Glassworks is still active"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "On",
+        "tone": "y",
+        "line": "Updates from Home Assistant install automatically in the background."
+      },
+      "missing": {
+        "word": "A tap each",
+        "tone": "n",
+        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+      },
+      "unknown": {
+        "word": "Not confirmed",
+        "tone": "n",
+        "line": "Kiln couldn't read this back. Check Settings → Device on the panel to see its status."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "A USB-C data cable (plugs into the internal port once the board is tilted slightly)",
+      "A small Phillips screwdriver to remove the 4 back-plate screws and loosen the 4 top board screws",
+      "Mains disconnected: detach from the relay base and power over USB only"
+    ],
+    "wayBack": "Kiln backs up the boot image, both U-Boot copies, and recovery before writing anything, and Undo restores them.",
+    "why": "The picker's What you'll need bar, verified on a real NSPanel Pro (Gen 2) on 2026-12-21."
+  }
+}

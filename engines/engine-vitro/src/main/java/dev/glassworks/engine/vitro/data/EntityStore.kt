@@ -14,6 +14,12 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
+/**
+ * A state as HA's `ValuePart`s give it: [value] (`valueFromParts`: all but the unit), [unit] (`unitFromParts`, null for
+ * none), whether the unit comes before the value (`unitPosition`), and the whole [text].
+ */
+class StateParts(val value: String, val unit: String? = null, val unitFirst: Boolean = false, val text: String = value)
+
 /** Snapshot of one Home Assistant entity. Immutable for lock-free UI reads. */
 data class EntityState(
     val entityId: String,
@@ -30,9 +36,8 @@ data class EntityState(
                 .replaceFirstChar { it.titlecase(Locale.ROOT) }
 
     /**
-     * The name HA's cards show for this entity when their config sets none (2026's entity naming): its device and its
-     * own name ("LED Strip" + "Window"), or [friendlyName] for an entity on no device. Filters and sorts that match on
-     * `friendly_name` keep [friendlyName].
+     * HA's default card label follows the registry's name links and falls back to [friendlyName].
+     * Filters and sorts that match on `friendly_name` keep [friendlyName].
      */
     val displayName: String get() = HaDisplay.deviceEntityName(entityId) ?: friendlyName
 
@@ -94,23 +99,34 @@ data class EntityState(
         else -> true
     }
 
+    /**
+     * HA's `formatEntityStateToParts`: the state ([plainState]'s words) with its number, its unit and their order apart,
+     * as the cards that draw the unit by itself read it.
+     */
+    fun stateParts(): StateParts = (if (isUnavailable) null else numericParts()) ?: StateParts(plainState())
+
+    /**
+     * `computeStateToParts`' numeric path, null off it ([numericDisplay]): a duration ("2h 30m"), money ("$12.50"), or
+     * the number with the registry's display precision in the user's number format, and its unit after HA's
+     * `blankBeforeUnit`. A state that isn't a number stays as it is, untranslated ("standby"). A blank one is 0, as
+     * `Number("")` is: a sensor with state "" and `display_precision: 1` shows "0.0 W".
+     */
+    private fun numericParts(): StateParts? {
+        if (!numericDisplay) return null
+        val precision = HaDisplay.displayPrecision(entityId)
+        // Before jsNumber: HA's formatDuration reads the state with parseFloat (#1761).
+        if (deviceClass == "duration") unit?.let { u -> HaDuration.format(state, u, precision) }?.let { return StateParts(it) }
+        val options = HaFormat.numberOptions(state, attributes["step"], precision)
+        if (deviceClass == "monetary") HaFormat.moneyParts(state, unit, options)?.let { return it }
+        val n = HaFormat.formatNumber(state, HaLocale.current, options)
+        val u = HaDisplay.translatedUnit(this) ?: unit ?: return StateParts(n)
+        return StateParts(n, u, text = "$n${HaFormat.blankBeforeUnit(u)}$u")
+    }
+
     fun formattedState(): String {
         // HA's computeStateDisplay: "Unavailable" and "Unknown" are the frontend's own words.
         if (isUnavailable) return HaText.ui(if (state == "unknown") "state.default.unknown" else "state.default.unavailable")
-        val u = unit
-        // Numeric states (a unit, a state class, or a number domain) go through formatNumber with the registry's
-        // display precision, in the user's number format; the unit follows with HA's blankBeforeUnit.
-        // A blank state too: `Number("")` is 0, so a sensor with state "" and display_precision: 1 shows "0.0 W".
-        if (numericDisplay) {
-            // A duration in minutes, hours or days as HA's formatDuration writes it ("2h 30m"), as one value, no unit.
-            // Checked before jsNumber: HA's computeStateToParts calls formatDuration (which uses parseFloat) directly (#1761).
-            if (deviceClass == "duration" && u != null) HaDuration.format(state, u, HaDisplay.displayPrecision(entityId))?.let { return it }
-            if (HaFormat.jsNumber(state)?.isNaN() == false) {
-                val n = HaDisplay.formatState(state, HaDisplay.displayPrecision(entityId), (attributes["step"] as? Number)?.toDouble())
-                return if (u == null) n else "$n${HaFormat.blankBeforeUnit(u)}$u"
-            }
-        }
-        if (u != null) return "$state${HaFormat.blankBeforeUnit(u)}$u"
+        numericParts()?.let { return it.text }
         dateTimeState()?.let { return it }
         if (domain != "light" && domain != "cover" && domain != "climate" && domain != "fan") HaDisplay.stateLabel(this)?.let { return it }
         // Options and text are the user's own strings: HA shows them as they are, never capitalized.
@@ -188,8 +204,7 @@ data class EntityState(
     /**
      * The state as `hui-timestamp-display` draws it where HA's cards use one (`state-display`, the sensor row, the
      * glance card), or null when they'd show [formattedState] instead: unavailable, unknown, or not a timestamp.
-     * [format] is the display's: `relative` ("In 3 hours", "5 minutes ago"), `total` (an uptime's "3 days"),
-     * `datetime`, `date` or `time`; null picks HA's default, `total` for an uptime and `relative` otherwise.
+     * [format] is the display's ([HaTimestamp.format]); null picks HA's default, `total` for an uptime and `relative` otherwise.
      * [anyDomain] is `state-display`'s test, which reads the `device_class` of any entity, not only a sensor's.
      */
     fun timestampDisplay(nowMs: Long, format: String? = null, anyDomain: Boolean = false): String? {
@@ -197,16 +212,7 @@ data class EntityState(
         val timestamp = isTimestampState || (anyDomain && deviceClass in TIMESTAMP_CLASSES)
         if (!timestamp) return null
         val ts = jsDateMs(state) ?: return HaText.ui("ui.panel.lovelace.components.timestamp-display.invalid").ifEmpty { "Invalid timestamp" }
-        val text = when (format ?: if (deviceClass == "uptime") "total" else "relative") {
-            "relative" -> HaFormat.relativeTime(ts, nowMs)
-            "total" -> HaFormat.relativeTime(nowMs, ts, includeTense = false)
-            "datetime" -> HaFormat.formatDateTime(ts)
-            "date" -> HaFormat.formatDate(ts)
-            "time" -> HaFormat.formatTime(ts)
-            else -> return HaText.ui("ui.panel.lovelace.components.timestamp-display.invalid_format").ifEmpty { "Invalid display format" }
-        }
-        // `capitalize` applies to the relative and total forms only (the formatters' own text is left alone).
-        return if (format == null || format == "relative" || format == "total") HaFormat.capitalize(text) else text
+        return HaTimestamp.text(ts, format ?: if (deviceClass == "uptime") "total" else "relative", nowMs)
     }
 
     /**
@@ -267,41 +273,6 @@ private val TIMESTAMP_CLASSES = setOf("timestamp", "uptime")
 /** Domains whose state is a local date, time or both (`computeStateDisplay`'s first date branch). */
 private val DATE_DOMAINS = setOf("date", "input_datetime", "time")
 
-private val JS_DATE = Regex("""^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?)?$""")
-
-/**
- * What JavaScript's `new Date(text)` makes of an ISO date, in epoch ms: a date and time with an offset at that
- * instant, one without an offset in the panel's zone, and a date alone at UTC midnight. Null where JavaScript's would
- * be an Invalid Date (HA's formatters then throw and show the text as it is).
- */
-internal fun jsDateMs(text: String): Long? {
-    val m = JS_DATE.matchEntire(text.trim()) ?: return null
-    val g = m.groupValues
-    val year = g[1].toInt(); val month = g[2].toInt(); val day = g[3].toInt()
-    val hasTime = g[4].isNotEmpty()
-    val hour = if (hasTime) g[4].toInt() else 0
-    val minute = if (hasTime) g[5].toInt() else 0
-    val second = g[6].toIntOrNull() ?: 0
-    val millis = g[7].takeIf { it.isNotEmpty() }?.padEnd(3, '0')?.substring(0, 3)?.toInt() ?: 0
-    if (month !in 1..12 || day !in 1..31 || hour > 24 || minute > 59 || second > 59) return null
-    val zone = g[8]
-    val tz = when {
-        !hasTime || zone == "Z" -> java.util.TimeZone.getTimeZone("UTC")
-        zone.isEmpty() -> HaLocale.deviceTimeZone()
-        else -> {
-            val digits = zone.substring(1).replace(":", "")
-            val minutes = digits.substring(0, 2).toInt() * 60 + (if (digits.length >= 4) digits.substring(2, 4).toInt() else 0)
-            java.util.SimpleTimeZone((if (zone[0] == '-') -minutes else minutes) * 60_000, "")
-        }
-    }
-    val cal = java.util.Calendar.getInstance(tz).apply {
-        isLenient = false
-        clear()
-        set(year, month - 1, day, hour, minute, second)
-        set(java.util.Calendar.MILLISECOND, millis)
-    }
-    return runCatching { cal.timeInMillis }.getOrNull()
-}
 private val TILE_EXTRA_DOMAINS = setOf("light", "cover", "fan", "climate")
 private val VERBATIM_DOMAINS = setOf("select", "input_select", "text", "input_text")
 
@@ -315,6 +286,9 @@ class EntityStore {
      */
     private val arrival = HashMap<String, Long>()
     private var arrivals = 0L
+    @Volatile var orderVersion = 0L
+        private set
+    private var cachedOrder: List<String>? = null
     private val orderLock = OrderedLock(OrderedLock.LEAF, "EntityStore.orderLock", leaf = true)
     private val listeners = ConcurrentHashMap<String, CopyOnWriteArrayList<(EntityState?) -> Unit>>()
     private val anyListeners = CopyOnWriteArrayList<(Set<String>) -> Unit>()
@@ -352,10 +326,12 @@ class EntityStore {
     /** The state HA last delivered for [entityId], whatever is shown in front of it ([putLocal]); null if none. */
     internal fun delivered(entityId: String): EntityState? = delivered[entityId]
 
+    private fun invalidateOrder() { cachedOrder = null; orderVersion++ }
+
     /** Stores HA's [entity] as [id]'s state, shown and delivered (the same reference). Returns the shown one before. */
     private fun putDelivered(id: String, entity: EntityState): EntityState? = orderLock.locked {
         val prev = states.put(id, entity)
-        if (prev == null) arrival[id] = ++arrivals
+        if (prev == null) { arrival[id] = ++arrivals; invalidateOrder() }
         delivered[id] = entity
         prev
     }
@@ -363,7 +339,7 @@ class EntityStore {
     /** Forgets [id], shown and delivered, as HA removed it. Returns the shown state it had. */
     private fun removeDelivered(id: String): EntityState? = orderLock.locked {
         delivered.remove(id)
-        states.remove(id)?.also { arrival.remove(id) }
+        states.remove(id)?.also { arrival.remove(id); invalidateOrder() }
     }
 
     /**
@@ -379,8 +355,7 @@ class EntityStore {
             if (back != null) {
                 states[id] = back
             } else {
-                states.remove(id)
-                arrival.remove(id)
+                states.remove(id); arrival.remove(id); invalidateOrder()
             }
             true
         }
@@ -390,25 +365,26 @@ class EntityStore {
     fun size(): Int = states.size
     fun all(): Map<String, EntityState> = states
 
-    /**
-     * Every entity in the order HA's frontend holds them in `hass.states`: the order they arrived in, renumbered by
-     * each every-entity snapshot ([applyCompressedEvent]). Any thread: each entity's number is copied under
-     * [orderLock] and the copy sorted, so the socket thread writing meanwhile can't change a key under the sort.
-     */
+    /** Entity ids in `hass.states` order, cached until an entity is added, removed, renumbered or cleared. */
+    fun orderedIds(): List<String> = orderLock.locked {
+        cachedOrder ?: arrival.entries.sortedWith(compareBy({ it.value }, { it.key })).map { it.key }.also { cachedOrder = it }
+    }
+
+    /** Every entity in `hass.states` arrival order (renumbered by every-entity snapshots). */
     fun ordered(): List<EntityState> {
-        val keyed = orderLock.locked { states.values.map { it to (arrival[it.entityId] ?: Long.MAX_VALUE) } }
-        return keyed.sortedWith(compareBy({ it.second }, { it.first.entityId })).map { it.first }
+        val ids = orderedIds()
+        return ArrayList<EntityState>(ids.size).apply { for (i in 0 until ids.size) states[ids[i]]?.let(::add) }
     }
 
     /** Stores [entity] as [id]'s state, noting when an entity new to the store arrived ([ordered]). */
     private fun put(id: String, entity: EntityState): EntityState? = orderLock.locked {
         val prev = states.put(id, entity)
-        if (prev == null) arrival[id] = ++arrivals
+        if (prev == null) { arrival[id] = ++arrivals; invalidateOrder() }
         prev
     }
 
     /** Forgets [id]'s state, and when it arrived: back again, it goes last. */
-    private fun remove(id: String): EntityState? = orderLock.locked { states.remove(id)?.also { arrival.remove(id) } }
+    private fun remove(id: String): EntityState? = orderLock.locked { states.remove(id)?.also { arrival.remove(id); invalidateOrder() } }
 
     /**
      * Numbers [ids] afresh, in their order, after every entity numbered before ([ordered]). HA's frontend takes its
@@ -417,6 +393,7 @@ class EntityStore {
      */
     private fun renumber(ids: Iterator<String>) = orderLock.locked {
         for (id in ids) if (states.containsKey(id)) arrival[id] = ++arrivals
+        invalidateOrder()
     }
 
     /** How many listeners follow [entityId] now ([subscribe]). Tests. */
@@ -456,6 +433,9 @@ class EntityStore {
         snapshotListeners += listener
         return { snapshotListeners -= listener }
     }
+
+    /** How many listen for Home Assistant's answers ([subscribeSnapshot]; tests). */
+    internal fun snapshotListenerCount(): Int = snapshotListeners.size
 
     /** True when HA has answered for [entityId] and has no such entity: HA's cards show "Entity not found". */
     fun isMissing(entityId: String): Boolean {
@@ -499,6 +479,21 @@ class EntityStore {
             try { fn() } catch (e: Exception) { /* one listener's throw doesn't stop the others */ }
         }
         return true
+    }
+
+    /**
+     * Nothing follows [ids] any more: their states go, and whether Home Assistant has them is unknown again. Unlike a
+     * removal, a card that asks for one later waits for it, and never says there's no such entity. Any thread.
+     */
+    fun forget(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        while (true) {
+            val current = snapshot.get()
+            val known = current.filter
+            if (known.isNullOrEmpty() || snapshot.compareAndSet(current, Snapshot(current.owner, (known - ids).ifEmpty { null }))) break
+        }
+        val gone = ids.filterTo(LinkedHashSet()) { removeDelivered(it) != null }
+        if (gone.isNotEmpty()) dispatch(gone)
     }
 
     /**
@@ -668,6 +663,7 @@ class EntityStore {
         orderLock.locked {
             states.clear()
             arrival.clear()
+            invalidateOrder()
         }
         if (gone.isNotEmpty()) dispatch(gone)
     }

@@ -6,7 +6,7 @@
 // advertises and joins Wi-Fi with zero Device Owner required), so we only set active admin if available
 // for screen-off (`dpm.lockNow()`).
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, applySettings, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
+import { Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
 import { HOME, MIRROR11_APP, VENDOR_APPS } from './app';
 
@@ -57,7 +57,8 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   r.detail(`home: ${home}`);
   o.onPhase?.({ step: 'prefs' });
   o.onPhase?.({ step: 'start' });
-  await applySettings(r, { locale: o.locale, timezone: o.timezone, clock24: o.clock24, now: o.now }, MIRROR11_APP);
+  await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, MIRROR11_APP);
+  await compileInBackground(r, MIRROR11_APP);
   return {};
 }
 

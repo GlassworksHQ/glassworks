@@ -18,6 +18,7 @@ import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -169,6 +170,7 @@ class VitroClarity internal constructor(
         main.post {
             ticking = false
             view.buildSplit = null
+            cameraCheck = null
             steps.clear()
             live.watch.clear()
             scrollWatch?.let { view.viewTreeObserver.removeOnScrollChangedListener(it) }
@@ -268,6 +270,7 @@ class VitroClarity internal constructor(
                 }
                 frames += ts
                 markTicks(ts)
+                cameraCheck?.invoke()
             }
             if (steps.isNotEmpty()) {
                 val it = steps.iterator()
@@ -294,7 +297,13 @@ class VitroClarity internal constructor(
         requestFrame()
     }
 
-    private fun stopTicks() = onMain { ticking = false }
+    private fun stopTicks() = onMain {
+        ticking = false
+        if (steps.isEmpty() && frameCallbackPosted) {
+            choreographer.removeFrameCallback(frameCallback)
+            frameCallbackPosted = false
+        }
+    }
 
     private fun framesIn(from: Double, to: Double): List<Double> = onMain { frames.filter { it in from..to } }
 
@@ -380,9 +389,37 @@ class VitroClarity internal constructor(
     /** Drawn: laid out with a size and shown (harness.js `rendered`: its ha-card laid out). */
     private fun rendered(v: View?): Boolean = v != null && v.height > 0 && v.width > 0 && v.isShown
 
-    private fun inView(v: View, vp: Rect): Boolean {
+    private fun inView(v: View?, vp: Rect): Boolean {
+        if (v == null) return false
         val r = rectOf(v)
-        return r.width() > 0 && r.top >= vp.top && r.left >= vp.left && r.bottom <= vp.bottom && r.right <= vp.right
+        return rendered(v) && r.top >= vp.top && r.left >= vp.left && r.bottom <= vp.bottom && r.right <= vp.right
+    }
+
+    /** harness.js positionGroup. Screen coordinates and ScrollView deltas are both device pixels. */
+    private fun positionGroup(group: List<View>, cameras: Boolean = false) {
+        val moved = onMain {
+            val scroll = view.currentScroll() ?: return@onMain false
+            val vp = viewport()
+            if (group.isEmpty() || group.all { inView(it, vp) }) return@onMain false
+            val bounds = Rect()
+            group.forEach { bounds.union(rectOf(it)) }
+            val dy = when {
+                bounds.height() > vp.height() -> if (cameras) bounds.centerY() - vp.centerY() else return@onMain false
+                bounds.top < vp.top -> bounds.top - vp.top
+                else -> bounds.bottom - vp.bottom
+            }
+            scroll.scrollBy(0, dy)
+            true
+        }
+        if (moved) sleep(c.getJSONObject("PHASES").getDouble("repositionStillMs"))
+    }
+
+    private fun toggleCard() = onMain { currentCards().values.firstOrNull { (cfg, _) -> cfg.entity == TOGGLE }?.second }
+
+    private fun positionLive(head: Map<String, View>, toggle: View?): List<View?> {
+        val group = head.values.distinct() + toggle
+        if (toggle != null) positionGroup(group.filterNotNull())
+        return group
     }
 
     private fun entitiesOf(cfg: CardConfig): List<String> {
@@ -417,8 +454,9 @@ class VitroClarity internal constructor(
                 cv.height > 0 && r.top < vp.bottom && r.bottom > vp.top
             }
             onScreenCount = shown.size
-            val nCfg = cfg?.views?.getOrNull(view.currentViewIndex)?.cards?.size ?: 0
-            val head = (0 until minOf(nCfg, headCards)).map { rendered(cards[it]?.second) }
+            // Look up the configured slots in draw order. A missing slot still waits for its chunk,
+            // even if the neighboring section has already supplied a card farther down the list.
+            val head = (0 until headCards).map { rendered(cards[it]?.second) }
             st = ClarityStats.usableStep(
                 ClarityStats.Look(
                     launch = cfg == null || view.statusShowing || !view.currentViewOnScreen,
@@ -492,6 +530,9 @@ class VitroClarity internal constructor(
         line(clockFields(JSONObject().put("t", "drawn").put("tier", tier).put("protocol", c.getInt("PROTOCOL"))
             .put("clarity", c.getInt("CLARITY")).put("nav_ms", ClarityStats.round1(nav)).put("usable", drawn)))
         val (freeAt, busy) = freeFrom()
+        // Blocking needs every frame through freeAt. Clock sync and the wait for camera startup
+        // (up to 20 s) read no frames, even if cards below the first screen are still building.
+        stopTicks()
         val drawnAt = drawn.getDouble("rendered_tick_ms")
         // Frames dropped inside the span (a wait past MAX_FRAMES) would read as one long gap: then the blocking isn't
         // measured (null), never a number made of what was dropped.
@@ -506,7 +547,8 @@ class VitroClarity internal constructor(
             val vp = viewport()
             val d = density()
             val scroll = view.currentScroll()
-            val nCards = view.dashboard?.views?.getOrNull(view.currentViewIndex)?.cards?.size ?: 0
+            val cfg = view.dashboard?.views?.getOrNull(view.currentViewIndex)
+            val nCards = if (cfg?.isSectionsLayout == true) CardRouter.viewRoots(cfg).size else cfg?.cards?.size ?: 0
             JSONObject().put("nodes", countViews(view)).put("cards", nCards).put("cards_rendered", currentCards().values.count { rendered(it.second) })
                 .put("css", JSONArray().put((vp.width() / d).roundToInt()).put((vp.height() / d).roundToInt()))
                 .put("dpr", d)
@@ -609,13 +651,20 @@ class VitroClarity internal constructor(
      */
     private fun onDelivered(id: String, context: String?) {
         if (stopped) return
-        main.post {
-            val ch = live.byKey.remove("$id|$context") ?: return@post
-            if (ch.dom == null) {
+        val drawn = object : Runnable {
+            private var again = false
+
+            override fun run() {
+                val ch = live.byKey.remove("$id|$context")
+                // Drawn with a frame that came before [onState]'s task did: that one is ahead of this one in the queue now.
+                if (ch == null && !again) main.post(this).also { again = true }
+                if (ch == null || ch.dom != null) return
                 ch.dom = now()
                 live.pending += ch
             }
         }
+        // A sensor's number may wait for others ([dev.glassworks.engine.vitro.ui.StateDraws]): its time counts until it's drawn.
+        view.session?.stateDraws?.afterDraw(drawn) ?: main.post(drawn)
     }
 
     /** Main thread, each frame while ticking: a change whose card has rendered is drawn in this frame. */
@@ -682,7 +731,7 @@ class VitroClarity internal constructor(
     }
 
     /** harness.js updatesWindow: a warm-up, then a window in which each change the fake sent is timed to its frame. */
-    private fun updatesWindow(head: Map<String, View>) {
+    private fun updatesWindow(head: Map<String, View>, watched: List<View?>) {
         val live0 = c.getJSONObject("LIVE")
         val every = 1000.0 / live0.getDouble("updatesPerS")
         val flip = live0.getDouble("flipEveryMs")
@@ -694,7 +743,6 @@ class VitroClarity internal constructor(
         }
         stream(true)
         sleep(ph.getDouble("warmupMs"))
-        val watched = head.values.toSet()
         val off = onMain { val vp = viewport(); watched.count { !inView(it, vp) } }
         line(JSONObject().put("t", "measure").put("stage", "updates").put("n", 1).put("moving", watched.size)
             .put("offscreen", off).put("targets", head.size).put("update_every_ms", every.roundToInt())
@@ -775,9 +823,10 @@ class VitroClarity internal constructor(
         choreographer.postFrameCallback { main.postAtFrontOfQueue { done(now()) } }
     }
 
-    private fun input() {
-        val toggle = onMain { currentCards().values.firstOrNull { (cfg, _) -> cfg.entity == TOGGLE }?.second }
-        if (toggle == null) {
+    private fun input(head: Map<String, View>) {
+        val toggle = toggleCard()
+        val group = positionLive(head, toggle)
+        if (toggle == null || !onMain { val vp = viewport(); group.all { inView(it, vp) } }) {
             line(JSONObject().put("t", "input").put("stage", v.tier).put("method", "none").put("taps", 0)
                 .put("values", JSONArray()).put("inp_ms", JSONObject.NULL))
             return
@@ -902,37 +951,6 @@ class VitroClarity internal constructor(
 
     // ---- the more-info dialog: Vitro's own sheet, opened as a tile's tap opens it
 
-    /** What one sheet did, as [MoreInfoSheet] tells it (main thread). */
-    private class Sheet : MoreInfoSheet.Trace {
-        @Volatile var opened = false
-        @Volatile var shown = false
-        @Volatile var closed = false
-        @Volatile var chart: View? = null
-        @Volatile var wide: Boolean? = null
-        @Volatile var showMs: Long? = null
-
-        override fun entered(wide: Boolean, durationMs: Long) {
-            opened = true
-            this.wide = wide
-            showMs = durationMs
-        }
-
-        override fun shown() {
-            shown = true
-        }
-
-        override fun graph(chart: View) {
-            this.chart = chart
-        }
-
-        override fun closed() {
-            closed = true
-        }
-
-        /** The history graph laid out with its data. Main thread. */
-        fun graphDrawn(): Boolean = chart?.let { it.height > 0 && it.isShown } == true
-    }
-
     private fun reducedMotion(): Boolean = try {
         Settings.Global.getFloat(view.context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     } catch (_: Exception) {
@@ -943,7 +961,7 @@ class VitroClarity internal constructor(
         val d = c.getJSONObject("DIALOG")
         val entity = spec.getString("entity")
         val hasGraph = spec.optBoolean("graph")
-        val sheet = Sheet()
+        val sheet = ClaritySheet()
         val t0 = now()
         onMain { view.openMoreInfo(entity, sheet) }
         val frames = ArrayList<Double>()
@@ -1073,20 +1091,22 @@ class VitroClarity internal constructor(
         val ids = ArrayList<String>()
         for (k in listOf("sensors", "rows", "switches")) h.optJSONArray(k)?.let { a -> for (i in 0 until a.length()) ids += a.getString(i) }
         val head = watch(ids)
-        // The cameras' fixed window runs beside the updates and the taps, from when every camera played (or 20 s from
-        // the navigation), and the swipes come after it: harness.js trackCameras, camerasStart and camerasEnd.
         val cam = cameraPlan(nav)
-        updatesWindow(head)
-        if (v.taps > 0) input()
-        cam?.let { camerasEnd(it) }
+        val watched = positionLive(head, toggleCard())
+        startTicks()
+        fun interact() {
+            updatesWindow(head, watched)
+            if (v.taps > 0) input(head)
+        }
+        if (cam == null) interact() else cameraWindow(cam, ::interact)
         for (i in 0 until v.swipes) swipe(i)
+        stopTicks() // Dialogs request their own frames through awaitFrames.
         val fired = dialogs(v.dialogs, v.tier)
         try {
             stream(false)
         } catch (_: Exception) {
         }
         unwatch()
-        stopTicks()
         val settle: Any = if (fired > 0) settleDialogs(c.getJSONObject("DIALOG").getDouble("settleMs")) else JSONObject.NULL
         line(JSONObject().put("t", "done").put("stage", v.tier).put("settle", settle))
     }
@@ -1097,8 +1117,8 @@ class VitroClarity internal constructor(
         it.viewOfCard = { card -> built.entries.firstOrNull { (_, cards) -> cards.values.any { p -> p.second === card } }?.key }
     }
 
-    /** One view's camera window: its cameras (entities, in card order), how many were asked for, its path, its start. */
-    private class CamPlan(val cameras: List<String>, val expected: Int, val path: String, val nav: Double, val t0: Double)
+    /** One view's camera window: its cameras (entities, in card order), how many were asked for, its path and navigation. */
+    private class CamPlan(val cameras: List<String>, val expected: Int, val path: String, val nav: Double)
 
     /**
      * harness.js camCount and pathOf: the cameras tiers.json gives the view (a list in it is a grid of them), and the
@@ -1129,7 +1149,7 @@ class VitroClarity internal constructor(
 
     /**
      * harness.js trackCameras, then camerasStart: waits up to [CAMERA_FIND_MS] from [nav] for every camera of the view to
-     * show a picture on its path, then starts the window. Null when the view has no cameras, or this build's streams
+     * show a picture on its path, before the interaction tasks. Null when the view has no cameras, or this build's streams
      * don't report ([ClarityCameras.wired]): then no camera line goes out and the task is not measured.
      */
     private fun cameraPlan(nav: Double): CamPlan? {
@@ -1143,21 +1163,54 @@ class VitroClarity internal constructor(
             if (list.size >= expected && onMain { cameras.allPlaying(view.currentViewIndex, list, kind, nav) }) break
             sleep(100.0)
         }
-        return CamPlan(list, expected, path, nav, now())
+        return CamPlan(list, expected, path, nav)
     }
 
-    /** harness.js camerasEnd: at the window's end (`CAMERA.windowMs` from its start), the view's `camera` line. */
-    private fun camerasEnd(p: CamPlan) {
+    private var cameraCheck: (() -> Unit)? = null
+
+    /** Check actual player views (including each grid child) on every draw, not just at the two ends. */
+    private fun cameraWindow(p: CamPlan, interact: () -> Unit) {
         val cam = c.getJSONObject("CAMERA")
-        val t1 = p.t0 + cam.getDouble("windowMs")
-        sleep(t1 - now())
-        val fps = cam.getDouble("fps")
-        // Read after the taps when they ran past the window: only what happened by t1 counts (ClarityCameras.window).
-        val w = onMain {
-            cameras.window(view.currentViewIndex, p.cameras, p.expected, ClarityCameras.kindOf(p.path)!!, p.nav, p.t0, t1, fps)
+        val kind = ClarityCameras.kindOf(p.path)!!
+        val index = onMain { view.currentViewIndex }
+        val players = onMain { cameras.players(index, kind, p.nav) }
+        val rect = Rect()
+        fun visible(player: View) = player.isShown && player.getGlobalVisibleRect(rect)
+        val separate = onMain { players.values.any { !visible(it) } }
+        if (separate) {
+            interact()
+            positionGroup(p.cameras.mapNotNull { players[it] }, cameras = true)
         }
-        line(JSONObject().put("t", "camera").put("stage", v.tier).put("path", p.path).put("window_ms", (t1 - p.t0).roundToInt())
-            .put("t0_ms", ClarityStats.round1(p.t0)).put("nav_ms", ClarityStats.round1(p.nav)).put("fps", fps)
+        val occluded = mutableSetOf<String>()
+        fun checkVisibility() {
+            for ((id, player) in players) if (!visible(player)) occluded += id
+        }
+        val duration = cam.getDouble("windowMs")
+        val t0 = onMain {
+            val start = now()
+            cameraCheck = { if (now() <= start + duration) checkVisibility() else cameraCheck = null }
+            checkVisibility()
+            start
+        }
+        val t1 = t0 + duration
+        if (!separate) interact()
+        val fps = cam.getDouble("fps")
+        // Taps may outlast the camera window. Count and check only its own frames.
+        sleep(t1 - now())
+        val w = onMain {
+            if (cameraCheck != null) checkVisibility()
+            cameraCheck = null
+            val result = cameras.window(index, p.cameras, p.expected, kind, p.nav, t0, t1, fps)
+            val streams = result.getJSONArray("streams")
+            for ((i, id) in p.cameras.withIndex()) {
+                val stream = streams.getJSONObject(i)
+                stream.put("separate", separate)
+                stream.put("occluded", !stream.isNull("first_frame_ms") && (id in occluded || id !in players))
+            }
+            result
+        }
+        line(JSONObject().put("t", "camera").put("stage", v.tier).put("path", p.path).put("window_ms", (t1 - t0).roundToInt())
+            .put("t0_ms", ClarityStats.round1(t0)).put("nav_ms", ClarityStats.round1(p.nav)).put("fps", fps)
             .put("expected", p.expected).put("found", w.getInt("found")).put("streams", w.getJSONArray("streams"))
             .put("fetches", JSONObject.NULL))
     }
@@ -1190,15 +1243,12 @@ class VitroClarity internal constructor(
         // The landing view (the restart's end, or an idle sample's page): when it was usable.
         startTicks()
         reportUsable(0.0, true, null)
-        stopTicks()
         line(JSONObject().put("t", "done").put("stage", "restart"))
         // After a restart, each dialog once, not graded: the sheet's first build pays for what it loads, as HA's does.
         if (landing == c.getJSONArray("VIEWS").optString(0, "start")) {
             followDialogs()
             sleep(FOLLOW_MS)
-            startTicks()
             dialogs(c.getJSONObject("DIALOG").getJSONArray("entities").length(), "warmup")
-            stopTicks()
             settleDialogs(c.getJSONObject("DIALOG").getDouble("settleMs"))
         }
         var last = ""

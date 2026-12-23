@@ -12,18 +12,25 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.FractionalColumn
+import dev.glassworks.engine.vitro.cards.FractionalHeight
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaSpinner
-import dev.glassworks.engine.vitro.cards.cssText
+import dev.glassworks.engine.vitro.cards.baselineAt
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.ui.Inter
 
 /**
@@ -38,7 +45,7 @@ import dev.glassworks.ui.Inter
  *   Then "Add target" (`ha-generic-picker`'s add button).
  * - The filters (`ha-filter-entity-types`, `ha-filter-integrations`), closed, each a 48 px header over a divider.
  *
- * Type and Integrations open here. Causes still use HA's frontend ([onFrontend]).
+ * Type, Integrations and Activity's Causes open here. Missing filter metadata uses [onFrontend].
  */
 internal class SourcesPaneView(
     private val ctx: VitroCardContext,
@@ -118,6 +125,7 @@ internal class SourcesPaneView(
      * again. [shown] is what each row drew, to tell those from a state change that leaves the row as it is.
      */
     private val follows = HashMap<String, () -> Unit>()
+    private val statistics = ExternalStatistics(ctx, query.entityIds.filter(HaHistory::isExternal)) { build() }
     private var shown: Map<String, List<Any?>> = emptyMap()
 
     /** How many times the rows were drawn (tests). */
@@ -126,12 +134,15 @@ internal class SourcesPaneView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        statistics.load()
         for (id in query.entityIds) {
-            if (id in follows) continue
+            if (id in follows || HaHistory.isExternal(id)) continue
             follows[id] = ctx.store.subscribe(id) { _ ->
                 ctx.main.post { if (id in follows && rowKey(id) != shown[id]) build() }
             }
         }
+        // What landed while it wasn't attached, and no follow heard: HA's icons for a battery's level (#3179), a name.
+        if (query.entityIds.any { rowKey(it) != shown[it] }) build()
     }
 
     /** Navigation can stop the page while its view stays attached under the hand-off curtain. */
@@ -180,7 +191,7 @@ internal class SourcesPaneView(
 
     /** `.header`: the active chip and, with a count, `mdi:filter-variant-remove`, 16 px inside. */
     private fun header(label: String): View {
-        val row = LinearLayout(ctx.context).apply {
+        val row = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // Center in the space above the divider, snapping half-pixel tops up as Gecko does.
@@ -220,16 +231,17 @@ internal class SourcesPaneView(
                 background = GradientDrawable().apply {
                     cornerRadius = 12f * ctx.dp
                     // `--ha-color-fill-neutral-quiet-resting`: neutral-05 dark, neutral-95 light (as More Info's Stop).
-                    setColor(color("ha-color-fill-neutral-quiet-resting", if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt()))
+                    setColor(theme.color("ha-color-fill-neutral-quiet-resting"))
                 }
                 setPadding(ctx.px(24f), 0, ctx.px(24f), 0)
                 minimumHeight = ctx.px(92f)
             }
-            val text = cssText(ctx, 14f, theme.secondaryTextColor).apply {
+            val text = recorderText(ctx, 14f, theme.secondaryTextColor).apply {
                 text = HaText.ui(if (query.isLogbook) "ui.panel.logbook.no_targets" else "ui.panel.history.no_targets")
                 gravity = Gravity.CENTER
             }
-            lineBox(ctx, text, 14f, 1.5f)
+            // ha-sources-picker .description inherits the body line height.
+            lineBox(ctx, text, 14f, 1.6f)
             box.addView(text, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
             content.addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 setMargins(ctx.px(16f), ctx.px(16f), ctx.px(16f), 0)
@@ -249,28 +261,25 @@ internal class SourcesPaneView(
             setOnClickListener { v -> if (!disabled) onAddTarget(v) }
         }
         control(add)
-        picker.addView(add, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { topMargin = ctx.px(12f) })
+        picker.addView(add, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply {
+            topMargin = ctx.px(12f)
+            gravity = if (rtlByHand(picker)) Gravity.RIGHT else Gravity.START
+        })
         content.addView(picker, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // A divider over the filter column. An open list fills the remaining height.
-        val filters = buildList {
-            add(Triple("ui.components.filter-entity-types.caption", typeCount, query.filters.copy(types = emptyList())))
-            add(Triple("ui.panel.config.integrations.caption", query.filters.integrations.size, query.filters.copy(integrations = emptyList())))
-            if (query.isLogbook) add(Triple("ui.components.logbook.cause_filter.caption", query.filters.causes.size,
-                query.filters.copy(causes = emptyList())))
-        }
         val column = LinearLayout(context).apply { orientation = VERTICAL }
         // sourceFiltersStyles sets min-height on the content box. Its top border
         // comes before that box and must not take a pixel from the open list.
         content.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         val open = filterState
-        for (filter in filters) {
-            val (key, count, cleared) = filter
-            val kind = RecorderFilterView.Kind.entries.firstOrNull { it.caption == key }
-            column.addView(filterHeader(HaText.ui(key), count, cleared, kind), LayoutParams(MATCH_PARENT, ctx.px(48f)))
-            if (open != null && open.kind == kind) {
-                val type = kind == RecorderFilterView.Kind.TYPE
-                val list = RecorderFilterView(ctx, selectedKeys(open.kind), open, typeClasses, disabled, worker, onFrontend) { values ->
-                    if (!disabled) onFilters(if (type) query.filters.copy(types = values) else query.filters.copy(integrations = values))
+        for (kind in RecorderFilterView.Kind.entries) {
+            if (kind == RecorderFilterView.Kind.CAUSES && !query.isLogbook) continue
+            val keys = selectedKeys(kind)
+            val count = if (kind == RecorderFilterView.Kind.TYPE) typeCount else keys.size
+            column.addView(filterHeader(HaText.ui(kind.caption), count, kind), LayoutParams(MATCH_PARENT, ctx.px(48f)))
+            if (open?.kind == kind) {
+                val list = RecorderFilterView(ctx, keys, open, typeClasses, disabled, worker, onFrontend) { values ->
+                    if (!disabled) onFilters(changed(kind, values))
                 }
                 filterView = list
                 column.addView(list, LayoutParams(MATCH_PARENT, 0, 1f))
@@ -283,8 +292,7 @@ internal class SourcesPaneView(
 
     /** `.item-groups`: a 1 px divider-colored border, `--ha-border-radius-lg` (12 px), around the Entities group. */
     private fun groups(ids: List<String>): View {
-        val box = LinearLayout(ctx.context).apply {
-            orientation = VERTICAL
+        val box = FractionalColumn(ctx.context).apply {
             background = GradientDrawable().apply {
                 cornerRadius = 12f * ctx.dp
                 setStroke(hairline(), theme.dividerColor)
@@ -294,7 +302,7 @@ internal class SourcesPaneView(
             clipToOutline = true
         }
         // The group's summary: `--ha-color-surface-low`, 4 px 8 px inside, the chevron first, a bold label.
-        val summary = LinearLayout(ctx.context).apply {
+        val summary = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(8f), ctx.px(4f), ctx.px(8f), ctx.px(4f))
@@ -303,14 +311,14 @@ internal class SourcesPaneView(
             val bottom = if (entitiesOpen) 0f else r
             background = GradientDrawable().apply {
                 cornerRadii = floatArrayOf(r, r, r, r, bottom, bottom, bottom, bottom)
-                setColor(color("ha-color-surface-low", if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt()))
+                setColor(theme.color("ha-color-surface-low"))
             }
             isClickable = true
         }
         val chevron = MdiIconView(ctx.context).apply { setIcon("mdi:chevron-down", theme.secondaryTextColor) }
         chevron.rotation = if (entitiesOpen) 180f else 0f
         summary.addView(chevron, LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
-        val heading = cssText(ctx, 14f, theme.primaryTextColor, 700).apply {
+        val heading = recorderText(ctx, 14f, theme.primaryTextColor, 700).apply {
             text = HaText.ui("ui.components.target-picker.type.entities") +
                 if (entitiesOpen) "" else " (${ids.size})"
         }
@@ -333,38 +341,38 @@ internal class SourcesPaneView(
      * for it without one) is the `.error` row: its id over "Entity not found", on the warning's quiet fill.
      */
     private fun entityRow(id: String): View {
-        val notFound = ctx.store.isMissing(id)
-        val row = LinearLayout(ctx.context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-            minimumHeight = ctx.px(ROW)
-            if (notFound) setBackgroundColor(color("ha-color-fill-warning-quiet-resting", if (theme.dark) 0xFF2A0800.toInt() else 0xFFFFF0E5.toInt()))
-        }
-        val iconColor = color("ha-color-on-neutral-normal", if (theme.dark) 0xFF989898.toInt() else 0xFF5E5E5E.toInt())
-        row.addView(MdiIconView(ctx.context).apply { setIcon(MdiIcons.resolveIconName(null, iconState(id)), iconColor) },
-            LayoutParams(ctx.px(24f), ctx.px(24f)))
+        val external = HaHistory.isExternal(id)
+        val notFound = if (external) statistics.isMissing(id) else ctx.store.isMissing(id)
         val (primary, context) = pickerDisplay(id)
         val secondary = if (notFound) HaText.ui("ui.components.target-picker.entity_not_found") else context
         val texts = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-        val name = cssText(ctx, 14f, theme.primaryTextColor).apply {
+        val name = recorderText(ctx, 14f, theme.primaryTextColor).apply {
             text = primary
             cssNoOptionalLigatures()
             maxLines = 1
         }
-        lineBox(ctx, name, 14f, if (secondary == null) 1.6f else 1.5f, gecko = true)
+        lineBox(ctx, name, 14f, 1.6f, gecko = true)
         texts.addView(name, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        if (secondary != null) {
-            val tint = if (notFound) color("ha-color-on-warning-normal", if (theme.dark) 0xFFF36D00.toInt() else 0xFFB45309.toInt()) else theme.secondaryTextColor
-            val line = cssText(ctx, 12f, tint).apply {
-                text = secondary
+        val support = secondary?.let { value ->
+            val tint = if (notFound) theme.color("ha-color-on-warning-normal") else theme.secondaryTextColor
+            recorderText(ctx, 12f, tint).apply {
+                text = value
                 maxLines = 1
+                lineBox(ctx, this, 12f, 1.6f, gecko = true)
+                texts.addView(this, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
-            lineBox(ctx, line, 12f, SUPPORTING_LINE / 12f)
-            texts.addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            // A two-line row: 12 px over and under its lines (HA's capture: 65.6 px).
-            row.setPadding(row.paddingLeft, ctx.px(12f), row.paddingRight, ctx.px(12f))
         }
+        val row = (if (support == null) MirrorLinearLayout(ctx.context) else TwoLineSourceRow(name, support)).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val inset = if (support == null) 0 else ctx.px(12f)
+            setPadding(ctx.px(16f), inset, ctx.px(16f), inset)
+            minimumHeight = ctx.px(ROW)
+            if (notFound) setBackgroundColor(theme.color("ha-color-fill-warning-quiet-resting"))
+        }
+        val iconColor = theme.color("ha-color-on-neutral-normal")
+        row.addView(MdiIconView(ctx.context).apply { setIcon(if (external && !notFound) "mdi:chart-line" else MdiIcons.resolveIconName(null, iconState(id)), iconColor) },
+            LayoutParams(ctx.px(24f), ctx.px(24f)))
         row.addView(texts, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(16f) })
         // HA's label: `ui.common.remove` alone.
         row.addView(control(iconButton("mdi:close", theme.primaryTextColor, HaText.ui("ui.common.remove"), 32f) { onRemove(id) }),
@@ -373,11 +381,40 @@ internal class SourcesPaneView(
     }
 
     /**
+     * Both labels inherit 1.6 line height. With 12 px above and below, the row is 65.6 CSS px. At hdpi
+     * the two lines take 62.4 device px together, where rounding each one separately gives 34 + 29.
+     */
+    private inner class TwoLineSourceRow(private val name: TextView, private val support: TextView) :
+        MirrorLinearLayout(ctx.context), FractionalHeight {
+        private val dp = ctx.dp
+        private val first = GeckoSnap.lineAu(name.paint, dp)
+        private val second = GeckoSnap.lineAu(support.paint, dp)
+        private val heightAu = maxOf(Math.round(ROW * 60), 24 * 60 + first + second)
+
+        override fun fractionalHeight() = heightAu.toFloat() / GeckoSnap.perPx(dp)
+
+        override fun placeAt(exactTop: Float, top: Int) {
+            val origin = GeckoSnap.au(exactTop - top, dp)
+            val labels = name.parent as View
+            val start = origin + (heightAu - first - second) / 2
+            fun place(label: TextView, y: Int, line: Int) {
+                label.baselineAt(GeckoSnap.snap(y + GeckoSnap.baselineInLine(label.paint, line, dp), dp) - labels.top)
+            }
+            place(name, start, first)
+            place(support, start + first, second)
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child !== labels) child.offsetTopAndBottom(GeckoSnap.centeredTop(origin, heightAu, child.height, dp) - child.top)
+            }
+        }
+    }
+
+    /**
      * `computeEntityPickerDisplay`: the entity's own name (else its device's, else its id) and, under it, the area,
      * parent device and device, omitting the device if already shown above. Without a state, the id alone.
      */
     private fun pickerDisplay(id: String): Pair<String, String?> {
-        val s = ctx.store[id] ?: return id to null
+        val s = ctx.store[id] ?: return statistics.display(id) ?: (id to null)
         val parts = HaDisplay.nameParts(id, s.friendlyName ?: id)
         val primary = parts.entity ?: parts.device ?: id
         val secondary = listOfNotNull(parts.area, parts.parentDevice, if (parts.entity != null) parts.device else null)
@@ -388,18 +425,24 @@ internal class SourcesPaneView(
     private fun selectedKeys(kind: RecorderFilterView.Kind) = when (kind) {
         RecorderFilterView.Kind.TYPE -> query.filters.types
         RecorderFilterView.Kind.INTEGRATIONS -> query.filters.integrations
+        RecorderFilterView.Kind.CAUSES -> query.filters.causes
+    }
+
+    private fun changed(kind: RecorderFilterView.Kind, keys: List<String>) = when (kind) {
+        RecorderFilterView.Kind.TYPE -> query.filters.copy(types = keys)
+        RecorderFilterView.Kind.INTEGRATIONS -> query.filters.copy(integrations = keys)
+        RecorderFilterView.Kind.CAUSES -> query.filters.copy(causes = keys)
     }
 
     /** A filter's closed `ha-expansion-panel` (`left-chevron`): 48 px, 8 px in, the chevron, a medium label. */
-    private fun filterHeader(label: String, count: Int, cleared: RecorderFilters, kind: RecorderFilterView.Kind?): View {
-        val row = LinearLayout(ctx.context).apply {
+    private fun filterHeader(label: String, count: Int, kind: RecorderFilterView.Kind): View {
+        val row = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
             isClickable = true
             contentDescription = label
             setOnClickListener {
-                if (kind == null) return@setOnClickListener onFrontend()
                 if (disabled) return@setOnClickListener
                 // HA keeps both filter elements mounted. Only the search survives collapse.
                 // Expanded Type parents come from the current selection on the next open.
@@ -411,10 +454,10 @@ internal class SourcesPaneView(
                 build()
             }
         }
-        val chevron = if (kind != null && filterState?.kind == kind) "mdi:chevron-up" else "mdi:chevron-down"
+        val chevron = if (filterState?.kind == kind) "mdi:chevron-up" else "mdi:chevron-down"
         row.addView(MdiIconView(ctx.context).apply { setIcon(chevron, theme.primaryTextColor) },
             LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
-        val text = cssText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply { this.text = label }
+        val text = recorderText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply { this.text = label }
         lineBox(ctx, text, 14f, 1.6f, gecko = true)
         row.addView(text, sourceLabelParams(text))
         if (count > 0) {
@@ -422,7 +465,7 @@ internal class SourcesPaneView(
             row.addView(View(context), LayoutParams(0, 1, 1f))
             val clear = HaText.ui("ui.components.subpage-data-table.clear_filter")
             row.addView(control(iconButton("mdi:filter-variant-remove", theme.primaryTextColor, clear, 48f) {
-                if (!disabled) onFilters(cleared)
+                if (!disabled) onFilters(changed(kind, emptyList()))
             }),
                 LayoutParams(ctx.px(48f), ctx.px(48f)).apply { marginEnd = ctx.px(8f) })
         }
@@ -438,8 +481,5 @@ internal class SourcesPaneView(
 
         /** A target row: `ha-list-item-base`'s 56 px at least. */
         const val ROW = 56f
-
-        /** The supporting text's line under a row's name: 20.6 px in HA's capture (12 px text). */
-        const val SUPPORTING_LINE = 20.58f
     }
 }

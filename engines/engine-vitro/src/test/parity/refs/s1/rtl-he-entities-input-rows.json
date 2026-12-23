@@ -1,0 +1,499 @@
+{
+ "case": "rtl-he-entities-input-rows",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "099e5e1735c2406099621e7721f9750e2e898f5b1c890e78e273768250c4f83b",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 426
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 410,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Back at six",
+   "x": 359.57,
+   "y": 43,
+   "w": 67.43,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Note for the door",
+   "x": 351.11,
+   "y": 29,
+   "w": 75.89,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Trip",
+   "x": 403.16,
+   "y": 112.8,
+   "w": 23.84,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "5.1.2026",
+   "x": 179.46,
+   "y": 109,
+   "w": 54.54,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Wake-up alarm",
+   "x": 334.27,
+   "y": 180.8,
+   "w": 92.73,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "6",
+   "x": 49.07,
+   "y": 187,
+   "w": 7.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "hh",
+   "x": 33,
+   "y": 173,
+   "w": 11.02,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 77.3,
+   "y": 180.3,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(204, 204, 204)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "45",
+   "x": 97.14,
+   "y": 187,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "mm",
+   "x": 97,
+   "y": 173,
+   "w": 17.53,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "30.11.2026",
+   "x": 295.74,
+   "y": 251,
+   "w": 70.26,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Team meeting",
+   "x": 302.34,
+   "y": 237,
+   "w": 63.66,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "13",
+   "x": 45.14,
+   "y": 251,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "hh",
+   "x": 33,
+   "y": 237,
+   "w": 11.02,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 77.3,
+   "y": 244.3,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(204, 204, 204)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "05",
+   "x": 97.14,
+   "y": 251,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "mm",
+   "x": 97,
+   "y": 237,
+   "w": 17.53,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living room",
+   "x": 354,
+   "y": 301.61,
+   "w": 73,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "The Example Band",
+   "x": 311.17,
+   "y": 324,
+   "w": 115.83,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "date.trip": {
+   "s": "2026-01-05",
+   "a": {
+    "friendly_name": "Trip"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "input_datetime.meeting": {
+   "s": "2026-11-30 13:05:00",
+   "a": {
+    "has_date": true,
+    "has_time": true,
+    "year": 2026,
+    "month": 11,
+    "day": 30,
+    "hour": 13,
+    "minute": 5,
+    "second": 0,
+    "timestamp": 1796043900,
+    "editable": true,
+    "friendly_name": "Team meeting"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "input_text.note": {
+   "s": "Back at six",
+   "a": {
+    "min": 0,
+    "max": 100,
+    "pattern": null,
+    "mode": "text",
+    "editable": true,
+    "friendly_name": "Note for the door"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "media_player.living_room": {
+   "s": "playing",
+   "a": {
+    "media_content_type": "music",
+    "media_title": "Morning light",
+    "media_artist": "The Example Band",
+    "volume_level": 0.4,
+    "is_volume_muted": false,
+    "supported_features": 16829,
+    "friendly_name": "Living room"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "time.alarm": {
+   "s": "06:45:00",
+   "a": {
+    "friendly_name": "Wake-up alarm"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "date",
+    "input_datetime",
+    "input_text",
+    "media_player",
+    "time"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "date": {
+     "_": {
+      "default": "mdi:calendar"
+     }
+    },
+    "media_player": {
+     "_": {
+      "default": "mdi:cast",
+      "state": {
+       "off": "mdi:cast-off",
+       "paused": "mdi:cast-connected",
+       "playing": "mdi:cast-connected"
+      }
+     }
+    },
+    "time": {
+     "_": {
+      "default": "mdi:clock"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_datetime.entity_component._.state_attributes.day.name": "יום",
+    "component.input_datetime.entity_component._.state_attributes.editable.name": "מנוהל באמצעות ממשק משתמש",
+    "component.input_datetime.entity_component._.state_attributes.editable.state.false": "לא",
+    "component.input_datetime.entity_component._.state_attributes.editable.state.true": "כן",
+    "component.input_datetime.entity_component._.state_attributes.hour.name": "שעה",
+    "component.input_datetime.entity_component._.state_attributes.minute.name": "דקה",
+    "component.input_datetime.entity_component._.state_attributes.month.name": "חודש",
+    "component.input_datetime.entity_component._.state_attributes.second.name": "שניה",
+    "component.input_datetime.entity_component._.state_attributes.timestamp.name": "חותמת זמן",
+    "component.input_datetime.entity_component._.state_attributes.year.name": "שנה",
+    "component.input_text.entity_component._.state_attributes.editable.name": "מנוהל באמצעות ממשק משתמש",
+    "component.input_text.entity_component._.state_attributes.editable.state.false": "לא",
+    "component.input_text.entity_component._.state_attributes.editable.state.true": "כן",
+    "component.input_text.entity_component._.state_attributes.max.name": "אורך מירבי",
+    "component.input_text.entity_component._.state_attributes.min.name": "אורך מינימלי",
+    "component.input_text.entity_component._.state_attributes.mode.name": "מצב",
+    "component.input_text.entity_component._.state_attributes.mode.state.password": "סיסמה",
+    "component.input_text.entity_component._.state_attributes.mode.state.text": "טקסט",
+    "component.input_text.entity_component._.state_attributes.pattern.name": "תבנית",
+    "component.media_player.entity_component._.state.buffering": "אוגר",
+    "component.media_player.entity_component._.state.idle": "מצב סרק",
+    "component.media_player.entity_component._.state.off": "כבוי",
+    "component.media_player.entity_component._.state.on": "מופעל",
+    "component.media_player.entity_component._.state.paused": "מושהה",
+    "component.media_player.entity_component._.state.playing": "מנגן",
+    "component.media_player.entity_component._.state_attributes.app_id.name": "מזהה יישום",
+    "component.media_player.entity_component._.state_attributes.app_name.name": "יישום",
+    "component.media_player.entity_component._.state_attributes.entity_picture_local.name": "תמונת ישות נגישה מקומית",
+    "component.media_player.entity_component._.state_attributes.groups_members.name": "חברי הקבוצה",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.name": "מושתק",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.state.false": "לא",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.state.true": "כן",
+    "component.media_player.entity_component._.state_attributes.media_album_artist.name": "אמן אלבום",
+    "component.media_player.entity_component._.state_attributes.media_album_name.name": "אלבום",
+    "component.media_player.entity_component._.state_attributes.media_artist.name": "אמן",
+    "component.media_player.entity_component._.state_attributes.media_channel.name": "ערוץ",
+    "component.media_player.entity_component._.state_attributes.media_content_id.name": "מזהה תוכן",
+    "component.media_player.entity_component._.state_attributes.media_content_type.name": "סוג תוכן",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.album": "אלבום",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.app": "יישום",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.artist": "אמן",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.channel": "ערוץ",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.channels": "ערוצים",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.composer": "מלחין",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.contributing_artist": "אמן תורם",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.episode": "פרק",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.game": "משחק",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.genre": "ז'אנר",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.image": "תמונה",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.movie": "סרט",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.music": "מוזיקה",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.playlist": "רשימת השמעה",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.podcast": "הסכת",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.season": "עונה",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.track": "רצועה",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.tvshow": "תוכנית טלוויזיה",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.url": "כתובת אתר",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.video": "וידאו",
+    "component.media_player.entity_component._.state_attributes.media_duration.name": "משך זמן",
+    "component.media_player.entity_component._.state_attributes.media_episode.name": "פרק",
+    "component.media_player.entity_component._.state_attributes.media_playlist.name": "רשימת השמעה",
+    "component.media_player.entity_component._.state_attributes.media_position.name": "מיקום",
+    "component.media_player.entity_component._.state_attributes.media_position_updated_at.name": "המיקום עודכן",
+    "component.media_player.entity_component._.state_attributes.media_season.name": "עונה",
+    "component.media_player.entity_component._.state_attributes.media_series_title.name": "סדרה",
+    "component.media_player.entity_component._.state_attributes.media_title.name": "כותרת",
+    "component.media_player.entity_component._.state_attributes.media_track.name": "רצועה",
+    "component.media_player.entity_component._.state_attributes.repeat.name": "חזרה",
+    "component.media_player.entity_component._.state_attributes.repeat.state.all": "הכל",
+    "component.media_player.entity_component._.state_attributes.repeat.state.off": "כבוי",
+    "component.media_player.entity_component._.state_attributes.repeat.state.one": "אחד",
+    "component.media_player.entity_component._.state_attributes.shuffle.name": "עירבוב",
+    "component.media_player.entity_component._.state_attributes.shuffle.state.false": "כבוי",
+    "component.media_player.entity_component._.state_attributes.shuffle.state.true": "מופעל",
+    "component.media_player.entity_component._.state_attributes.sound_mode.name": "מצב סאונד",
+    "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "מצבי סאונד זמינים",
+    "component.media_player.entity_component._.state_attributes.source.name": "מקור",
+    "component.media_player.entity_component._.state_attributes.source_list.name": "מקורות זמינים",
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "עוצמת שמע"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

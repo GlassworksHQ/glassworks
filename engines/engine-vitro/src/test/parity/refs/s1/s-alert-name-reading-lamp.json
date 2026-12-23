@@ -2,8 +2,9 @@
  "case": "s-alert-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b86efc9fe111db2bf8ece337689f45c7a60aaaf420bf01b6204c3b9004465515",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "e2103dc1fb2e8f0cd7ef95f97165806a6fd60fc16bf7bd6a97cce88e7b6b35de",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -167,10 +168,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

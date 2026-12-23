@@ -52,7 +52,6 @@ import dev.glassworks.voice.VoiceEvent
 import dev.glassworks.assist.VoiceLevels
 import dev.glassworks.assist.VoiceShowing
 import dev.glassworks.assist.VoiceUi
-import dev.glassworks.assist.chime
 import dev.glassworks.assist.wakeChime
 import dev.glassworks.AppParts
 import dev.glassworks.GlassworksRuntime
@@ -129,12 +128,15 @@ class S1Panes : AppParts {
     override fun overlays(runtime: GlassworksRuntime, host: OverlayHost): List<PaneOverlay> {
         val activity = host.activity
         val panePrefs = PanePrefs(activity)
-        val timers = TimerOverlay(activity, runtime.orbs).apply { touch = { runtime.frame.input == dev.glassworks.frame.Input.TOUCH } }
+        val timers = TimerOverlay(activity, runtime.orbs).apply {
+            touch = { runtime.frame.input == dev.glassworks.frame.Input.TOUCH }
+            onDoneShown = host::hideMenu
+        }
         // The edge light the timers and the audio halo share (11 dp): one light per stretch of the edge.
         val lights = EdgeLights(activity)
         timers.edgeLights = lights
         // Both Assist looks report whether they show; the timers and the screen hear one signal (either shows).
-        val showing = VoiceShowing { showing ->
+        val showing = VoiceShowing(onReveal = host::hideMenu) { showing ->
             timers.voiceShowing(showing)
             lights.spark(showing) // the halo's light yields, and its sheet closes on a wake word
             runtime.screen.voiceShowing(showing) // the screen stays on while a run shows, either look
@@ -164,8 +166,7 @@ class S1Panes : AppParts {
         runtime.onVoiceUi = {
             val enabled = panePrefs.voice.overlay
             val edge = kiosk.assistLook == KioskPrefs.ASSIST_GLOW
-            voice.update(voiceUi, enabled && !edge)
-            glow.update(voiceUi, enabled && edge)
+            showing.update(voice, glow, voiceUi, enabled, edge)
         }
         // The music pane's audio halo, hidden while the video player shows anything.
         val musicCard = MusicWiring.overlay(runtime, host, music, panePrefs.paneFile("sendspin"), lights) { KioskPrefs(activity).overlayPick }
@@ -283,10 +284,11 @@ class S1Panes : AppParts {
                 override fun resume() = host.mediaPlayer.resume()
             },
             resolveUrl = host::resolveUrl,
-            wakeChime = { host.chimes().wakeChime() },
+            wakeChime = { sound -> host.chimes().wakeChime(sound) },
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },
             createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
         )
+        host.onStop { assistPane.closeSounds() }
         var panes = listOf(
             SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music),
             assistPane,
@@ -295,7 +297,7 @@ class S1Panes : AppParts {
                 paneContext,
                 screen,
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
-                play = { host.chimes().chime() },
+                play = { assistPane.timerChime(host.chimes()) },
                 silence = host::silenceChimes,
             ),
             NotificationsPane(

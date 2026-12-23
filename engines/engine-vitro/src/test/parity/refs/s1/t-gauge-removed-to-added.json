@@ -2,8 +2,10 @@
  "case": "t-gauge-removed-to-added",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9bc02db50ac71f744e34d65a82e875d9bcc2da0330de4650bf3c3874ae3b1558",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "a972766c9fcf023fa17dcc44b329861f5772d262479f7474afe2dce163e8da5d",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -36,7 +38,7 @@
    "slot": 0,
    "clipped": false,
    "text": "74%",
-   "x": 205.09,
+   "x": 204.66,
    "y": 85.38,
    "w": 89.83,
    "h": 57,
@@ -126,5 +128,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

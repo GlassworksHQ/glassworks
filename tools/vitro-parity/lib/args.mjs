@@ -8,7 +8,7 @@ import { assetDestination } from './assets.mjs';
 // Touches: reads the file system for the corpus checks (isCommittedCorpus); writes only through writeCorpusFile(s).
 
 /** The options capture.mjs takes. Every one needs a value. */
-export const OPTIONS = { root: 'dir', frames: 'id,id', cases: 'id,id', templates: 'file', ha: 'release', 'capture-env': '2|3' };
+export const OPTIONS = { root: 'dir', frames: 'id,id', cases: 'id,id', templates: 'file', ha: 'release', 'capture-env': '2|3|4|5' };
 /** Its switches, which take none: where the capture's Home Assistant comes from (see capture.mjs). */
 export const FLAGS = { fakeha: 'the fake HA, from each case\'s fixture', 'real-ha': 'the HA in ha.json (a local corpus only)' };
 
@@ -38,8 +38,8 @@ export function parseArgs(argv) {
   }
   if (o.fakeha && o['real-ha']) throw new Error('--fakeha and --real-ha: one or the other');
   if ('capture-env' in o && cmd !== 'capture') throw new Error('--capture-env requires the capture command');
-  if ('capture-env' in o && !['2', '3'].includes(o['capture-env'])) throw new Error('--capture-env needs 2 or 3');
-  if (o['capture-env'] === '3' && !o.cases) throw new Error('--capture-env 3 needs --cases to opt in');
+  if ('capture-env' in o && !['2', '3', '4', '5'].includes(o['capture-env'])) throw new Error('--capture-env needs 2, 3, 4 or 5');
+  if (o['capture-env'] && o['capture-env'] !== '2' && !o.cases) throw new Error(`--capture-env ${o['capture-env']} needs --cases to opt in`);
   return o;
 }
 
@@ -250,10 +250,12 @@ export function refSource(fake) {
  * 1 (or none): taken before the capture checked its browser, so a Linux host may have drawn HA's page with classic
  * scrollbar gutters and without a CJK font. 2: lib/browser.mjs's launchForCapture and checkCaptureEnv, overlay
  * scrollbars and a CJK font, as a panel draws. 3: the same checks plus Android Roboto leading on normal lines.
- * Keep the default at 2 until the other cases have been checked against GeckoView.
+ * 4: keep revision 3's leading and aliases, and use fractional text advances (#2640).
+ * 5: revision 4 with Android's Noto Sans Hebrew (#3086) and Noto Sans Thai (#3144) selected by weight.
+ * Thai coverage starts at 5. No earlier reference uses Thai.
  */
-export const CAPTURE_ENV = 3;
-export const DEFAULT_CAPTURE_ENV = 2;
+export const CAPTURE_ENV = 5;
+export const DEFAULT_CAPTURE_ENV = CAPTURE_ENV;
 
 /** The capture environment's revision a reference or refs/shared.json records: 1 if it records none. */
 export function refCaptureEnv(json) {
@@ -269,9 +271,7 @@ export function captureEnvNote(revisions, current = DEFAULT_CAPTURE_ENV) {
   const older = revisions.filter((r) => r < current).length;
   if (!older) return null;
   return `${older} committed reference${older === 1 ? ' is' : 's are'} still capture environment revision `
-    + `${current - 1} or older. ` + (current === DEFAULT_CAPTURE_ENV
-      ? 'A full --refresh re-captures them.'
-      : `Revision ${current} applies only to the selected cases.`);
+    + `${current - 1} or older. Use --cases and --capture-env to migrate existing cases.`;
 }
 
 /**
@@ -289,12 +289,13 @@ export function captureGroups({ cases, allFrames, revisionOf, args }) {
         .filter((rev) => rev !== null).map((rev) => rev === 1 ? 2 : rev));
       if (recorded.size > 1) throw new Error(`${c.id} has mixed revisions: select --cases ${c.id} and --capture-env`);
       if (recorded.size) [revision] = recorded;
-      if (![2, 3].includes(revision)) throw new Error(`${c.id}: unsupported capture environment ${revision}`);
+      if (![2, 3, 4, 5].includes(revision)) throw new Error(`${c.id}: unsupported capture environment ${revision}`);
     }
     if (!groups.has(revision)) groups.set(revision, []);
     groups.get(revision).push(c);
   }
-  return groups;
+  // Launch the newest revision first. Its Hebrew and Thai font checks must pass before an older group writes files.
+  return new Map([...groups].sort(([a], [b]) => b - a));
 }
 
 /**
@@ -346,22 +347,51 @@ export function buildSharedRef({ fake, haVersion, haConfig, themes }) {
   };
 }
 
+/** Carry the digest returned by the fake that prepared the frontend, never a fixture-supplied digest. */
+export function oracleStamp(oraclePatch, oraclePatchSha256) {
+  if (oraclePatch === undefined) return {};
+  if (!SHA256_RE.test(oraclePatchSha256)) throw new Error(`Missing frontend patch digest for ${oraclePatch}`);
+  return { oraclePatch, oraclePatchSha256 };
+}
+
+/**
+ * The revision of the text records a capture writes (#2589): 2 adds each wrapped text's line starts (`breaks`) and HA's
+ * line height for it (`lh`, CSS px); 3 (#2987) adds, on a wrapped text an ancestor cuts vertically, how many of its
+ * lines show (`shown`, from its first to the last that shows), so a text without it shows its last line; 4 (#2997)
+ * adds, where a line clamp's ellipsis cuts the last of them, where (`cut`), so a text with the count and no cut has no
+ * ellipsis; 5 (#3013) adds `cut` on a one-line text an ellipsis cuts across (a tile's nowrap `.primary`), so a one-line
+ * text HA cuts with no cut has no ellipsis.
+ */
+export const TEXT_REV = 5;
+
 /** Builds a case reference JSON payload with `source`, `pngSha256` and `captureEnv` stamped (#1725, #1770, #1869). */
-export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_ENV }) {
+export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_ENV, oraclePatch, oraclePatchSha256 }) {
+  if (oraclePatch !== undefined && !fake) throw new Error('Frontend patches require the fake HA');
   const { case: caseId, frame, ...rest } = fields;
+  // The environment and the text revision are this capture's: a field carrying either (an old reference's, carried
+  // through) would write over them and stamp the reference as what it isn't.
+  for (const stamp of ['captureEnv', 'textRev']) {
+    if (Object.hasOwn(rest, stamp)) throw new Error(`${stamp} is the capture's own, not a field of the case reference`);
+  }
   return {
     ...(caseId !== undefined ? { case: caseId } : {}),
     ...(frame !== undefined ? { frame } : {}),
     source: refSource(fake),
     pngSha256: sha256Hex(png),
+    ...oracleStamp(oraclePatch, oraclePatchSha256),
     captureEnv,
+    // #2589: the text records' revision. At 2 every text that wraps records where each later line starts (`breaks`)
+    // and its line height (`lh`); a reference without it (revision 1) has neither, only its texts' heights. At 3
+    // (#2987) one an ancestor cuts vertically records how many of its lines show (`shown`), and at 4 (#2997) where a line
+    // clamp's ellipsis cuts the last of them (`cut`).
+    textRev: TEXT_REV,
     ...rest,
   };
 }
 
 /**
  * The Home Assistant core versions pinned in `tools/vitro-parity/frontend_pin.py`'s `RELEASES` map
- * (the 3rd tuple element of each release, e.g. `"2026.12.0b2"`, `"2026.11.0"`).
+ * (the 3rd tuple element of each release, e.g. `"2026.12.0b2"`, `"2026.11.3"`).
  */
 export function pinnedHaVersions(pinFile = join(TOOLS_DIR, 'frontend_pin.py')) {
   const text = readFileSync(pinFile, 'utf8');

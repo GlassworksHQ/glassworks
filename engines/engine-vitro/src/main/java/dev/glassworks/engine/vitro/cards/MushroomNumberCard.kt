@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -20,8 +21,8 @@ import kotlin.math.roundToInt
  */
 class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
     private val buttons = config.raw.optString("display_mode", "").let { it == "buttons" }
-    /** `--rgb-state-number`: Mushroom's blue, unless `icon_color` sets one. */
-    private val color = MushroomColors.parse(config.raw.optString("icon_color").ifEmpty { "blue" }, ctx.theme) ?: ctx.theme.primaryColor
+    /** `--rgb-state-number`, unless `icon_color` sets one. */
+    private val color = config.raw.text("icon_color")?.takeIf { it.isNotEmpty() }.let { if (it == null) mushroomNumberColor(ctx) else mushroomRgbColor(ctx, it) ?: ctx.theme.primaryColor }
     private val valueLabel = mushroomLabel(ctx, 15f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
     private var slider: HaHorizontalSliderView? = null
     private var minus: FrameLayout? = null
@@ -40,7 +41,12 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
                 setValue(snap(min + frac * (max - min), min, max, stepSize))
             }
             s.mushroom = true
+            s.slideAfter = { mushroomSlideAfter(ctx, config.raw) }
             s.inactiveColor = mushroomDisabled
+            s.showWhileSliding({ eid?.let { ctx.store[it] } }, { st, at ->
+                val (min, max, stepSize) = bounds(st)
+                st.copy(state = clean(snap(min + at * (max - min), min, max, stepSize)).toString())
+            }) { setSecondary(it.formattedState()) }
             slider = s
             addCell(row, s, fill = true)
         }
@@ -87,9 +93,11 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         if (ctx.store[id]?.state.let { it == null || it == "unavailable" }) return
         val domain = id.substringBefore('.')
         val svcDomain = if (domain == "input_number") "input_number" else "number"
-        val clean: Number = if (abs(v - Math.rint(v)) < 1e-9) v.toLong() else Math.round(v * 1e6) / 1e6
-        call(svcDomain, "set_value") { it.put("value", clean) }
+        call(svcDomain, "set_value") { it.put("value", clean(v)) }
     }
+
+    /** [v] without the float's noise, whole when it is. */
+    private fun clean(v: Double): Number = if (abs(v - Math.rint(v)) < 1e-9) v.toLong() else Math.round(v * 1e6) / 1e6
 
     override fun render(s: EntityState?) {
         setShape(MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:tune", color, s != null && !s.isUnavailable)

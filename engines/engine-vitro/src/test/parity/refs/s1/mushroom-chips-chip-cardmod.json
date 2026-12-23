@@ -2,8 +2,9 @@
  "case": "mushroom-chips-chip-cardmod",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "02d3af66ee76aa7c40a8632e370bf4dff79c39b32af1d1606aa09886babb1ed3",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "2c4c51ba5ed437ab777126c3870a365e0646043b818e9bb1ee128d31ef3db8d8",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -6,6 +6,9 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.view.KeyEvent
 import android.view.View
@@ -16,8 +19,10 @@ import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoStateHeader
 import dev.glassworks.engine.vitro.cards.MoreInfoTimerView
+import dev.glassworks.engine.vitro.cards.TimerFlowRow
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -33,6 +38,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** More Info of a timer (`more-info-timer`): the time left, the actions for its state, the duration field and the presets. */
 @RunWith(RobolectricTestRunner::class)
@@ -47,17 +53,21 @@ class MoreInfoTimerTest {
     private val looper get() = shadowOf(android.os.Looper.getMainLooper())
 
     /** [answerWs] false: HA never answers (the registry entry never comes). */
-    private fun ctx(entry: JSONObject? = JSONObject().put("entity_id", ID).put("options", JSONObject()), admin: Boolean = false, answerWs: Boolean = true) =
-        VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> calls += "$d.$s" to data },
-            callWs = { _, done ->
-                if (!answerWs) Unit else if (entry != null) done(true, entry, null) else done(false, null, JSONObject().put("code", "not_found"))
-            },
-            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            haUser = { JSONObject().put("is_admin", admin) }, now = { nowReads++; now },
-        )
+    private fun ctx(
+        entry: JSONObject? = JSONObject().put("entity_id", ID).put("options", JSONObject()),
+        admin: Boolean = false,
+        answerWs: Boolean = true,
+        dark: Boolean = true,
+    ) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> calls += "$d.$s" to data },
+        callWs = { _, done ->
+            if (!answerWs) Unit else if (entry != null) done(true, entry, null) else done(false, null, JSONObject().put("code", "not_found"))
+        },
+        navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        haUser = { JSONObject().put("is_admin", admin) }, now = { nowReads++; now },
+    )
 
     private fun timer(state: String, vararg attrs: Pair<String, Any?>) =
         EntityState(ID, state, mapOf("duration" to "0:05:00", "remaining" to "0:05:00", "friendly_name" to "Pasta") + attrs)
@@ -84,6 +94,65 @@ class MoreInfoTimerTest {
     }
 
     private fun MoreInfoSheet.bounds(v: View) = Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theDurationRowRoundsTheSheetGapOnlyAfterCenteringTheControls() {
+        val s = sheet(active(754_000L))
+        // GeckoView, more-info-timer-active at 1.5x. The compact field starts at y=417.6.
+        for ((width, height, top) in listOf(Triple(1440, 720, 418), Triple(1080, 1920, 1018), Triple(1440, 720, 418))) {
+            s.sizeTo(width, height)
+            val field = s.bounds(s.view().durationField)
+            assertEquals(top, field.top)
+            assertEquals(top + 120, s.bounds(s.button("Set")).top)
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theDurationUnderlineSnapsTheInputBoxesButNotTheSeparatorBorders() {
+        val s = sheet(active(754_000L))
+        s.sizeTo(1440, 720)
+        assertUnderline(s.view().durationField, 2)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theDurationFocusLineBelongsOnlyToTheActiveInput() {
+        val s = sheet(active(754_000L))
+        s.sizeTo(1440, 720)
+        val field = s.view().durationField
+        assertTrue(all(field).filterIsInstance<EditText>()[1].requestFocusFromTouch())
+        val b = Bitmap.createBitmap(field.width, field.height, Bitmap.Config.ARGB_8888)
+        field.draw(Canvas(b))
+        val primary = ctx().theme.primaryColor
+        assertEquals((96..185).toList(), (0 until b.width).filter { b.getPixel(it, 83) == primary })
+        assertEquals((81..83).toList(), (80..83).filter { b.getPixel(120, it) == primary })
+        b.recycle()
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h5400dp-port-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theDurationDialogKeepsItsSinglePixelUnderline() {
+        val s = sheet(active(754_000L))
+        s.sizeTo(1620, 8100)
+        val field = s.view().durationField
+        assertEquals(343, s.bounds(field).top)
+        assertUnderline(field, 1)
+    }
+
+    private fun assertUnderline(field: View, rows: Int) {
+        val b = Bitmap.createBitmap(field.width, field.height, Bitmap.Config.ARGB_8888)
+        field.draw(Canvas(b))
+        // ha-input.ts:509-525 paints a 1 CSS px ::after. ha-base-time-input.ts:549-562
+        // uses a border between inputs, always one device pixel at this density.
+        for (x in listOf(20, 93, 120, 189, 226)) {
+            val line = (80..83).filter { b.getPixel(x, it) == 0xFFB1B1B1.toInt() }
+            val n = if (x == 93 || x == 189) 1 else rows
+            assertEquals("at x=$x", (84 - n..83).toList(), line)
+        }
+        b.recycle()
+    }
 
     @Test
     @Config(qualifiers = "w720dp-h1280dp-mdpi")
@@ -184,6 +253,36 @@ class MoreInfoTimerTest {
     }
 
     @Test
+    fun timerRowsFollowThePageOnEachLineButTheDurationStillRunsLeftToRight() {
+        val previous = HaLocale.current
+        try {
+            for (language in listOf("he", "en")) {
+                HaLocale.set(previous.copy(language = language), notify = false)
+                val presets = JSONArray(listOf(45, 60, 300, 900, 3600))
+                val entry = JSONObject().put("options", JSONObject().put("timer", JSONObject().put("presets", presets)))
+                val s = sheet(timer("paused"), ctx(entry))
+                s.sizeTo(480, 800)
+                val rows = all(s.view()).filterIsInstance<TimerFlowRow>()
+                assertEquals(listOf(4, 5), rows.map { it.childCount })
+                for (row in rows) {
+                    val children = List(row.childCount) { row.getChildAt(it) }
+                    if (row.childCount == 5) assertTrue(children.last().top > children.first().top)
+                    for ((a, b) in children.zipWithNext()) {
+                        if (a.top != b.top) assertTrue(a.bottom < b.top)
+                        else assertTrue(if (language == "he") b.right < a.left else a.right < b.left)
+                    }
+                }
+                val inputs = all(s.view().durationField).filterIsInstance<EditText>()
+                assertTrue(inputs.zipWithNext().all { (a, b) -> a.right < b.left })
+                rows.last().getChildAt(2).performClick()
+                assertEquals(300, calls.last().second!!.getInt("duration"))
+            }
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
     fun presetsStartTheTimerForThatLong() {
         val entry = JSONObject().put("options", JSONObject().put("timer", JSONObject().put("presets", JSONArray(listOf(45, 60, 300, 3600, 60, -5, "x")))))
         val s = sheet(timer("idle"), ctx(entry))
@@ -201,6 +300,31 @@ class MoreInfoTimerTest {
         }
         assertEquals(1, frontend.size)
         assertTrue(calls.isEmpty())
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun darkPresetLabelIsUnderTheFill() = checkPresetInk(true, 194, 0xFF37C8FD.toInt())
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun lightPresetLabelIsUnderTheFill() = checkPresetInk(false, 54, 0xFF009AC7.toInt())
+
+    private fun checkPresetInk(dark: Boolean, expected: Int, actionColor: Int) {
+        val entry = JSONObject().put("options", JSONObject().put("timer", JSONObject().put("presets", JSONArray(listOf(300)))))
+        val s = sheet(timer("paused"), ctx(entry, dark = dark))
+        s.sizeTo(480, 800)
+        for (action in listOf("Set", "Start", "Cancel", "Finish")) {
+            val label = all(s.button(action)).filterIsInstance<TextView>().single()
+            assertEquals(action, actionColor, label.currentTextColor)
+        }
+        val pill = all(s.view()).filterIsInstance<TextView>().single { it.text.toString() == "5:00" }
+        val bitmap = Bitmap.createBitmap(pill.width, pill.height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(if (dark) Color.BLACK else Color.WHITE)
+        pill.draw(Canvas(bitmap))
+        val pixels = IntArray(pill.width * pill.height)
+        bitmap.getPixels(pixels, 0, pill.width, 0, 0, pill.width, pill.height)
+        bitmap.recycle()
+        val ink = if (dark) pixels.maxOf { Color.red(it) } else pixels.minOf { Color.red(it) }
+        assertEquals("label after the 20% fill", expected.toDouble(), ink.toDouble(), 1.0)
     }
 
     @Test

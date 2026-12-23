@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.SurfaceView
 import android.view.View
 import dev.glassworks.ui.Mockup
 import dev.glassworks.ui.halo.AudioHalo
@@ -62,6 +63,67 @@ class VideoOverlayTest {
             draw(o)
         }
         assertEquals(View.GONE, o.visibility)
+    }
+
+    /**
+     * #2800: a SurfaceView marks its window for transparent-region walks as soon as it attaches, hidden or not, and
+     * Android never takes that back. Until something plays, the overlay has none.
+     */
+    @Test fun noSurfaceUntilSomethingPlays() {
+        val hub = VideoHub()
+        hub.attach(Controls())
+        val o = Mockup.show(VideoOverlay(Mockup.activity(), hub).apply {
+            attachSurface = hub::surface // as VideoWiring wires it
+            detachSurface = hub::detachSurface
+        })
+        fun surfaces() = (0 until o.childCount).map(o::getChildAt).filterIsInstance<SurfaceView>()
+        o.update(VideoState(generation = 1))
+        Mockup.layout(o)
+        assertTrue("idle: no surface", surfaces().isEmpty())
+        assertEquals(null, hub.surface)
+
+        o.update(playing)
+        Mockup.layout(o)
+        val sv = surfaces().single()
+        assertTrue("under the controls and the halo", o.getChildAt(0) === sv)
+        assertTrue("the engine draws into it", hub.surface === sv)
+        assertEquals(View.VISIBLE, sv.visibility)
+        assertTrue("laid out where the picture goes", sv.width > 0 && sv.height > 0)
+
+        o.update(VideoState(generation = 2))
+        assertTrue("kept for the next item, hidden", surfaces().single() === sv && sv.visibility == View.GONE)
+        o.update(playing.copy(generation = 3))
+        assertTrue("the same surface again", surfaces().single() === sv && hub.surface === sv)
+        o.release()
+        assertEquals(null, hub.surface)
+    }
+
+    /** #2800: an audio-only link (the halo) or one that fails before any picture shows makes no surface either. */
+    @Test fun noSurfaceForAudioOrAnEarlyError() {
+        val hub = VideoHub()
+        hub.attach(Controls())
+        val o = Mockup.show(VideoOverlay(Mockup.activity(), hub).apply {
+            attachSurface = hub::surface
+            detachSurface = hub::detachSurface
+        })
+        fun surfaces() = (0 until o.childCount).map(o::getChildAt).filterIsInstance<SurfaceView>()
+        o.update(playing.copy(hasVideo = false))
+        Mockup.layout(o)
+        assertTrue("audio: no surface", surfaces().isEmpty())
+        assertEquals(null, hub.surface)
+
+        o.update(playing.copy(generation = 2, phase = Phase.ERROR, error = "x"))
+        Mockup.layout(o)
+        assertTrue("failed before a picture: no surface", surfaces().isEmpty())
+
+        o.update(playing.copy(generation = 3))
+        Mockup.layout(o)
+        val sv = surfaces().single()
+        assertTrue("a picture: the engine draws into it", hub.surface === sv && sv.visibility == View.VISIBLE)
+        o.update(playing.copy(generation = 4, hasVideo = false))
+        assertTrue("kept, hidden, for audio after a picture", surfaces().single() === sv && sv.visibility == View.GONE)
+        o.release()
+        assertEquals(null, hub.surface)
     }
 
     @Test fun aPhoneHeldUprightGetsADockThatFits() {

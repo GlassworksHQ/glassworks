@@ -1,0 +1,56 @@
+{
+ "title": "Entities: `format`, the old name of `time_format` (#3908)",
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "entity": "sensor.next_sunrise",
+    "format": "datetime"
+   },
+   {
+    "entity": "sensor.next_sunrise",
+    "name": "Both",
+    "format": "datetime",
+    "time_format": "time"
+   },
+   {
+    "type": "simple-entity",
+    "entity": "scene.movie",
+    "format": "date"
+   },
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "entity": "sensor.next_sunrise",
+      "state_not": "off"
+     }
+    ],
+    "row": {
+     "entity": "sensor.next_sunrise",
+     "name": "Conditional",
+     "format": "date"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.next_sunrise": {
+    "state": "@+3h",
+    "last_changed": "-5h",
+    "attributes": {
+     "device_class": "timestamp",
+     "friendly_name": "Next sunrise"
+    }
+   },
+   "scene.movie": {
+    "state": "@-2d",
+    "last_changed": "-2d",
+    "attributes": {
+     "friendly_name": "Movie night"
+    }
+   }
+  }
+ }
+}

@@ -5,27 +5,21 @@
 package dev.glassworks.engine.vitro.panels
 
 import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.BaseAdapter
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.ListView
 import dev.glassworks.engine.vitro.cards.HaGraph
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.LogbookRows
+import dev.glassworks.engine.vitro.cards.LogbookTimeline
 import dev.glassworks.engine.vitro.cards.LogbookUsersFeed
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
-import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executor
@@ -41,7 +35,6 @@ internal class LogbookPanelView(
     worker: Executor = WORKER,
 ) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker) {
     private var unsubscribe: (() -> Unit)? = null
-    private var snapshot: (() -> Unit)? = null
     @Volatile private var generation = 0
     private var entries = emptyList<LogbookEntry>()
     private class FilterInput(val entries: List<LogbookEntry>, val active: () -> Boolean)
@@ -49,36 +42,17 @@ internal class LogbookPanelView(
     private val users = LogbookUsersFeed(ctx) { refreshRows() }
     private val rows = LogbookRows(ctx, { users.users },
         if (wide) LogbookRows.Layout.TIMELINE else LogbookRows.Layout.LIST, showCause = true)
-    private val adapter = Entries()
-    private val list = ListView(context).apply {
-        divider = null
-        dividerHeight = 0
-        isVerticalScrollBarEnabled = false
-        this.adapter = this@LogbookPanelView.adapter
-    }
-    private val floating = rows.dateView("").apply {
-        setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), ctx.px(8f))
-        setBackgroundColor(theme.cardBackgroundColor)
-    }
-    private val timeline = FrameLayout(context).apply {
-        addView(list, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        addView(floating, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        list.setOnScrollListener(object : android.widget.AbsListView.OnScrollListener {
-            override fun onScrollStateChanged(view: android.widget.AbsListView, state: Int) = Unit
-            override fun onScroll(view: android.widget.AbsListView, first: Int, visible: Int, total: Int) = updateDate()
-        })
-    }
+    private val timeline = LogbookTimeline(ctx, rows, { HaLogbook.NameDetail.AREA }, onItem = { toFrontend() })
+    override val insetScroller: android.view.ViewGroup get() = timeline.list
 
     override fun cancelLoad() {
         generation++
         unsubscribe?.invoke()
         unsubscribe = null
-        snapshot?.invoke()
-        snapshot = null
         users.stop()
         filterInput = null
         entries = emptyList()
-        adapter.notifyDataSetChanged()
+        timeline.clear()
         results.removeAllViews()
     }
 
@@ -141,7 +115,7 @@ internal class LogbookPanelView(
     }
 
     private fun refreshRows() {
-        adapter.notifyDataSetChanged()
+        timeline.refresh()
         filterInput?.takeIf { it.active() }?.let(::applyCauses)
     }
 
@@ -172,8 +146,7 @@ internal class LogbookPanelView(
             results.removeAllViews()
             results.addView(timeline, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
-        adapter.notifyDataSetChanged()
-        updateDate()
+        timeline.show(next)
     }
 
     private fun message(label: String) {
@@ -185,47 +158,6 @@ internal class LogbookPanelView(
             setPadding(pad, pad, pad, pad)
             lineBox(ctx, this, 14f, 1.6f)
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-    }
-
-    private fun date(entry: LogbookEntry) =
-        LogbookCardView.dateHeader((entry.whenSec * 1000).toLong(), ctx.now(), HaLocale.timeZone())
-
-    private fun updateDate() {
-        val entry = entries.getOrNull(list.firstVisiblePosition) ?: return
-        val label = date(entry)
-        if (floating.text != label) rows.setDate(floating, label)
-    }
-
-    /** Like lit-virtualizer, each visible item owns its day's header if it starts the day. */
-    private inner class Entries : BaseAdapter() {
-        override fun getCount() = entries.size
-        override fun getItem(position: Int) = entries[position]
-        override fun getItemId(position: Int) = position.toLong()
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val e = getItem(position)
-            val tz = HaLocale.timeZone()
-            val first = position == 0 || !LogbookCardView.sameDay(e, entries[position - 1], tz)
-            val last = position == entries.lastIndex || !LogbookCardView.sameDay(e, entries[position + 1], tz)
-            // The dashboard may not watch this entity. Ask only for entities scrolled into view.
-            e.entityId?.takeUnless(ctx.store::isAnswered)?.let { id ->
-                if (snapshot == null) {
-                    val gen = generation
-                    snapshot = ctx.store.subscribeSnapshot {
-                        ctx.main.post { if (generation == gen) notifyDataSetChanged() }
-                    }
-                }
-                ctx.watchEntity(id)
-            }
-            val box = convertView as? LinearLayout ?: LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-            box.removeAllViews()
-            if (first) box.addView(rows.dateView(date(e)), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            val row = rows.row(e, first, last, HaLogbook.NameDetail.AREA)
-            row.isClickable = false
-            box.addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            box.setGuardedClickListener { toFrontend() }
-            return box
-        }
     }
 
     companion object {

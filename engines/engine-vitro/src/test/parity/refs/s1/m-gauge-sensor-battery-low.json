@@ -2,8 +2,10 @@
  "case": "m-gauge-sensor-battery-low",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7a6a21d3dd595097b2d7c38d4aa7fd32be703b4927fa8ab56dca9f6ec6658dd7",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "1d995a7c119412ad81316fe0711331ded3ae7c751852df9aaa29df35655c8a99",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -36,7 +38,7 @@
    "slot": 0,
    "clipped": false,
    "text": "12%",
-   "x": 205.09,
+   "x": 204.66,
    "y": 85.38,
    "w": 89.83,
    "h": 57,
@@ -131,9 +133,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

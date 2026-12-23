@@ -2,12 +2,19 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+/*
+ * `lttbIndices` is ported to Kotlin from Apache ECharts 6.1.0 (https://github.com/apache/echarts), Copyright 2017-2026 The
+ * Apache Software Foundation, under the Apache License 2.0 (LICENSES/Apache-2.0.txt): `src/data/DataStore.ts`
+ * (`lttbDownSample`) and `src/processor/dataSample.ts`. Changed: it gives the kept points' indices, not a new store.
+ */
+
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Handler
 import android.util.Log
+import dev.glassworks.engine.vitro.energy.EnergyRange
 import dev.glassworks.engine.vitro.ui.CardSurface
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -33,13 +40,14 @@ object GraphWork {
         pending.incrementAndGet()
         executor.execute {
             val result = runCatching(work)
-            main.post {
+            val posted = main.post {
                 try {
                     result.onSuccess(done).onFailure { Log.w("VitroGraph", "graph data failed", it) }
                 } finally {
                     pending.decrementAndGet()
                 }
             }
+            if (!posted) pending.decrementAndGet()
         }
     }
 }
@@ -76,11 +84,24 @@ object StatisticsChartData {
         val fitYData: Boolean,
         /** Down-sample as HA 2026.12's frontend does ([HaGraph.downSample]'s `holdLast`). */
         val since202612: Boolean = true,
-    )
+        /** The card's recorder `period` (e.g. `"month"` forces a month x-axis as `statistics-chart` does). */
+        val period: String? = null,
+        /** The time axis over the energy date picker's period; null: from the first point to the last. */
+        val picked: EnergyRange? = null,
+        /** HA's words for the [statTypes], which a single statistic's legend names. */
+        val typeNames: Map<String, String> = emptyMap(),
+        /** `chart_type: bar`: a bar for each bucket ([StatisticsBarChart]) instead of lines and bands. */
+        val bars: Boolean = false,
+    ) {
+        /** Where a bucket's bar stands: in the middle of an hour or five minutes, else at its start. */
+        internal fun barTime(start: Double, end: Double) = if (period == "5minute" || period == "hour") (start + end) / 2 else start
+    }
 
     /** One series before sampling: its points, and for a band's top edge the band's bottom edge at the same rows. */
     class Series(
-        val xs: DoubleArray, val ys: DoubleArray, val color: Int, val areaColor: Int,
+        val xs: DoubleArray, val ys: DoubleArray, val color: Int,
+        /** A band's area's color, or a bar's inside its border of [color]. */
+        val areaColor: Int,
         /** Sampled by ECharts' LTTB (a band's edge), else by `minmax`. */
         val lttb: Boolean,
         /** The values LTTB chooses by: a band top's height over its bottom (`|top - bottom|`), else [ys]. */
@@ -95,15 +116,20 @@ object StatisticsChartData {
     class Prepared(
         val lines: List<ChartLine>, val legend: List<LegendItem>, val minX: Long, val maxX: Long,
         private val input: Input,
+        /** The bars, for a chart of them; [lines] is empty then. */
+        val bars: StatisticsBarChart? = null,
     ) {
+        /** Statistics came, but nothing of the types asked for. */
+        val empty: Boolean get() = lines.isEmpty() && bars == null
+
         /** The line chart's spec for a [heightCss] high chart. */
         fun spec(heightCss: Float): LineChartSpec {
-            // ha-chart-base: differenceInMinutes(axis.max || new Date(), axis.min); the statistics chart sets no max.
-            val minutes = floor((input.nowMs - minX) / 60000.0)
-            val dayDiff = minutes / 60 / 24
-            val minInterval = if (dayDiff >= 89) 28 * ECharts.DAY else if (dayDiff > 2) ECharts.DAY else null
+            // ha-chart-base: differenceInMinutes(axis.max || new Date(), axis.min); a max is only set over a picked period.
+            val minutes = floor(((input.picked?.end ?: input.nowMs) - minX) / 60000.0)
+            val monthPeriod = input.period == "month"
             return LineChartSpec(lines, minX, maxX, input.unit, heightCss, true, input.minYAxis, input.maxYAxis,
-                minInterval = minInterval, labelMinutes = minutes, fitYData = input.fitYData)
+                minInterval = if (monthPeriod) 28 * ECharts.DAY else null, labelMinutes = minutes, fitYData = input.fitYData,
+                timeAxisPeriod = if (monthPeriod) "month" else null)
         }
     }
 
@@ -115,7 +141,7 @@ object StatisticsChartData {
         return sample(input, built, widthCss, density, measure)
     }
 
-    /** `generateStatisticsChartData` for line charts: per statistic a series per type, its band and the legend. */
+    /** `generateStatisticsChartData` for lines and bars: per statistic a series per type, its band and the legend. */
     fun build(input: Input): Built {
         val out = ArrayList<Series>()
         val legendItems = ArrayList<LegendItem>()
@@ -127,7 +153,7 @@ object StatisticsChartData {
         val statTypes = input.statTypes
         // The chart's end (statistics-chart-data): the latest bucket start of any statistic, never after now.
         val nowD = input.nowMs.toDouble()
-        val limit = min(nowD, input.ids.mapNotNull { id ->
+        val limit = min(nowD, input.picked?.end?.toDouble() ?: input.ids.mapNotNull { id ->
             result.optJSONArray(id)?.takeIf { it.length() > 0 }?.let { a -> StatisticsGraphCardView.rowTime(a.optJSONObject(a.length() - 1)?.opt("start")) }
         }.maxOrNull() ?: nowD)
         for (id in input.ids) {
@@ -183,6 +209,11 @@ object StatisticsChartData {
                 val bottom = value(bandBottom)
                 val topValue = value(bandTop)
                 val height = if (topValue.isNaN() || bottom.isNaN()) Double.NaN else abs(topValue - bottom)
+                if (input.bars) {
+                    val at = input.barTime(start, rowEnd)
+                    for (t in types) push(t, at, vals.getValue(t), bottom, height)
+                    continue
+                }
                 if (prevEnd != null && prevVals != null && prevEnd != start) {
                     for (t in types) {
                         push(t, prevEnd, prevVals.getValue(t), prevBottom, prevHeight)
@@ -207,24 +238,29 @@ object StatisticsChartData {
             }
             for (t in types) {
                 val band = drawBands && (t == bandTop || t == bandBottom)
-                val dim = band && hasMin && hasMax && hasMean
-                // A hidden legend hides the band's edges too (`color + "00"`); shown, they're at half opacity.
+                val dim = band && hasMin && hasMax && hasMean || "state" in statTypes && (t == "change" || t == "sum")
+                // A hidden legend hides these too (`color + "00"`); shown, they're at half opacity.
                 val lineColor = if (dim) CardSurface.withAlpha(color, if (input.hideLegend) 0f else 0x7F / 255f) else color
                 val lx = xs.getValue(t).toDoubleArray()
                 val ly = ys.getValue(t).toDoubleArray()
                 val top = isBandTop(t)
-                out += Series(lx, ly, lineColor, CardSurface.withAlpha(color, 0x3F / 255f), lttb = band,
+                // HA sets areaStyle: { color: color + "3F" } with no opacity; ECharts' LineView defaults
+                // areaStyle.opacity to 0.7 -> alpha round(0x3F * 0.7) = 44 (0x2C) (#2375).
+                val inside = if (input.bars) CardSurface.withAlpha(color, (if (band) 0x3F else 0x7F) / 255f) else areaStyleColor(color, 0x3F)
+                out += Series(lx, ly, lineColor, inside, lttb = band,
                     sampleBy = if (top) heights.getValue(t).toDoubleArray() else ly,
                     bandBottom = if (top) bottoms.getValue(t).toDoubleArray() else null)
-                legendItems += LegendItem("$id-$t", "$name ($t)", lineColor, null)
+                // The legend's dot is a line's color, or a bar's inside (`dataset.color`).
+                val dot = if (input.bars) inside else lineColor
+                legendItems += LegendItem("$id-$t", "$name (${input.typeNames[t] ?: t})", dot, null)
                 // With several statistics, one entry each: its mean, else its first series.
-                if (if (hasMean) t == "mean" else statLegend.none { it.id == id }) statLegend += LegendItem(id, name, lineColor, null)
+                if (if (hasMean) t == "mean" else statLegend.none { it.id == id }) statLegend += LegendItem(id, name, dot, null)
                 lx.forEach { x -> if (!x.isNaN()) { minX = min(minX, x.toLong()); maxX = max(maxX, x.toLong()) } }
             }
         }
         // One statistic: the base chart's legend lists every series; several: one entry per statistic.
         val legend = if (input.hideLegend) emptyList() else if (input.ids.size > 1) statLegend else legendItems
-        return Built(out, legend, minX, maxX)
+        return Built(out, legend, input.picked?.start ?: minX, input.picked?.end ?: maxX)
     }
 
     /**
@@ -237,8 +273,9 @@ object StatisticsChartData {
         val raw = built.series.map { ChartLine(it.xs, it.ys, it.color) }
         val labels = HaLineChart.yAxis(Prepared(raw, built.legend, built.minX, built.maxX, input).spec(0f), measure).second
         val gridWidth = widthCss - 1f - (labels.maxOfOrNull(measure) ?: 0f) - 8f - 1f
+        if (input.bars) return Prepared(emptyList(), built.legend, built.minX, built.maxX, input, StatisticsBarChart.of(input, built, gridWidth * density))
         val frames = widthCss * density
-        // ha-chart-base's minmax frames run from the x axis' min (the earliest point); the statistics chart sets no max.
+        // ha-chart-base's minmax frames run from the x axis' min (the earliest point), to its max over a picked period.
         val minX = built.minX.toDouble()
         val lines = built.series.map { s ->
             if (s.lttb) {
@@ -248,7 +285,7 @@ object StatisticsChartData {
                 val bottom = s.bandBottom?.let { b -> ChartLine(xs, DoubleArray(keep.size) { b[keep[it]] }, 0, smooth = 0.4) }
                 ChartLine(xs, ys, s.color, 1.5f, smooth = 0.4, bandBottom = bottom, areaColor = s.areaColor)
             } else {
-                val sampled = HaGraph.downSample(s.xs.indices.map { doubleArrayOf(s.xs[it], s.ys[it]) }, frames.toDouble(), minX, null, false, input.since202612)
+                val sampled = HaGraph.downSample(s.xs.indices.map { doubleArrayOf(s.xs[it], s.ys[it]) }, frames.toDouble(), minX, input.picked?.end?.toDouble(), false, input.since202612)
                 ChartLine(DoubleArray(sampled.size) { sampled[it][0] }, DoubleArray(sampled.size) { sampled[it][1] }, s.color, 1.5f, smooth = 0.4)
             }
         }

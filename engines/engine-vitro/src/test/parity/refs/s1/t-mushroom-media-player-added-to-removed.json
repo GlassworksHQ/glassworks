@@ -2,8 +2,9 @@
  "case": "t-mushroom-media-player-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1c4197aaa0589ede7b40e50419a1359a42200eafa8fec00b0349fa57e683569d",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "ad0707a10bdc37ac3330b610c44ef38cc33fdaa7cb6ca7f5b177dbf96ca7657a",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "media_player.media_player_playing",
    "x": 56,
    "y": 12,
-   "w": 231.31,
+   "w": 223.7,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Entity not found",
    "x": 56,
    "y": 31,
-   "w": 93.41,
+   "w": 90.63,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -188,5 +189,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

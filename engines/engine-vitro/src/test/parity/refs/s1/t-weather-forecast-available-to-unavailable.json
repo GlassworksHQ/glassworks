@@ -2,8 +2,10 @@
  "case": "t-weather-forecast-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2afdcb1d3c163ca2127ad96049ed306a6f65b60f2d00e7d55977dee78d4a1509",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "70346f8bda314390b4edd05331eaae0aa0ca123d74660dc1ecc7390e83f427ce",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -173,6 +175,23 @@
   "enabled": 0
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "weather/subscribe_forecast",

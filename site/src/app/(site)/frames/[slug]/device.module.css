@@ -277,13 +277,6 @@
   }
 }
 
-.checklist summary {
-  color: var(--ink-sky);
-  font-weight: 500;
-  cursor: pointer;
-  padding-block: 16px;
-}
-.checklist summary:hover { text-decoration: underline; }
 .back, .recipeHead {
   display: flex;
   justify-content: space-between;

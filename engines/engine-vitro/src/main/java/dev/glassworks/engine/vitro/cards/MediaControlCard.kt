@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -47,7 +48,6 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -64,7 +64,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * button; an unavailable one shows only its name. Under 350 px the controls shrink and the progress bar goes; under
  * 300 px only an idle, on or off player keeps its controls.
  */
-class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val eid = config.entity
     private val background = MediaBackgroundView()
     private val stateIcon = MdiIconView(ctx.context)
@@ -75,7 +75,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     // the title in hui-marquee's `.marquee-inner` (`text-overflow: ellipsis; overflow: hidden`, hui-marquee.ts:70-76).
     private val titleView = label(16.8f, Inter.REGULAR, cut = true)
     private val descriptionView = label(14f, Inter.REGULAR, cut = true)
-    private val mediaInfo = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val nameRow = MediaNameRow(ctx.context, ctx.dp)
+    private val mediaInfo = MediaInfoColumn(nameRow, descriptionView, ctx.dp)
     private val start = GeckoCenterRow(ctx.context)
     private val end = GeckoCenterRow(ctx.context)
     private val controls = GeckoCenterRow(ctx.context).apply { clipChildren = false; clipToPadding = false }
@@ -87,6 +88,12 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     // the join button whole there. A LinearLayout clips each child at its own bounds and at its padding: the rows below
     // the name end at the padding, which cut that icon in half (device run, 2026-12-02).
     private val player = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+
+    /** The card's exact height ([ExactHeight], #3007): [mediaControlExactHeightPx]. */
+    override val exactHeightPx: Float
+        get() = mediaControlExactHeightPx(measuredHeight, nameRow.measuredHeight, nameRow.lineHeightPx,
+            lower.visibility == VISIBLE && titleControls.visibility == VISIBLE && mediaInfo.visibility == VISIBLE, mediaInfo.measuredHeight, ctx.dp,
+            descriptionView.visibility == VISIBLE) + nameRow.insetRemainderPx
 
     private var last: EntityState? = null
     private var narrow = false
@@ -109,16 +116,14 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     init {
         addView(background, LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        val nameRow = LinearLayout(ctx.context).apply {
+        nameRow.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(stateIcon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
             addView(nameView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            // The row is at least 24.3 px: one 22.4 px name line in a 24 px icon's line box. The name's div has no
+            // The row is at least 24.167 px: one 22.4 px name line in a 24 px icon's line box. The name's div has no
             // `white-space` rule, so a name too long for the row wraps onto more 22.4 px lines (a 150 px card's
             // "Reading" over "Lamp"), the icon centered beside them (`.icon-name { align-items: center }`).
-            // Round the minimum up. At 1.5x, 36 px is below the line box and the loss stacks across players.
-            minimumHeight = ceil(24.3f * ctx.dp).toInt()
         }
         nameView.apply {
             maxLines = Int.MAX_VALUE
@@ -137,7 +142,6 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         val descriptionPx = ((MARQUEE_CSS + 4f + DESCRIPTION_LINE_CSS) * ctx.dp).roundToInt() - titlePx - titleGapPx
         mediaInfo.addView(titleView, LinearLayout.LayoutParams(MATCH_PARENT, titlePx).apply { bottomMargin = titleGapPx })
         mediaInfo.addView(descriptionView, LinearLayout.LayoutParams(MATCH_PARENT, descriptionPx))
-        titleControls.setPadding(0, ctx.px(16f), 0, 0)
         titleControls.addView(mediaInfo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
         // `.controls > .start { flex-grow: 1 }`: a flex item can't shrink under its buttons (`min-width: auto`), so in
         // a row too narrow for them and the end buttons (a 150 px idle player: 44 + 56 + 44 in 130 px) the end buttons
@@ -188,6 +192,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 render(last)
             }
         }
+        nameRow.snapInsets(lower.visibility == VISIBLE)
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -262,8 +267,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         end.removeAllViews()
         controls.visibility = if (showControls) VISIBLE else GONE
         if (showControls && s != null) {
+            val narrowPauseStop = HaRelease.has(HaChange.MEDIA_CARD_NARROW_PAUSE_STOP, ctx.haConfig())
             for (b in buttons.orEmpty()) {
-                val main = b.action in MAIN_ACTIONS && !(narrow && b.action == "media_pause")
+                val main = b.action in MAIN_ACTIONS && !(narrow && !veryNarrow && !narrowPauseStop && b.action in OLD_NARROW_SMALL)
                 val size = when {
                     narrow && !veryNarrow -> if (main) 50f else 40f
                     else -> if (main) 56f else 44f
@@ -312,8 +318,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         setTicking(showProgress && state == "playing" && isAttachedToWindow && isShown && !paused)
 
         // `.player { padding: 16px }`, no bottom padding when there are controls but no progress bar.
-        val p = ctx.px(16f)
-        player.setPadding(p - ctx.px(CONTROLS_REACH_CSS), p, p, if (!showProgress && showControls && showLower) 0 else p)
+        // The two top insets are the name row's margins, snapped together in measureCard.
+        val p = ctx.px(PLAYER_PADDING_CSS)
+        player.setPadding(p - ctx.px(CONTROLS_REACH_CSS), 0, p, if (!showProgress && showControls && showLower) 0 else p)
         contentDescription = listOfNotNull(nameView.text?.toString(), title, description.ifEmpty { null }).joinToString(", ")
     }
 
@@ -667,9 +674,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         internal const val MORE_NARROW_CSS = 40f
         internal const val MORE_NARROW_ICON_CSS = 28f
         /** hui-marquee's height: 1em of its 1.2em (16.8 px) font. */
-        private const val MARQUEE_CSS = 20.16f
+        internal const val MARQUEE_CSS = 20.16f
         /** The artist line's: HA's 1.6 line height at 14 px. */
-        private const val DESCRIPTION_LINE_CSS = 22.4f
+        internal const val DESCRIPTION_LINE_CSS = 22.4f
         const val PAUSE = 1
         const val SEEK = 2
         const val PREVIOUS_TRACK = 16
@@ -690,6 +697,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         /** `--ha-slider-track-color: rgba(200, 200, 200, 0.5)`. */
         private val TRACK = Color.argb(128, 200, 200, 200)
         private val MAIN_ACTIONS = setOf("media_play", "media_play_pause", "media_pause", "media_stop")
+        private val OLD_NARROW_SMALL = setOf("media_pause", "media_stop") // 2026.11's `.narrow` rule missed both (a comma)
         private val ACTION_LABELS = mapOf(
             "turn_on" to "Turn on", "turn_off" to "Turn off", "media_previous_track" to "Previous track",
             "media_play" to "Play", "media_pause" to "Pause", "media_stop" to "Stop", "media_next_track" to "Next track",
@@ -1096,58 +1104,6 @@ object ArtworkColors {
         }
     }
 }
-
-/**
- * A FrameLayout whose centered children land where GeckoView draws a centered box: on the device px nearest its exact
- * place, a half px going down and right. Android's FrameLayout drops the half: a narrow card's 36 px play icon in its
- * 50 px button sits 10.5 px in at 1.5x, and the device run (2026-12-02, `media-control` at w324) had HA's a px further
- * right and down than Vitro's.
- */
-internal class GeckoCenterFrame(context: android.content.Context) : FrameLayout(context) {
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-        for (i in 0 until childCount) {
-            val c = getChildAt(i)
-            if (c.visibility == GONE) continue
-            val lp = c.layoutParams as LayoutParams
-            if (lp.gravity != Gravity.CENTER) continue
-            val dx = geckoCenter(paddingLeft, width - paddingRight, c.measuredWidth, lp.leftMargin, lp.rightMargin) - c.left
-            val dy = geckoCenter(paddingTop, height - paddingBottom, c.measuredHeight, lp.topMargin, lp.bottomMargin) - c.top
-            if (dx != 0) c.offsetLeftAndRight(dx)
-            if (dy != 0) c.offsetTopAndBottom(dy)
-        }
-    }
-}
-
-/**
- * A horizontal LinearLayout whose children are centered on its height as GeckoView centers flex items
- * (`align-items: center`): a 40 px button in a narrow card's 50 px row is 7.5 px down at 1.5x, drawn at 8, where
- * `Gravity.CENTER_VERTICAL` puts it at 7.
- */
-internal class GeckoCenterRow(context: android.content.Context) : LinearLayout(context) {
-    init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-    }
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        super.onLayout(changed, l, t, r, b)
-        for (i in 0 until childCount) {
-            val c = getChildAt(i)
-            if (c.visibility == GONE) continue
-            val lp = c.layoutParams as android.view.ViewGroup.MarginLayoutParams
-            val dy = geckoCenter(paddingTop, height - paddingBottom, c.measuredHeight, lp.topMargin, lp.bottomMargin) - c.top
-            if (dy != 0) c.offsetTopAndBottom(dy)
-        }
-    }
-}
-
-/**
- * Where a box [size] px long goes centered between [from] and [to], rounded as GeckoView snaps it (half up). A box with
- * margins is centered with them, its margin box ([before] and [after]), and sits [before] in from that.
- */
-internal fun geckoCenter(from: Int, to: Int, size: Int, before: Int = 0, after: Int = 0): Int =
-    from + before + Math.round((to - from - size - before - after) / 2f)
 
 internal object MediaControlCardSpec : CardSpec(
     type = "media-control",

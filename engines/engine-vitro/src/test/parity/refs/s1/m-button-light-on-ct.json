@@ -2,8 +2,10 @@
  "case": "m-button-light-on-ct",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "aea432d4e63b2492e98c1979c1c9ced0e5d2697f1836b25c41f5504dbd8e613a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "746bd00e51d29b88d47c139fdce24ba29ff0be0980ca6e799ff1df70bfb0d090",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -162,5 +164,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

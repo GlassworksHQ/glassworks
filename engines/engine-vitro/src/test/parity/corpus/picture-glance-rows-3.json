@@ -1,0 +1,34 @@
+{
+  "title": "Picture glance in 3 fixed grid rows, its aspect_ratio dropped (#3724)",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "picture-glance",
+    "title": "Porch",
+    "image": "/local/vitro-harness-fixtures/images/album.png",
+    "entities": [
+      "light.porch"
+    ],
+    "aspect_ratio": "16:9",
+    "grid_options": {
+      "rows": 3
+    }
+  },
+  "fixture": {
+    "states": {
+      "light.porch": {
+        "state": "on",
+        "last_changed": "-20m",
+        "attributes": {
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": "onoff",
+          "friendly_name": "Porch",
+          "supported_features": 0
+        }
+      }
+    }
+  }
+}

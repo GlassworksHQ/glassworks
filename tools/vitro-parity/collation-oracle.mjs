@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 /**
  * The order HA's frontend sorts names in for its generated dashboards: its generator calls `stringCompare(a, b)`
- * (src/common/string/compare.ts, frontend 20261125.1) with no language, so `new Intl.Collator(undefined, { numeric:
+ * (src/common/string/compare.ts, frontend 20261125.5) with no language, so `new Intl.Collator(undefined, { numeric:
  * true })` in the browser's own language, and Array#sort is stable. Here each language stands for a panel set to it;
  * node's Intl is the same ICU collation a browser's is (its ICU version, not the one on a panel). Writes the expected order per language to
  * engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/collation/collation.json (its own folder:
@@ -39,7 +39,7 @@ for (const lang of LANGUAGES) {
 }
 const out = {
   _comment: "HA's stringCompare order (Intl.Collator(language, { numeric: true }), stable): written by tools/vitro-parity/collation-oracle.mjs.",
-  frontend: '20261125.1',
+  frontend: '20261125.5',
   icu: process.versions.icu,
   names: NAMES,
   sorted,

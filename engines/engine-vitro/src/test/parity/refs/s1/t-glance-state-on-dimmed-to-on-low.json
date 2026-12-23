@@ -2,8 +2,9 @@
  "case": "t-glance-state-on-dimmed-to-on-low",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b5f0858c14c9f7359eae1ce2bd5fc66b4c3a320a7f2b256514b1a5b7e880e21b",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0bb224cc264fc31ef70996ce812b31a503267701e2dc770f4702b28686dbcb76",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -239,5 +240,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

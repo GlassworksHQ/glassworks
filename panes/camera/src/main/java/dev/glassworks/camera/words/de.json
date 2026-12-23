@@ -1,0 +1,14 @@
+{
+  "name": "Camera",
+  "does": "Weckt den Bildschirm bei Bewegung, aber nicht bei Lichtwechseln. Wenn du es erlaubst, sind auch Schnappschüsse und ein ONVIF-Stream möglich.",
+  "blueprints": [
+    {
+      "file": "blueprints/panel-presence-lights.yaml",
+      "summary": "Bei Bewegung vor dem Panel geht das Licht an und nach einer Weile wieder aus."
+    },
+    {
+      "file": "blueprints/panel-motion-snapshot.yaml",
+      "summary": "Bewegt sich jemand vor dem Panel, wenn niemand zu Hause ist, bekommst du ein Foto aufs Handy."
+    }
+  ]
+}

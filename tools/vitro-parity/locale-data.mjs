@@ -20,38 +20,57 @@
 // test string files are HA frontend strings (Apache-2.0), listed there too.
 //
 // HA's UI words aren't bundled: Vitro reads them from the signed-in HA (HaFrontend). For the tests only, this script
-// also copies HA's English, German and French for every frontend key Vitro's code names from the pinned frontend
-// (core, then the fragments) into engines/engine-vitro/src/test/resources/…/locale/strings-<lang>.json, and fails on
-// a key the frontend doesn't have.
+// also copies HA's English, German, French and Russian (few and many plural forms, #2971) for every frontend key
+// Vitro's code names from the pinned frontend (core, then the fragments) into
+// engines/engine-vitro/src/test/resources/…/locale/strings-<lang>.json, and fails on a key the frontend doesn't have.
 //
 // Touches: reads the harness's pinned frontend (tools/vitro-parity/frontend_pin.py fetches it into ~/.cache/glassworks-perf on first
 // use), reads engines/engine-vitro's Kotlin sources, launches headless Chromium (playwright-core; CHROME=<path>, or
 // Google Chrome) on about:blank with no network, and writes
 // engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/locale/ (<tag>.json per locale and
-// languages.json) and the three test string files. No Home Assistant, no device.
+// languages.json) and the test string files. No Home Assistant, no device.
 //
-//   node tools/vitro-parity/locale-data.mjs              # everything: the tables (a browser) and the test strings
-//   node tools/vitro-parity/locale-data.mjs --strings    # the test strings only, no browser
-//   node tools/vitro-parity/locale-data.mjs --check      # fails unless the committed strings are what this makes (CI)
+//   node tools/vitro-parity/locale-data.mjs                  # everything: the tables (a browser) and the test strings (run the three --*-firefox ones right after, for what comes from Firefox)
+//   node tools/vitro-parity/locale-data.mjs --ranges-firefox # dateShortRange.* only, from Firefox matching GeckoView's major pin
+//   node tools/vitro-parity/locale-data.mjs --currency-firefox # `currency` only, from the same Firefox
+//   node tools/vitro-parity/locale-data.mjs --formats-firefox # lib/localeformats.mjs's FIREFOX_FORMATS only, from the same Firefox
+//   node tools/vitro-parity/locale-data.mjs --strings        # the test strings only, no browser
+//   node tools/vitro-parity/locale-data.mjs --check          # fails unless the committed strings are what this makes (CI)
 //
 // The test strings are every frontend key Vitro's code names (lib/localekeys.mjs: each literal, and BUILT_KEYS, the
 // keys it builds at run time), so never add one to the string files by hand (#1966: lanes did, to strings-en.json
-// only, and a real run then dropped them): a built key goes in BUILT_KEYS, and `--strings` writes all three languages.
+// only, and a real run then dropped them): a built key goes in BUILT_KEYS, and `--strings` writes every test language.
 // `--check` also fails when languages.json names another frontend than the pin, or other languages than it ships.
 //
 // The tables are one browser's capture (languages.json records its Chromium and Node's ICU): a full run refuses
 // another one, which would rewrite tables nothing else changed, unless `--new-browser` says it's on purpose.
 //
 // `--duration-only` adds only the narrow unit amounts and list (`unitNarrow`, `listUnitNarrow`, HA's formatDuration)
-// to the tables already committed, and changes nothing else in them: it refuses a browser other than the one
+// to the tables already committed, `--short-only` only the short relative times and unit amounts (`relativeShort`,
+// `unitShort`), and either changes nothing else in them: it refuses a browser other than the one
 // languages.json records, so the keys Chromium gives are that capture's. The tables marked "source": "node" take theirs
-// from the Node that runs it, which languages.json records as `durationNode` (their other data stays `node`'s). A full
-// run takes every key from one capture again and drops `durationNode`.
+// from the Node that runs it, which languages.json records as `durationNode` or `shortNode` (their other data stays
+// `node`'s). A full run takes every key from one capture again and drops both.
+//
+// `--ranges-firefox` patches only `dateShortRange.{sameMonth,sameYear,otherYear}` (and any month names they need) from
+// a Firefox release of the same major version as `engines/engine-gecko/build.gradle.kts`'s GeckoView pin (`FIREFOX=<path>`,
+// else `firefox` on PATH), recording its version as `rangesFirefox` in languages.json and refusing any other major version.
+// A full `locale-data.mjs` run takes `dateShortRange.*` from Chromium again, so run `--ranges-firefox` right after it.
+//
+// `--currency-firefox` does the same for `currency` alone (the patterns and symbols HA's `style: "currency"` gives,
+// #3661), recording its version as `currencyFirefox`: run it after a full run too.
+//
+// `--formats-firefox` patches only the formats lib/localeformats.mjs lists (`formatsFirefox`): a full run drops them, so run
+// it after one as well. On a merge conflict in the tables, take the base's and run it again.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { captureCurrency, captureWholeCurrencies, patchCurrencyTable } from './lib/localecurrency.mjs';
+import { captureInFirefox } from './lib/localefirefox.mjs';
+import { patchFormats } from './lib/localeformats.mjs';
+import { assertFirefoxMajor, parseGeckoMajor, patchRangeTable } from './lib/localeranges.mjs';
 import { TEST_LANGUAGES, kotlinFiles, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -88,6 +107,9 @@ function strings() {
 
 const CHECK = process.argv.includes('--check');
 const STRINGS_ONLY = process.argv.includes('--strings');
+/** What a run that only adds to the tables adds, and where languages.json records its Node. */
+const ONLY = process.argv.includes('--duration-only') ? { flag: '--duration-only', keys: ['unitNarrow', 'listUnitNarrow'], node: 'durationNode' }
+  : process.argv.includes('--short-only') ? { flag: '--short-only', keys: ['relativeShort', 'unitShort'], node: 'shortNode' } : null;
 if (CHECK || STRINGS_ONLY) {
   // No browser: the test strings, and the frontend the tables say they came from, against the pinned one.
   const { keys, files, missing, stale } = strings();
@@ -121,6 +143,73 @@ if (CHECK || STRINGS_ONLY) {
   }
   if (CHECK) console.log(`locale strings: ${Object.keys(files).join(', ')} are what the generator makes (${keys.length} keys, frontend ${FRONTEND_VERSION})`);
   process.exit(0);
+}
+
+// A locale table's file in OUT: [tag] is a BCP 47 tag from the capture's own list (no path of anyone's choosing), and
+// anything else is refused.
+const tableFile = (tag) => {
+  // Part by part (a language, then subtags), not one pattern with a repeated group.
+  const parts = String(tag).split('-');
+  const ok = /^[A-Za-z]{2,3}$/.test(parts[0]) && parts.slice(1).every((p) => /^[A-Za-z0-9]{2,8}$/.test(p));
+  if (!ok) throw new Error(`not a locale tag: ${JSON.stringify(tag)}`);
+  return join(OUT, `${tag}.json`);
+};
+
+/**
+ * What lib/locale-<[name]>-capture.html, with [module], captures for every committed table, in a headless Firefox of the
+ * GeckoView pin's major version, [patch]ed into the tables: `patch(table, captured)` gives `{ table, changed }`, the keys
+ * that changed. languages.json records the Firefox as `<name>Firefox`, and what [extra] makes of the whole capture. Exits.
+ */
+async function fromFirefox(name, module, patch, extra = () => ({})) {
+  const flag = `--${name}-firefox`;
+  const record = `${name}Firefox`;
+  const geckoMajor = parseGeckoMajor(readFileSync(join(ROOT, 'engines/engine-gecko/build.gradle.kts'), 'utf8'));
+  const firefoxBin = process.env.FIREFOX || 'firefox';
+  const firefoxVersion = assertFirefoxMajor(execFileSync(firefoxBin, ['--version'], { encoding: 'utf8' }), geckoMajor, flag);
+  const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
+  const { tags } = recorded;
+  const captured = await captureInFirefox({ firefoxBin, page: join(HERE, `lib/locale-${name}-capture.html`), module: join(HERE, 'lib', module), tags, flag });
+  const added = extra(captured);
+  const tables = tags.map((tag) => {
+    const got = captured[tag];
+    if (!got || got.error) throw new Error(`${tag}: ${got?.error || 'missing capture'}`);
+    if (got.ok === false) throw new Error(`${tag}: Firefox ${firefoxVersion} did not resolve locale (resolved to ${got.locale})`);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
+    return { tag, ...patch(JSON.parse(readFileSync(tableFile(tag), 'utf8')), got) };
+  });
+  const changed = {};
+  for (const { tag, table, changed: keys } of tables) {
+    if (!keys.length) continue;
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
+    writeFileSync(tableFile(tag), JSON.stringify(table) + '\n');
+    for (const k of keys) (changed[k] ??= []).push(tag);
+  }
+  const entries = Object.entries(recorded).filter(([k]) => k !== record && !(k in added));
+  entries.splice(entries.findIndex(([k]) => k === 'browser') + 1, 0, [record, firefoxVersion]);
+  writeFileSync(join(OUT, 'languages.json'), JSON.stringify(Object.fromEntries([...entries, ...Object.entries(added)]), null, 1) + '\n');
+  console.log(`from Firefox ${firefoxVersion}, ${tags.length} tables:`);
+  for (const [k, list] of Object.entries(changed)) console.log(`  ${k} updated in ${list.length}: ${list.join(', ')}`);
+  process.exit(0);
+}
+
+if (process.argv.includes('--ranges-firefox')) {
+  await fromFirefox('ranges', 'localeranges.mjs', (old, got) => {
+    const { table, changed } = patchRangeTable(old, got.ranges);
+    return { table, changed: changed ? ['dateShortRange'] : [] };
+  });
+}
+// How HA's formatNumberToParts writes money (#3661).
+if (process.argv.includes('--currency-firefox')) {
+  await fromFirefox('currency', 'localecurrency.mjs', (old, got) => {
+    const table = patchCurrencyTable(old, got);
+    return { table, changed: JSON.stringify(table) === JSON.stringify(old) ? [] : ['currency'] };
+  }, (captured) => {
+    if (!captured['']?.includes('JPY')) throw new Error('--currency-firefox: no currencies without cents');
+    return { wholeCurrencies: captured[''] };
+  });
+}
+if (process.argv.includes('--formats-firefox')) {
+  await fromFirefox('formats', 'localeformats.mjs', (old, got) => patchFormats(old, got.formats));
 }
 
 // Runs in the page: everything Vitro needs from Intl for one tag.
@@ -160,10 +249,11 @@ function capture(tag) {
     }
     return s;
   };
+  // The short style ("in 3 hr.", a `time_format`'s and the alert card's), only the units it writes in another way.
+  const shorter = (long, short) => Object.fromEntries(Object.entries(short).filter(([u, v]) => JSON.stringify(v) !== JSON.stringify(long[u])));
   // Relative times: numeric "auto" phrases for -2..2 and the past/future pattern per plural category.
   const units = ['second', 'minute', 'hour', 'day', 'week', 'month', 'quarter', 'year'];
-  out.relative = {};
-  for (const style of ['long']) {
+  for (const style of ['long', 'short']) {
     const auto = new Intl.RelativeTimeFormat(tag, { numeric: 'auto', style });
     const always = new Intl.RelativeTimeFormat(tag, { numeric: 'always', style });
     const byUnit = {};
@@ -182,11 +272,10 @@ function capture(tag) {
       }
       byUnit[unit] = { special, past, future };
     }
-    out.relative = byUnit;
+    if (style === 'long') out.relative = byUnit; else out.relativeShort = shorter(out.relative, byUnit);
   }
   // Durations without tense (relativeTime's includeTense false): Intl.NumberFormat style "unit".
-  out.unit = {};
-  for (const style of ['long']) {
+  for (const style of ['long', 'short']) {
     const byUnit = {};
     for (const unit of ['second', 'minute', 'hour', 'day', 'week', 'month', 'year']) {
       const f = new Intl.NumberFormat(tag, { style: 'unit', unit, unitDisplay: style });
@@ -194,7 +283,7 @@ function capture(tag) {
       for (const c of cats) byCat[letter[c]] = pattern(f.formatToParts(sample(c)));
       byUnit[unit] = byCat;
     }
-    out.unit = byUnit;
+    if (style === 'long') out.unit = byUnit; else out.unitShort = shorter(out.unit, byUnit);
   }
   // Durations as HA's formatDuration writes a duration sensor's state (common/datetime/format_duration.ts):
   // Intl.DurationFormat, style "narrow", is each field as Intl.NumberFormat style "unit", unitDisplay "narrow", joined
@@ -249,6 +338,8 @@ function capture(tag) {
     weekdayShortDate: { weekday: 'short', month: 'short', day: 'numeric' },
     weekdayShortDateYear: { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' },
     dayNumeric: { day: 'numeric' },
+    // FullCalendar's day view header (createDayHeaderFormatter for one day): "12 Thursday", which Vitro turns around.
+    weekdayDay: { weekday: 'long', day: 'numeric' },
     // The clock card's date parts (clock-date-format.ts), each its own Intl.DateTimeFormat.
     day2: { day: '2-digit' },
     monthNumeric: { month: 'numeric' },
@@ -260,6 +351,8 @@ function capture(tag) {
     timeSeconds: { hour: h12 ? 'numeric' : '2-digit', minute: '2-digit', second: '2-digit' },
     weekdayTime: { weekday: 'long', hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' },
     hour: { hour: 'numeric' },
+    // The calendar's event times (ha-full-calendar.ts, _eventTimeFormatter): "09:30" on a 24-hour clock.
+    eventTime: { hour: h12 ? 'numeric' : '2-digit', minute: h12 ? 'numeric' : '2-digit' },
     dateTime: { year: 'numeric', month: 'long', day: 'numeric', hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' },
     dateTimeShortYear: { year: 'numeric', month: 'short', day: 'numeric', hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' },
     shortDateTime: { month: 'short', day: 'numeric', hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' },
@@ -314,6 +407,50 @@ function capture(tag) {
   for (const h12 of [true, false]) {
     for (const [name, opts] of Object.entries(timeOpts(h12))) out.date[`${name}.${h12 ? 'h12' : 'h23'}`] = template({ ...opts, hourCycle: h12 ? 'h12' : 'h23' });
   }
+  // The calendar list's title (Intl's formatRange of dateShort's options): a range within one month, within one year
+  // and over two, each writing what its ends share once. A field of the end's date is marked ">": "{d}.–{>d}. {Mt} {y}".
+  // Its days, months and names are the range's own, which some locales write in another way than one date's.
+  const DAY = 86400000;
+  const range = new Intl.DateTimeFormat(tag, { ...dateOpts.dateShort, timeZone: 'UTC' });
+  const numbers = new Intl.DateTimeFormat(tag, { ...dateOpts.dateNumeric, timeZone: 'UTC' });
+  const number = (ms, type) => Number(toAscii(numbers.formatToParts(ms).find((p) => p.type === type).value));
+  const digits = (v, width) => String(v).padStart(width, '0').replace(/\d/g, (d) => String.fromCodePoint(out.dateZero.codePointAt(0) + Number(d)));
+  const monthsFor = (delta) => Array.from({ length: 12 }, (_, m) => probe + m * 30.5 * DAY + 6 * DAY).reduce((all, ms) => {
+    const parts = range.formatRangeToParts(ms, ms + delta);
+    const part = parts.find((p) => p.type === 'month' && p.source !== 'endRange') || parts.find((p) => p.type === 'month');
+    all[number(ms, 'month') - 1] = part.value;
+    return all;
+  }, []);
+  // Every end's day and month has one digit too, as the probe's do.
+  for (const [name, delta] of Object.entries({ sameMonth: 3 * DAY, sameYear: 32 * DAY, otherYear: 398 * DAY })) {
+    const end = probe + delta;
+    const months = monthsFor(delta);
+    const seen = new Set();
+    const tokens = range.formatRangeToParts(probe, end).map((p) => {
+      if (!['year', 'month', 'day'].includes(p.type)) return p.value.replace(/\{/g, '{{');
+      const v = toAscii(p.value);
+      const field = p.type === 'year' ? 'y' : p.type === 'day' ? (v.length === 2 ? 'dd' : 'd') : /^\d+$/.test(v) ? (v.length === 2 ? 'MM' : 'M') : 'Mt';
+      // The second of two is the end's, whatever its `source` says (Chromium calls a Persian range's second month shared).
+      const mark = p.source === 'endRange' || seen.has(p.type) ? '>' : '';
+      seen.add(p.type);
+      return `{${mark}${field}}`;
+    });
+    const fmt = { t: tokens.join('') };
+    if (/\{>?Mt\}/.test(fmt.t)) fmt.months = months;
+    // The template must make the browser's own words for every week of a year.
+    const write = (from, to) => fmt.t.replace(/\{(>?)(y|dd|d|MM|Mt|M)\}/g, (_, e, field) => {
+      const ms = e ? to : from;
+      if (field === 'y') return digits(number(ms, 'year'), 1);
+      if (field[0] === 'd') return digits(number(ms, 'day'), field.length);
+      return field === 'Mt' ? months[number(ms, 'month') - 1] : digits(number(ms, 'month'), field.length);
+    }).replace(/\{\{/g, '{');
+    for (let from = Date.UTC(2026, 0, 1); from < Date.UTC(2027, 0, 1); from += DAY) {
+      const to = from + 6 * DAY;
+      const kind = number(from, 'year') !== number(to, 'year') ? 'otherYear' : number(from, 'month') !== number(to, 'month') ? 'sameYear' : 'sameMonth';
+      if (kind === name && write(from, to) !== range.formatRange(from, to)) throw new Error(`${tag}: the range "${range.formatRange(from, to)}", its template "${fmt.t}" makes "${write(from, to)}"`);
+    }
+    out.date[`dateShortRange.${name}`] = fmt;
+  }
   return out;
 }
 
@@ -336,7 +473,7 @@ const browserVersion = browser.version();
   const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
   const other = recorded.browser !== browserVersion ? `Chromium ${browserVersion}, but the tables are ${recorded.browser}'s`
     : recorded.node?.icu !== process.versions.icu ? `Node's ICU ${process.versions.icu}, but the tables took ${recorded.node?.icu}'s` : null;
-  if (other && !process.argv.includes('--new-browser') && !process.argv.includes('--duration-only')) {
+  if (other && !process.argv.includes('--new-browser') && !ONLY) {
     console.error(`${other}: a full run would change tables nothing else did. Run with that browser (CHROME=<path>) and Node, ` +
       'or with --new-browser to capture them all again on purpose. Only the test strings: --strings.');
     await browser.close();
@@ -364,6 +501,9 @@ const same = (a, b) => {
 };
 const wrong = (t, tag) => !same(t.locale, tag)
   || Object.values(t.date).some((f) => (f.months || []).some((m) => /^M\d\d$/.test(m)));
+// GeckoView uses the newer Hebrew relative-time patterns (CLDR 48, #3115). Take all
+// relative units from the pinned Node ICU so hours, minutes and dates agree.
+const relativeFromNode = ['he'];
 const fromNode = [];
 const rejected = [];
 for (const tag of tags) {
@@ -374,41 +514,42 @@ for (const tag of tags) {
     fromNode.push(tag);
     if (wrong(t, tag)) { rejected.push(`${tag} (resolved to ${t.locale})`); continue; }
   }
+  if (relativeFromNode.includes(tag)) {
+    const node = t.source === 'node' ? t : capture(tag);
+    const resolved = new Intl.RelativeTimeFormat(tag).resolvedOptions().locale;
+    if (wrong(node, tag) || !same(resolved, tag)) {
+      await browser.close();
+      throw new Error(`Node ICU did not resolve ${tag} (table: ${node.locale}, relative time: ${resolved})`);
+    }
+    t.relative = node.relative;
+    t.relativeShort = node.relativeShort;
+  }
+  t.currency = t.source === 'node' ? captureCurrency(tag) : await page.evaluate(captureCurrency, tag);
   tables[tag] = t;
 }
 // A tag neither runtime has gets no table and isn't in languages.json's tags: Vitro falls back to English for it
 // openly (TableIntlSource.resolve), never through a table holding another locale's data.
 if (rejected.length) console.error(`no Intl data in Chromium or Node, so no table (English serves them):\n  ${rejected.join('\n  ')}`);
-// A locale table's file in OUT: [tag] is a BCP 47 tag from the capture's own list (no path of anyone's choosing), and
-// anything else is refused.
-const tableFile = (tag) => {
-  // Part by part (a language, then subtags), not one pattern with a repeated group.
-  const parts = String(tag).split('-');
-  const ok = /^[A-Za-z]{2,3}$/.test(parts[0]) && parts.slice(1).every((p) => /^[A-Za-z0-9]{2,8}$/.test(p));
-  if (!ok) throw new Error(`not a locale tag: ${JSON.stringify(tag)}`);
-  return join(OUT, `${tag}.json`);
-};
-if (process.argv.includes('--duration-only')) {
+if (ONLY) {
   const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
-  if (recorded.browser !== browserVersion) throw new Error(`--duration-only: Chromium ${browserVersion}, but the tables are ${recorded.browser}'s`);
-  if (JSON.stringify(recorded.tags) !== JSON.stringify(Object.keys(tables).sort())) throw new Error('--duration-only: the locales differ from the committed tables');
+  if (recorded.browser !== browserVersion) throw new Error(`${ONLY.flag}: Chromium ${browserVersion}, but the tables are ${recorded.browser}'s`);
+  if (JSON.stringify(recorded.tags) !== JSON.stringify(Object.keys(tables).sort())) throw new Error(`${ONLY.flag}: the locales differ from the committed tables`);
   for (const [tag, fresh] of Object.entries(tables)) {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
     const old = JSON.parse(readFileSync(tableFile(tag), 'utf8'));
     const out = {};
     for (const [k, v] of Object.entries(old)) {
-      if (k === 'unitNarrow' || k === 'listUnitNarrow') continue;
+      if (ONLY.keys.includes(k)) continue;
       out[k] = v;
-      if (k === 'unit') { out.unitNarrow = fresh.unitNarrow; out.listUnitNarrow = fresh.listUnitNarrow; }
+      if (k === 'unit') for (const added of ONLY.keys) out[added] = fresh[added];
     }
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
     writeFileSync(tableFile(tag), JSON.stringify(out) + '\n');
   }
-  const { durationNode, ...rest } = recorded;
-  const entries = Object.entries(rest);
-  entries.splice(entries.findIndex(([k]) => k === 'node') + 1, 0, ['durationNode', { icu: process.versions.icu, cldr: process.versions.cldr }]);
+  const entries = Object.entries(recorded).filter(([k]) => k !== ONLY.node);
+  entries.splice(entries.findIndex(([k]) => k === 'node') + 1, 0, [ONLY.node, { icu: process.versions.icu, cldr: process.versions.cldr }]);
   writeFileSync(join(OUT, 'languages.json'), JSON.stringify(Object.fromEntries(entries), null, 1) + '\n');
-  console.log(`unitNarrow and listUnitNarrow into ${Object.keys(tables).length} tables, from Chromium ${browserVersion} and Node's ICU ${process.versions.icu} (${fromNode.join(', ')})`);
+  console.log(`${ONLY.keys.join(' and ')} into ${Object.keys(tables).length} tables, from Chromium ${browserVersion} and Node's ICU ${process.versions.icu} (${fromNode.join(', ')})`);
   await browser.close();
   process.exit(0);
 }
@@ -447,11 +588,13 @@ writeFileSync(join(OUT, 'languages.json'), JSON.stringify({
   frontend: FRONTEND_VERSION,
   browser: browserVersion,
   // Where the tables marked "source": "node" came from (Chromium's own ICU version isn't visible to a page). A full
-  // run takes all of theirs from this one; `--duration-only` records its own Node as `durationNode`.
+  // run takes all of theirs from this one; `--duration-only` and `--short-only` record their own Node beside it.
   node: { icu: process.versions.icu, cldr: process.versions.cldr },
+  relativeFromNode,
   // findAvailableLanguage's list: the languages the frontend has translations for.
   languages,
   tags: Object.keys(tables).sort(),
+  wholeCurrencies: await page.evaluate(captureWholeCurrencies),
 }, null, 1) + '\n');
 await browser.close();
 console.log(`${tags.length} locales, ${keys.length} strings, from frontend ${FRONTEND_VERSION} and Chromium ${browserVersion}: ${OUT}`);

@@ -1,0 +1,622 @@
+{
+ "case": "entities-date-time-rows",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d33d0cfaf75084c12b47f75b3dd00c8da885c31a31b2abe2d1795fd53539e81a",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 458
+ },
+ "docSize": {
+  "width": 960,
+  "height": 490
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 442,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Trip",
+   "x": 73,
+   "y": 40.8,
+   "w": 23.84,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1/5/2026",
+   "x": 266,
+   "y": 37,
+   "w": 58.71,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Wake-up alarm",
+   "x": 73,
+   "y": 108.8,
+   "w": 92.73,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "6",
+   "x": 310.71,
+   "y": 115,
+   "w": 7.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "hh",
+   "x": 294.64,
+   "y": 101,
+   "w": 11.02,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 338.94,
+   "y": 108.3,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(204, 204, 204)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "45",
+   "x": 364.78,
+   "y": 115,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "mm",
+   "x": 358.64,
+   "y": 101,
+   "w": 17.53,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "AM",
+   "x": 414.64,
+   "y": 108.8,
+   "w": 21.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3/14/2026",
+   "x": 73,
+   "y": 179,
+   "w": 66.57,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Party",
+   "x": 73,
+   "y": 165,
+   "w": 23.33,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2",
+   "x": 327.07,
+   "y": 179,
+   "w": 7.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "hh",
+   "x": 311,
+   "y": 165,
+   "w": 11.02,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 355.3,
+   "y": 172.3,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(204, 204, 204)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "30",
+   "x": 381.14,
+   "y": 179,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "mm",
+   "x": 375,
+   "y": 165,
+   "w": 17.53,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "PM",
+   "x": 431,
+   "y": 172.8,
+   "w": 21.06,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Birthday",
+   "x": 73,
+   "y": 248.8,
+   "w": 51.52,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "7/9/2026",
+   "x": 265,
+   "y": 245,
+   "w": 58.71,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bedtime",
+   "x": 73,
+   "y": 316.8,
+   "w": 51.69,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10",
+   "x": 307.08,
+   "y": 323,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "hh",
+   "x": 294.94,
+   "y": 309,
+   "w": 11.02,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 339.23,
+   "y": 316.3,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(204, 204, 204)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "15",
+   "x": 365.08,
+   "y": 323,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "mm",
+   "x": 358.94,
+   "y": 309,
+   "w": 17.53,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "PM",
+   "x": 414.94,
+   "y": 316.8,
+   "w": 21.06,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "11/30/2026",
+   "x": 73,
+   "y": 387,
+   "w": 74.43,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Team meeting",
+   "x": 73,
+   "y": 373,
+   "w": 63.66,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1",
+   "x": 327.07,
+   "y": 387,
+   "w": 7.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "hh",
+   "x": 311,
+   "y": 373,
+   "w": 11.02,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 355.3,
+   "y": 380.3,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(204, 204, 204)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "05",
+   "x": 381.14,
+   "y": 387,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "mm",
+   "x": 375,
+   "y": 373,
+   "w": 17.53,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "PM",
+   "x": 431,
+   "y": 380.8,
+   "w": 21.06,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "date.trip": {
+   "s": "2026-01-05",
+   "a": {
+    "friendly_name": "Trip"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "datetime.party": {
+   "s": "2026-03-14T19:30:00+00:00",
+   "a": {
+    "friendly_name": "Party"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "input_datetime.bedtime": {
+   "s": "22:15:00",
+   "a": {
+    "has_date": false,
+    "has_time": true,
+    "hour": 22,
+    "minute": 15,
+    "second": 0,
+    "timestamp": 80100,
+    "editable": true,
+    "friendly_name": "Bedtime"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "input_datetime.birthday": {
+   "s": "2026-07-09",
+   "a": {
+    "has_date": true,
+    "has_time": false,
+    "year": 2026,
+    "month": 7,
+    "day": 9,
+    "timestamp": 1783555200,
+    "editable": true,
+    "friendly_name": "Birthday"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "input_datetime.meeting": {
+   "s": "2026-11-30 13:05:00",
+   "a": {
+    "has_date": true,
+    "has_time": true,
+    "year": 2026,
+    "month": 11,
+    "day": 30,
+    "hour": 13,
+    "minute": 5,
+    "second": 0,
+    "timestamp": 1796043900,
+    "editable": true,
+    "friendly_name": "Team meeting"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "time.alarm": {
+   "s": "06:45:00",
+   "a": {
+    "friendly_name": "Wake-up alarm"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "date",
+    "datetime",
+    "input_datetime",
+    "time"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "date": {
+     "_": {
+      "default": "mdi:calendar"
+     }
+    },
+    "datetime": {
+     "_": {
+      "default": "mdi:calendar-clock"
+     }
+    },
+    "time": {
+     "_": {
+      "default": "mdi:clock"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_datetime.entity_component._.state_attributes.day.name": "Day",
+    "component.input_datetime.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_datetime.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_datetime.entity_component._.state_attributes.editable.state.true": "Yes",
+    "component.input_datetime.entity_component._.state_attributes.hour.name": "Hour",
+    "component.input_datetime.entity_component._.state_attributes.minute.name": "Minute",
+    "component.input_datetime.entity_component._.state_attributes.month.name": "Month",
+    "component.input_datetime.entity_component._.state_attributes.second.name": "Second",
+    "component.input_datetime.entity_component._.state_attributes.timestamp.name": "Timestamp",
+    "component.input_datetime.entity_component._.state_attributes.year.name": "Year"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

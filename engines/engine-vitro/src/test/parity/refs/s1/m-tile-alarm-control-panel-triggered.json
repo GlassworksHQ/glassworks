@@ -2,8 +2,9 @@
  "case": "m-tile-alarm-control-panel-triggered",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "afa2456d2adb22276beb2e5ac28037dee02be96d58f53f85c86ad4e3ee3c5f64",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "41bf1f781c95c3e4da9b3ce6cba3ec2e6ada893cd7e238ddce2e7e8643f3626f",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -138,5 +139,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

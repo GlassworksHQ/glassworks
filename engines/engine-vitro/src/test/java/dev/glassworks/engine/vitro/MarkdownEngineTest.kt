@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
 import dev.glassworks.engine.vitro.cards.MarkedLite
 import dev.glassworks.engine.vitro.cards.MdBox
+import dev.glassworks.engine.vitro.cards.MdColumn
 import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.MdHtml
 import dev.glassworks.engine.vitro.cards.MdIconSpan
@@ -88,6 +89,9 @@ class MarkdownEngineTest {
         MdCascade.apply(root, parent, MdSheet.parse(sheet), emptyMap())
         return root
     }
+
+    /** The column a render's blocks are in: its root [MdColumn]. */
+    private fun LinearLayout.blocks(): ViewGroup = getChildAt(0) as? MdColumn ?: this
 
     private fun measure(v: View, width: Int) {
         v.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
@@ -163,6 +167,82 @@ class MarkdownEngineTest {
     }
 
     // ---- cascade ----
+
+    @Test
+    fun importantBeatsAdoptedStylesAndMoreSpecificNormalRulesPerDeclaration() {
+        val h2 = styled(
+            "## Hi",
+            "h2 { font-size: 32px ! IMPORTANT; font-weight: 300 } ha-markdown-element h2 { font-size: 12px }",
+        ).find("h2")!!.style!!
+        assertEquals(32f, h2.fontSize)
+        assertEquals(700, h2.fontWeight)
+    }
+
+    @Test
+    fun importantStillBreaksTiesBySpecificityThenSourceOrder() {
+        val p = styled(
+            "Hello",
+            "ha-markdown-element p { padding: 7px !important; padding-left: 9px !important } " +
+                "p { padding: 3px !important } ha-markdown-element p { padding-right: 2px }",
+        ).find("p")!!.style!!
+        assertEquals(9f, p.padding[3])
+        assertEquals(7f, p.padding[1])
+    }
+
+    @Test
+    fun importantCustomPropertySuppliesItsValueWithoutPassingOnPriority() {
+        val p = styled(
+            "Hello",
+            "p { --gap: 12px !important; --gap: 3px; padding: var(--gap); padding-left: 4px }",
+        ).find("p")!!.style!!
+        assertEquals(12f, p.padding[1])
+        assertEquals(4f, p.padding[3])
+    }
+
+    @Test
+    fun customPropertyUsesTheImportantWinnerOfItsDependency() {
+        val p = styled(
+            "Hello",
+            "p { --b: blue; --a: var(--b); color: var(--a) } p { --b: red !important }",
+        ).find("p")!!.style!!
+        assertEquals(0xffff0000.toInt(), p.color)
+    }
+
+    @Test
+    fun customPropertyForwardReferenceBeatsAnInheritedValue() {
+        val p = styled(
+            "Hello",
+            "ha-markdown-element { --b: blue } p { --a: var(--b); --b: red; color: var(--a) }",
+        ).find("p")!!.style!!
+        assertEquals(0xffff0000.toInt(), p.color)
+    }
+
+    @Test
+    fun customPropertyCycleUsesTheConsumersFallback() {
+        val p = styled(
+            "Hello",
+            "p { --a: var(--b, 1px); --b: var(--a, 2px); padding: var(--a, 12px) }",
+        ).find("p")!!.style!!
+        assertEquals(12f, p.padding[0])
+    }
+
+    @Test
+    fun customPropertyInvalidOnTheParentCannotBeRevivedByAChild() {
+        val p = styled(
+            "Hello",
+            "ha-markdown-element { --a: var(--missing) } p { --missing: 2px; padding: var(--a, 12px) }",
+        ).find("p")!!.style!!
+        assertEquals(12f, p.padding[0])
+    }
+
+    @Test
+    fun importantBrowserRulesOverrideImportantAuthorRules() {
+        val root = MdHtml.fromMarkdown("Hello")
+        val browser = MdSheet.parse("p { font-size: 18px !important }")
+        val author = MdSheet.parse("ha-markdown-element p { font-size: 32px !important }")
+        MdCascade.apply(root, MdStyle(), listOf(browser to 0, author to 2), emptyMap())
+        assertEquals(18f, root.find("p")!!.style!!.fontSize)
+    }
 
     @Test
     fun haStylesWinSpecificityTiesAndHigherSpecificityWinsBack() {
@@ -247,13 +327,14 @@ class MarkdownEngineTest {
             MarkdownRenderer(context()).defaultRootStyle(),
             MdSheet.parse("ha-markdown-element h2 { margin: 0 } ha-markdown-element p { margin: 10px 0 } ha-markdown-element hr { margin: 12px 8px }"),
         )
-        val lps = (0 until into.childCount).map { into.getChildAt(it).layoutParams as LinearLayout.LayoutParams }
+        val blocks = into.blocks()
+        val lps = (0 until blocks.childCount).map { blocks.getChildAt(it).layoutParams as LinearLayout.LayoutParams }
         val dp = activity.resources.displayMetrics.density
         // h2, hr, p, p: the hr's 12 beats the paragraphs' 10; two paragraphs share one 10.
         assertEquals(listOf(0, 12, 12, 10).map { (it * dp).toInt() }, lps.map { it.topMargin })
         assertEquals((8 * dp).toInt(), lps[1].leftMargin)
-        assertEquals(MarkdownRenderer.RULE_TAG, into.getChildAt(1).tag)
-        val icons = ((into.getChildAt(2) as ViewGroup).getChildAt(0) as TextView).text as Spanned
+        assertEquals(MarkdownRenderer.RULE_TAG, blocks.getChildAt(1).tag)
+        val icons = ((blocks.getChildAt(2) as ViewGroup).getChildAt(0) as TextView).text as Spanned
         assertEquals("mdi:weather-fog", icons.getSpans(0, icons.length, MdIconSpan::class.java).single().iconName)
     }
 
@@ -306,6 +387,94 @@ class MarkdownEngineTest {
     }
 
     @Test
+    fun deviceHalfPixelsFollowGeckosLayoutStepBeforePainting() {
+        fun width(dp: Float, available: Int, expression: String): Int {
+            val style = styled("Test", "p { font-size: 16px; width: calc($expression) }").find("p")!!.style!!
+            val box = MdBox(activity, dp).apply { cssWidth = requireNotNull(style.width) }
+            measure(box, available)
+            return box.width
+        }
+
+        // Firefox 142, painted background widths. All five expressions have a mathematical half-pixel
+        // edge. The last two land just below it when Gecko quantizes the CSS box to whole app units.
+        val actual = listOf(
+            width(1f, 700, "66.7% + 0.1em"),
+            width(1.5f, 196, "35% + 1px + 0.1em"),
+            width(2f, 1500, "66.7% + 0px"),
+            width(2.625f, 276, "50% + 4px + 0.5em"),
+            width(3f, 322, "35% + 1px + 0.1em"),
+        )
+        assertEquals(listOf(469, 73, 1001, 169, 120), actual)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun mixedBlockLengthsMatchGeckosPaintedEdgesAcrossTheFourCardWidths() {
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val css = "ha-markdown-element h2 { margin: 0; width: calc(50% + 48px) } " +
+            "ha-markdown-element p { margin: 0; width: 100%; max-width: calc(75% + 24px) }"
+        renderer.render("## Width\n\nMax", into, renderer.defaultRootStyle(), MdSheet.parse(css))
+        // The four F83 captures at 1.5x have 25 device px of padding and border on each side.
+        val actual = listOf(150, 324, 498, 672).map { width ->
+            measure(into, (width * 1.5f).roundToInt() - 50)
+            into.blocks().getChildAt(0).width to into.blocks().getChildAt(1).width
+        }
+        assertEquals(listOf(159 to 167, 290 to 363, 420 to 559, 551 to 755), actual)
+    }
+
+    @Test
+    fun calcWidthTracksTheContainingBlockOnEveryMeasure() {
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity)
+        renderer.render("Text", into, renderer.defaultRootStyle(),
+            MdSheet.parse("ha-markdown-element p { width: calc(50% - 8px) }"))
+        val paragraph = into.blocks().getChildAt(0) as MdBox
+        for ((available, expected) in listOf(320 to 152, 200 to 92, 12 to 0, 320 to 152)) {
+            measure(into, available)
+            assertEquals("container width $available", expected, paragraph.width)
+        }
+    }
+
+    @Test
+    fun calcMaxWidthCombinesRelativeAndFixedTermsBeforeClamping() {
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity)
+        renderer.render("Text", into, renderer.defaultRootStyle(),
+            MdSheet.parse("ha-markdown-element p { font-size: 16px; width: 180px; max-width: calc((100% - 2em) / 2 + 4px) }"))
+        val paragraph = into.blocks().getChildAt(0) as MdBox
+        for ((available, expected) in listOf(240 to 108, 500 to 180, 160 to 68)) {
+            measure(into, available)
+            assertEquals("container width $available", expected, paragraph.width)
+        }
+    }
+
+    @Test
+    fun calcKeepsBothTermsWhenScaledFromEitherSide() {
+        fun width(expression: String) = styled("Text", "ha-markdown-element p { width: calc($expression) }")
+            .find("p")!!.style!!.width
+        assertEquals(92f, width("2 * (25% - 4px)")!!.resolve(200f))
+        assertEquals(92f, width("(25% - 4px) * 2")!!.resolve(200f))
+        assertEquals(80f, width("100px - 10%")!!.resolve(200f))
+        assertNull(width("50% / 0"))
+        assertEquals(-8f, MdCascade.length("calc(10% - 28px)", 16f, 200f))
+    }
+
+    @Test
+    fun calcMixingPixelsAndPercentDoesNotSetATableColumnHint() {
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity)
+        renderer.render(
+            "<table role=\"presentation\"><tr><td>A</td><td>B</td></tr></table>", into, renderer.defaultRootStyle(),
+            MdSheet.parse("ha-markdown-element table { width: 100%; table-layout: fixed; border-spacing: 0 } " +
+                "ha-markdown-element td:first-child { width: calc(25% - 8px); padding: 0 }"),
+        )
+        measure(into, 320)
+        val table = into.blocks().getChildAt(0) as MdTableView
+        assertEquals(160, table.getChildAt(0).width)
+    }
+
+    @Test
     fun fixedTableLayoutSplitsPercentagesAfterSpacing() {
         val into = LinearLayout(activity)
         MarkdownRenderer(context()).render(
@@ -316,7 +485,7 @@ class MarkdownEngineTest {
                 "ha-markdown-element td:nth-child(1) { background: #a78bfa }"),
         )
         measure(into, 408)
-        val table = into.getChildAt(0) as MdTableView
+        val table = into.blocks().getChildAt(0) as MdTableView
         assertEquals(408, table.width)
         assertEquals(10, table.height)
         val cells = (0 until table.childCount).map { table.getChildAt(it) }
@@ -382,7 +551,7 @@ class MarkdownEngineTest {
         MarkdownRenderer(context()).render(nowrapTable, into, MarkdownRenderer(context()).defaultRootStyle(), MdSheet.parse(nowrapSheet))
         val narrow = (114 * dp).toInt()
         measure(into, narrow)
-        val table = into.getChildAt(0) as MdTableView
+        val table = into.blocks().getChildAt(0) as MdTableView
         val cells = (0 until table.childCount).map { table.getChildAt(it) }
         val mins = cells.map { natural(it) }
         measure(into, narrow)
@@ -403,7 +572,7 @@ class MarkdownEngineTest {
         MarkdownRenderer(context()).render(nowrapTable, into, MarkdownRenderer(context()).defaultRootStyle(), MdSheet.parse(nowrapSheet))
         val wide = (288 * dp).toInt()
         measure(into, wide)
-        val table = into.getChildAt(0) as MdTableView
+        val table = into.blocks().getChildAt(0) as MdTableView
         assertEquals(wide, table.width)
         val cells = (0 until table.childCount).map { table.getChildAt(it) }
         assertEquals(32 * dp, cells[0].width.toFloat(), 1f)
@@ -612,7 +781,7 @@ class MarkdownEngineTest {
             MdSheet.parse(""),
         )
         measure(into, 1000)
-        val table = into.getChildAt(0) as MdTableView
+        val table = into.blocks().getChildAt(0) as MdTableView
         val spanning = table.getChildAt(0)
         spanning.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         assertTrue("${spanning.width} < ${spanning.measuredWidth}", spanning.width >= spanning.measuredWidth - 2)
@@ -642,7 +811,7 @@ class MarkdownEngineTest {
             MdSheet.parse("ha-markdown-element table { width: 100% } ha-markdown-element td:nth-child(3) { width: 64px }"),
         )
         measure(into, 500)
-        val table = into.getChildAt(0) as MdTableView
+        val table = into.blocks().getChildAt(0) as MdTableView
         val cells = (0 until table.childCount).map { table.getChildAt(it) as MdBox }
         val dp = activity.resources.displayMetrics.density
         assertEquals((64 * dp).toInt(), cells[2].width)

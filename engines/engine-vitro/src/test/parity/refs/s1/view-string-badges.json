@@ -2,8 +2,9 @@
  "case": "view-string-badges",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b51945f7d008693aac1a721e399932c6c48fb1c50e4122e1992316eba6b6ecc3",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0e6a036ddbfa8a8f28234c2cf44d79c7d0d73fe7d933b8d7a3f2bfda5708c7f1",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Fridge Temperature",
    "x": 56,
    "y": 12.61,
-   "w": 124.25,
+   "w": 128.81,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "3.4 °C",
    "x": 56,
    "y": 32,
-   "w": 34.31,
+   "w": 34.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -129,9 +130,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

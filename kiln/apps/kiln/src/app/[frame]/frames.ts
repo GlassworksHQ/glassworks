@@ -1,6 +1,7 @@
 // Which frame a route is for, from the frames registry's catalog: only frames on Kiln's engine (ENGINE). And each
 // frame's step routes, from its data: every frame has the same kind of page (issue 621).
 import { ENGINE, FRAMES, INSTALLERS } from '@glassworks/frames/catalog';
+import en from '../../i18n/catalogs/kiln/en.json';
 import { notFound } from 'next/navigation';
 
 export type FrameParams = { params: Promise<{ frame: string }> };
@@ -18,7 +19,7 @@ export function frameAt(segment: string): { id: string; route: string; name: str
 
 /** The standard flow's routes (wizard/routes.ts), every frame's after its install, and their titles' first part. */
 export const STANDARD_ROUTES: Readonly<Record<string, string>> = {
-  'set-up': 'Set up', 'set-up/wifi': 'Wi-Fi', 'set-up/home-assistant': 'Home Assistant', 'set-up/panes': 'Panes', 'set-up/radio': 'Radio',
+  'set-up': 'Set up', 'set-up/wifi': 'Wi-Fi', 'set-up/home-assistant': 'Home Assistant', 'set-up/shards': en['wizard.rail.sub.shards'], 'set-up/panes': 'Panes', 'set-up/radio': 'Radio',
   done: 'Done', resume: 'Finish setting up',
 };
 

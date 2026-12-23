@@ -37,7 +37,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * How Vitro draws the dashboard, in Labs (maintainer, 2026-11-28): on the Manage page and in the panel's menu alike,
+ * How Vitro draws the dashboard, on the Vitro details page: on the Manage page and in the panel's menu alike,
  * live, from the engine ([Engine.drawing]); nothing of it while Vitro is off. The real settings model and Manage page
  * over an engine that reports what a test sets.
  */
@@ -50,7 +50,7 @@ class VitroDrawingManageTest {
     /** An engine that draws nothing, and says what [drawing] holds. */
     private class Reporting(@Volatile var drawing: Drawing?) : Engine {
         override val started: EngineSettings? = null
-        override val name = if (drawing == null) "GeckoView 159.0" else "Vitro 0.0.1 (experimental)"
+        override val name = if (drawing == null) "GeckoView 159.0" else "Vitro 0.0.1 (Beta)"
         override fun open(activity: Activity, host: PageHost, background: Int): Page = error("no page in this test")
         override fun isContentProcess(processName: String) = false
         override fun drawing(): Drawing? = drawing
@@ -72,47 +72,65 @@ class VitroDrawingManageTest {
         return ManageFixture().apply { statusFn = { m.status() } }.Browser().also { it.signInWithHa() }
     }
 
-    private fun labs(runtime: GlassworksRuntime) =
-        S1Settings.model(runtime, prefs, runtime.paneDefinitions(app), deviceSettings = false, fullScreen = {}, context = app)
-            .sections.single { it.id == CoreSettings.LABS }
+    private fun sections(runtime: GlassworksRuntime) =
+        S1Settings.model(runtime, prefs, runtime.paneDefinitions(app), deviceSettings = false, fullScreen = {}, context = app).sections
 
-    @Test fun vitroOffShowsNothingOfItAndTheLabsPageStaysStill() {
+    @Test fun vitroOffLeavesOnlyTheDashboardSwitchUntilTheAppRestarts() {
         val runtime = runtime(Reporting(null))
-        assertFalse(VitroDrawingRows.shownIn(labs(runtime).items))
-        val page = browser(runtime).get("/${CoreSettings.LABS}").text()
-        assertTrue(page, page.contains(CoreSettings.VITRO_TITLE))
-        assertFalse(page.contains(VitroDrawingRows.SHOWN_TITLE))
-        assertFalse("nothing to follow", page.contains("http-equiv=\"refresh\""))
+        assertFalse(sections(runtime).any { it.id == "labs" || it.id == "vitro" })
+        val browser = browser(runtime)
+        val page = browser.get("/dashboard").text()
+        assertTrue(page, page.contains("""aria-label="Vitro (Beta)""""))
+        assertFalse(page.contains("""href="/vitro""""))
+        assertFalse(page.contains("""href="/labs""""))
+        val result = browser.post("/settings", mapOf("csrf" to browser.csrf(), "section" to "dashboard", "key" to "Vitro renderer", "value" to "on"))
+        assertEquals("/dashboard?done=restart", result.headers["Location"])
+        assertTrue(prefs.vitroEnabled)
+        assertFalse(browser.get("/dashboard").text().contains("""href="/vitro""""))
+    }
+
+    @Test fun afterCrashesTheEngineTileOpensTheExplanationAndSwitch() {
+        prefs.turnVitroOffAfterCrashes("Failed to draw the view", 0L)
+        val browser = browser(runtime(Reporting(null)))
+        assertTrue(browser.get("/").text().contains("""class="tile" href="/dashboard""""))
+        val page = browser.get("/dashboard").text()
+        assertTrue(page.contains(CoreSettings.VITRO_OFF_TITLE))
+        assertTrue(page.contains("Failed to draw the view"))
+        assertTrue(page.contains(CoreSettings.VITRO_TITLE))
     }
 
     @Test fun theManagePageShowsTheViewOnScreenItsIslandsAndEachViewAndFollowsThem() {
         val engine = Reporting(Drawing(home) { listOf(home, energy) })
         val runtime = runtime(engine)
         val browser = browser(runtime)
-        val page = browser.get("/${CoreSettings.LABS}").text()
+        val dashboard = browser.get("/dashboard").text()
+        assertTrue(dashboard.contains("""class="row" href="/vitro""""))
+        assertFalse(dashboard.contains("""http-equiv="refresh""""))
+        val page = browser.get("/vitro").text()
+        assertFalse(page.contains("""aria-label="Vitro (Beta)""""))
         for (s in listOf(VitroDrawingRows.SHOWN_TITLE, "<b>Home</b>", "with 1 card in a browser view of its own.", "<b>home › section 2 › card 3 (custom:mushroom-media-player-card)</b>",
             "isn't drawn natively", VitroDrawingRows.VIEWS_TITLE, "<span>Energy</span><em>Home Assistant's frontend</em>", "<span>Home</span><em>1 browser view</em>")) {
             assertTrue("$s in\n$page", page.contains(s))
         }
-        assertTrue("it reloads itself to follow the view on screen", page.contains("""<meta http-equiv="refresh" content="3;url=/labs">"""))
+        assertTrue("it reloads itself to follow the view on screen", page.contains("""<meta http-equiv="refresh" content="3;url=/vitro">"""))
         assertTrue(page, page.contains("This page reloads every 3 seconds to follow the dashboard."))
-        assertTrue(page.contains("""<a href="/labs?live=off">Pause</a>"""))
+        assertTrue(page.contains("""<a href="/vitro?live=off">Pause</a>"""))
 
         // The view on screen changes: the next load says so.
         engine.drawing = Drawing(energy) { listOf(home, energy) }
-        val next = browser.get("/${CoreSettings.LABS}").text()
+        val next = browser.get("/vitro").text()
         assertTrue(next, next.contains("<b>Energy</b>") && next.contains("because Vitro doesn't draw the built-in `energy-date-selection` card."))
         assertFalse("no islands listed for a view HA's frontend draws", next.contains(media.where))
 
-        // The Overview's Engine tile says how, and opens Labs.
+        // The Overview's Engine tile says how, and opens the details page.
         val overview = browser.get("/").text()
         assertTrue(overview, overview.contains("HA's frontend"))
-        assertTrue(overview, overview.contains("href=\"/labs\""))
+        assertTrue(overview, overview.contains("""class="tile" href="/vitro""""))
     }
 
     @Test fun thePanelsMenuShowsTheSameRows() {
         val runtime = runtime(Reporting(Drawing(home) { listOf(home, energy) }))
-        val items = labs(runtime).items
+        val items = sections(runtime).single { it.id == "vitro" }.items
         val group = items.filterIsInstance<SettingsItem.Group>().single { it.title == VitroDrawingRows.SHOWN_TITLE }
         assertEquals(listOf("Home", media.where), group.items.map { (it as SettingsItem.Info).title() })
         assertEquals(listOf("Home", "Energy"), items.filterIsInstance<SettingsItem.States>().single().rows().map { it.name })

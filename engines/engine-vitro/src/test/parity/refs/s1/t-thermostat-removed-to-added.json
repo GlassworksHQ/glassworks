@@ -2,8 +2,9 @@
  "case": "t-thermostat-removed-to-added",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "5de62e32a7339f881bd321fdf44c469da5abb2426666a6e6d1be66651486c15b",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "4c26973354b3495f8875c36f2919707ff7b0cbd2160862e98e8c312e21d4f828",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -90,7 +91,7 @@
    "text": "°C",
    "x": 272.13,
    "y": 153.52,
-   "w": 18.78,
+   "w": 18.77,
    "h": 22,
    "size": 18.81,
    "weight": 400,
@@ -294,5 +295,24 @@
  "controls": {
   "total": 4,
   "enabled": 4
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

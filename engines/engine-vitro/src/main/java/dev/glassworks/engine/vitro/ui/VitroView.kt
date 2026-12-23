@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Region
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
@@ -25,7 +26,6 @@ import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -40,33 +40,13 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
-import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.CardInBrowser
 import dev.glassworks.ui.Inter
-
-/** Snapshot of Vitro's rendering telemetry for the currently active view. */
-data class VitroMetrics(
-    val viewTitle: String = "",
-    val viewType: String = "",
-    val buildTimeMs: Long = 0L,
-    val nativeCoreCards: Int = 0,
-    val nativeHacsCards: Int = 0,
-    val webIslandCards: Int = 0,
-    val subscribedEntities: Int = 0,
-    val cacheHit: Boolean = false,
-    /** Every card in the view that falls back to an island, with why (`CompatChecker`). */
-    val islands: List<String> = emptyList(),
-    /** The view's place in its dashboard; -1 before a view is built. */
-    val viewIndex: Int = -1,
-    /** Every card in the view that runs in an island page, `iframe` cards too, with where and why (Settings → Labs). */
-    val islandCards: List<CardInBrowser> = emptyList(),
-)
 
 /**
  * Root native Android dashboard view for Vitro.
@@ -88,8 +68,14 @@ class VitroView(
     /** Internal so VitroViewBuilders.kt and VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal fun px(v: Float) = (v * dp).toInt()
 
+    private val surfaces = DashboardSurfaces()
+    private val shell = object : LinearLayout(context) {
+        init { orientation = VERTICAL }
 
-    private val shell = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        // A surface in the overlay above the dashboard doesn't need a walk through the cards below it.
+        override fun gatherTransparentRegion(region: Region?): Boolean =
+            surfaces.canSkip(this, region) || super.gatherTransparentRegion(region)
+    }
 
     /**
      * The theme's backdrop when it is a picture (gradients, layers, an image): its own view under everything, on a
@@ -101,7 +87,7 @@ class VitroView(
     internal val header = DashboardHeader(this)
     internal val sidebar = DashboardSidebar(this)
     /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
-    internal val contentHost = FrameLayout(context)
+    internal val contentHost = SafeAreaHost(context) { sidebar.inset }
 
     /**
      * Viewport-pinned cards (`card_mod` `position: fixed`), above the scrolling content and below the More-Info sheet
@@ -118,6 +104,7 @@ class VitroView(
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
     }
 
+    internal val insetViews = listOf(backdrop, shell, overlayLayer, statusLabel)
     private var moreInfo: MoreInfoSheet? = null
 
     /** The entity the open More Info sheet shows (to open it again in a new language). */
@@ -136,6 +123,9 @@ class VitroView(
      * closed, a tap with nothing to do, the connection lost), over the view and any sheet.
      */
     private val toasts = HaToastHost(context) { ThemeResolver.resolve(themeCatalog, darkMode, userThemeName) }
+
+    /** The toast layer over the dashboard and sheets, for device parity dumps (#2213). */
+    internal val toastsHost: HaToastHost get() = toasts
 
     /** HA's `disconnect-toast-mixin`: the connection-lost toast waits a second, so a quick reconnect shows nothing. */
     private val connectionLostToast = Runnable {
@@ -191,6 +181,7 @@ class VitroView(
                 return
             }
             loadedResources = v
+            scheduler.routeLog.invalidate()
             // The islands load the resources into their page: new resources need new pages, pooled ones too.
             dropBuiltViews(keepIslands = false)
             closePooledIslands()
@@ -202,6 +193,7 @@ class VitroView(
 
     /** Re-enter the bounded first-build wait. Even a timeout must not reuse the previous scripts. */
     internal fun awaitFreshResources() {
+        scheduler.routeLog.invalidate()
         scheduler.dropResourceHold()
         dropBuiltViews(keepIslands = false)
         closePooledIslands()
@@ -282,7 +274,11 @@ class VitroView(
      * Such a view is never built: no empty page and no island for a card the island can't draw. Null builds every view
      * as it is (a view with no page).
      */
-    var onWebView: ((ViewConfig, String) -> Unit)? = null
+    var onWebView: ((ViewConfig, WebFallback.Decision) -> Unit)? = null
+    internal var onViewLink: ((ViewConfig) -> Boolean)? = null
+
+    /** The Bubble Card pop-up open over the view, if any. */
+    internal val popUps = PopUpHost(this)
 
     /** The engine knows when a panel needs HA's editor. Prefer that reason over a generic strategy handoff. */
     internal var panelFrontendReason: ((ViewConfig) -> String?)? = null
@@ -366,6 +362,10 @@ class VitroView(
      * the page goes. Main thread.
      */
     var session: VitroSession? = null
+        set(value) {
+            field = value
+            value?.stateDraws?.sheetOpen = { sheetOpen }
+        }
 
     /**
      * The page's walk generation (the engine's, bumped with each dashboard config): a view build records it in its
@@ -381,15 +381,19 @@ class VitroView(
     internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
         val s = session ?: return null
         val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration)
-        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType))
+        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebarOpen = { sidebar.docked }, sidebarDock = { sidebar.dock }))
     }
 
-    /**
-     * Visibility re-checks for `time` and `user` conditions, run just after each minute boundary.
-     * Internal so VitroCardBuilder.kt can reach it; VitroView owns it.
-     */
+    private val screenChecks = LinkedHashSet<Runnable>()
+    internal fun addScreenCheck(check: Runnable) { screenChecks += check }
+    internal fun removeScreenCheck(check: Runnable) { screenChecks -= check }
+    override fun onConfigurationChanged(newConfig: Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        screenChecks.toList().forEach { it.run() }
+    }
+
+    /** Time and user conditions also re-check just after each minute boundary. */
     internal val periodicChecks = LinkedHashSet<PeriodicCheck>()
-    /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal val periodicTick = object : Runnable {
         override fun run() {
             runPeriodicChecks(catchUp = false)
@@ -440,12 +444,28 @@ class VitroView(
         addView(toasts, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
+    /** Remember surfaces in the requesting branch while Android propagates the request up to the window. */
+    override fun requestTransparentRegion(child: View?) {
+        surfaces.requested(child)
+        super.requestTransparentRegion(child)
+    }
+
+    /** Android keeps asking after a surface leaves. An empty region then needs no dashboard walk. */
+    override fun gatherTransparentRegion(region: Region?): Boolean =
+        surfaces.canSkip(this, region) || super.gatherTransparentRegion(region)
+
+    /** Live viewport height from the current measure pass, so sticky footer `25dvh` caps never read a stale [height]. */
+    internal var measuredViewportHeightPx: Int = 0
+        private set
+
     /** While Clarity opens a view, its measure passes and their time ([BuildSplit]); one null check otherwise. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val mh = MeasureSpec.getSize(heightMeasureSpec)
+        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && mh > 0) measuredViewportHeightPx = mh
         val previous = sidebar.inset
         sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
         if (sidebar.inset != previous) {
-            for (child in listOf(backdrop, shell, overlayLayer, statusLabel)) {
+            for (child in insetViews + listOfNotNull(popUps.sheet)) {
                 val lp = child.layoutParams as LayoutParams
                 lp.marginStart = sidebar.inset
                 lp.resolveLayoutDirection(layoutDirection)
@@ -503,7 +523,7 @@ class VitroView(
      * came from. False when there is nothing to go back to.
      */
     fun goBack(): Boolean {
-        if (header.menu.close() || closeMoreInfo()) return true
+        if (header.menu.close() || backFromMoreInfo() || popUps.close()) return true
         if (viewBackStack.isEmpty()) return false
         val prev = viewBackStack.removeLast()
         renderView(prev, forceRebuild = false, pushHistory = false)
@@ -528,6 +548,7 @@ class VitroView(
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         closeMoreInfo()
+        popUps.reset()
         dashboard = null
         viewBackStack.clear()
         viewCache.forgetViewState()
@@ -545,10 +566,8 @@ class VitroView(
         warningTheme = null
         preferredDark = null
         effectiveDark = androidDark()
-        backdropGeneration++
-        backdrop.background = null
-        backdrop.visibility = GONE
-        backdrop.setLayerType(LAYER_TYPE_NONE, null)
+        session?.let(MediaSourceResolver::clear)
+        backdropController.clear()
         setBackgroundColor(neutralBackground)
         themeBackdropOnly = false
     }
@@ -640,13 +659,17 @@ class VitroView(
         localeRebuilds++
         // An open More Info sheet built its words once: it opens again in the new language.
         val reopen = moreInfoEntityId?.takeIf { moreInfo != null }
+        val parents = moreInfo?.parents
         // HA's page re-renders in place: the view stays where it was scrolled.
         val scrolledTo = currentScroll()?.scrollY ?: 0
         closeMoreInfo()
         dropBuiltViews(keepIslands = false)
         dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
         if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
-        reopen?.let { openMoreInfo(it) }
+        reopen?.let {
+            backToParents = parents
+            openMoreInfo(it)
+        }
     }
 
     fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
@@ -693,28 +716,20 @@ class VitroView(
         return true
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        session?.stateDraws?.acted()
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.touched()
+        session?.stateDraws?.touched(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL)
+        popUps.onTouch(ev)
+        dev.glassworks.engine.vitro.cards.MiniGraphTouch.onTouch(ev)
         val c = clarity ?: return super.dispatchTouchEvent(ev)
         val handled = super.dispatchTouchEvent(ev)
         c.touched(ev)
         return handled
-    }
-
-    /**
-     * Keep keyboard and TalkBack focus off the page behind a modal drawer, menu or More Info sheet.
-     */
-    internal fun blockDashboardFocus(block: Boolean) {
-        val mode = if (block) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
-        val a11y = if (block) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        for (v in listOfNotNull(shell, overlayLayer, nativePanel)) {
-            v.descendantFocusability = mode
-            v.importantForAccessibility = a11y
-        }
-        val coverDock = block && !sidebar.open
-        sidebar.descendantFocusability = if (coverDock) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
-        sidebar.importantForAccessibility = if (coverDock) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
-        backdrop.importantForAccessibility = a11y
-        statusLabel.importantForAccessibility = a11y
     }
 
     /**
@@ -728,14 +743,17 @@ class VitroView(
         LiveCameraFeed.connectionRestored(store)
     }
 
-    /**
-     * Counts More Info requests: a script's fields lookup ([openMoreInfo]) acts only if no newer request came, nor a
-     * close or a new dashboard, meanwhile.
-     */
+    /** A new request, close or dashboard change invalidates pending script field lookups in [openMoreInfo]. */
     private var moreInfoRequest = 0
+
+    internal fun backFromMoreInfo() = moreInfo?.exitCameraFullscreen() == true || closeMoreInfo()
+
+    /** The parents of the dialog about to open, when it's one the user goes back to ([MoreInfoSheet.parents]). */
+    private var backToParents: List<String>? = null
 
     fun closeMoreInfo(): Boolean {
         moreInfoRequest++
+        backToParents = null
         val sheet = moreInfo ?: return false
         moreInfo = null
         sheet.dismiss()
@@ -777,47 +795,49 @@ class VitroView(
     }
 
     /** [trace]: what Clarity's harness follows of the sheet ([MoreInfoSheet.Trace]). */
-    internal fun openMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?) {
+    internal fun openMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?, onRoute: ((Boolean, () -> Unit) -> Unit)? = null) {
         val inFrontend = onMoreInfoInFrontend
         val view = dashboard?.views?.getOrNull(currentViewIndex)
+        fun route(toFrontend: Boolean, open: () -> Unit) = onRoute?.invoke(toFrontend, open) ?: open()
+        fun handOff(v: ViewConfig, reason: String, target: (ViewConfig, String, String, String?) -> Unit) = route(true) {
+            closeMoreInfo()
+            target(v, entityId, reason, null)
+        }
+        fun openNative() = route(false) { showMoreInfo(entityId, trace) }
         // One card context for the decisions below, resolved (theme included) only when one of them needs it.
         val cardCtx by lazy { cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) }
         // Clarity times the sheet itself; everyone else gets HA's dialog where the sheet would draw a different one.
         if (inFrontend != null && trace == null && view != null) {
             val talk = entityId.startsWith("camera.") && session?.canTalk == true
-            MoreInfoRoute.handOff(entityId, store[entityId], store, talk)?.let { reason ->
-                closeMoreInfo()
-                inFrontend(view, entityId, "More Info: $reason", null)
-                return
-            }
+            MoreInfoRoute.handOff(entityId, store[entityId], store, talk, session?.haConfig)?.let { return handOff(view, "More Info: $it", inFrontend) }
         }
-        // A script with fields (its `get_services` entry): its form is in HA's dialog alone (#926's Run finds the same).
+        // HA renders the script's form and any Markdown description from get_services.
         if (inFrontend != null && entityId.substringBefore('.') == "script") {
-            val ctx = cardCtx ?: return
+            val ctx = cardCtx ?: return openNative()
             val request = ++moreInfoRequest
-            dev.glassworks.engine.vitro.cards.EntityRowControls.scriptHasFields(ctx, entityId) { fields ->
+            dev.glassworks.engine.vitro.cards.EntityRowControls.scriptService(ctx, entityId) { _, service ->
                 // Another entity's More Info, a close or a new dashboard since: this answer is stale.
-                if (request != moreInfoRequest) return@scriptHasFields
+                if (request != moreInfoRequest) return@scriptService
                 val shown = dashboard?.views?.getOrNull(currentViewIndex)
-                if (fields == true && shown != null) {
-                    closeMoreInfo()
-                    inFrontend(shown, entityId, "More Info of a script with fields", null)
-                } else {
-                    showMoreInfo(entityId, trace)
-                }
+                val reason = dev.glassworks.engine.vitro.cards.MoreInfoScriptPresenter.handOffReason(service)
+                if (reason != null && shown != null) handOff(shown, reason, inFrontend) else openNative()
             }
             return
         }
-        showMoreInfo(entityId, trace)
+        openNative()
     }
 
     private fun showMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?) {
+        // `_handleMoreInfoEvent`: opened from a dialog (a group's member), that one is a step back from this.
+        val before = moreInfo
+        val parents = backToParents ?: before?.let { it.parents + listOfNotNull(moreInfoEntityId?.takeIf { id -> id != entityId }) }.orEmpty()
+        moreInfo = null
         closeMoreInfo()
         moreInfoEntityId = entityId
         // HA's dialogs live outside the view: a view's `theme` never reaches them, the user's theme does (#885).
         val theme = ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)
         // Its fonts are the user theme's too, as a view's cards get their own theme's.
-        val cardCtx = cardContext(theme, viewIndex = -1)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return
+        val cardCtx = cardContext(theme, viewIndex = -1)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return before?.dismiss() ?: Unit
         var sheetRef: MoreInfoSheet? = null
         // A sheet that throws as it's built or opened (it guards itself once open, MoreInfoGuardFrame) opens nothing:
         // it's reported as a card's failure is, and the dashboard stays as it was.
@@ -832,6 +852,11 @@ class VitroView(
             }
             sheetRef = sheet
             sheet.trace = trace
+            sheet.parents = parents
+            sheet.onParent = {
+                backToParents = parents.dropLast(1)
+                openMoreInfo(parents.last())
+            }
             // What only HA's dialog has (an Activity entry's detail): its dialog, on the same view, over this one.
             if (onMoreInfoInFrontend != null) sheet.inFrontend = { id, moreInfoView, reason ->
                 val shown = dashboard?.views?.getOrNull(currentViewIndex)
@@ -852,6 +877,9 @@ class VitroView(
             if (moreInfo === sheetRef) moreInfo = null
             moreInfoEntityId = null
             blockDashboardFocus(false)
+        } finally {
+            // Last, so that what this one follows too (the member that was tapped) stays all along.
+            before?.dismiss()
         }
     }
 
@@ -903,9 +931,7 @@ class VitroView(
      * a theme with transparent cards keeps its toolbar (Greptile on #952). Past those, HA's own card background.
      */
     internal fun headerBackground(theme: dev.glassworks.engine.vitro.theme.ResolvedTheme): Int =
-        listOf("app-header-background-color", "sidebar-background-color", "card-background-color")
-            .firstNotNullOfOrNull { ThemeResolver.parseColor(theme.vars[it]) }
-            ?: if (theme.dark) 0xFF1C1C1C.toInt() else 0xFFFFFFFF.toInt()
+        theme.headerSurface()
 
     /**
      * Entities a build chose a card's class or size for without their state (it hadn't arrived yet).
@@ -976,6 +1002,9 @@ class VitroView(
             followPeriodicChecks()
         }
 
+    /** Whether the panel's screensaver hides the dashboard, whose native cards then wait too. */
+    internal val cover = DashboardCover(this)
+
     /** True while [drawCurrent] draws the dashboard with the activity behind: its cards are brought up to date for it. */
     internal var drawingCurrent = false
         private set
@@ -985,7 +1014,7 @@ class VitroView(
      * behind, they wait ([updateCardsHidden]), so they catch up first and wait again after. Islands are left as they are.
      */
     fun drawCurrent(draw: () -> Unit) {
-        if (activityShown || !dashboardShown) return draw()
+        if (nativeShown || !dashboardShown) return draw()
         drawingCurrent = true
         try {
             updateCardsHidden()
@@ -1054,50 +1083,15 @@ class VitroView(
      * Bumped by every backdrop change, so an image that loads after a newer backdrop doesn't replace it.
      * Internal so VitroViewRouting.kt can reach it; VitroView owns it.
      */
-    internal var backdropGeneration = 0
+    internal val backdropController = ViewBackdropController(this)
 
     /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
     internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {
-        // Panel view: single full-width card. A full-viewport island (custom panel card or iframe) fills the viewport
-        // and manages its own scrolling, while a native card or container (such as `custom:mod-card` wrapping a stack)
-        // keeps its content height inside a scroller so tall panels scroll instead of clipping, as HA's hui-panel-view does.
-        if (view.type == "panel" && view.cards.isNotEmpty()) {
-            val card = view.cards.first()
-            val built = buildCard(card, ctx, fillViewport = true)
-            val wrapped = wrapVisibility(card, built, ctx)
-            // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
-            // card's conditions the card inside it, so returning to the view can't undo a hidden card.
-            val frame: FrameLayout = if (built.unwrapMarginFrame() is dev.glassworks.engine.vitro.cards.IslandCard) {
-                FrameLayout(context).apply { addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
-            } else {
-                PanelScrollView(context).apply {
-                    // hui-empty-state-card sets both :host and ha-card to height: 100%. Keep tall content scrollable.
-                    isFillViewport = card.hasPanelEmptyState()
-                    isVerticalScrollBarEnabled = false
-                    addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                }
-            }
-            // A panel subview keeps HA's toolbar, its back arrow, header hidden or not (#1001); the card fills the rest.
-            if (!view.subview) return frame
-            return LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(subviewBackRow(view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            }
-        }
+        if (view.type == "panel" && view.cards.isNotEmpty()) return buildPanelView(view, ctx)
 
         val scroll = ViewportCull.Scroller(context).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
-        }
-        // Columns and grid sections draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
-        // The scroller holds its culling, and nothing else does: a view dropped or rebuilt takes it along.
-        if (ScrollPath.cull) {
-            val cull = ViewportCull(scroll)
-            scroll.cull = cull
-            scroll.setOnScrollChangeListener { _, _, _, _, _ -> cull.onScrolled() }
-            // The scroller's size; the columns and grid sections tell their own layouts ([ViewportCull.columns]).
-            scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> cull.onLayout() }
         }
         val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
 
@@ -1122,14 +1116,27 @@ class VitroView(
             }, widthDp)
             else -> buildMasonryLayout(view.cards, ctx, widthDp)
         }
+        // Columns and grid sections draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
+        // The scroller holds its culling, and nothing else does: a view dropped or rebuilt takes it along.
+        val sectionsView = container as? SectionsViewLayout
+        val cull = if (ScrollPath.cull) ViewportCull(scroll).also { scroll.cull = it } else null
+        if (cull != null || sectionsView?.footer != null) {
+            scroll.setOnScrollChangeListener { _, _, _, _, _ ->
+                cull?.onScrolled()
+                sectionsView?.updateStickyFooter()
+            }
+            scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                cull?.onLayout()
+                sectionsView?.updateStickyFooter()
+            }
+        }
         // layout-card's views draw no badges, and a sections view draws its own in its header ([buildSectionsView]).
         val withBadges = if (view.badges.isNotEmpty() && layoutCard == null && !view.isSectionsLayout) {
             LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(buildBadgeBar(view.badges, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    topMargin = px(8f)
-                    bottomMargin = px(8f)
-                })
+                // hui-masonry-view's `hui-view-badges`: on as many rows as they need, 8 px under the top (4 and 4) and 8
+                // over the first card (4 and the card's own 4, which the cards' container has above them).
+                addView(buildBadgeBar(view.badges, ctx, wrap = true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
                 addView(container, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
         } else {
@@ -1157,9 +1164,19 @@ class VitroView(
     /** Asks for the window's surface again when Android dropped it and the screen stopped changing (#1318). */
     private val surfaceRecovery = SurfaceRecovery(this)
 
+    /**
+     * Numbers that wait go with whatever frame comes next ([StateDraws.frame]). One that needs a new layout holds the frame
+     * back until it's laid out, so no frame shows a text in the place of the one before.
+     */
+    private val drawTogether = android.view.ViewTreeObserver.OnPreDrawListener {
+        session?.stateDraws?.frame() != true || !isLayoutRequested
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         surfaceRecovery.attach()
+        viewTreeObserver.addOnPreDrawListener(drawTogether)
+        backdropController.reattach()
         tidyMoreInfo()
         scheduleTick()
         // Back on screen after fonts changed elsewhere, or after another dashboard took the font loader (which drops
@@ -1169,7 +1186,10 @@ class VitroView(
     }
 
     override fun onDetachedFromWindow() {
+        backdropController.releaseForDetach()
+        scheduler.routeLog.invalidate(replan = false)
         surfaceRecovery.detach()
+        viewTreeObserver.removeOnPreDrawListener(drawTogether)
         removeCallbacks(periodicTick)
         super.onDetachedFromWindow()
         // A detach can cut a sheet's exit short (its animation is cancelled, so it never calls back): finish it here.
@@ -1211,6 +1231,18 @@ class VitroView(
         internal fun playsLiveVideo(card: CardConfig): Boolean =
             card.raw.optString("camera_view") == "live" || card.childCards.any(::playsLiveVideo)
 
+        /**
+         * A card something moves in for as long as it shows (the energy distribution's dots, clock-weather-card's icons),
+         * unless Android's animations are off. On a layer of its own the whole card would be drawn into it again for each frame: such a card keeps
+         * what stands still in it on a layer instead ([dev.glassworks.engine.vitro.cards.EnergyFlowView]).
+         */
+        internal fun keepsMoving(card: CardConfig, context: Context): Boolean =
+            movesInside(card, context) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
+
+        private fun movesInside(card: CardConfig, context: Context): Boolean = card.type == "energy-distribution" ||
+            (card.type == "custom:clock-weather-card" && dev.glassworks.engine.vitro.cards.ClockWeatherCardModel.moves(card.raw, dev.glassworks.engine.vitro.cards.MeteoconView.allMove(context))) ||
+            card.childCards.any { movesInside(it, context) }
+
         /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
         internal const val TAG = "Glassworks.Vitro"
         /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
@@ -1218,59 +1250,7 @@ class VitroView(
         /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
         internal const val DEFAULT_FADE_MS = 300L
 
-        /** A badge's text: `name · state` when the name shows, else the formatted state (`21.5 °C`, `Closed`). */
-        fun badgeText(badge: CardConfig, s: EntityState?): String {
-            val raw = badge.raw
-            val configured = badge.name(s)?.ifEmpty { null }
-            val name = configured ?: s?.displayName ?: badge.entity.orEmpty()
-            val showName = raw.optBoolean("show_name", configured != null)
-            val showState = raw.optBoolean("show_state", true)
-            val state = s?.formattedState() ?: "…"
-            return when {
-                showName && showState -> "$name · $state"
-                showName -> name
-                else -> state
-            }
-        }
-
-        /**
-         * A badge's two lines as HA 2026 draws them: `(name, state)`. The name is null unless `show_name` is on
-         * (or a `name` is set); the state is null when `show_state: false`.
-         */
-        fun badgeLines(badge: CardConfig, s: EntityState?): Pair<String?, String?> {
-            val raw = badge.raw
-            val configured = badge.name(s)?.ifEmpty { null }
-            val showName = raw.optBoolean("show_name", configured != null)
-            val showState = raw.optBoolean("show_state", true)
-            val name = if (showName) configured ?: s?.displayName ?: badge.entity.orEmpty() else null
-            // `show_state: false` hides the state even when no name shows (an icon-only badge).
-            val state = if (showState) s?.formattedState() ?: "…" else null
-            return name to state
-        }
-
-        /** HA's badge icon colors: green for home and locked, red for unlocked, sensor blue, grey when inactive. */
-        fun badgeIconColor(theme: ResolvedTheme, s: EntityState?): Int {
-            if (s == null) return theme.stateIconColor
-            return when (s.domain) {
-                "person", "device_tracker" -> if (s.state == "home") HOME_GREEN else theme.stateInactiveColor
-                "lock" -> when (s.state) {
-                    "locked" -> HOME_GREEN
-                    "unlocked", "open" -> UNLOCKED_RED
-                    else -> theme.stateIconColor
-                }
-                "binary_sensor" -> if (s.state == "on") theme.activeColor("binary_sensor") else theme.stateInactiveColor
-                "sensor" -> SENSOR_BLUE
-                else -> if (s.isActive) theme.activeColor(s.domain) else theme.stateIconColor
-            }
-        }
-
-        const val HOME_GREEN = 0xFF4CAF50.toInt()
-        const val UNLOCKED_RED = 0xFFF44336.toInt()
-        const val SENSOR_BLUE = 0xFF03A9F4.toInt()
         /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
         internal const val MAX_BACK_STACK = 16
     }
 }
-
-/** Vertical scroller for a native panel view's single card so tall content scrolls instead of clipping at the viewport. */
-internal class PanelScrollView(context: Context) : android.widget.ScrollView(context)

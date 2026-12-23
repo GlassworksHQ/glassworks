@@ -2,8 +2,9 @@
  "case": "t-logbook-removed-to-added",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9671fae97bf20e2e445ca581efc80dd1839c74d74fe3b9d9c04a8b4536e0ac3c",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "d78b734ec90edf6dfbb52c76f5efe5b7e00928f6082bfaeeaf4974efe4075b85",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -305,6 +306,23 @@
   "enabled": 0
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "config/auth/list"

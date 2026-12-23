@@ -1,0 +1,161 @@
+{
+ "title": "card:energy-water-graph: title = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "title",
+   "arm": "empty"
+  }
+ ],
+ "card": {
+  "type": "energy-water-graph",
+  "title": ""
+ },
+ "fixture": {
+  "states": {
+   "sensor.water_meter": {
+    "state": "152674",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "L",
+     "device_class": "water",
+     "friendly_name": "Water meter"
+    }
+   },
+   "sensor.garden_water": {
+    "state": "8877",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "L",
+     "device_class": "water",
+     "friendly_name": "Garden water"
+    }
+   }
+  },
+  "history": {
+   "sensor.water_meter": {
+    "points": [
+     [
+      "-20h",
+      "152500"
+     ],
+     [
+      "-578m",
+      "152500"
+     ],
+     [
+      "-518m",
+      "152504"
+     ],
+     [
+      "-458m",
+      "152506"
+     ],
+     [
+      "-398m",
+      "152524"
+     ],
+     [
+      "-338m",
+      "152588"
+     ],
+     [
+      "-278m",
+      "152629"
+     ],
+     [
+      "-218m",
+      "152635"
+     ],
+     [
+      "-158m",
+      "152638"
+     ],
+     [
+      "-98m",
+      "152660"
+     ],
+     [
+      "-38m",
+      "152674"
+     ]
+    ]
+   },
+   "sensor.garden_water": {
+    "points": [
+     [
+      "-20h",
+      "8800"
+     ],
+     [
+      "-578m",
+      "8800"
+     ],
+     [
+      "-518m",
+      "8800"
+     ],
+     [
+      "-458m",
+      "8830"
+     ],
+     [
+      "-398m",
+      "8865"
+     ],
+     [
+      "-338m",
+      "8865"
+     ],
+     [
+      "-278m",
+      "8865"
+     ],
+     [
+      "-218m",
+      "8865"
+     ],
+     [
+      "-158m",
+      "8865"
+     ],
+     [
+      "-98m",
+      "8865"
+     ],
+     [
+      "-38m",
+      "8877"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "water",
+     "stat_energy_from": "sensor.water_meter",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null
+    },
+    {
+     "type": "water",
+     "stat_energy_from": "sensor.garden_water",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "name": "Garden"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

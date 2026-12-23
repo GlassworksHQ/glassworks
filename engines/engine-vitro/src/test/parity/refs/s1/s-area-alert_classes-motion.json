@@ -2,8 +2,9 @@
  "case": "s-area-alert_classes-motion",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "783e273e22c5d3b608c41adb801ea45a06b1c0be5c8676e69cbdab56521a0479",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "c2ec7a4b2aa58f9f2c96a2b9f43a3ac796daaaf695e0615ce2e9d386336ab62b",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -111,10 +112,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.motion.name": "Motion",
     "component.binary_sensor.entity_component.motion.state.off": "Clear",
     "component.binary_sensor.entity_component.motion.state.on": "Detected"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

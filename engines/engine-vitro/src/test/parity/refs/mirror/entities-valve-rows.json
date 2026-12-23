@@ -1,0 +1,228 @@
+{
+ "case": "entities-valve-rows",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "96be35610abdc684e95c0859e4c2f4cd49624cd4d4d87bd72654790c6ccf0b19",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 102,
+  "y": 16,
+  "width": 516,
+  "height": 239
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 222.78,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garden valve",
+   "x": 73,
+   "y": 28.8,
+   "w": 80.06,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Boiler valve",
+   "x": 73,
+   "y": 76.8,
+   "w": 70.92,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Pool valve",
+   "x": 73,
+   "y": 116,
+   "w": 63.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1 minute ago",
+   "x": 73,
+   "y": 138.39,
+   "w": 81.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Opening",
+   "x": 431.39,
+   "y": 127.19,
+   "w": 51.61,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Shed valve",
+   "x": 73,
+   "y": 177.58,
+   "w": 66.61,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "valve.boiler": {
+   "s": "closed",
+   "a": {
+    "current_position": 0,
+    "device_class": "gas",
+    "supported_features": 3,
+    "friendly_name": "Boiler valve"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "valve.garden": {
+   "s": "open",
+   "a": {
+    "current_position": 40,
+    "device_class": "water",
+    "supported_features": 15,
+    "friendly_name": "Garden valve"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "valve.pool": {
+   "s": "opening",
+   "a": {
+    "current_position": 65,
+    "device_class": "water",
+    "supported_features": 15,
+    "friendly_name": "Pool valve"
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  },
+  "valve.shed": {
+   "s": "unavailable",
+   "a": {
+    "device_class": "water",
+    "friendly_name": "Shed valve"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "valve"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "valve": {
+     "_": {
+      "default": "mdi:valve-open",
+      "state": {
+       "closed": "mdi:valve-closed",
+       "closing": "mdi:valve",
+       "opening": "mdi:valve"
+      }
+     },
+     "gas": {
+      "default": "mdi:meter-gas"
+     },
+     "water": {
+      "default": "mdi:valve-open",
+      "state": {
+       "closed": "mdi:valve-closed",
+       "closing": "mdi:valve",
+       "opening": "mdi:valve"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.valve.entity_component._.state.closed": "Closed",
+    "component.valve.entity_component._.state.closing": "Closing",
+    "component.valve.entity_component._.state.open": "Open",
+    "component.valve.entity_component._.state.opening": "Opening",
+    "component.valve.entity_component._.state.stopped": "Stopped",
+    "component.valve.entity_component._.state_attributes.current_position.name": "Position",
+    "component.valve.entity_component.gas.name": "Gas",
+    "component.valve.entity_component.water.name": "Water"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

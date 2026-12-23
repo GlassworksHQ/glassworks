@@ -4,6 +4,7 @@
 
 package dev.glassworks.web
 
+import dev.glassworks.i18n.Catalog
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -23,6 +24,8 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
+private val T = Catalog("panel")
+
 /** One HTTP request. Header names are lowercase. */
 class HttpRequest(
     val method: String,
@@ -38,6 +41,13 @@ class HttpRequest(
      * handler that must refuse what isn't a plain path. Null in tests that build requests by hand.
      */
     val rawTarget: String? = null,
+    /**
+     * A body the server didn't read ([HttpServer]'s `streamed`): exactly [bodyLength] bytes, read by the handler as it
+     * goes. [body] is empty then. A handler that refuses the request never reads it, and the connection closes.
+     */
+    val bodyStream: InputStream? = null,
+    /** The body's length as `Content-Length` gives it. */
+    val bodyLength: Long = body.size.toLong(),
 ) {
     /** The `Cookie` header's pairs. */
     val cookies: Map<String, String> by lazy { HttpServer.parseCookies(headers["cookie"]) }
@@ -122,6 +132,13 @@ class HttpServer(
      * them on the request's worker.
      */
     upgradeThreads: Int = 0,
+    /**
+     * Which requests' bodies the handler reads itself, as a stream ([HttpRequest.bodyStream]), past [maxBody]: asked
+     * with the request's line and headers only, before a byte of its body is read. Such a request has no overall
+     * deadline; each read of its body waits at most [streamIdleMs]. The handler caps what it reads.
+     */
+    private val streamed: (HttpRequest) -> Boolean = { false },
+    private val streamIdleMs: Int = 30_000,
 ) {
     private val upgradeSlots: java.util.concurrent.Semaphore? =
         upgradeThreads.takeIf { it > 0 }?.let { java.util.concurrent.Semaphore(it) }
@@ -213,15 +230,17 @@ class HttpServer(
         try {
             val deadline = DeadlineInput(sock, System.nanoTime() + requestDeadlineMs * 1_000_000)
             val input = BufferedInputStream(deadline)
-            val req = try { read(input, maxBody, sock.inetAddress?.hostAddress) } catch (e: TooLarge) {
-                write(sock.getOutputStream(), HttpResponse.text(413, "Too large"), head = false); return false
+            val req = try { read(input, maxBody, sock.inetAddress?.hostAddress, streamed) } catch (e: TooLarge) {
+                write(sock.getOutputStream(), HttpResponse.text(413, T("panel.http.too_large")), head = false); return false
             } catch (e: BadRequest) {
                 log("[$id] refused: ${e.message}")
-                write(sock.getOutputStream(), HttpResponse.text(400, "Bad request"), head = false); return false
+                write(sock.getOutputStream(), HttpResponse.text(400, T("panel.http.bad_request")), head = false); return false
             } ?: return false
+            // A streamed body may take minutes to arrive: no deadline for the whole of it, an idle limit on each read.
+            if (req.bodyStream != null) deadline.idleMs = streamIdleMs
             var res = try { front?.invoke(req) ?: handler(req) } catch (t: Throwable) {
                 log("[$id] ${req.method} ${req.path} failed: $t")
-                HttpResponse.text(500, "Something went wrong on the panel.")
+                HttpResponse.text(500, T("panel.http.error"))
             }
             // A header value with a line break would split the answer (response splitting): checked before it is
             // written. A refused answer is released (onDone) once, as a written one would be, before the 500 replaces it.
@@ -229,7 +248,7 @@ class HttpServer(
                 log("[$id] ${req.method} ${req.path} failed: $t")
                 res.onDone?.invoke()
                 res.upgrade?.abandoned?.invoke()
-                res = HttpResponse.text(500, "Something went wrong on the panel.")
+                res = HttpResponse.text(500, T("panel.http.error"))
             }
             val slots = upgradeSlots
             if (res.upgrade != null && slots != null) {
@@ -237,7 +256,7 @@ class HttpServer(
                 if (!slot) {
                     res.onDone?.invoke()
                     res.upgrade?.abandoned?.invoke()
-                    res = HttpResponse.text(503, "Too many open connections. Try again in a moment.")
+                    res = HttpResponse.text(503, T("panel.http.too_many"))
                 }
             }
             log("[$id] ${req.method} ${req.path} -> ${res.status}")
@@ -313,7 +332,7 @@ class HttpServer(
      */
     private fun busy(s: Socket) {
         try {
-            write(s.getOutputStream(), HttpResponse.text(503, "The panel is busy. Try again in a moment."))
+            write(s.getOutputStream(), HttpResponse.text(503, T("panel.http.busy")))
         } catch (_: IOException) {}
         try {
             refusals.execute { drainAndClose(s) }
@@ -342,6 +361,23 @@ class HttpServer(
 
     private class TooLarge : IOException("request too large")
 
+    /** [input]'s next [length] bytes, then the end: a streamed body never reads into what follows it. */
+    private class Exactly(private val input: InputStream, private var left: Long) : InputStream() {
+        override fun read(): Int {
+            if (left <= 0) return -1
+            val b = input.read()
+            if (b >= 0) left-- else left = 0
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (left <= 0) return -1
+            val n = input.read(b, off, minOf(len.toLong(), left).toInt())
+            if (n > 0) left -= n else if (n < 0) left = 0
+            return n
+        }
+    }
+
     /** A request line or header with a bare CR or LF, or a header line that isn't `name: value`. */
     class BadRequest(why: String) : IOException(why)
 
@@ -364,7 +400,7 @@ class HttpServer(
         fun reason(status: Int) = REASONS[status] ?: "Status"
 
         /** Reads one request, or null when the connection closed first. Public for tests. */
-        fun read(input: InputStream, maxBody: Int = 16 * 1024, remote: String? = null): HttpRequest? {
+        fun read(input: InputStream, maxBody: Int = 16 * 1024, remote: String? = null, streamed: (HttpRequest) -> Boolean = { false }): HttpRequest? {
             val head = ByteArrayOutputStream()
             var matched = 0
             val end = "\r\n\r\n".toByteArray()
@@ -392,8 +428,17 @@ class HttpServer(
                     headers[name.lowercase()] = l.substring(i + 1).trim()
                 }
             }
-            val length = headers["content-length"]?.toIntOrNull() ?: 0
-            if (length < 0 || length > maxBody) throw TooLarge()
+            val declared = headers["content-length"]?.toLongOrNull() ?: 0L
+            if (declared < 0) throw TooLarge()
+            val uri = try { URI(parts[1]) } catch (_: Exception) { null }
+            if (uri != null && declared > 0) {
+                val head = HttpRequest(parts[0], uri.rawPath ?: "/", parseQuery(uri.rawQuery), headers, ByteArray(0), remote, parts[1])
+                if (streamed(head)) {
+                    return HttpRequest(head.method, head.path, head.query, headers, ByteArray(0), remote, parts[1], Exactly(input, declared), declared)
+                }
+            }
+            if (declared > maxBody) throw TooLarge()
+            val length = declared.toInt()
             val body = ByteArray(length)
             var got = 0
             while (got < length) {

@@ -113,6 +113,7 @@ internal fun VitroView.showRecorderPanel(
     val ctx: VitroCardContext = cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) ?: return false
     closeNativePanel()
     closeMoreInfo()
+    popUps.reset()
     val panel = if (query.isLogbook) LogbookPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker = worker)
         else HistoryPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker)
     panel.saveSources = saveSources

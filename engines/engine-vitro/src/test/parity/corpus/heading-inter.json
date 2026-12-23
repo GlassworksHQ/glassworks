@@ -1,0 +1,14 @@
+{
+ "title": "Heading in the Inter theme. Its baseline and height follow the theme’s primary face (#3133).",
+ "frames": ["s1"],
+ "theme": "Vitro Glass",
+ "card": {
+  "type": "heading",
+  "heading": "Kitchen lights",
+  "icon": "mdi:lightbulb"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

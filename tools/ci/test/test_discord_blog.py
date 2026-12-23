@@ -2,12 +2,17 @@
 import importlib.util
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'tools'))
+import scratch_git  # noqa: E402
+
+scratch_git.leave_the_real_one()
 spec = importlib.util.spec_from_file_location('discord_blog', ROOT / 'tools/ci/discord_blog.py')
 db = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(db)

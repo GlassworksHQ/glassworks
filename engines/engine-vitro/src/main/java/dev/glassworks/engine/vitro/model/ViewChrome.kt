@@ -28,7 +28,7 @@ data class ViewSidebar(
             raw ?: return null
             val arr = raw.optJSONArray("sections")
             val sections = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(parseSection) }
-            return ViewSidebar(sections, VisibilityCondition.parseList(raw.optJSONArray("visibility")), raw.text("content_label"), raw.text("sidebar_label"))
+            return ViewSidebar(sections, visibilityOf(raw), raw.text("content_label"), raw.text("sidebar_label"))
         }
     }
 }
@@ -60,6 +60,32 @@ data class ViewHeader(
                 layout = raw.optString("layout", "").ifEmpty { DEFAULT_LAYOUT },
                 badgesPosition = raw.optString("badges_position", "").ifEmpty { DEFAULT_BADGES_POSITION },
                 badgesWrap = raw.optString("badges_wrap", "").ifEmpty { DEFAULT_BADGES_WRAP },
+            )
+        }
+    }
+}
+
+/**
+ * A sections view's `footer` (`LovelaceViewFooterConfig`, drawn by `hui-view-footer.ts`): an optional [card] pinned
+ * at the bottom of the view (`position: sticky; bottom: var(--row-gap); z-index: 4`), centered up to [maxWidth] CSS
+ * px (default 600), with `--ha-card-box-shadow: var(--ha-view-footer-box-shadow, var(--ha-box-shadow-l))` and a
+ * `25dvh` height cap.
+ */
+data class ViewFooter(
+    val card: CardConfig?,
+    val maxWidth: Double = DEFAULT_MAX_WIDTH,
+) {
+    companion object {
+        /** `hui-view-footer.ts`: `this.config?.max_width || 600`. */
+        const val DEFAULT_MAX_WIDTH = 600.0
+        val NONE = ViewFooter(null)
+
+        fun parse(raw: JSONObject?, parseCard: (JSONObject) -> CardConfig): ViewFooter {
+            raw ?: return NONE
+            val mw = raw.optDouble("max_width", Double.NaN).takeIf { it.isFinite() && it > 0.0 } ?: DEFAULT_MAX_WIDTH
+            return ViewFooter(
+                card = raw.optJSONObject("card")?.let(parseCard),
+                maxWidth = mw,
             )
         }
     }

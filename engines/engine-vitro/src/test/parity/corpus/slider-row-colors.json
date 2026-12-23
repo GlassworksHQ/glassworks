@@ -1,0 +1,138 @@
+{
+ "title": "slider-entity-row 17.5.0: a light by its color, its white, its effect, colorized (#861)",
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.shelf",
+    "attribute": "color_temp",
+    "colorize": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.shelf",
+    "name": "Hue",
+    "attribute": "hue",
+    "colorize": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.shelf",
+    "name": "Saturation",
+    "attribute": "saturation"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.shelf",
+    "name": "Effect",
+    "attribute": "effect"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.strip",
+    "name": "Red",
+    "attribute": "red",
+    "colorize": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.strip",
+    "name": "Warm white",
+    "attribute": "warm_white"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.strip",
+    "name": "Brightness",
+    "attribute": "brightness",
+    "colorize": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.gone"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.shelf": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "brightness": 40,
+     "color_mode": "color_temp",
+     "color_temp_kelvin": 3200,
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6500,
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "hs_color": [
+      28,
+      60
+     ],
+     "rgb_color": [
+      255,
+      170,
+      95
+     ],
+     "effect": "Rainbow",
+     "effect_list": [
+      "None",
+      "Rainbow",
+      "Fire",
+      "Sunset"
+     ],
+     "supported_features": 4
+    }
+   },
+   "light.strip": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Strip",
+     "brightness": 255,
+     "color_mode": "rgbww",
+     "supported_color_modes": [
+      "rgbww"
+     ],
+     "hs_color": [
+      210,
+      75
+     ],
+     "rgb_color": [
+      64,
+      160,
+      255
+     ],
+     "rgbww_color": [
+      64,
+      160,
+      255,
+      90,
+      180
+     ],
+     "supported_features": 0
+    }
+   },
+   "light.gone": {
+    "state": "unavailable",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Attic lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

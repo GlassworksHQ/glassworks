@@ -1,7 +1,9 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { decidedAtRunTime, findCulprits, handoverLine, LOG_READS, SplitBudget, unsettledEntries } from '../lib/culprits.mjs';
-import { ISLAND_WIDTHS, WIDTHS } from '../lib/batches.mjs';
+import { halves, ISLAND_WIDTHS, WIDTHS } from '../lib/batches.mjs';
+import { splitBatch } from '../lib/redraw.mjs';
 
 const auto = (id) => ({ id, card: { type: 'custom:auto-entities', card: { type: 'entities' }, filter: { include: [{ domain: 'cover' }] } } });
 const tile = (id) => ({ id, card: { type: 'tile', entity: 'sensor.t' } });
@@ -31,6 +33,42 @@ test("a screen's hand-over line is its own: b070 isn't b070a", () => {
   assert.equal(handoverLine('', 'b070'), null);
   // The latest line wins, and one "with its dialog" still counts.
   assert.match(handoverLine(`${line('b070', '`a-b`')}\n${line('b070', '`c-d`')} with its dialog`, 'b070'), /c-d/);
+});
+
+// WebFallbackTest checks this message against the actual engine log.
+const redacted = readFileSync(new URL('./frontend-handoff.txt', import.meta.url), 'utf8').trim();
+const island = { id: 'dial', card: { type: 'custom:better-thermostat-normal-climate-card' } };
+
+test('one log read recognizes a redacted hand-off without guessing a card', async () => {
+  assert.ok(redacted.includes('`custom:other`'));
+  assert.ok(!redacted.includes(island.card.type));
+  const { result, reads } = await run([island, tile('lamp')], [redacted]);
+  assert.deepEqual(result, { named: [], how: 'none' });
+  assert.deepEqual(reads, [LOG_READS[0]]);
+});
+
+test('a redacted island hand-off isolates the failing case by bisection', async () => {
+  // The device hands off b070 and its left half. On the last draw only the second singleton hands off.
+  const handoffs = new Set(['b070', 'b070a', 'b070ab']);
+  const queue = [{ id: 'b070', cases: [tile('lamp'), island, tile('fan')] }];
+  const budget = new SplitBudget({ steps: 2 });
+  const frontend = {};
+  const screensRead = [];
+  while (queue.length) {
+    const { id, cases } = queue.shift();
+    if (!handoffs.has(id)) continue;
+    if (cases.length === 1) {
+      frontend[cases[0].id] = id;
+      continue;
+    }
+    const { result, reads } = await run(cases, [redacted.replace('b070', id)], { id });
+    assert.deepEqual(result, { named: [], how: 'none' });
+    screensRead.push(...reads.map(() => id));
+    assert.ok(budget.take('b070'));
+    halves(cases).forEach((part, i) => queue.push({ id: id + 'ab'[i], cases: part }));
+  }
+  assert.deepEqual(frontend, { dial: 'b070ab' });
+  assert.deepEqual(screensRead, ['b070', 'b070a']);
 });
 
 test('the log names the culprit on the first read: no retry, no guess', async () => {
@@ -117,4 +155,43 @@ test('unsettled entries list each card-width the report keys, a whole view at no
   assert.deepEqual(u.t, { why: 'why', batch: 'b070b', widths: WIDTHS.map((w) => w.css) });
   assert.deepEqual(u.v, { why: 'why', batch: 'b070b', widths: null });
   assert.ok(ISLAND_WIDTHS.length > 0 && unsettledEntries([island], 'b', 'w').i.widths.length > 0);
+});
+
+// #3815: 27 Mushroom template cards on one screen, some of them in islands (card-mod styles Vitro doesn't
+// draw). Their first island finds that Mushroom draws with HA's own elements, and every island of that type then sends
+// its screen to HA's frontend. The log names only the type, which every card on the screen has.
+const mushroom = (id, islands) => ({ id, ...(islands ? { islands: true } : {}), card: { type: 'custom:mushroom-template-card', primary: id }, fixture: {} });
+
+test('a type drawn natively and in islands: six island cards of 27 get screens of their own at once, and no halving', async () => {
+  const cases = Array.from({ length: 27 }, (_, i) => mushroom(`m${i}`, i % 5 === 1));
+  const inIslands = cases.filter((c) => c.islands).map((c) => c.id);
+  assert.equal(inIslands.length, 6);
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  const queue = [{ id: 'b614', key: '', cases: cases.map((c) => c.id), fixture: {} }];
+  const budget = new SplitBudget({ steps: 0 });
+  const drawn = { native: [], frontend: [] };
+  let screens = 0;
+  while (queue.length) {
+    const b = queue.shift();
+    screens++;
+    // The device: a screen with an island of the type goes to HA's frontend, and a card alone there is kept.
+    const leaves = b.cases.some((id) => byId.get(id).islands);
+    if (!leaves || b.cases.length === 1) { drawn[leaves ? 'frontend' : 'native'].push(...b.cases); continue; }
+    const { result } = await run(b.cases.map((id) => byId.get(id)), [line(b.id, '`custom:mushroom-template-card`')], { id: b.id });
+    assert.equal(result.how, 'log');
+    assert.ok(result.named.length || budget.take('b614'), 'no halving');
+    queue.unshift(...splitBatch(b, byId, 'frontend', result.named));
+  }
+  assert.deepEqual(drawn.frontend, inIslands);
+  assert.equal(drawn.native.length, 21);
+  assert.equal(screens, 1 + 1 + 6);
+});
+
+test('a screen of only such island cards is drawn card by card, with no empty screen left over', async () => {
+  const cases = [mushroom('a', true), mushroom('b', true)];
+  const { result } = await run(cases, [line('b070', '`custom:mushroom-template-card`')]);
+  assert.deepEqual(result.named, ['a', 'b']);
+  const parts = splitBatch({ id: 'b070', key: '', cases: ['a', 'b'], fixture: {} }, new Map(cases.map((c) => [c.id, c])), 'frontend', result.named);
+  assert.deepEqual(parts.map((p) => p.cases), [['a'], ['b']]);
+  assert.equal(new Set(parts.map((p) => p.id)).size, 2);
 });

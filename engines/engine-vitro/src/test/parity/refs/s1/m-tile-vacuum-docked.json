@@ -2,8 +2,9 @@
  "case": "m-tile-vacuum-docked",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "efd863d83f94a0e1d78e1191895d769379587842e065a6fee9886c43cccefb6d",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "482b9352ada6dc6dc1c68696bb4fba77865917560c095b1a8a4c2d8aa6a0513f",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -122,5 +123,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

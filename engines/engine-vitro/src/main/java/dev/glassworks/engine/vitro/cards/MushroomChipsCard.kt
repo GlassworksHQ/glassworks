@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -18,6 +19,7 @@ import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
@@ -30,7 +32,11 @@ import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.windowWidthDp
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
@@ -38,10 +44,11 @@ import java.util.Locale
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.model.truthyText
 
 /**
- * Native Tier 2 fast-path for `custom:mushroom-chips-card`: entity, template, weather, light, action, menu, back
- * and spacer chips. Template chips render `content`, `icon` and `icon_color` live through `render_template`;
+ * Native Tier 2 fast-path for `custom:mushroom-chips-card`: entity, template, weather, light, alarm-control-panel, action,
+ * menu, back and spacer chips. Template chips render `content`, `icon` and `icon_color` live through `render_template`;
  * `conditional` chips (`conditions` + `chip`) show and hide with the entities they reference. Like Mushroom, a
  * chip's own `visibility` is ignored; its `card_mod` sets its own `--chip-*` variables ([chipStyle]). The card is Mushroom's bare `ha-card` around a wrapping flex
  * row (`gap: --chip-spacing`, `alignment` start / end / center / justify); each chip follows [ChipStyle]. Mushroom
@@ -52,6 +59,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     /** Every subscription as a way to make it again: a view that is detached and attached again listens again. */
     private val binders = ArrayList<() -> (() -> Unit)>()
+
+    private val screenRefreshes = ArrayList<() -> Unit>()
 
     /** Conditional chips whose rules read the clock or the user: re-checked on a timer while attached. */
     private val timedRefreshes = ArrayList<() -> Unit>()
@@ -71,6 +80,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     /** Whether the next timed check is posted (tests: nothing is while the card isn't shown). */
     internal val timedTickPosted: Boolean get() = timedTick.isPosted
+
+    internal fun pulseForTests(chip: View): MushroomPulse? = (chip as? ChipView)?.pulse
 
     private fun nextTimedCheck(): Long =
         minOf(TIMED_CHECK_MS, VisibilityCondition.msUntilNextTimeBound(timedConditions) ?: TIMED_CHECK_MS)
@@ -124,7 +135,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             subscriptions.clear()
         }
         // card_mod's padding on the chips card's `ha-card` (Mushroom's own is none).
-        ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), ctx.theme.vars).paddingInsets?.let { p ->
+        ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars).paddingInsets?.let { p ->
             setPadding(ctx.px(p.left), ctx.px(p.top), ctx.px(p.right), ctx.px(p.bottom))
         }
         val chips = config.raw.optJSONArray("chips")
@@ -138,12 +149,11 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
      * and the card's other declarations (a second pass, so `--a: var(--b)` on the same card works).
      */
     private fun ownVars(ctx: VitroCardContext, config: CardConfig): Map<String, String> {
-        val mod = config.raw.optJSONObject("card_mod")
         // The same scopes as `theme + card vars` and `+ its own`, reusing a map when there's nothing to add, so a
         // parse already made (by the card's surface, or the first pass) is reused.
         val outer = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
-        val first = ThemeResolver.parseCardMod(mod, outer).customProperties
-        return if (first.isEmpty()) first else ThemeResolver.parseCardMod(mod, outer + first).customProperties
+        val first = ThemeResolver.cardStyleForLayout(config.raw, outer).customProperties
+        return if (first.isEmpty()) first else ThemeResolver.cardStyleForLayout(config.raw, outer + first).customProperties
     }
 
     /**
@@ -174,8 +184,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             buildChip(inner).also { addView(it, LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
         }
         if (conditions.isEmpty()) return
-        val widthDp = ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024
         fun refresh() {
+            val widthDp = ctx.windowWidthDp()
             val uid = ctx.haUser().optString("id", "").ifEmpty { null }
             val nowMs = ctx.now()
             val show = conditions.all { VisibilityCondition.evaluateAt(it, nowMs, { id -> ctx.store[id] }, widthDp, uid, ctx.scope.viewColumns) }
@@ -191,6 +201,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 ctx.store.subscribe(id) { ctx.main.post { refresh() } }
             }
         }
+        if (conditions.any { it.dependsOnScreen() }) screenRefreshes += ::refresh
         if (conditions.any { it.dependsOnTime() || it.dependsOnUser() }) timedRefreshes += ::refresh
         conditions.filterTo(timedConditions) { it.dependsOnTime() }
     }
@@ -267,7 +278,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val inner = (r - l - paddingLeft - paddingRight).coerceAtLeast(0).toFloat()
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         var y = paddingTop.toFloat()
         for (line in lines(inner)) {
             val lineH = line.maxOf { if (it in spacers) 0 else it.measuredHeight }
@@ -295,10 +306,19 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         }
     }
 
-    /** An icon-only chip's name: its entity's, else its type's ("Back", "Menu"). */
-    private fun chipName(c: JSONObject, type: String): String =
-        c.optString("entity", "").ifEmpty { null }?.let { ctx.store[it]?.displayName ?: it }
+    /** The entity, light and alarm chips' `computeEntityName`: the chip's own `name`, else the entity's. */
+    private fun chipEntityName(c: JSONObject, s: EntityState): String =
+        HaEntityName.format(c.opt("name"), s.entityId, s.friendlyName) ?: s.displayName
+
+    /** An icon-only chip's name: its own or its entity's, else what HA calls its back and menu buttons, else its type. */
+    private fun chipName(c: JSONObject, type: String, eid: String?): String =
+        eid?.let { ctx.store[it]?.let { s -> chipEntityName(c, s).ifBlank { s.displayName } } ?: it }
             ?: c.text("name")
+            ?: when (type) {
+                "back" -> HaText.ui("ui.common.back").ifBlank { null }
+                "menu" -> HaText.ui("ui.sidebar.sidebar_toggle").ifBlank { null }
+                else -> null
+            }
             ?: type.replaceFirstChar { it.titlecase(Locale.ROOT) }
 
     /**
@@ -313,8 +333,11 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
      * border is drawn over it: a stroke inset by half its width over a fill inset the same way left the border's
      * pixels half over the page, a darker ring than HA's.
      */
-    private inner class ChipView(val border: Int, radiusPx: Float, private val st: ChipStyle) : LinearLayout(ctx.context) {
+    private inner class ChipView(val border: Int, radiusPx: Float, private val st: ChipStyle) : MirrorLinearLayout(ctx.context) {
         val icon = MdiIconView(ctx.context)
+
+        /** The alarm chip's; made with the first state that has it pulse. */
+        var pulse: MushroomPulse? = null
         val label = TextView(ctx.context)
 
         /** The chip's width in fractional device px, as the row lays it out (after any shrink). Set by the row. */
@@ -444,6 +467,16 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             super.measureChildWithMargins(child, widthSpec, widthUsed, h, heightUsed)
         }
 
+        override fun onVisibilityChanged(changedView: View, visibility: Int) {
+            super.onVisibilityChanged(changedView, visibility)
+            pulse?.sync()
+        }
+
+        override fun onWindowVisibilityChanged(visibility: Int) {
+            super.onWindowVisibilityChanged(visibility)
+            pulse?.sync()
+        }
+
         /** A chip that leaves the window no longer spills: its card keeps a list of the views that do. */
         override fun onDetachedFromWindow() {
             spill.unspill()
@@ -453,6 +486,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     private fun buildChip(c: JSONObject): LinearLayout {
         val type = c.optString("type", "entity")
+        val eid = c.truthyText("entity")
         val st = chipStyle(c)
         // GeckoView snaps a border width down to whole device pixels, never under one ([ChipView]).
         val border = if (st.borderWidth > 0f) (st.borderWidth * ctx.dp).toInt().coerceAtLeast(1) else 0
@@ -467,6 +501,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             setTextColor(st.textColor)
             cssTypeface = MdFonts.typeface(ctx.context, st.fontWeight, false, null, st.fontSize)
             includeFontPadding = false
+            transformationMethod = PageParagraph
         }
         val iconSize = chipPx(st.iconSize)
         // ::slotted(*:not(:last-child)) { margin-right: 0.15em }: the gap after the icon when a label follows.
@@ -486,33 +521,39 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             label.text = text
             label.visibility = if (text.isEmpty()) GONE else VISIBLE
             // A chip with an icon alone is named for TalkBack after its entity, or what it does.
-            chip.contentDescription = if (text.isEmpty()) chipName(c, type) else null
+            chip.contentDescription = if (text.isEmpty()) chipName(c, type, eid) else null
             syncGap()
         }
 
-        val eid = c.optString("entity", "").ifEmpty { null }
-        val defaultTap = when {
-            type == "back" || type == "menu" || type == "action" -> "none"
-            eid != null -> "more-info"
-            else -> "none"
+        val actions = MushroomActions.ofChip(type, c)
+        if (type == "back" || type == "menu") {
+            // back-chip.ts and menu-chip.ts bind a tap of their own and read no action; a long press is a tap.
+            chip.setGuardedClickListener { ctx.session.page?.let { if (type == "back") it.back() else it.toggleMenu() } }
+        } else {
+            chip.setGuardedClickListener { ctx.performAction(actions.tap, eid) }
+            chip.bindHoldAction(ctx, actions.hold, eid)
+            chip.bindDoubleTapAction(ctx, actions.doubleTap, eid)
         }
-        val tap = ActionConfig.parse(c.optJSONObject("tap_action"), defaultTap)
-        chip.setGuardedClickListener { ctx.performAction(tap, eid) }
-        chip.bindHoldAction(ctx, ActionConfig.parse(c.optJSONObject("hold_action"), "none"), eid)
-        chip.bindDoubleTapAction(ctx, ActionConfig.doubleTap(c), eid)
-        val staticColor = MushroomColors.parse(c.optString("icon_color", "").takeUnless(::isTemplate), ctx.theme)
+        val staticColor = c.text("icon_color")?.takeUnless(::isTemplate)?.let { mushroomRgbColor(ctx, it) }
 
         when (type) {
             "template" -> {
-                var iconName = "mdi:home"
+                var iconName = ""
                 var iconColor: Int? = null
-                fun paintIcon() = icon.setIcon(iconName.ifBlank { "mdi:home" }, iconColor ?: st.textColor)
-                bindChipField(c, "content", eid) { setLabel(it) }
-                bindChipField(c, "icon", eid) { iconName = it; icon.visibility = if (it.isBlank()) GONE else VISIBLE; syncGap(); paintIcon() }
-                bindChipField(c, "icon_color", eid) { iconColor = MushroomColors.parse(it, ctx.theme); paintIcon() }
-                if (c.text("icon").isNullOrBlank()) icon.visibility = GONE
-                syncGap()
-                paintIcon()
+                fun paintIcon() {
+                    icon.setIcon(iconName, iconColor ?: st.textColor)
+                    icon.picture = ctx.mushroomWeatherIcon(iconName)
+                    icon.visibility = when {
+                        iconName.isBlank() -> GONE
+                        // ha-state-icon keeps its flex slot for a bare name without a weather picture.
+                        icon.picture == null && ':' !in iconName -> INVISIBLE
+                        else -> VISIBLE
+                    }
+                    syncGap()
+                }
+                bindChipField(c, "content") { setLabel(it) }
+                bindChipField(c, "icon") { iconName = it; paintIcon() }
+                bindChipField(c, "icon_color") { iconColor = it.takeIf { s -> s.isNotBlank() }?.let { s -> mushroomRgbColor(ctx, s) }; paintIcon() }
             }
             "back", "menu", "action" -> {
                 val fallback = when (type) {
@@ -524,48 +565,62 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 setLabel("")
             }
             else -> if (eid != null) {
+                // entity-chip.ts uses content_info ?? "state". An explicit "" selects no label.
+                val info = c.nullishText("content_info") ?: "state"
                 val render: (EntityState?) -> Unit = render@{ s ->
-                    // Mushroom's entity, light, alarm and weather chips render `nothing` while their entity doesn't
-                    // exist: an empty flex item until it does ([syncChipVisibility]).
-                    if (s == null && ctx.store.isMissing(eid)) missingChips += chip else missingChips -= chip
+                    // Mushroom renders an empty flex item whenever hass.states[eid] is absent, even before
+                    // the first snapshot. Keep the subscription so the chip appears when its state arrives.
+                    if (s == null) missingChips += chip else missingChips -= chip
                     syncChipVisibility(chip)
-                    if (chip in missingChips) return@render
+                    if (s == null) return@render
                     if (type == "weather") {
                         // Mushroom's weather chip: its copy of HA's weather picture (night variant), then the
                         // conditions and the temperature, each only when asked for, joined by " ⸱ ".
-                        icon.setIcon(MdiIcons.weatherIcon(s?.state.orEmpty()), staticColor ?: ctx.theme.stateIconColor)
-                        val picture = s?.let { HaWeatherSvg.forCondition(it.state, night = true, vars = ctx.theme.vars, mushroom = true) }
+                        icon.setIcon(MdiIcons.weatherIcon(s.state), staticColor ?: ctx.theme.stateIconColor)
+                        val picture = HaWeatherSvg.forCondition(s.state, night = true, vars = ctx.theme.vars, mushroom = true)
                         icon.picture = picture
                         // weather-chip.ts draws `getWeatherStateSVG(state)` alone: for a state with no picture
                         // (unavailable, unknown) that's an empty <svg>, which keeps its box but draws nothing.
-                        icon.visibility = if (picture == null && s != null) INVISIBLE else VISIBLE
+                        icon.visibility = if (picture == null) INVISIBLE else VISIBLE
                         setLabel(weatherChipLabel(c, s))
                     } else {
                         // Mushroom's entity chip: `ha-state-icon.active { color: var(--color) }`, where `--color` is
                         // only its `icon_color`; otherwise the icon takes the chip's text color (--primary-text-color),
                         // whatever the state (a person at home, a light that is on: parity case mushroom-chips-person).
-                        val tint = staticColor?.takeIf { s != null && mushroomActive(s) } ?: ctx.theme.primaryTextColor
+                        // The light and alarm chips have colors of their own (light-chip.ts, alarm-control-panel-chip.ts).
+                        val tint = when (type) {
+                            "light" -> if (!mushroomActive(s)) null else
+                                s.mushroomOwnColor()?.takeIf { c.optBoolean("use_light_color") } ?: mushroomLightColor(ctx)
+                            "alarm-control-panel" -> {
+                                val pulses = mushroomAlarmPulses(s.state)
+                                if (pulses && chip.pulse == null) chip.pulse = MushroomPulse(icon)
+                                chip.pulse?.on = pulses
+                                mushroomAlarmColor(ctx, s.state)
+                            }
+                            else -> staticColor?.takeIf { mushroomActive(s) }
+                        } ?: ctx.theme.primaryTextColor
                         icon.setIcon(MdiIcons.resolveIconName(c.text("icon"), s), tint)
+                        // Its `state` info draws a timestamp sensor's, a scene's or a button's state relative.
+                        val relative = when (info) {
+                            "state" -> TimestampText.MUSHROOM
+                            "last-changed" -> TimestampText.LAST_CHANGED
+                            "last-updated" -> TimestampText.LAST_UPDATED
+                            else -> null
+                        }
                         setLabel(
-                            when (c.optString("content_info", "state")) {
-                                "name" -> c.text("name") ?: s?.friendlyName ?: eid
-                                "last-changed" -> s?.relativeLastChanged(ctx.now() / 1000.0).orEmpty()
-                                "last-updated" -> s?.let { it.copy(lastChanged = it.lastUpdated.takeIf { u -> u > 0.0 } ?: it.lastChanged) }
-                                    ?.relativeLastChanged(ctx.now() / 1000.0).orEmpty()
-                                "none" -> ""
-                                // Mushroom's entity chip: HA's formatEntityState, without the tile's extras.
-                                else -> s?.plainState() ?: "…"
+                            relative?.invoke(s, ctx.now()) ?: when (info) {
+                                "name" -> chipEntityName(c, s)
+                                "state" -> s.plainState()
+                                else -> ""
                             },
                         )
-                        // Its `state` info draws a timestamp sensor's, a scene's or a button's state relative.
-                        if (c.optString("content_info", "state") !in setOf("name", "last-changed", "last-updated", "none")) {
-                            ctx.showRelativeOr(label, s, label.text.toString(), TimestampText.MUSHROOM)
-                        }
+                        if (relative != null) ctx.showRelativeOr(label, s, label.text.toString(), relative)
                     }
                 }
                 bind {
                     render(ctx.store[eid])
-                    ctx.store.subscribe(eid) { s -> ctx.main.post { render(s) } }
+                    // A queued update can outlive this subscription and run after the chip reattaches.
+                    ctx.store.subscribe(eid) { ctx.main.post { render(ctx.store[eid]) } }
                 }
             } else if (type in ENTITY_CHIPS) {
                 // The same chips with no `entity` at all: `render()` returns `nothing` before it reads one (entity-chip.ts
@@ -582,23 +637,29 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     }
 
     /** Applies a chip field now when static, or every time HA re-renders it when it is a template. */
-    private fun bindChipField(c: JSONObject, key: String, entityId: String?, apply: (String) -> Unit) {
+    private fun bindChipField(c: JSONObject, key: String, apply: (String) -> Unit) {
         // A key left empty in YAML (JSON null) is no value, not the text "null" (#1659).
         val raw = if (c.isNull(key)) "" else c.optString(key, "")
         if (isTemplate(raw)) {
             apply("")
-            bind {
-                ctx.subscribeTemplate(withEntityVariable(raw, entityId)) { rendered ->
-                    ctx.main.post { apply(rendered.trim()) }
-                }
-            }
+            bind { ctx.subscribeMushroomField(raw, c) { apply(it.trim()) } }
         } else {
             apply(raw)
         }
     }
 
+    private fun refreshScreenConditions() {
+        if (screenRefreshes.isNotEmpty()) runGuarded("resize") { screenRefreshes.forEach { it() } }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        refreshScreenConditions()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        refreshScreenConditions()
         if (subscriptions.isEmpty()) binders.forEach { subscriptions += it() }
         if (timedRefreshes.isNotEmpty()) {
             timedTick.setPaused(!isShown)

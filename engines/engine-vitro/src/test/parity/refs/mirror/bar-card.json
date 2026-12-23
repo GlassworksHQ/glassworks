@@ -2,8 +2,10 @@
  "case": "bar-card",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "af60ba8da3cd5c3745c7b508f3a3401a1637ffd2f8e94947178ab6d4d1a596d4",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "6c8e0d99eb339e7a9c505bc50438ceb96b938164e4dc1ff0c8668ee03e9a2e04",
+ "captureEnv": 4,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -311,5 +313,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

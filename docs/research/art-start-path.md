@@ -199,7 +199,8 @@ How a panel gets the compiled code:
 | Install path | Profile at install | Compiled when | In this change |
 |---|---|---|---|
 | S1 in-app update (root `pm install`) | no | about a minute after the update, by the update service ([below](#the-compile-after-an-update)); without the new frame bundle, the background optimizer once ProfileInstaller wrote the profile | yes |
-| `adb install -r` (test builds, the CLI) | no | not by the root side (the update service compiles only what it installed itself); the background optimizer, once ProfileInstaller has written the profile at the first start | the baseline profile; no root compile |
+| Kiln and the S1's `install.sh` (a new install, any frame on Android 7 or later) | no | about 20 s after the app starts, by a job the installer leaves running on the device ([below](#the-compile-after-a-new-install-2026-12-22)) | – |
+| `adb install -r` (test builds) | no | not by the root side (the update service compiles only what it installed itself); the background optimizer, once ProfileInstaller has written the profile at the first start | the baseline profile; no root compile |
 | `adb install-multiple -r app.apk app.dm` | yes | at install | `tools/perf/apk-dm.sh` |
 | Root: `cmd package compile -m speed-profile -f sh.edm.s1kiosk` after an update | – | about a minute after the update | the update service, from the frame bundle ([below](#the-compile-after-an-update)) |
 | Root update service with a `.dm` (`pm install-create`/`install-write`/`install-commit`) | yes | at install | not done: [why](#why-not-a-dm) |
@@ -319,9 +320,13 @@ be turned off.
 
 #### Which priority dex2oat runs at
 
-`cmd package compile` only asks PackageManager; installd forks dex2oat itself. Read from AOSP 10's installd
-(`dexopt.cpp`, untested on the S1): installd lowers dex2oat's priority only for the background optimizer's own job,
-not for a compile asked over the shell, so niceing `cmd` would do nothing. The service instead finds the kiosk's
+`cmd package compile` only asks PackageManager; installd forks dex2oat itself, so niceing `cmd` does nothing.
+
+**Corrected 2026-12-22.** This section used to say that installd runs a compile asked over the shell at full priority. It
+doesn't: `runCompile` passes `bootComplete=true`, `performDexOptMode` turns that into `DEXOPT_BOOT_COMPLETE`, and
+installd's `SetDex2OatScheduling` then starts dex2oat in the background scheduling group at nice 10 (read, AOSP 8.1, 9, 10,
+11 and 13). On the XL, dex2oat ran at nice 10 for the whole compile, with all four cores allowed (**verified**
+2026-12-22). The service goes further: it finds the kiosk's
 dex2oat (its `comm` starts with `dex2oat` and its command line names the APK's path, `/data/app/sh.edm.s1kiosk-…`)
 every second while the compile runs, and sets each of its threads to nice 19 and the lowest best-effort I/O level
 (`renice -n 19`, `ionice -c 2 -n 7`). It also moves them into the `background` cpuset and schedtune groups where the
@@ -329,7 +334,7 @@ kernel has them, but **the S1's kernel has neither** (verified 2026-11-30): `/de
 directories, and `/dev/cpuctl` holds only the root group. The service checks for each group's `tasks` file and skips a
 group that isn't there, so on the S1 only the nice and I/O levels apply; both were checked on every dex2oat thread of
 the compiles below. The cgroup code stays for kernels that mount them. With every core available at nice 19, the
-compile took 67–71 s, a little longer than the 54.5 s at full priority.
+compile took 67–71 s, a little longer than the 54.5 s of the compile run by hand.
 
 #### Voice and camera sessions
 
@@ -634,3 +639,47 @@ to take longer than the 29–33 s above while a dashboard is busy. Before an XL 
 one compile through the service with a camera dashboard on screen. `cmd package compile` holds PackageManager's install
 lock for the whole compile (read from AOSP, untested on the XL), so a starved compile would also hold up the next
 install.
+
+## The compile after a new install (2026-12-22)
+
+**Question.** A person's freshly installed Shelly XL took 5.1 s to restart, where our XL takes 2.0 s in Clarity. Was that a
+regression?
+
+**How we got here.** Clarity on our XL gave 2.0 s for the current release and for the next one, the same as the old
+baseline, so the app wasn't slower. What differed was the install. Clarity compiles the app before it measures, and the
+update service compiles it after an update, but nothing did after a new install: Kiln runs `pm install`, which compiles
+nothing without a profile ([what we tried](#what-we-tried)), and then leaves the panel to the background optimizer
+that a wall panel rarely gets to.
+
+**Measured** on the XL (Android 11, the panel's own dashboard, from the app's process start to its first built view, three
+restarts each unless noted, **verified** 2026-12-22):
+
+| State | Restart |
+|---|---|
+| Right after `pm install -r` | 7.73, 7.14, 7.45 s |
+| After Kiln's compile job | 2.80, 2.79, 2.72 s |
+| After a reboot, compiled (two reboots) | 6.23, 6.04 s, with the process starting 26 s after boot |
+
+`dumpsys package dexopt` says `speed-profile` in both of the first two rows. Only the reason differs: `install` with
+nothing compiled, `unknown` after the job. How the person measured 5.1 s isn't known, so this is the likely cause, not a
+proven one.
+
+**What Kiln does.** `compileInBackground` (`kiln/packages/app-adb`) is the last step of every frame's install on Android 7
+and later, and of the S1's `install.sh`. It leaves one detached shell job on the device:
+
+1. wait 20 s for the app's first start, then until 300 MB is available (ten tries, 20 s apart, then it gives up;
+   `install.sh` skips this check);
+2. ProfileInstaller's broadcast, which writes the APK's baseline profile;
+3. `cmd package compile -m speed-profile -f <package>`.
+
+The result is in logcat, tag `Kiln`. On the XL the shell returned at once and the job finished in 67 and 68 s, the 20 s wait
+included.
+
+**Why not the update service?** It would have the better profile (profman) and nice 19, but it only runs for an update the
+app staged, generic Android has no such service, and a change to it needs a frame bundle and a run on every panel. The
+broadcast's weakness, a write lost when the app restarts in the middle, is why the job waits and sends it again itself.
+
+**Android 6** (the Mirror) compiles the whole app when it installs it, so it is skipped there.
+
+**Untested:** every frame but the XL, and what a panel does when it loses power during the compile. Nothing should be left
+half-written, and the panel stays uncompiled until its next update.

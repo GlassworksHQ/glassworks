@@ -8,10 +8,8 @@
 # MarkdownRenderer.kt: TextView.setFallbackLineSpacing behind Platform.hasFallbackLineSpacing (Vitro, #797).
 # MarkdownRenderer.kt: android.icu.text.BreakIterator behind Platform.hasIcuBreakIterator (a table cell's widest word,
 #   its min-content width as CSS measures it); below it, java.text.BreakIterator.
-# EntityRowView.kt: StaticLayout.Builder.setUseLineSpacingFromFallbacks behind Platform.hasFallbackLineSpacing, and
-#   BoringLayout's isBoring and make with fallback line spacing behind Platform.hasBoringFallbackLineSpacing (the
-#   entities row that draws its own text lays it out as a TextView does on each Android).
-# WebFonts.kt: Typeface.Builder (a variable web font at a weight) behind Platform.hasTypefaceBuilder (Vitro, #811).
+# EntityRowView.kt: BoringLayout's isBoring and make behind Platform.hasBoringFallbackLineSpacing (the entities
+#   row that draws its own text lays it out as a TextView does on each Android).
 # MoreInfoSheet.kt: View.setAccessibilityPaneTitle behind Platform.hasAccessibilityPaneTitle (Vitro a11y, #814), and
 #   WindowManager.getCurrentWindowMetrics / WindowMetrics.getBounds behind Platform.hasWindowMetrics in Api30 (#2122).
 # VitroAccess.kt: View.getFocusable behind Platform.hasFocusableAuto (Vitro a11y, #814).
@@ -38,7 +36,6 @@ dev/glassworks/clarity/ClarityFrames.kt|android.view.Window#removeOnFrameMetrics
 dev/glassworks/diagnostics/AndroidProbe.kt|android.os.Process#getStartElapsedRealtime
 dev/glassworks/engine/vitro/cards/EntityRowView.kt|android.text.BoringLayout#isBoring
 dev/glassworks/engine/vitro/cards/EntityRowView.kt|android.text.BoringLayout#make
-dev/glassworks/engine/vitro/cards/EntityRowView.kt|android.text.StaticLayout.Builder#setUseLineSpacingFromFallbacks
 dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.icu.text.BreakIterator#first
 dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.icu.text.BreakIterator#getLineInstance
 dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.icu.text.BreakIterator#next
@@ -51,11 +48,6 @@ dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakItera
 dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakIterator#getLineInstance
 dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakIterator#next
 dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakIterator#setText
-dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#build
-dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#setFontVariationSettings
-dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#setItalic
-dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#setWeight
-dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder()
 dev/glassworks/engine/vitro/ui/CardSurface.kt|android.graphics.drawable.GradientDrawable#getColor
 dev/glassworks/engine/vitro/ui/CardSurface.kt|android.graphics.drawable.GradientDrawable#getColors
 dev/glassworks/engine/vitro/ui/GeckoUnderline.kt|android.graphics.Paint#getUnderlinePosition
@@ -91,6 +83,7 @@ dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getPid
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getProcessName
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getReason
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getTimestamp
+dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getTraceInputStream
 dev/glassworks/platform/Platform.kt|android.app.NotificationManager#areNotificationsEnabled
 dev/glassworks/platform/Platform.kt|android.app.Service#startForeground
 dev/glassworks/platform/Platform.kt|android.content.Context#createDeviceProtectedStorageContext

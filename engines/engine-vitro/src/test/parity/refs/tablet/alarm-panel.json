@@ -2,8 +2,9 @@
  "case": "alarm-panel",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "0228c355fdcc2cdce3ad7618f115d18e6f8052e48fb4baedd18fd8d2f05487b0",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "b0c1ab56025cfad533071ab342e5d5db016dd30d0d5f0a49e759532f14ff5359",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -288,5 +289,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

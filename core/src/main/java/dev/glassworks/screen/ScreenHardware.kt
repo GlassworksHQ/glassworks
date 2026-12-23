@@ -9,8 +9,11 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.PaneDefinition
 import kotlin.math.roundToInt
+
+private val T = Catalog("panel")
 
 /**
  * What this device has for the Screen settings (#471): the one answer the panel's settings and the Manage
@@ -41,14 +44,14 @@ data class ScreenHardware(
     val sensesPresence: Boolean get() = presence is Presence.Sensor || (presence as? Presence.Pane)?.on == true
 
     /**
-     * The Log page's "Screen and sensors" line (#675), in words, with a row only for what this device has: no
+     * The Screen page's "Right now" line (#675), in words, with a row only for what this device has: no
      * room light without a light sensor, no one near without presence. [brightness] below 0 means the app leaves
      * the screen's brightness to Android (every frame's app can set it, so that row always shows).
      */
     fun status(near: Boolean, lux: Float, brightness: Float): String = listOfNotNull(
-        if (sensesPresence) "Someone near: ${if (near) "yes" else "no"}" else null,
-        if (light) "Room light: ${if (lux.isNaN()) "no reading yet" else "${lux.roundToInt()} lux"}" else null,
-        "Brightness: ${if (brightness < 0f) "set by Android" else "${(brightness * 100).roundToInt()} %"}",
+        if (sensesPresence) (if (near) T("panel.sensors.near.yes") else T("panel.sensors.near.no")) else null,
+        if (light) (if (lux.isNaN()) T("panel.sensors.light.none") else T("panel.sensors.light", "lux" to lux.roundToInt())) else null,
+        if (brightness < 0f) T("panel.sensors.brightness.android") else T("panel.sensors.brightness", "percent" to (brightness * 100).roundToInt()),
     ).joinToString(" · ")
 
     companion object {

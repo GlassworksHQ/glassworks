@@ -1,15 +1,17 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useT } from "@/i18n/client";
 import s from "./ComparisonFilm.module.css";
 
 const scenes = [
-  { title: "Scrolling", start: 0 },
-  { title: "Cold start", start: 12 },
-  { title: "Taps", start: 25 },
+  { id: "scroll", start: 0 },
+  { id: "start", start: 12 },
+  { id: "taps", start: 25 },
 ];
 
 export function ComparisonFilm() {
+  const t = useT();
   const film = useRef<HTMLVideoElement>(null);
   const [active, setActive] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -35,7 +37,7 @@ export function ComparisonFilm() {
         width={1280}
         height={720}
         poster="/blog/vitro/vitro-blog-poster.webp"
-        aria-label="Browser on the left and Vitro on the right, scrolling, restarting and opening light controls on the same Aqara S1 Plus"
+        aria-label={t("film.label")}
         onTimeUpdate={(event) => {
           const time = event.currentTarget.currentTime;
           setActive(scenes.reduce((current, scene) => time >= scene.start ? scene.start : current, 0));
@@ -44,12 +46,12 @@ export function ComparisonFilm() {
         src="/blog/vitro/vitro-blog.mp4"
       />
       {failed ? (
-        <a href="/blog/vitro/vitro-blog.mp4">Open the comparison video ↗</a>
+        <a href="/blog/vitro/vitro-blog.mp4">{t("film.open")} ↗</a>
       ) : (
-        <div className={s.scenes} role="group" aria-label="Play from chapter">
-          {scenes.map(({ title, start }) => (
+        <div className={s.scenes} role="group" aria-label={t("film.chapters")}>
+          {scenes.map(({ id, start }) => (
             <button type="button" key={start} onClick={() => { playFrom(start); }} aria-current={active === start ? "true" : undefined}>
-              <span>0:{String(start).padStart(2, "0")}</span> {title}
+              <span>0:{String(start).padStart(2, "0")}</span> {t(`film.${id}`)}
             </button>
           ))}
         </div>

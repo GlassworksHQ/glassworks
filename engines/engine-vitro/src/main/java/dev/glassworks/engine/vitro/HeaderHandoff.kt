@@ -5,9 +5,12 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.HeaderAction
+import dev.glassworks.engine.vitro.ui.PageControls
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 
@@ -43,28 +46,60 @@ internal class HeaderHandoff(val url: String, private val action: HeaderAction) 
 }
 
 /** A dashboard view, optionally with a dialog or header action, that HA's frontend will draw. */
-internal data class FrontendVisit(val view: ViewConfig?, val reason: String, val action: HeaderAction? = null, val dialog: String? = null) {
-    fun target(url: String) = if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
+internal data class FrontendVisit(
+    val view: ViewConfig?,
+    val decision: WebFallback.Decision,
+    val action: HeaderAction? = null,
+    val dialog: String? = null,
+    val linkUrl: String? = null,
+    val popUpOnly: Boolean = false,
+) {
+    fun target(url: String) = linkUrl ?: if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
 }
 
 /** The sidebar and toolbar read the same live get_panels answer, including after panels_updated. */
 internal fun VitroView.bindSidebar(
-    client: () -> HaDashboardClient?, displayed: () -> String?, root: () -> String?, notifications: () -> Unit,
+    client: () -> HaDashboardClient?, displayed: () -> String?, root: () -> String?, frontendAction: (HeaderAction) -> Unit,
 ) {
     drawnDashboard = displayed
     dashboardRoot = { "/" + (root() ?: "lovelace") }
     sidebar.panels = { client()?.panels()?.sidebar.orEmpty() }
-    sidebar.notifications = notifications
+    sidebar.frontendAction = frontendAction
     panelTitle = { client()?.panels()?.panelTitle(displayed()) }
     header.yamlDashboard = { client()?.panels()?.yamlDashboard(displayed()) == true }
 }
 
-internal fun VitroView.bindFrontend(refresh: () -> Unit, open: (FrontendVisit) -> Unit) {
-    onWebView = { view, reason -> open(FrontendVisit(view, reason)) }
+/** What a card on this view can ask of its page: its own history, and the header's menu button. */
+internal fun VitroView.pageControls() = PageControls(back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) })
+
+internal fun VitroView.bindFrontend(
+    refresh: () -> Unit,
+    pageUrl: () -> String?,
+    displayedDash: () -> String?,
+    moveTo: (String) -> Unit,
+    open: (FrontendVisit) -> Unit,
+) {
+    popUps.onAddress = moveTo
+    onWebView = { view, decision ->
+        val url = pageUrl()
+        val link = url?.takeIf {
+            FrontendLinks.opensPopUpForView(it, view, dashboard, currentUserId(), displayedDash(), IslandScripts.of(resourcesList), requireScript = false)
+        }
+        open(FrontendVisit(view, decision, linkUrl = link))
+    }
+    onViewLink = { view ->
+        val url = pageUrl()
+        // Vitro's own pop-up needs no script. One it can't draw is only on a view it draws when the script is known to load.
+        val match = FrontendLinks.opensPopUpForView(url, view, dashboard, currentUserId(), displayedDash(), IslandScripts.of(resourcesList), requireScript = false)
+        popUps.ask(view, url.takeIf { match })
+        (match && !popUps.draws(view, url)).also { inFrontend ->
+            if (inFrontend && url != null) open(FrontendVisit(view, WebFallback.Decision(FrontendLinks.popUpReason()), linkUrl = url, popUpOnly = true))
+        }
+    }
     onMoreInfoInFrontend = { view, entityId, reason, moreInfoView ->
         val query = "more-info-entity-id=${java.net.URLEncoder.encode(entityId, "UTF-8")}" +
             (moreInfoView?.let { "&more-info-view=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "")
-        open(FrontendVisit(view, reason, dialog = query))
+        open(FrontendVisit(view, WebFallback.Decision(reason), dialog = query))
     }
     header.invokeAction = action@{ item ->
         val config = dashboard ?: return@action
@@ -75,7 +110,7 @@ internal fun VitroView.bindFrontend(refresh: () -> Unit, open: (FrontendVisit) -
             HeaderAction.REFRESH -> refresh()
             // hui-root's _showVoiceCommandDialog uses the last pipeline without starting the mic.
             HeaderAction.ASSIST -> openAssist()
-            else -> open(FrontendVisit(view, item.label, action = item))
+            else -> open(FrontendVisit(view, WebFallback.Decision(item.label), action = item))
         }
     }
 }

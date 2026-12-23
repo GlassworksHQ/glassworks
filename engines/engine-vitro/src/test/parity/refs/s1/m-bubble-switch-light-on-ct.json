@@ -2,8 +2,9 @@
  "case": "m-bubble-switch-light-on-ct",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8401926ae74a68a1834162aa1d4f49f1f4165198e57ca22d8249a3070c2197e4",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "addba57d9538165aa86121eb41672a0933bfed54b0ad4a84cc0d6d392ad74a96",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 60,
    "y": 20,
-   "w": 96.28,
+   "w": 93,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -162,5 +163,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "tile-transition-unavailable-to-on",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "e7dc3206d8289fb6b7784e520668a637d2701f6499de4d596462a5c35d141946",
- "haVersion": "2026.11.0",
+ "pngSha256": "4d06d384c62687cb1b0bd21d1347a56348dd500a86a2a957af279d1bacb450bf",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -141,5 +142,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

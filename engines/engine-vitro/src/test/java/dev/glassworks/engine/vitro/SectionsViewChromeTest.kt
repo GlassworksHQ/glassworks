@@ -8,12 +8,17 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumn
@@ -32,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
@@ -89,6 +95,67 @@ class SectionsViewChromeTest {
     private inline fun <reified T : View> VitroView.find(): T = all(this).filterIsInstance<T>().first()
     private fun VitroView.grid(): HaGridLayout = all(this).filterIsInstance<HaGridLayout>().first()
     private fun near(expected: Int, actual: Int, what: String) = assertTrue("$what: $actual, not $expected", abs(expected - actual) <= 1)
+
+    // #2566: the exposed dashboard behind dialog-code-text, without opening the dialog.
+    private fun checkFrontDoor(width: Int, height: Int, columns: Int, left: Int) {
+        checkFrontDoor(width, height, columns, left, dark = true, edge = left)
+        checkFrontDoor(width, height, columns, left, dark = false, edge = left + 1)
+    }
+
+    private fun checkFrontDoor(width: Int, height: Int, columns: Int, left: Int, dark: Boolean, edge: Int) {
+        val theme = ThemeCatalog.ThemeDefinition(mapOf(
+            "ha-view-sections-column-min-width" to "150px",
+            "ha-view-sections-column-max-width" to "150px",
+            "ha-view-sections-column-gap" to "24px",
+        ), hasLight = true, hasDark = true)
+        store.putLocal(EntityState("lock.front_door", "locked", mapOf("friendly_name" to "Front Door")))
+        val doorConfig = tile("lock.front_door").put("grid_options", JSONObject().put("columns", "full"))
+            .put("features", cards(JSONObject().put("type", "lock-commands")))
+        val view = JSONObject().put("max_columns", 6).put("theme", "Grid")
+            .put("sections", cards(section(doorConfig, span = 4), section(tile("light.a"), span = 2)))
+        val vv = render(view, w = width, h = height) {
+            it.applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
+            it.setThemes(ThemeCatalog(themes = mapOf("Grid" to theme)))
+            it.setUserTheme("Grid", dark)
+        }
+        assertEquals(dark, vv.darkMode)
+        val door = vv.find<TileCardView>()
+        val xy = IntArray(2)
+        door.getLocationInWindow(xy)
+        // The dashboard toolbar is outside the sections wrapper.
+        val sections = vv.find<SectionsViewLayout>()
+        val y = GeckoSnap.topIn(door, sections)
+        assertEquals(listOf(columns, left, 36, 1008), listOf(vv.grid().columns, xy[0], y, door.width))
+        // First pixel brighter than the dashboard at y60. The light border is darker than the page.
+        val strip = Bitmap.createBitmap(left + 4, 61, Bitmap.Config.ARGB_8888)
+        vv.draw(Canvas(strip).apply { translate(0f, -GeckoSnap.topIn(sections, vv).toFloat()) })
+        fun red(x: Int) = Color.red(strip.getPixel(x, 60))
+        assertEquals(edge, (left - 2 until strip.width).first { red(it) > red(left - 3) })
+        strip.recycle()
+        val texts = all(door).filterIsInstance<android.widget.TextView>()
+        fun baseline(word: String): Int {
+            val line = texts.first { it.text.toString() == word }
+            return GeckoSnap.topIn(line, door) + line.baseline
+        }
+        // At y=36 GeckoView paints Front Door at baseline 82 and Locked at 108.
+        val locked = texts.first { it.text.toString() == "Locked" } as GeckoCutText
+        assertEquals(0, locked.lineBoxShiftPx)
+        assertEquals(listOf(46, 72), listOf(baseline("Front Door"), baseline("Locked")))
+        assertEquals(108, y + baseline("Locked"))
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theCompactSectionsGridSnapsTheHalfPixelOnTheLeft() {
+        // Five 225 px columns and four 36 px gaps leave 171 px.
+        checkFrontDoor(1440, 720, columns = 5, left = 86)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theLockedLineSharesTheUnroundedCenterOfTheTileInfoRow() {
+        checkFrontDoor(1620, 1080, columns = 6, left = 45)
+    }
 
     // ---- The sidebar ----
 
@@ -664,6 +731,28 @@ class SectionsViewChromeTest {
         return header.getChildAt(0) to header.getChildAt(1)
     }
 
+    @Test fun aHeaderCardTakesTheViewsRowsAndASectionCardTheGrids() {
+        // #3437 review: a sections grid sets `--row-height`/`--row-gap` from `--ha-section-grid-row-*`
+        // (hui-grid-section.ts:227-229), but the view header isn't in a grid section: it inherits the view's own,
+        // `--ha-view-sections-row-height` (56 px) and `--ha-view-sections-row-gap` (24 px) (hui-sections-view.ts:548-549).
+        // A theme of 64 px grid rows and 12 px gaps: a large Bubble separator (0.8 rows) is 56 * 0.8 + 24 * -0.2 = 40 in
+        // the header and 64 * 0.8 + 12 * -0.2 = 48.8 in a section.
+        val theme = ThemeCatalog.ThemeDefinition(mapOf("ha-section-grid-row-height" to "64px", "ha-section-grid-row-gap" to "12px"), hasLight = true, hasDark = true)
+        val separator = JSONObject().put("type", "custom:bubble-card").put("card_type", "separator").put("name", "Lights")
+        val view = JSONObject().put("theme", "Rows").put("header", JSONObject().put("card", separator))
+            .put("sections", JSONArray().put(section(JSONObject(separator.toString()))))
+        val vv = render(view) {
+            it.setThemes(ThemeCatalog(themes = mapOf("Rows" to theme)))
+            it.setUserTheme("Rows", false)
+        }
+        val dp = activity.resources.displayMetrics.density
+        val bubbles = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.BubbleCardView>()
+        val inHeader = bubbles.single { b -> generateSequence(b.parent) { it.parent }.any { it is ViewHeaderLayout } }
+        val inSection = bubbles.single { it !== inHeader }
+        assertEquals("the header's, from the view's rows", 40f * dp, inHeader.exactHeightPx, 1e-2f)
+        assertEquals("the section's, from the grid's", 48.8f * dp, inSection.exactHeightPx, 1e-2f)
+    }
+
     @Test fun aCenteredHeaderStacksItsCardOverTheBadgesInTheMiddle() {
         val vv = render(headerView(null))
         val (heading, badges) = vv.headingAndBadges()
@@ -866,5 +955,51 @@ class SectionsViewChromeTest {
         val frame = all(vv).filterIsInstance<SectionsViewLayout>().firstOrNull()
         assertTrue("drawn as a sections view, header and all", frame != null && frame.header != null)
         assertNull(vv.dashboard?.views?.single()?.webFallbackReason)
+    }
+
+    @Test fun sectionsWiderThanFourColumnsSpanAllFittingColumns() {
+        val theme = ThemeCatalog.ThemeDefinition(
+            mapOf(
+                "ha-view-sections-column-min-width" to "150px",
+                "ha-view-sections-column-max-width" to "200px",
+                "ha-view-sections-column-gap" to "16px",
+            ),
+            hasLight = true,
+            hasDark = true,
+        )
+        val view = JSONObject()
+            .put("max_columns", 6)
+            .put("theme", "Wide")
+            .put("sections", cards(section(tile("light.a"), span = 5), section(tile("light.b"), span = 1)))
+        val vv = render(view, w = 1440, h = 720) {
+            it.setThemes(ThemeCatalog(themes = mapOf("Wide" to theme)))
+            it.setUserTheme("Wide", true)
+        }
+        assertNull("column_span > 4 stays native", vv.dashboard?.views?.single()?.webFallbackReason)
+        val outer = vv.grid()
+        assertEquals("six columns fit and are used", 6, outer.columns)
+        val firstSection = outer.getChildAt(0) as HaGridLayout
+        val secondSection = outer.getChildAt(1) as HaGridLayout
+        assertEquals("5-column section gets 5 * 12 = 60 grid columns", 60, firstSection.columns)
+        assertEquals("1-column section gets 12 grid columns", 12, secondSection.columns)
+        assertEquals("both sections sit on the same row", firstSection.top, secondSection.top)
+        assertTrue("5-column section is wider than 4x the 1-column section", firstSection.width > 4 * secondSection.width)
+    }
+
+    @Test fun headingCardAndSectionTitleRenderTemplateBracesLiterally() {
+        val literalA = "{{ states('sensor.a') }}"
+        val literalB = "{% if true %}Kitchen{% endif %}"
+        val view = JSONObject().put(
+            "sections",
+            cards(
+                section(heading(literalA), tile("light.a")).put("title", literalB),
+            ),
+        )
+        val vv = render(view)
+        assertNull("template-like braces in heading and section title stay native", vv.dashboard?.views?.single()?.webFallbackReason)
+        assertTrue("no Jinja template subscribed for literal heading/title", templates.isEmpty())
+        val texts = all(vv).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+        assertTrue("heading card keeps literal braces: $texts", literalA in texts)
+        assertTrue("section title keeps literal braces: $texts", literalB in texts)
     }
 }

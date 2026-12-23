@@ -150,6 +150,9 @@ The [S1 radio](../../aqara-s1-plus/docs/radio.md) uses a different transport. It
 stack selector and router mode assume specific host software and protocol versions.
 Limit setup, Home Assistant options and stored mode requests to roles verified on this frame.
 
+**Stock 4.x (2026-12-15):** no `zgateway`; SONOFF's app runs the Zigbee stack, and the radio reports EZSP v14 /
+EmberZNet 8.0.2. The radio firmware, its UART pins and what Thread would take are in [firmware-4x.md](firmware-4x.md).
+
 **Thread remains unverified.** A Matter bridge alone says nothing about the radio's
 Thread interface. Require evidence of compatible firmware and host transport before
 offering either Thread role. The Android eMMC capture does not establish a recovery
@@ -659,7 +662,7 @@ After Undo and a fresh Kiln install with the signed arm64 app (`0.2.0` boot imag
 - **ADB hardening (`verified`):** `ro.adb.secure=1`, `service.adb.tcp.port=-1`, `sys.glassworks.adb.auth=on`.
 - **Permissions and Location (`verified`):** `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, and `RECORD_AUDIO` all `granted=true`. `location_providers_allowed` was already `gps`, so Kiln left it untouched and wrote no `/data/local/tmp/glassworks-location` note.
 - **Bluetooth address and proxy (`verified`):** `/data/glassworks-pub/bluetooth-address` present and non-empty; Bluetooth proxy (scanning and reporting advertisements), touch, device-admin screen off (`lockNow`), and ambient light sensor all confirmed working on the panel.
-- **Proximity sensor STK3A5x (`verified`, fixed):** Reports binary `0.0` (near) and `1.0` (far) while its Rockchip HAL declares `maximumRange > 1.0` cm, which kept `ProximityPresence` (`raw < minOf(maxRange, 5f)`) permanently `near` and blocked idle screen-off. Fixed by setting `nearBelowCm = 0.5f` on `NsPanelFrame.presence`.
+- **Proximity sensor STK3A5x (`verified`, fixed):** Reports an **inverted** binary presence flag — `0.0` (far / resting) and `1.0` (near / hand detected) — while its Rockchip HAL declares `maximumRange > 1.0` cm. On 0.1.0, Android's 5 cm threshold treated both `0.0` and `1.0` as `near`; on 0.2.0–0.3.0, `nearBelowCm = 0.5f` without inversion woke the screen on the resting `0.0` reading and kept it awake indefinitely (verified on 2026-12-14 panel diagnostics: idle sat at `raw = 0.0` for 14+ min while hand waves pulsed `raw = 1.0` for 3–7 s before returning to `0.0`). Fixed by setting `nearBelowCm = 0.5f, inverted = true` on `NsPanelFrame.presence`.
 - **Stale ADB handle on Settings screen (found & fixed):** On the first run after flashing, `connectAdb` returned as soon as `sys.boot_completed=1`, while `glassworks_agent`'s `adb_harden` restarted `adbd` (closing stock `service.adb.tcp.port=5555`). Clicking *Install Glassworks* then hung inside `provision.ts`'s unbounded `p.run()` until `#/resume` opened a fresh ADB session. Fixed in Kiln (`standard/session.ts` probes and transparently reconnects via `knownAdb`, and `wizard/session.ts` bounds `p.run()`).
 
 ## Radio probe (read-only, for the bench)
@@ -682,6 +685,43 @@ The tester ran the probe as root (`adb root`) on stock 3.7.0 after several boots
 | `zgateway`'s data | `/data/vendor/siliconlabs_host`: `version`, `zgateway.log`, `ota-files/`; device and network files were not read | verified |
 | Listeners | mosquitto on `127.0.0.1:1883` only; stock `sshd` listened on `0.0.0.0:22` and `[::]:22` (now stopped by `glassworks.rc`) | verified |
 | Also in the device tree | `relay1`–`relay4` pins (`gpio114`–`117`, out, low) and three GPIO keys (`gpio102`–`104`), on a unit with no relays fitted | verified (pins), unknown (fitted) |
+
+## Stock 4.5.3 and smaller Samsung eMMC (2026-12-14, #2410)
+
+A second `NSPANEL PRO 120 V1.2` unit running stock **4.5.3** (`V 4.5 - 453 - 453 - 1160`, Android 8.1.0, kernel `4.4.138 ... Mon Jun 22 10:20:07 CST 2026`) was probed read-only in RockUSB Loader (`rkdeveloptool rfi`, `ppt`, `rl 0x4000 0x2000 uboot-4.5.3.img`) with nothing written:
+
+| Fact | Value | Confidence |
+|---|---|---|
+| eMMC capacity | Samsung (`value=00`), **7296 MB / `14,942,208` sectors** — 327,680 sectors (~160 MiB) smaller than the first unit's `15,269,888` sectors | verified |
+| Partition layout (`ppt`) | Exact same 20 partitions (`uboot` through `userdata`), identical start LBAs, **no `vbmeta`**. Only trailing `userdata` at `0x79c800` is shorter (`6,961,119` sectors vs `7,288,768`) to fill the smaller die | verified |
+| Stock 4.5.3 U-Boot (`uboot`) | `U-Boot 2017.09 (Jun 22 2026 - 10:26:39 +0800)`, unsigned legacy `LOADER  ` (`ver=0`, `load=0x200000`, `size=950568`, `signTag=0`), Copy A == Copy B, full-partition SHA-256 `208a2767…`, header SHA-256 `d2871ef6f3d506bbac788074ed2e7c2d6ccd78b3f4630a41f16d6c58ad98accc` | verified |
+| Patcher offline check | Offline check against Copy A confirmed `crc_ok=True`, `hash_ok=True`, 1 read guard at `0xf1b4`, 1 `BOOT_LOADER` branch at `0x3188` — identical offsets to 3.7.0 | verified (offline) |
+| Temporary loader unlock & rollback on 4.5.3 | Live run on the 4.5.3 unit verified Copy A temporary-loader flash, auto-Loader reconnect without a second pad bridge, read-wall lift, and clean stock Copy A restore + boot back to stock 4.5.3 (stopped before writing `boot` due to `recipe.ts` `checkLayout` missing `minSectors`) | verified |
+| Live Kiln install & post-boot on 4.5.3 | Fixed `recipe.ts` `checkLayout` to honor `minSectors`; full `boot` patch + post-boot radio/proximity verification on 4.5.3 pending | untested |
+
+## Screen mode on stock 4.5.3 with Glassworks 0.4.0
+
+**Verified on the reporting unit.** The [follow-up on #2410](https://github.com/GlassworksHQ/glassworks/issues/2410#issuecomment-7720859352)
+confirmed that the frame update from 0.2.0 to 0.3.0 kept HOME, the dashboard and the time zone after restart.
+Presence mode still slept after 120 seconds. Changing to Always in Home Assistant left an already sleeping
+NSPanel asleep, as it did on the Shelly Wall Display XL. After wake, the NSPanel turned off after about
+five minutes. The Shelly remained on for over ten minutes.
+
+The tester checked the Android settings on the NSPanel.
+
+```text
+settings get system screen_off_timeout       300000
+settings get global stay_on_while_plugged_in  0
+```
+
+With a longer system timeout the screen stayed lit for the full 6 minutes 40 seconds observed.
+The earlier observation just past the 120-second idle time was too short to test the Android timeout.
+
+**Hardware retest pending.** Keep the original system timeout. From idle sleep, switch to Always,
+then watch the screen light entity for over ten minutes without touching the panel. Repeat after
+a system wake. Check that explicit Off stays off on approach and that switching back to presence
+restores the configured idle timeout. Tracked in [#2470](https://github.com/GlassworksHQ/glassworks/issues/2470)
+and [#2471](https://github.com/GlassworksHQ/glassworks/issues/2471).
 
 ## Open questions
 

@@ -175,6 +175,20 @@ class ImprovSerialTest {
     }
 
     @Test
+    fun aCommandAfterAnErrorClearsItWithErrorZero() {
+        // After a failed join, the next command first sends error 0x00 (no error), then is handled.
+        val fx = Fake()
+        val s = ImprovSerialSession(fx)
+        s.onBytes(ImprovSerial.rpc(RPC_WIFI_SETTINGS, listOf("Home Net", "wrong")))
+        s.onBytes(ImprovSerial.rpc(RPC_REQUEST_STATE))
+        assertEquals(listOf("state 3", "error 3", "state 2", "error 0", "state 2"), fx.sent.map(::describe))
+        // A command with no earlier error sends no error 0x00.
+        val fresh = Fake()
+        ImprovSerialSession(fresh).onBytes(ImprovSerial.rpc(RPC_REQUEST_STATE))
+        assertEquals(listOf("state 2"), fresh.sent.map(::describe))
+    }
+
+    @Test
     fun malformedAndUnknown() {
         val fx = Fake()
         val s = ImprovSerialSession(fx)
@@ -186,7 +200,12 @@ class ImprovSerialTest {
         s.onBytes(ImprovSerial.rpc(RPC_WIFI_SETTINGS, listOf("x".repeat(33), "pw")))
         s.onBytes(ImprovSerial.frame(TYPE_STATE, bytes(2))) // not an RPC
         s.onBytes(ImprovSerial.rpc(0x09))
-        assertEquals(List(6) { "error 1" } + "error 2", fx.sent.map(::describe))
+        // Any command that parses (even a Wi-Fi command with a rejected SSID) clears the last error with 0x00 first.
+        // Packets that fail to parse and unknown commands are answered with their own error only.
+        assertEquals(
+            listOf("error 1", "error 1", "error 1", "error 0", "error 1", "error 0", "error 1", "error 1", "error 2"),
+            fx.sent.map(::describe),
+        )
         assertTrue(fx.connects.isEmpty())
         // Still works afterwards.
         s.onBytes(ImprovSerial.rpc(RPC_REQUEST_STATE))

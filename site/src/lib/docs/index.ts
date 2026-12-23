@@ -25,6 +25,10 @@ export type Doc = Source &
     updated?: string;
   };
 
+/** A doc as lists and menus name it: everything but its text. */
+export type DocItem = Omit<Doc, (typeof TEXT)[number]>;
+const TEXT = ["titleId", "tagline", "badges", "html", "toc"] as const;
+
 /** A post, rendered: everything but its Markdown, plus the HTML. */
 export type Post = Omit<PostSource, "body"> & {
   html: string;
@@ -38,6 +42,11 @@ export type Post = Omit<PostSource, "body"> & {
 };
 
 const DAY = 86_400_000;
+
+function isFresh(post: Pick<PostSource, "date" | "draft">) {
+  const age = Date.now() - Date.parse(post.date);
+  return age >= 0 ? age < 30 * DAY : post.draft;
+}
 
 const GH = links.s1;
 
@@ -173,7 +182,6 @@ async function build(): Promise<{ docs: Doc[]; posts: Post[]; assets: string[] }
     if ("post" in s) {
       const { body, ...meta } = s.post;
       if (meta.cover) assets.add(meta.cover);
-      const age = Date.now() - Date.parse(meta.date);
       posts.push({
         ...meta,
         html: r.html,
@@ -181,7 +189,7 @@ async function build(): Promise<{ docs: Doc[]; posts: Post[]; assets: string[] }
         toc: r.toc,
         minutes: Math.max(1, Math.round(body.split(/\s+/).length / 220)),
         edit: `${GH}/edit/main/${s.file}`,
-        fresh: age >= 0 ? age < 30 * DAY : meta.draft,
+        fresh: isFresh(meta),
       });
       continue;
     }
@@ -206,12 +214,14 @@ async function build(): Promise<{ docs: Doc[]; posts: Post[]; assets: string[] }
 let memo: ReturnType<typeof build> | undefined;
 
 /*
- * Rendered once per build worker, and cached for the build: the docs change only with a deploy.
- * Throws when a link can't be resolved, which fails the build.
+ * Rendered once per build worker: the docs change only with a deploy. Throws when a link can't be resolved, which
+ * fails the build.
+ *
+ * Next keeps every "use cache" value a page reads with that page, and a build worker sends all its pages back as one
+ * string, which fails at 512 MB. All the docs' HTML is about 4 MB a page, so this isn't cached itself and isn't
+ * exported: each function below caches only what its pages need.
  */
-async function rendered() {
-  "use cache";
-  cacheLife("max");
+function rendered() {
   // a failed build isn't kept: the next call tries again
   return (memo ??= build().catch((e) => {
     memo = undefined;
@@ -219,15 +229,65 @@ async function rendered() {
   }));
 }
 
-/** Every published doc. */
-export const getDocs = async () => (await rendered()).docs;
-
-export async function getDoc(url: string) {
-  return (await getDocs()).find((d) => d.url === url);
+/** Every published doc, without its text. */
+export async function getDocs(): Promise<DocItem[]> {
+  "use cache";
+  cacheLife("max");
+  return (await rendered()).docs.map((d) => {
+    const item: Partial<Doc> = { ...d };
+    for (const key of TEXT) delete item[key];
+    return item as DocItem;
+  });
 }
 
-/** The posts this build shows, newest first. */
-export const getPosts = async () => (await rendered()).posts;
+/** One doc, with its text. */
+export async function getDoc(url: string): Promise<Doc | undefined> {
+  "use cache";
+  cacheLife("max");
+  return (await rendered()).docs.find((d) => d.url === url);
+}
+
+/** The posts this build shows, newest first, with their text. A page that only names a post reads POSTS (blog/posts.ts). */
+export async function getPosts(): Promise<Post[]> {
+  "use cache";
+  cacheLife("max");
+  return (await rendered()).posts;
+}
+
+/** One post, with its text. */
+export async function getPost(slug: string): Promise<Post | undefined> {
+  "use cache";
+  cacheLife("max");
+  return (await rendered()).posts.find((p) => p.slug === slug);
+}
+
+/** Whether the blog has a post new enough for the navigation's dot. */
+export async function hasFreshPost(): Promise<boolean> {
+  "use cache";
+  cacheLife("max");
+  return POSTS.some(isFresh);
+}
+
+/** A frame's guides, as its page lists them, and how many research notes it has. */
+export async function frameDocs(id: string) {
+  "use cache";
+  cacheLife("max");
+  const own = (await rendered()).docs.filter((d) => d.frame === id);
+  return {
+    guides: own
+      .filter((d) => d.section !== "notes" && d.url !== `/docs/frames/${id}`)
+      .map((d) => ({
+        url: d.url,
+        title: d.label ?? d.title,
+        covers: d.toc.filter((t) => t.depth === 2).slice(0, 3).map((t) => t.text.replace(/\s*\(.*?\)/g, "")).join(", "),
+      })),
+    notes: own.filter((d) => d.section === "notes").length,
+  };
+}
 
 /** Every image the docs and posts use, by repo path. */
-export const docAssets = async () => (await rendered()).assets;
+export async function docAssets(): Promise<string[]> {
+  "use cache";
+  cacheLife("max");
+  return (await rendered()).assets;
+}

@@ -22,10 +22,10 @@ describe('engines', () => {
   const vitroMeasured = (id: string) => existsSync(join(FRAMES, id, 'clarity', 'vitro', 'clarity.json'));
   const VITRO_PUBLISHED = ['aqara-s1-plus', 'google-pixel-tablet', 'lululemon-mirror', 'shelly-wall-display-xl'];
 
-  it.each(ids)('%s: Vitro is in Labs, and its Clarity grade is published only with a committed Vitro result', (id) => {
+  it.each(ids)('%s: Vitro is in beta, and its Clarity grade is published only with a committed Vitro result', (id) => {
     const f = read(id);
     const published = VITRO_PUBLISHED.includes(id);
-    expect(f.engines?.find((e) => e.id === 'vitro')).toEqual({ id: 'vitro', maturity: 'labs', published });
+    expect(f.engines?.find((e) => e.id === 'vitro')).toEqual({ id: 'vitro', maturity: 'beta', published });
     expect(enginePublished(f, 'vitro')).toBe(published);
     if (published) expect(vitroMeasured(id), `${id}: Vitro published with no clarity/vitro/clarity.json`).toBe(true);
     expect(enginePublished(f, 'web')).toBe(true);
@@ -55,8 +55,9 @@ describe('engines', () => {
     ['two defaults', [{ id: 'web', default: true }, { id: 'vitro', default: true }], ['engines: exactly one is the default, not 2']],
     ['an unknown engine', [{ id: 'web', default: true }, { id: 'servo' }], ['engines[1].id: should be one of web, vitro']],
     ['an engine twice', [{ id: 'web', default: true }, { id: 'web' }], ['engines[1].id: web is listed twice']],
-    ['an unknown maturity', [{ id: 'web', default: true }, { id: 'vitro', maturity: 'beta' }], ['engines[1].maturity: should be labs, or left out for stable']],
+    ['an unknown maturity', [{ id: 'web', default: true }, { id: 'vitro', maturity: 'preview' }], ['engines[1].maturity: should be beta or labs, or left out for stable']],
     ['a published that isn\'t a boolean', [{ id: 'web', default: true }, { id: 'vitro', published: 'no' }], ['engines[1].published: should be false, or left out']],
+    ['a default in beta', [{ id: 'vitro', default: true, maturity: 'beta' }], ["engines[0]: the default engine is the frame's grade, so it is stable and published"]],
     ['a default in Labs', [{ id: 'vitro', default: true, maturity: 'labs' }], ["engines[0]: the default engine is the frame's grade, so it is stable and published"]],
     ['an unpublished default', [{ id: 'web', default: true, published: false }], ["engines[0]: the default engine is the frame's grade, so it is stable and published"]],
     ['a stray field', [{ id: 'web', default: true, grade: 'A' }], ['engines[0].grade: not an engine field']],

@@ -29,6 +29,9 @@ export const RECORDED_TYPES = new Set([
   // Who a logbook entry's `context_user_id` is: recorded only from the fake HA, whose users are made up, and only for a
   // case with a logbook or a More Info dialog (capture.mjs keepCall). A real HA's user list is never kept.
   'config/auth/list',
+  // The devices Home Assistant split into one per integration: a logbook card asks when its target names a device that's
+  // gone. Recorded only from the fake HA (device ids), for a logbook card (keepCall).
+  'config/device_registry/list_composite_splits',
   // Which streams a live camera offers (`camera_view: live`, ha-camera-stream): Vitro picks its player from the same
   // answer. The stream itself (`camera/stream`, the video) isn't recorded: the video is masked out of the comparison.
   'camera/capabilities',
@@ -44,6 +47,10 @@ export const RECORDED_TYPES = new Set([
   // statistics above.
   'energy/get_prefs',
   'energy/info',
+  // The grid energy made from fossil fuel (the energy distribution card's and the low-carbon gauge's).
+  'energy/fossil_energy_consumption',
+  // The sun's forecast for the solar production chart.
+  'energy/solar_forecast',
   // What HA's page reads for the History panel's add-target picker (#1736), kept only for a panel case
   // (keepCall, PICKER_TYPES): the registries, the labels, the config entries and the integrations' titles.
   ...PICKER_TYPES_LIST,
@@ -62,13 +69,26 @@ const recorded = (msg) => RECORDED_TYPES.has(msg.type) || (msg.type === 'subscri
  * Subscriptions whose first answer is what the card draws: the capture waits for it. The logbook sends its history
  * in parts (`partial: true`), so it waits for the part that ends it.
  */
-const FIRST_EVENT = new Set(['todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast', 'calendar/event/subscribe', 'config_entries/flow/subscribe']);
+const FIRST_EVENT = new Set(['render_template', 'todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast', 'calendar/event/subscribe', 'config_entries/flow/subscribe']);
+
+// HA accepts a strict render without report_errors and sends no event when the template fails. Only the fake HA knows
+// that no event will come, and says so on its answer (`no_event`, fakehome.py): a wait here couldn't tell it from a slow
+// result. Kept beside the calls, out of the recording.
+const noEventComes = new WeakSet();
 
 /** The subscriptions in [calls] still waiting for the event a card draws, by type. */
 export const pendingFirstEvents = (calls) =>
   calls.filter((c) => FIRST_EVENT.has(c.request?.type) && !('error' in c) &&
+    !noEventComes.has(c) &&
     !(c.events || []).some((ev) => c.request.type !== 'logbook/event_stream' || !(ev && ev.partial)))
     .map((c) => c.request.type);
+
+// Even a field that reads no card variables can differ from the ordinary text map under strict
+// rendering. Keep every title and template chip subscription, only from the fake home.
+function mushroomRender(msg) {
+  const type = msg.variables?.config?.type;
+  return msg.type === 'render_template' && (type === 'template' || type === 'custom:mushroom-title-card');
+}
 
 /**
  * The page's recorder. `socket()` gives each WebSocket its own `sent(msg)` / `received(msg)` pair (message ids are
@@ -76,7 +96,7 @@ export const pendingFirstEvents = (calls) =>
  * asked for since the last `reset()`, from every socket, in order: `{ request, result?, error?, events }`, the request
  * without its id. `reset()` starts a new case: answers to an earlier case's ids are dropped from then on.
  */
-export function wsRecorder() {
+export function wsRecorder({ fake = false } = {}) {
   const sockets = new Set();
   let calls = [];
   return {
@@ -98,7 +118,7 @@ export function wsRecorder() {
             byId.set(msg.id, 'brands/access_token');
             return;
           }
-          if (!recorded(msg) || typeof msg.id !== 'number') return;
+          if (typeof msg.id !== 'number' || !(recorded(msg) || (fake && mushroomRender(msg)))) return;
           const { id, ...request } = msg;
           const call = { request, events: [] };
           byId.set(id, call);
@@ -116,8 +136,10 @@ export function wsRecorder() {
             return;
           }
           if (msg.type === 'result') {
-            if (msg.success) call.result = msg.result ?? null;
-            else call.error = msg.error ?? { code: 'unknown' };
+            if (msg.success) {
+              call.result = msg.result ?? null;
+              if (msg.no_event) noEventComes.add(call);
+            } else call.error = msg.error ?? { code: 'unknown' };
           } else if (msg.type === 'event') {
             call.events.push(msg.event ?? null);
           }
@@ -128,30 +150,53 @@ export function wsRecorder() {
 }
 
 /** The commands answered by one result (everything recorded but the subscriptions). */
-const ONE_SHOT = new Set([...PICKER_TYPES_LIST, 'history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'update/release_notes', 'repairs/list_issues', 'energy/get_prefs', 'energy/info']);
+const ONE_SHOT = new Set([...PICKER_TYPES_LIST, 'history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'config/device_registry/list_composite_splits', 'update/release_notes', 'repairs/list_issues', 'energy/get_prefs', 'energy/info', 'energy/fossil_energy_consumption', 'energy/solar_forecast']);
 
 /** The calls whose answers describe the home itself (its repairs, its discovered devices): only the fake HA's are kept. */
 // A home's energy preferences and `energy/info` name its meters: as private as its repairs.
-const PRIVATE_TYPES = new Set(['repairs/list_issues', 'config_entries/flow/subscribe', 'energy/get_prefs', 'energy/info']);
+const PRIVATE_TYPES = new Set(['render_template', 'repairs/list_issues', 'config_entries/flow/subscribe', 'energy/get_prefs', 'energy/info', 'energy/fossil_energy_consumption', 'energy/solar_forecast']);
 const PRIVATE_EVENTS = new Set(['repairs_issue_registry_updated']);
 
 /**
  * Whether a recorded call belongs in a reference: the user list only from the fake HA ([fake]) and only for a case
  * whose panel or card shows a logbook ([config]) or that opens a More Info dialog ([moreInfo]), whose Activity section is one;
+ * its split devices only from the fake HA and for a logbook card;
  * a home's repairs and discovered devices only from the fake HA; every other recorded call always.
  */
 export function keepCall(call, fake, config, moreInfo) {
   const type = call?.request?.type;
   // The picker's reads name a home's devices, areas and labels: only the fake HA's, and only on a panel's page.
   if (type === 'brands/access_token' || PICKER_TYPES.has(type)) return Boolean(fake) && Boolean(config?.panel);
-  if (type === 'config/entity_registry/get') return Boolean(fake) && Boolean(moreInfo);
+  if (type === 'config/entity_registry/get') {
+    return Boolean(fake) && (Boolean(moreInfo) ||
+      /"(?:cover-position-favorite|cover-tilt-favorite|valve-position-favorite)"/.test(JSON.stringify(config ?? null)));
+  }
   // A home's repairs and the devices it discovered name its integrations, hosts and devices: only the fake HA's
   // fixtures go into a reference, never a real home's.
   if (PRIVATE_TYPES.has(type)) return Boolean(fake);
   if (type === 'subscribe_events' && PRIVATE_EVENTS.has(call?.request?.event_type)) return Boolean(fake);
+  const card = JSON.stringify(config ?? null).includes('"logbook"');
+  if (type === 'config/device_registry/list_composite_splits') return Boolean(fake) && card;
   if (type !== 'config/auth/list') return true;
   return Boolean(fake) && (Boolean(moreInfo) || /^\/logbook(?:[/?#]|$)/.test(config?.panel) ||
-    JSON.stringify(config ?? null).includes('"logbook"'));
+    card);
+}
+
+/**
+ * The entities the page's energy collection read by the home's energy preferences, not the card's config: its meters, its
+ * batteries' charge and the CO2 signal. A card shows their states and registry entries (a battery's charge, a unit).
+ */
+export function energyEntities(calls) {
+  const ids = new Set();
+  const walk = (v) => {
+    if (typeof v === 'string') { if (/^[a-z0-9_]+\.[a-z0-9_]+$/.test(v)) ids.add(v); }
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  for (const c of calls) {
+    if (c.request?.type === 'energy/get_prefs') walk(c.result);
+    if (c.request?.type === 'energy/fossil_energy_consumption') walk(c.request.co2_statistic_id);
+  }
+  return ids;
 }
 
 /**

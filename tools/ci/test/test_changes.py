@@ -1,9 +1,14 @@
 """tools/ci/changes.py: which of pr.yml's jobs a change runs, and that pr.yml and docs/ci.md follow its table."""
 import importlib.util
+import json
+import os
 import re
 import subprocess
+import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location('changes', ROOT / 'tools/ci/changes.py')
@@ -16,6 +21,29 @@ def running(*files, deleted=()):
 
 
 class PrTypes(unittest.TestCase):
+    def test_shard_hosts_and_hello_run_their_ci_checks(self):
+        self.assertIn('app_others', running('core/src/withShards/java/dev/glassworks/shards/ShardOverlays.kt'))
+        self.assertIn('libs_publish', running('shards/hello/src/main/kotlin/dev/glassworks/shard/hello/HelloShard.kt'))
+        for library in ('shard-sdk', 'voice'):
+            jobs = running(f'libs/{library}/src/main/kotlin/Example.kt')
+            self.assertTrue({'app_others', 'libs_publish'} <= jobs)
+
+    def test_the_intercom_shard_runs_its_native_build_only_when_it_or_the_shard_libraries_change(self):
+        self.assertIn('intercom', running('shards/intercom/native/jni/intercom.c'))
+        self.assertIn('intercom', running('shards/intercom/src/main/kotlin/dev/glassworks/shard/intercom/Calls.kt'))
+        self.assertIn('intercom', running('libs/shard-sdk/src/main/kotlin/dev/glassworks/shard/ShardContext.kt'))
+        self.assertNotIn('intercom', running('shards/intercom/README.md'))
+        self.assertNotIn('intercom', running('shards/hello/src/main/kotlin/dev/glassworks/shard/hello/HelloShard.kt'))
+        self.assertNotIn('intercom', running('core/src/withShards/java/dev/glassworks/shards/ShardPane.kt'))
+
+    def test_the_immich_contract_runs_only_when_the_client_or_the_photos_shard_changes(self):
+        self.assertIn('immich_contract', running('libs/immich/src/main/kotlin/dev/glassworks/immich/ImmichClient.kt'))
+        self.assertIn('immich_contract', running('libs/immich/contract/setup.py'))
+        self.assertIn('immich_contract', running('shards/photos/src/main/kotlin/dev/glassworks/shard/photos/PhotosShard.kt'))
+        self.assertNotIn('immich_contract', running('libs/immich/README.md'))
+        self.assertNotIn('immich_contract', running('shards/intercom/src/main/kotlin/dev/glassworks/shard/intercom/Calls.kt'))
+        self.assertNotIn('immich_contract', running('libs/shard-sdk/src/main/kotlin/dev/glassworks/shard/ShardContext.kt'))
+
     def test_docs_markdown_runs_the_unit_tests_that_read_docs_and_the_site_only(self):
         # Docs/changelog PRs run only app-tests-others (+ app gate) and site: never Vitro's 6 runners or kiosk.
         self.assertEqual(running('docs/esphome.md'), {'app', 'app_others', 'site'})
@@ -44,6 +72,13 @@ class PrTypes(unittest.TestCase):
         self.assertIn('site', running('engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json'))
         self.assertNotIn('web', running('engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt'))
 
+    def test_the_shard_catalog_and_the_app_text_the_shards_page_shows_run_site(self):
+        self.assertIn('site', running('shards/catalog.json'))
+        self.assertIn('site', running('shards/photos/src/main/shard/icon.svg'))
+        self.assertIn('site', running('core/src/main/resources/dev/glassworks/i18n/shards/de.json'))
+        self.assertIn('site', running('kiln/packages/i18n/src/message.ts'))
+        self.assertNotIn('site', running('core/src/main/resources/dev/glassworks/i18n/settings/de.json'))
+
     def test_kiln_runs_web_only(self):
         self.assertEqual(running('kiln/apps/kiln/src/wizard/Flow.tsx'), {'web'})
 
@@ -52,6 +87,32 @@ class PrTypes(unittest.TestCase):
         self.assertEqual(running('frames/shelly-wall-display-xl/tools/root/glassworks_agent.sh'), {'root', 'web', 'site'})
         self.assertEqual(running('frames/sonoff-nspanel-pro-120/tools/root/glassworks_agent.sh'), {'root', 'web', 'site'})
         self.assertEqual(running('frame-agent/glassworks_agent_lib.sh'), {'root', 'size', 'web'})
+
+    def test_every_frames_root_shell_suite_runs_in_the_root_job(self):
+        # Mirror 1.1's suite existed for weeks without CI running it: neither the root job nor its path rule knew it.
+        suites = sorted(ROOT.glob('frames/*/tools/root/test/run.sh'))
+        self.assertGreaterEqual(len(suites), 3)
+        # Active `run:` lines only: a commented-out step doesn't run.
+        runs = set(re.findall(r'^\s*(?:- )?run: (\S+)\s*$', PrYmlFollowsTheTable.jobs['root'], flags=re.M))
+        for suite in suites:
+            rel = suite.relative_to(ROOT).as_posix()
+            self.assertIn(rel, runs, f'{rel} is not a step of pr.yml\'s root job')
+            self.assertIn('root', running(rel.replace('test/run.sh', 'glassworks_agent.sh')), f'{rel}: its tools/root does not select the root job')
+
+    def test_every_full_frame_has_a_root_shell_suite_in_the_root_job(self):
+        # The S1's root side came before the frame agent, so its suite sits under tools/radio.
+        suite = {'aqara-s1-plus': 'tools/radio/test/run.sh'}
+        runs = set(re.findall(r'^\s*(?:- )?run: (\S+)\s*$', PrYmlFollowsTheTable.jobs['root'], flags=re.M))
+        for design in sorted(ROOT.glob('frames/*/design/frame.json')):
+            if json.loads(design.read_text()).get('kind') != 'full':
+                continue
+            frame = design.parent.parent.name
+            rel = f'frames/{frame}/' + suite.get(frame, 'tools/root/test/run.sh')
+            self.assertTrue((ROOT / rel).is_file(), f'{frame} is a full frame without {rel}')
+            self.assertIn(rel, runs, f'{rel} is not a step of pr.yml\'s root job')
+
+    def test_a_frame_release_cut_runs_the_root_job_and_its_stamp_check(self):
+        self.assertIn('root', running('frames/lululemon-mirror-1.1/FRAME-CHANGELOG.md'))
 
     def test_the_radio_also_runs_the_s1_size_check_which_bundles_it(self):
         self.assertEqual(running('frames/aqara-s1-plus/tools/radio/firmware/x.gbl'), {'root', 'size', 'web', 'site'})
@@ -100,7 +161,7 @@ class PrTypes(unittest.TestCase):
             self.assertIn('vitro_parity', running(f), f)
         # The device comparison's own objects: the spill masks DeviceParityReportTest scores with (PR #799's review,
         # finding 6), its gates and its crops.
-        for name in ('DeviceParityReportTest', 'NeighbourSpill', 'ParityGates', 'ParityDiff'):
+        for name in ('DeviceParityReportTest', 'DeviceTextRuns', 'NeighbourSpill', 'CardOverflow', 'ParityGates', 'ParityDiff'):
             f = f'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{name}.kt'
             self.assertIn('vitro_parity', running(f), f)
         # A test with a drawing change beside it still runs it.
@@ -120,10 +181,16 @@ class PrTypes(unittest.TestCase):
         self.assertNotIn('size_generic', running('frames/aqara-s1-plus/panes/wall-base/src/main/java/a/B.kt'))
 
     def test_the_capture_browser_check_runs_where_ci_runs_it(self):
-        # app-tests' engine-vitro-parity shard runs it (#1869); the rest of tools/vitro-parity/test runs in scripts.
+        # app-tests' engine-vitro-parity shard runs it (#1869).
         self.assertIn('capture-env.e2e.test.mjs', (ROOT / '.github/workflows/pr.yml').read_text())
         self.assertTrue({'app', 'app_vitro'} <= running('tools/vitro-parity/test/capture-env.e2e.test.mjs'))
         self.assertNotIn('app_vitro', running('tools/vitro-parity/test/test_report_issues.py'))
+
+    def test_a_text_reader_test_change_runs_the_chromium_step(self):
+        suite = 'tools/vitro-parity/test/texts.e2e.test.mjs'
+        pr = (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')
+        self.assertRegex(pr, rf"GW_VITRO_TEXTS_E2E: '1'\n\s+run: node --test {re.escape(suite)}\n")
+        self.assertTrue({'app', 'app_vitro'} <= running(suite))
 
     def test_the_devicepage_e2e_suites_run_where_ci_runs_them(self):
         # Every suite GW_VITRO_DEVICEPAGE_E2E gates runs in app-tests' engine-vitro-parity shard, which has Chromium
@@ -150,8 +217,47 @@ class PrTypes(unittest.TestCase):
         self.assertIn('perf_webrtc', running('engines/engine-gecko/src/main/assets/extension/content.js'))
 
     def test_workflows_and_shared_build_files_run_everything(self):
-        for f in ('.github/workflows/core-emulators.yml', 'settings.gradle.kts', 'build.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties',
+        for f in ('.github/workflows/pr.yml', 'settings.gradle.kts', 'build.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties',
                   'package.json', 'package-lock.json', 'tools/ci/changes.py', 'frames/lululemon-mirror/design/frame.json'):
+            self.assertEqual(running(f), set(changes.RULES), f)
+
+    def test_non_pr_workflows_are_scoped(self):
+        for f in ('.github/workflows/core-emulators.yml', '.github/workflows/web-deploy.yml',
+                  '.github/workflows/discord-releases.yml', '.github/workflows/vitro-web-cache.yml'):
+            self.assertEqual(running(f), set(), f)
+        for f in ('.github/workflows/release.yml', '.github/workflows/test-build.yml'):
+            jobs = running(f)
+            self.assertTrue({'app', 'app_others'} <= jobs, (f, jobs))
+            self.assertNotIn('vitro_parity', jobs, f)
+            self.assertNotEqual(jobs, set(changes.RULES), f)
+
+    def test_the_device_wide_readers_are_one_data_file(self):
+        # The device comparison's readers live in tools/vitro-parity/device-wide.json, which affected.py reads through
+        # this selector: an edit to the file runs Vitro's tests and the device run, as an edit to affected.py does,
+        # not every job.
+        data = json.loads((ROOT / 'tools/vitro-parity/device-wide.json').read_text(encoding='utf-8'))
+        self.assertEqual(tuple(data['readers']), changes.DEVICE_WIDE_READERS)
+        for f in changes.DEVICE_WIDE_READERS:
+            self.assertTrue((ROOT / f).is_file(), f)
+            self.assertIn('vitro_parity', running(f), f)
+        jobs = running('tools/vitro-parity/device-wide.json')
+        self.assertTrue({'app', 'app_vitro', 'vitro_parity'} <= jobs, jobs)
+        self.assertNotEqual(jobs, set(changes.RULES))
+        self.assertEqual(jobs, running('tools/vitro-parity/affected.py'))
+        for f in ('root', 'refract', 'branding', 'immich_contract', 'perf_webrtc', 'app_kiosk', 'site'):
+            self.assertNotIn(f, jobs)
+
+    def test_tools_ci_tests_run_only_the_scripts_job(self):
+        # The scripts job runs on every change (pr.yml: `if: ${{ !cancelled() }}`) and runs tools/ci/test: a change to
+        # those tests alone needs no other job.
+        self.assertRegex((ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8'),
+                         r"(?m)^  scripts:\n    needs: changes\n    if: \$\{\{ !cancelled\(\) \}\}\n")
+        self.assertEqual(running('tools/ci/test/test_changes.py'), set())
+        self.assertEqual(running('tools/ci/test/test_rerun_flakes.py', 'tools/ci/test/fixtures/x.json'), set())
+
+    def test_the_selector_its_scripts_and_the_workflows_still_run_everything(self):
+        for f in ('tools/ci/changes.py', 'tools/ci/rerun_flakes.py', 'tools/ci/gradle-without-central.sh',
+                  '.github/workflows/pr.yml', '.github/actions/setup/action.yml'):
             self.assertEqual(running(f), set(changes.RULES), f)
 
     def test_a_module_build_file_is_not_the_root_one(self):
@@ -212,6 +318,30 @@ class Patterns(unittest.TestCase):
         self.assertTrue(changes.matches('core/a.kt', ['!core/**', '**/*.kt']))
 
 
+class NSPanelRadio(unittest.TestCase):
+    def test_inputs_select_the_build(self):
+        for path in ('radio/radio-tool.c', 'radio/build-otbr.sh', 'radio/config/zcl/zcl_config.zap',
+                     'root/glassworks_modes.sh'):
+            self.assertIn('nspanel_radio', running('frames/sonoff-nspanel-pro-120/tools/' + path))
+
+    def test_only_radio_lock_changes_select_the_build(self):
+        radio = {'name': 'ns-router', 'url': '/blobs/nspanel-radio/v1/router.gbl', 'sha256': 'old'}
+        bridge = {'name': 'ns-serial-bridge', 'url': '/blobs/nspanel-serial-bridge/v1/bridge'}
+
+        def runs(assets, extra=''):
+            diff = subprocess.CompletedProcess([], 0, stdout='M\0kiln/assets.lock.json\0' + extra)
+            locks = [json.dumps({'assets': a}) for a in ([radio, bridge], assets)]
+            with patch.object(subprocess, 'run', return_value=diff), patch.object(subprocess, 'check_output', side_effect=locks):
+                return changes.from_git('base', 'head')['nspanel_radio'][0]
+
+        self.assertFalse(runs([radio]))
+        self.assertTrue(runs([bridge]))
+        self.assertTrue(runs([dict(radio, sha256='new'), bridge]))
+        self.assertTrue(runs([radio], 'M\0frames/sonoff-nspanel-pro-120/tools/radio/build.sh\0'))
+        # a second entry under a radio name runs the build, wherever its URL points
+        self.assertTrue(runs([radio, bridge, dict(radio, url='/elsewhere/router.gbl')]))
+
+
 class FailsClosed(unittest.TestCase):
     def test_no_base_runs_everything(self):
         for base in ('', '0' * 40):
@@ -260,9 +390,15 @@ class PrYmlFollowsTheTable(unittest.TestCase):
                     )
                     self.assertEqual(job_if, expected, job)
                     continue
-                # The device parity run also skips on draft PRs and when its case selection finds nothing drawn changed (affected.py).
-                more = " && github.event.pull_request.draft != true && needs.vitro-parity-select.outputs.mode != 'skip'" if job == 'vitro-parity' else ''
+                # The device parity run also skips on draft PRs, pushes to main (PRs and nightly cover it), and when its case selection finds nothing drawn changed (affected.py).
+                more = " && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' && (github.event_name != 'pull_request' || needs.vitro-parity-select.outputs.big == 'false')" if job == 'vitro-parity' else ''
                 self.assertEqual(job_if, f"${{{{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.{key} != 'false'){more} }}}}", job)
+
+    def test_push_to_main_skips_device_parity(self):
+        for job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):
+            job_if = re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
+            self.assertIn("(github.event_name != 'push' || github.ref != 'refs/heads/main')", job_if, job)
+        self.assertIn('Device parity skipped: push to main', self.jobs['changes'])
 
     def test_draft_prs_skip_device_parity_and_ready_for_review_runs_it(self):
         on = self.yml.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
@@ -279,8 +415,64 @@ class PrYmlFollowsTheTable(unittest.TestCase):
             body = self.jobs[job]
             self.assertNotIn('pull_request.draft', body, job)
             needs = re.findall(r'[a-z0-9-]+', re.search(r'^    needs: (.*)$', body, re.M).group(1))
-            for dev_job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):
+            for dev_job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity', 'vitro-parity-go', 'vitro-parity-big'):
                 self.assertNotIn(dev_job, needs, f'{job} must not depend on {dev_job}')
+
+    def test_a_pull_requests_big_draw_waits_for_the_app_tests(self):
+        def job_if(job):
+            return re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
+        small, go, big = job_if('vitro-parity'), job_if('vitro-parity-go'), self.jobs['vitro-parity-big']
+        # The two draws split every run between them: a big one on a pull request (also one the planner failed on, whose
+        # `big` is empty) goes through the gate, anything else starts at once.
+        either = " && (github.event_name != 'pull_request' || needs.vitro-parity-select.outputs.big == 'false') }}"
+        gated = " && github.event_name == 'pull_request' && needs.vitro-parity-select.outputs.big != 'false' }}"
+        self.assertTrue(small.endswith(either) and go.endswith(gated), (small, go))
+        self.assertEqual(small.removesuffix(either), go.removesuffix(gated))
+        self.assertIn('needs: [changes, vitro-parity-select, app]\n', self.jobs['vitro-parity-go'])
+        self.assertIn('needs: [changes, vitro-parity-select, vitro-parity-apk, vitro-parity-go]\n', big)
+        self.assertEqual(job_if('vitro-parity-big'), "${{ !cancelled() && needs.vitro-parity-go.result == 'success' }}")
+        # A shard re-run alone keeps the gate's yes, so it asks for the head itself, before anything that takes time.
+        first = self.jobs['vitro-parity'].split('    steps: &draw-steps\n', 1)[1].split('      - uses: actions/setup-java', 1)[0]
+        self.assertIn("if: github.event_name == 'pull_request' && github.run_attempt > 1\n", first)
+        self.assertIn('run: bash tools/vitro-parity/draw-go.sh head\n', first)
+        # One copy of the draw.
+        for key, anchor in (('permissions', 'draw-permissions'), ('strategy', 'draw-shards'), ('env', 'draw-env'), ('steps', 'draw-steps')):
+            self.assertIn(f'    {key}: &{anchor}\n', self.jobs['vitro-parity'])
+            self.assertRegex(big, rf'(?m)^    {key}: \*{anchor}$')
+        self.assertEqual(re.search(r'^    name: .*$', big, re.M).group(), re.search(r'^    name: .*$', self.jobs['vitro-parity'], re.M).group())
+
+    def test_a_big_draw_that_doesnt_start_is_red(self):
+        script = os.path.join(ROOT, 'tools/vitro-parity/draw-go.sh')
+
+        def go(app, needed='true', labels='', count='12', gh=0, head='abc', args=()):
+            with tempfile.TemporaryDirectory() as tmp:
+                stub = os.path.join(tmp, 'stub.bash')
+                with open(stub, 'w', encoding='utf-8') as f:
+                    f.write(f'gh() {{ case "$2" in */labels) printf "%s\\n" {labels!r} ;; *) echo {head} ;; esac; return {gh}; }}\n')
+                p = subprocess.run(['bash', script, *args], capture_output=True, text=True, env={
+                    **os.environ, 'BASH_ENV': stub, 'APP': app, 'APP_NEEDED': needed, 'COUNT': count, 'HEAD_SHA': 'abc', 'PR': '1', 'REPO': 'o/r'})
+                return p.returncode, p.stdout
+        self.assertEqual(go('success')[0], 0)
+        self.assertEqual(go('skipped', needed='false')[0], 0)
+        for app, needed in (('failure', 'true'), ('cancelled', 'true'), ('skipped', 'true'), ('skipped', ''), ('', 'false'), ('failure', 'false')):
+            code, out = go(app, needed)
+            self.assertEqual(code, 1, (app, needed))
+            self.assertIn(f"::error title=Pictures not drawn::Gate: the app check is '{app}', so 12 shards didn't start", out)
+        self.assertEqual(go('failure', gh=1)[0], 1)  # labels it can't read are none
+        self.assertEqual(go('failure', labels='device-full')[0], 1)
+        code, out = go('failure', labels='device-draw-anyway', count='')
+        self.assertEqual(code, 0)
+        self.assertIn('drawing all shards anyway', out)
+        # A rerun of a head that's gone draws nothing, whatever the app tests and the label say.
+        for app in ('success', 'failure'):
+            code, out = go(app, labels='device-draw-anyway', head='def')
+            self.assertEqual(code, 1)
+            self.assertIn('a newer push', out)
+        self.assertEqual(go('success', gh=1)[0], 0)  # a head it can't read doesn't stop a green one
+        # A shard that is re-run asks only for the head: the app tests had their say in the gate.
+        for head, code in (('abc', 0), ('def', 1)):
+            self.assertEqual(go('', head=head, args=('head',))[0], code)
+        self.assertEqual(go('', gh=1, args=('head',))[0], 0)
 
 
 class GeneratedParityShards(unittest.TestCase):
@@ -403,9 +595,59 @@ class PrYmlSpeedUps(unittest.TestCase):
 
     def test_the_release_build_and_update_check_run_beside_the_tests(self):
         apk = self.jobs['app-apk']
-        self.assertIn('        run: ./gradlew :kiosk:assembleRelease\n', apk)
+        self.assertIn('        run: ./gradlew --stacktrace :kiosk:assembleRelease\n', apk)
         self.assertIn('tools/release/check-update-compat.sh frames/aqara-s1-plus/android/build/outputs/apk/release/'
                       'kiosk-release-unsigned.apk\n', apk)
+
+    def test_a_failed_app_build_says_why(self):
+        """#3623: `:kiosk:packageRelease` failed twice with no cause in the log. Every job that packages the app prints
+        the stack trace, and the machine's disk and memory after a failure."""
+        packages = re.compile(r':(?:kiosk|generic-android|engine-vitro):(?:assemble|bundle)')
+        jobs = {name for name, job in self.jobs.items() if packages.search(job)}
+        self.assertEqual(jobs, {'app-apk', 'size', 'size-generic', 'vitro-parity-apk'})
+        for name in jobs:
+            for call in re.findall(r'\./gradlew [^\n]*', self.jobs[name]):
+                if packages.search(call):
+                    self.assertIn(' --stacktrace ', call, name)
+            self.assertIn('        if: failure()\n        run: tools/ci/gradle-failure-facts.sh\n', self.jobs[name], name)
+            self.assertIn("      JDK_JAVA_OPTIONS: '-Xlog:gc*:file=/tmp/gradle-gc-%p.log:uptime'\n    steps:\n", self.jobs[name], name)
+
+    def test_the_failure_facts_never_fail_a_step_and_keep_the_daemons_environment_out(self):
+        with tempfile.TemporaryDirectory() as home:
+            daemon = Path(home) / 'daemon/9.8.1'
+            daemon.mkdir(parents=True)
+            (daemon / 'daemon-1.out.log').write_text(
+                'Configuring env variables: [TOKEN=hidden]\nCaused by: java.lang.OutOfMemoryError: Java heap space\n')
+            for gradle_home, says in ((home, 'java.lang.OutOfMemoryError: Java heap space'), (f'{home}/none', 'nothing')):
+                done = subprocess.run(['bash', str(ROOT / 'tools/ci/gradle-failure-facts.sh')], capture_output=True, text=True,
+                                      env={**os.environ, 'GRADLE_USER_HOME': gradle_home}, timeout=60)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn(says, done.stdout.split("daemons' logs\n", 1)[1])
+                self.assertNotIn('hidden', done.stdout + done.stderr)
+
+    def test_every_app_packages_after_a_full_collection(self):
+        """#3623: packaging ran out of heap over the garbage lint leaves. The convention plugin collects it first, so every
+        module that builds an APK has to apply it."""
+        convention = (ROOT / 'build-logic/src/main/kotlin/glassworks.android.gradle.kts').read_text(encoding='utf-8')
+        self.assertIn('\ntasks.withType<PackageAndroidArtifact>().configureEach { doFirst { System.gc() } }\n', convention)
+        files = subprocess.run(['git', 'ls-files', '*/build.gradle.kts'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+        apps = [f for f in files if '    id("com.android.application")\n' in (ROOT / f).read_text(encoding='utf-8')]
+        self.assertGreaterEqual(len(apps), 8)
+        for f in apps:
+            self.assertIn('    id("glassworks.android")\n', (ROOT / f).read_text(encoding='utf-8'), f)
+
+    def test_the_failure_facts_show_how_the_daemons_collections_ended(self):
+        with tempfile.TemporaryDirectory() as logs:
+            pauses = [f'[{n}.0s] GC({n}) Pause Young (Normal) (G1 Evacuation Pause) 900M->300M(3072M) 9.1ms' for n in range(30)]
+            gave_up = '[31.0s] Gradle worker: Retried waiting for GCLocker too often allocating 900002 words'
+            (Path(logs) / 'gradle-gc-1.log').write_text('\n'.join([*pauses, gave_up]) + '\n')
+            (Path(logs) / 'gradle-gc-2.log').write_text(pauses[0] + '\n')
+            out = subprocess.run(['bash', str(ROOT / 'tools/ci/gradle-failure-facts.sh')], capture_output=True, text=True,
+                                 env={**os.environ, 'GC_LOGS': logs}, timeout=60).stdout
+        self.assertIn(gave_up, out)
+        self.assertIn('gave up waiting for native code: 1 times; full collections: 0', out)
+        self.assertNotIn('GC(5)', out)
+        self.assertNotIn('gradle-gc-2.log', out)
 
     def test_app_passes_only_when_every_shard_did(self):
         """`app` is the required check: a failed or cancelled shard must fail it, whatever ran around it."""
@@ -483,6 +725,32 @@ class PrYmlSpeedUps(unittest.TestCase):
         for f in ('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py'):
             self.assertIn(f"'{f}'", loc_key, f)
 
+    def test_three_jobs_save_gradles_home_and_the_others_name_whose_they_read(self):
+        """A home takes 0.6 to 2 GB of the repository's 10. A merge once gave every job its own again, and GitHub then
+        refused every new cache (docs/ci.md, Caches)."""
+        on_main = "${{ github.event_name == 'pull_request' }}"
+        savers = {'app-tests-others': on_main, 'size-generic': on_main,
+                  'app-tests-vitro': "${{ matrix.shard != 'engine-vitro-0' || github.event_name == 'pull_request' }}"}
+        checked = set()
+        for name, job in self.jobs.items():
+            for step in re.split(r'^      - ', job, flags=re.M)[1:]:
+                if 'uses: gradle/actions/setup-gradle@' not in step:
+                    continue
+                checked.add(name)
+                read_only = re.findall(r'^          cache-read-only: (.*)$', step, re.M)
+                self.assertEqual(read_only, [savers.get(name, 'true')], name)
+                self.assertNotIn('cache-write-only', step, name)
+                reads = re.findall(r'^          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: (.*)$', step, re.M)
+                if name in savers:
+                    self.assertEqual(reads, [], name)
+                else:
+                    self.assertEqual(len(reads), 1, name)
+                    self.assertIn(reads[0], savers, name)
+            self.assertNotIn('cache: gradle', job, name)
+        # Every use of the action was read above.
+        self.assertEqual(checked, {name for name, job in self.jobs.items() if 'setup-gradle@' in job})
+        self.assertTrue(set(savers) < checked)
+
     def test_ffmpeg_comes_from_the_cached_apt_packages(self):
         self.assertNotIn('apt-get -qq install -y --no-install-recommends ffmpeg', self.yml)
         for job in ('scripts', 'perf-webrtc'):
@@ -506,13 +774,17 @@ class EmulatorsRunOnMainAndNightly(unittest.TestCase):
         nightly = re.findall(r"cron: '([^']+)'", (self.workflows / 'pr.yml').read_text())
         self.assertEqual(re.findall(r"cron: '([^']+)'", self.on), nightly)
 
+    launchers = ('android-emulator-runner', 'tools/vitro-parity/draw-ci.sh')
+
     def test_no_other_workflow_runs_an_emulator(self):
         for f in sorted(self.workflows.glob('*.yml')):
             if f.name not in ('core-emulators.yml', 'pr.yml'):
-                self.assertNotIn('android-emulator-runner', f.read_text(), f.name)
+                for launcher in self.launchers:
+                    self.assertNotIn(launcher, f.read_text(), f.name)
 
     def test_on_pull_requests_only_device_parity_runs_an_emulator(self):
-        users = [job for job, body in PrYmlFollowsTheTable.jobs.items() if 'android-emulator-runner' in body]
+        users = [job for job, body in PrYmlFollowsTheTable.jobs.items()
+                 if any(launcher in body for launcher in self.launchers)]
         self.assertEqual(users, ['vitro-parity'])
         self.assertIn('vitro_parity', changes.RULES)
 
@@ -538,6 +810,148 @@ class Cli(unittest.TestCase):
     def test_all_prints_every_key_true(self):
         out = subprocess.run(['python3', str(ROOT / 'tools/ci/changes.py'), '--all'], check=True, capture_output=True, text=True).stdout
         self.assertEqual(out.split(), [f'{k}=true' for k in changes.RULES])
+
+
+APT_INSTALL = ROOT / '.github/actions/apt-install'
+spec = importlib.util.spec_from_file_location('rerun_flakes', ROOT / 'tools/ci/rerun_flakes.py')
+rf = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rf)
+
+# Each fake writes its call to $LOG. FAKE_<command><n> says what the nth call does: "hang", an exit code, or nothing (it works).
+APT_FAKES = {
+    # Runs `timeout` for real; leaves the machine's own files alone.
+    'sudo': 'case "$1" in rm | chown) exit 0 ;; esac\nexec "$@"\n',
+    'apt-get': '''
+case " $* " in
+  *" update "*) what=update ;;
+  *" --download-only "*) what=download ;;
+  *" --no-download "*) what=install ;;
+  *) what=unexpected ;;
+esac
+echo "$what $*" >> "$LOG"
+n=$(grep -c "^$what " "$LOG")
+do="FAKE_$what$n"
+case "${!do:-}" in
+  hang) sleep 30 ;;
+  '') [ "$what" != download ] || touch "$HOME/.cache/apt-archives/ffmpeg_7_amd64.deb" ;;
+  *) exit "${!do}" ;;
+esac
+''',
+    'dpkg': 'echo "dpkg $*" >> "$LOG"\n',
+    'dpkg-deb': 'case "$3" in Package) echo ffmpeg ;; Version) echo 7 ;; esac\n',
+    'dpkg-query': 'printf 7\n',
+}
+
+
+class AptInstall(unittest.TestCase):
+    """.github/actions/apt-install/install.sh with a fake apt-get: its order, its time limits and what it says (#3673)."""
+
+    MIRRORS = ('http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\n'
+               'https://archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n')
+
+    def install(self, cached=False, mirrors=MIRRORS, **fakes):
+        """Runs install.sh. Returns (exit code, output, the commands that ran in order, how long it took)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / 'bin').mkdir()
+            for name, body in APT_FAKES.items():
+                (tmp / 'bin' / name).write_text('#!/usr/bin/env bash\n' + body)
+                (tmp / 'bin' / name).chmod(0o755)
+            archives = tmp / '.cache/apt-archives'
+            archives.mkdir(parents=True)
+            if cached:
+                (archives / 'ffmpeg_7_amd64.deb').touch()
+            log = tmp / 'log'
+            log.touch()
+            if mirrors is not None:
+                (tmp / 'mirrors').write_text(mirrors)
+            env = {**os.environ, 'PATH': f"{tmp / 'bin'}:{os.environ['PATH']}", 'HOME': str(tmp), 'LOG': str(log),
+                   'PACKAGES': 'ffmpeg ninja-build', 'APT_DOWNLOAD_LIMIT': '1', 'APT_UPDATE_LIMIT': '1',
+                   'APT_SECOND_DOWNLOAD_LIMIT': '1', 'APT_INSTALL_LIMIT': '1', 'APT_MIRRORS': str(tmp / 'mirrors'),
+                   **{f'FAKE_{k}': v for k, v in fakes.items()}}
+            start = time.monotonic()
+            done = subprocess.run(['bash', str(APT_INSTALL / 'install.sh')], env=env, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True, timeout=25)
+            self.calls = log.read_text().splitlines()
+            self.mirrors = (tmp / 'mirrors').read_text() if mirrors is not None else None
+            return done.returncode, done.stdout, [c.split()[0] for c in self.calls], time.monotonic() - start
+
+    def rerun_reason(self, output):
+        """What rerun_flakes.py says of the job, whose log shows `::error::` as `##[error]`."""
+        return rf.download_failure('##[group]Run bash install.sh\n##[endgroup]\n' + output.replace('::error::', '##[error]')
+                                   + '##[error]Process completed with exit code 1.\n')
+
+    def test_a_complete_cache_needs_no_network(self):
+        code, out, calls, _ = self.install(cached=True)
+        self.assertEqual((code, calls), (0, ['install']), out)
+        self.assertIn('ffmpeg_7_amd64.deb', self.calls[0])
+        self.assertIn('installed from the cached files; 1 .deb files restored, 1 kept', out)
+
+    def test_an_incomplete_cache_falls_back_to_a_download(self):
+        code, out, calls, _ = self.install(cached=True, install1='100')
+        self.assertEqual((code, calls), (0, ['install', 'download', 'install']), out)
+
+    def test_without_a_cache_it_downloads_then_installs_offline(self):
+        code, out, calls, _ = self.install()
+        self.assertEqual((code, calls), (0, ['download', 'install']), out)
+        self.assertTrue(self.calls[0].endswith(' --download-only ffmpeg ninja-build'), self.calls[0])
+        self.assertNotIn('updating them', out)
+
+    def test_a_hung_download_is_stopped_and_tried_once_more_with_new_lists(self):
+        code, out, calls, took = self.install(download1='hang')
+        self.assertEqual((code, calls), (0, ['download', 'update', 'download', 'install']), out)
+        self.assertIn('apt-install: downloading ffmpeg ninja-build timed out after 1 s', out)
+        self.assertIn('installed from updated package lists', out)
+        self.assertLess(took, 15)
+
+    def test_the_second_try_after_a_slow_one_asks_the_next_mirror(self):
+        code, out, _, _ = self.install(download1='hang')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.mirrors, self.MIRRORS.replace('priority:1', 'priority:4'))
+        self.assertIn('the first mirror was too slow', out)
+        # A mirror that answers, if only with an error, stays: apt leaves it by itself, and a version that's gone is gone on all.
+        code, out, _, _ = self.install(download1='100')
+        self.assertEqual((code, self.mirrors), (0, self.MIRRORS), out)
+        # No list of mirrors, or one with nothing to move on to: as before.
+        for mirrors in (None, 'http://archive.ubuntu.com/ubuntu/\n', 'http://archive.ubuntu.com/ubuntu/\tpriority:1\n'):
+            code, out, calls, _ = self.install(download1='hang', mirrors=mirrors)
+            self.assertEqual((code, calls, self.mirrors), (0, ['download', 'update', 'download', 'install'], mirrors), out)
+
+    def test_a_hung_update_still_leaves_the_second_download(self):
+        code, out, calls, _ = self.install(download1='100', update1='hang')
+        self.assertEqual((code, calls), (0, ['download', 'update', 'download', 'install']), out)
+
+    def test_a_mirror_that_hangs_every_time_fails_soon_as_a_download(self):
+        code, out, calls, took = self.install(download1='hang', update1='hang', download2='hang')
+        self.assertEqual((code, calls), (1, ['download', 'update', 'download']), out)
+        self.assertIn('::error::apt-install: the download timed out after 1 s', out)
+        self.assertLess(took, 20)
+        self.assertTrue(self.rerun_reason(out).startswith('apt: a download timed out: '))
+
+    def test_a_failed_install_fails_and_is_no_download(self):
+        code, out, _, _ = self.install(install1='100', install2='100')
+        self.assertEqual(code, 1, out)
+        self.assertIn('::error::apt-install: the install failed with exit code 100', out)
+        self.assertIsNone(self.rerun_reason(out))
+
+    def test_dpkg_finishes_a_stopped_install_before_the_next(self):
+        code, out, calls, _ = self.install(install1='hang')
+        self.assertEqual((code, calls), (0, ['download', 'install', 'dpkg', 'update', 'download', 'install']), out)
+
+    def test_each_command_says_it_starts_before_it_runs(self):
+        _, out, _, _ = self.install(download1='100')
+        self.assertEqual(re.findall(r'^apt-install: (.*) \(at most \d+ s\)$', out, re.M), [
+            'downloading ffmpeg ninja-build', 'updating the package lists', 'downloading ffmpeg ninja-build',
+            'installing ffmpeg ninja-build from updated package lists'])
+
+    def test_a_slow_mirror_holds_a_job_for_less_than_five_minutes(self):
+        script = (APT_INSTALL / 'install.sh').read_text()
+        limits = [int(re.search(rf'\$\{{APT_{name}_LIMIT:-(\d+)\}}', script).group(1))
+                  for name in ('DOWNLOAD', 'UPDATE', 'SECOND_DOWNLOAD')]
+        self.assertLess(sum(limits) + 10 * len(limits), 301)
+
+    def test_the_action_runs_this_script(self):
+        self.assertIn('run: bash "$GITHUB_ACTION_PATH/install.sh"\n', (APT_INSTALL / 'action.yml').read_text())
 
 
 if __name__ == '__main__':

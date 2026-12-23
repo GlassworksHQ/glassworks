@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { gradeSummary, type Grade, type Rubric, type Summary } from "../../../tools/perf/grade";
+import { gradeSummary, type Grade, type Rubric, type Summary, type UpdateRun } from "../../../tools/perf/grade";
 import rubricJson from "../../../tools/perf/page/rubric.json";
 import { enginePublished, type FrameDesign } from "@glassworks/frame-card";
 
@@ -31,7 +31,7 @@ export type Page = {
   blocking_ms?: number | null;
   camera?: { runs?: CameraRun[] };
   scroll?: { fps?: number | null; p95_ms?: number | null; runs?: FrameRun[] };
-  updates?: { latency_p95_ms?: number | null; runs?: { latency_p95_ms?: number | null; frames?: FrameRun | null }[] };
+  updates?: { latency_p95_ms?: number | null; runs?: UpdateRun[] };
   /** the more-info dialogs: each run's slowest one, from the tap to settled (rubric dialog_levels); null when one never settled */
   dialog?: { settled_ms?: number | null; runs?: { n?: number; failed?: number; settled_ms?: number | null }[] };
   /** how many runs measured each task; a lost run counts, as it failed every task */
@@ -146,7 +146,7 @@ export function vitroFor(f: Pick<FrameDesign, "id" | "engines">): Clarity | null
   return shown ? clarityFor(f.id, "vitro") : null;
 }
 
-/** Vitro's maturity on the frame, for its tag: "labs" behind Settings → Labs, else stable */
+/** The frame declares the maturity shown beside Vitro’s grade. */
 export const vitroMaturity = (f: Pick<FrameDesign, "engines">) => f.engines?.find((e) => e.id === "vitro")?.maturity ?? "stable";
 
 /* ---------- words ---------- */
@@ -233,6 +233,7 @@ export function msAt(v: number, limits: (number | undefined)[]): string {
 const edges = (r: { good_max: number; poor_above?: number; poor_at?: number }) => [r.good_max, r.poor_above, r.poor_at];
 /** The bars a live change's p95 and a camera's first frame are held to, per level (rubric.json) */
 const UPDATE_EDGES = rubric.grade.update_levels.map((l) => l.latency_p95_max_ms);
+const NUMBER_EDGES = rubric.grade.update_levels.map((l) => l.numbers_p95_max_ms);
 const FIRST_FRAME_EDGES = rubric.grade.camera_levels.map((l) => l.first_frame_max_ms);
 /** The restart, against its bands */
 export const restartText = (v: number) => msAt(v, edges(rubric.metrics.start_ms));
@@ -243,6 +244,22 @@ const median = (xs: number[]) => {
 };
 
 const medianOf = (xs: (number | null | undefined)[]) => median(xs.filter((v): v is number => v != null));
+
+/**
+ * A page's live changes, by the runs' unrounded p95s, as goal() and grade.ts judge them (summary.py rounds the aggregate):
+ * what switches and sensors' numbers apart when the runs time them so (rubric 3), else all of them together.
+ */
+function changesNow(page: Page): { what: string; ms: number; edges: number[]; bar: "latency_p95_max_ms" | "numbers_p95_max_ms" }[] {
+  const runs = page.updates?.runs ?? [];
+  const switches = medianOf(runs.map((r) => r.switches_p95_ms));
+  const numbers = medianOf(runs.map((r) => r.numbers_p95_ms));
+  const all = runs.length ? medianOf(runs.map((r) => r.latency_p95_ms)) : (page.updates?.latency_p95_ms ?? null);
+  const out: ReturnType<typeof changesNow> = [];
+  if (switches != null) out.push({ what: "switches", ms: switches, edges: UPDATE_EDGES, bar: "latency_p95_max_ms" });
+  if (numbers != null) out.push({ what: "sensors' numbers", ms: numbers, edges: NUMBER_EDGES, bar: "numbers_p95_max_ms" });
+  if (!out.length && all != null) out.push({ what: "changes", ms: all, edges: UPDATE_EDGES, bar: "latency_p95_max_ms" });
+  return out;
+}
 
 /**
  * The cameras' middle run, by first frame, a run that showed no frame or didn't finish counting as the
@@ -300,10 +317,9 @@ export function measured(page: Page | undefined, task: string): string | null {
     if (settled != null) return `settled in ${msAt(settled, rubric.grade.dialog_levels.map((l) => l.settled_max_ms))}`;
     return runs.some((r) => (r.failed ?? 0) > 0) ? "didn't settle" : null;
   }
-  // the runs' unrounded p95s, as goal() and grade.ts judge them; summary.py rounds the aggregate
-  const runs = page.updates?.runs ?? [];
-  const late = runs.length ? medianOf(runs.map((r) => r.latency_p95_ms)) : (page.updates?.latency_p95_ms ?? null);
-  return late == null ? null : msAt(late, UPDATE_EDGES);
+  const now = changesNow(page);
+  if (!now.length) return null;
+  return now.length === 1 ? msAt(now[0].ms, now[0].edges) : now.map((c) => `${c.what} in ${msAt(c.ms, c.edges)}`).join(", ");
 }
 
 /**
@@ -387,15 +403,21 @@ export function goal(task: string, need: string, page: Page | undefined): { want
   const lv = R.update_levels.find((l) => l.level === min);
   if (!lv) return null;
   const runs = page.updates?.runs ?? [];
-  const late = runs.length ? medianOf(runs.map((r) => r.latency_p95_ms)) : (page.updates?.latency_p95_ms ?? null);
-  const onScreen = `changes on screen within ${ms(lv.latency_p95_max_ms)}`;
-  if (late == null) return { want: onScreen, now: "not measured" };
-  if (late > lv.latency_p95_max_ms) return { want: onScreen, now: `95% within ${msAt(late, UPDATE_EDGES)}` };
+  const now = changesNow(page);
+  if (!now.length) return { want: `changes on screen within ${ms(lv.latency_p95_max_ms)}`, now: "not measured" };
+  const words = (cs: typeof now) => ({
+    want: cs.map((c) => `${c.what} on screen within ${ms(lv[c.bar])}`).join(", "),
+    now: cs.map((c) => `95% within ${msAt(c.ms, c.edges)}`).join(", "),
+  });
+  const late = now.filter((c) => c.ms > lv[c.bar]);
+  if (late.length) return words(late);
   if (lv.frames_band) {
     const s = steadyGoal(runs.map((r) => r.frames).filter((x): x is FrameRun => !!x));
     return { want: `changes drawn at ${s.want}`, now: s.now };
   }
-  return { want: `${onScreen}, in most runs`, now: `95% within ${msAt(late, UPDATE_EDGES)}` };
+  // the middle runs pass while the middle level doesn't
+  const all = words(now);
+  return { want: `${all.want}, in most runs`, now: all.now };
 }
 
 /** The letter one up from this one, for "For A+: …" */

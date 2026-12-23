@@ -1367,6 +1367,27 @@ def vitro_camera_line(tier, shown="web_rtc"):
 class VitroCameras(unittest.TestCase):
     """docs/perf.md, "Vitro": Vitro's camera line is read as the web harness's, and says which kind each camera played."""
 
+    def test_visible_playback_and_occlusion_on_both_camera_paths(self):
+        for tier in ("typical", "heavy"):
+            for path in ("web_rtc", "hls"):
+                with self.subTest(tier=tier, path=path):
+                    line = vitro_camera_line(tier)
+                    line["path"] = path
+                    for stream in line["streams"]:
+                        stream.update(transport=path, occluded=False)
+                    self.assertEqual(G.camera_level(R.camera_run(line, tier)), "good")
+                    # Even one grid child disappearing mid-window invalidates the group.
+                    stream = line["streams"][-1]
+                    stream.update(occluded=True, shown_pct=0, stall_total_ms=30000)
+                    run = R.camera_run(line, tier)
+                    self.assertIsNone(G.camera_level(run))
+                    self.assertIsNone(run["shown_pct"])
+                    self.assertIsNotNone(run["first_frame_ms"])
+                    self.assertIn("off screen", R.camera_cell({"camera_runs": [run]}, {}))
+                    self.assertTrue(S.camera_summary({"camera_runs": [run]})["runs"][0]["occluded"])
+                    stream["occluded"] = False
+                    self.assertEqual(G.camera_level(R.camera_run(line, tier)), G.BELOW)
+
     def test_cameras_that_played_are_graded_with_nothing_left_out(self):
         run = R.camera_run(vitro_camera_line("heavy"), "heavy")
         self.assertEqual(run["transports"], ["web_rtc"] * 4)
@@ -1636,15 +1657,19 @@ class Build(unittest.TestCase):
                                         "on large dashboards: scrolling averages 54.5 fps (p95 33 ms).")
 
     def test_the_measured_update_level_reaches_the_grade(self):
-        """Typical's changes take about 200 ms to show: over good's 150 ms, so its live updates are fluid, typical is
-        fluid and the letter drops from B to C."""
-        for k in (1, 2, 3):
-            run = refstart(k, 100)
-            run["tiers"]["typical"]["step"] = updates_step(NAV["typical"], present_after=200.0)
-            self.write(f"refstart-{k}.json", run)
-        g = R.build(self.dir)["grade"]
+        """Typical's sensor numbers take about 350 ms to show: over good's 300 ms for a number (rubric 3), so its live
+        updates are fluid, typical is fluid and the letter drops from B to C. At 200 ms, over what a switch may take, they
+        are good."""
+        def graded(present_after):
+            for k in (1, 2, 3):
+                run = refstart(k, 100)
+                run["tiers"]["typical"]["step"] = updates_step(NAV["typical"], present_after=present_after)
+                self.write(f"refstart-{k}.json", run)
+            return R.build(self.dir)["grade"]
+        g = graded(350.0)
         self.assertEqual((g["bands"]["typical"]["updates"], g["levels"]["typical"], g["grade"]), ("fluid", "fluid", "C"))
-        self.assertIn("a change takes 200 ms to show (p95)", g["headline"])
+        self.assertIn("a sensor's number takes 350 ms to show (p95)", g["headline"])
+        self.assertIn(graded(200.0)["bands"]["typical"]["updates"], ("good", "premium"))
 
     def test_each_page_is_reported_at_each_place_in_the_order(self):
         for k in (1, 2, 3):
@@ -1985,9 +2010,24 @@ class Build(unittest.TestCase):
         spec.loader.exec_module(mod)
         return mod
 
+    def test_only_deferred_camera_windows_are_named_in_both_reports(self):
+        key = "narrow_camera_windows"
+        self.assertNotIn(key, self.rep["graded"]["reference"])
+        self.assertNotIn("Narrow-layout camera window", R.markdown(self.rep))
+        with open(os.path.join(self.dir, "refstart-2.json")) as f:
+            run = json.load(f)
+        for entry in [run["tiers"]["heavy"], run["fallback"]["typical-hls"]]:
+            for stream in entry["camera"]["streams"]:
+                stream["separate"] = True
+        self.write("refstart-2.json", run)
+        rep = R.build(self.dir)
+        self.assertEqual(rep["graded"]["reference"][key], [[2, "heavy"], [2, "typical-hls"]])
+        self.assertIn("Narrow-layout camera window (run 2 heavy, run 2 typical-hls)", R.markdown(rep))
+        self.assertEqual(rep["grade"], self.rep["grade"])
+
     def test_this_clarity_is_this_clarity(self):
         self.assertEqual((self.rep["clarity"], self.rep["protocol_version"]), (G.CLARITY, G.PROTOCOL_VERSION))
-        self.assertEqual((G.CLARITY, G.PROTOCOL_VERSION, G.RUBRIC_VERSION), (1, 1, 2))   # Clarity v1, Glassworks 1.0.0; rubric 2: no_touch
+        self.assertEqual((G.CLARITY, G.PROTOCOL_VERSION, G.RUBRIC_VERSION), (1, 1, 3))   # Clarity v1, Glassworks 1.0.0; rubric 2: no_touch
 
     def test_js_band_is_reported_but_not_graded(self):
         self.assertEqual(self.rep["detail"]["synthetic"]["js_burst_ms"]["median"], 10.0)
@@ -2223,6 +2263,30 @@ class SentToScreen(unittest.TestCase):
         lat, _ = R.change_to_screen(self.step([shown, [3750.0, None, 0, 0, None]]), self.page)
         self.assertEqual((lat["n"], lat["p95_ms"], lat["unshown_floor_ms"]), (2, 250.1, 250.1))
         self.assertEqual(G.update_level({"latency_n": 2, "latency_p95_ms": lat["p95_ms"], "frames": None}), G.BELOW)
+
+    def test_numbers_and_switches_are_timed_apart(self):
+        """Rubric 3: [due, ran, d, kind, tick], kind 0 a sensor's number, 2 something that switched."""
+        lat, _ = R.change_to_screen(self.step([[100.0, 110.0, 0, 0, 360.0], [500.0, 510.0, 180, 2, 520.0], [900.0, 910.0, 0, 0, 920.0]]), self.page)
+        self.assertEqual((lat["n"], lat["numbers"]["n"], lat["switches"]["n"]), (3, 2, 1))
+        self.assertGreater(lat["numbers"]["p95_ms"], 260)
+        self.assertLess(lat["switches"]["p95_ms"], 60)
+        # A window without a switch has no time for one; a page that doesn't say which is which, none for either.
+        lat, _ = R.change_to_screen(self.step([[100.0, 110.0, 0, 0, 120.0]]), self.page)
+        self.assertNotIn("switches", lat)
+        lat, _ = R.change_to_screen(self.step([[100.0, 110.0, 0]]), self.page)
+        self.assertEqual((lat["n"], "numbers" in lat, "switches" in lat), (1, False, False))
+
+    def test_a_number_no_frame_showed_is_late_only_past_its_own_bar(self):
+        """It may still be waiting for others 250 ms before the window's end (Vitro's StateDraws): counted as late from fluid's
+        400 ms for a number on, and then at least 400.1, so it never passes."""
+        self.assertEqual(R.NUMBERS_NO_FRAME_MS, 400)
+        shown = [100.0, 110.0, 0, 0, 120.0]
+        for due, want in ((3700.0, (1, None)), (3600.0, (2, 400.1)), (3500.0, (2, 500.0))):
+            lat, _ = R.change_to_screen(self.step([shown, [due, None, 0, 0, None]]), self.page)
+            self.assertEqual((lat["numbers"]["n"], lat["numbers"]["p95_ms"] if want[1] else None), want, due)
+        # What switches keeps its 250 ms.
+        lat, _ = R.change_to_screen(self.step([shown, [3700.0, None, 180, 2, None]]), self.page)
+        self.assertEqual(lat["switches"], {"n": 1, "p95_ms": 300.0})
         lat, _ = R.change_to_screen(self.step([shown, [3740.0, None, 0, 0, None]]), self.page)
         self.assertEqual((lat["n"], lat["p95_ms"]), (2, 260.0))
         # A change a frame showed at exactly 250 ms still passes fluid.

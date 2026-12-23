@@ -2,8 +2,9 @@
  "case": "m-tile-weather-sunny",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8e1563b68dc98581ab837f5574657beb22a8abbaa98553beca52c8ed6745d44e",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "50755e03e5724528a6f8bf87e34f922946c6fb0eb77688bf768f23f98657c048",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -163,5 +164,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

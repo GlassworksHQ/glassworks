@@ -38,6 +38,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.TimeUnit
@@ -198,7 +199,10 @@ class OnDrawLoopTest {
         ReflectionHelpers.callInstanceMethod<Any>(v.viewTreeObserver, "dispatchOnScrollChanged")
     }
 
+    // Whether a line scrolls is by its glyphs' own widths, which only the native fonts have (from Android 8).
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [29, 34])
     fun theMarqueeStopsScrolledOutOfSightAndRunsAgainBackInView() {
         val (scroll, _, line) = scrollingName()
         assertTrue("on screen, the marquee runs", asksForFrames(line))
@@ -213,7 +217,10 @@ class OnDrawLoopTest {
         assertTrue("and runs", asksForFrames(line))
     }
 
+    // Whether a line scrolls is by its glyphs' own widths, which only the native fonts have (from Android 8).
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [29, 34])
     fun theMarqueeStopsWhileHiddenAndRunsAgainShown() {
         val (_, card, line) = scrollingName()
         assertTrue(asksForFrames(line))

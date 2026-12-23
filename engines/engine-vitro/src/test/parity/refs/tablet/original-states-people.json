@@ -3,7 +3,8 @@
  "frame": "tablet",
  "source": "fakeha",
  "pngSha256": "7fcb019531c1b26c39be81f28b70b63e66ac0a8077d4be083fc517ac8c522ef0",
- "haVersion": "2026.12.0b2",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -240,5 +241,24 @@
    "component.water_heater.title": "Water heater",
    "component.weather.title": "Weather"
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

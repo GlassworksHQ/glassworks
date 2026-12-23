@@ -1,0 +1,20 @@
+{
+ "title": "card:shortcut: color = null (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "color",
+   "arm": "null"
+  }
+ ],
+ "card": {
+  "type": "shortcut",
+  "color": null
+ },
+ "fixture": {
+  "states": {}
+ }
+}

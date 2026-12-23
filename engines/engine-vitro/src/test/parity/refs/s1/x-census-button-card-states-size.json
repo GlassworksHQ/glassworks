@@ -2,8 +2,9 @@
  "case": "x-census-button-card-states-size",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "332cdd2f8162948b429748f81c60c505d377b5ac4627a7fc859cc85a26087b8d",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "094e3c692c5402b84d1c5af7c7334e68411961777a4b042ca082c8eb2ad304b1",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -16,7 +17,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 103
+  "height": 106
  },
  "docSize": {
   "width": 960,
@@ -27,7 +28,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 87,
+   "h": 89.06,
    "type": "button-card"
   }
  ],
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Side gate",
-   "x": 215.25,
-   "y": 46,
-   "w": 69.5,
+   "x": 214.5,
+   "y": 47.06,
+   "w": 71,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -103,10 +104,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

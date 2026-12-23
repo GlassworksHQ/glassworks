@@ -2,8 +2,9 @@
  "case": "s-heading-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "cd41ca6543512507eb08e0653fbe01fccb6bc31645b9b24e435e82748e9f3034",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "04903ddb3210b9378f46cd310fbbf04314665a7eaef6b1b872c20011b7e3aa7f",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -25,6 +25,9 @@ inline `data:` module), mixed-island (native cards next to a custom card served 
 advanced (a floorplan, the inline tile features, a humidifier, a calendar, a logbook and a HACS-style
 wrapper card that builds its inner cards with `loadCardHelpers`).
 
+--avd-relay PORT (under WSL) also starts tools/vitro/tcp_relay.py on the Windows side, so an Android emulator that
+Windows started (T3's device tools) reaches the fake at port PORT of Android's host alias; it stops with the fake.
+
 Options: --hls serves the cameras' H.264 as HLS too (needs ffmpeg with libx264, tools/perf/camera.py);
 --local-dir DIR serves DIR at /local/ as well (put a HACS bundle there); --resource URL adds a
 Lovelace resource (repeatable, `.css` is a stylesheet, anything else a module).
@@ -42,8 +45,12 @@ import math
 import mimetypes
 import os
 import re
+import secrets
+import shutil
+import signal
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -64,7 +71,8 @@ LOCAL_FILES = {}              # "vitro-demo/energy-ring-card.js" -> (content typ
 START = 1_794_500_000.0       # the home's fixed epoch for every first last_changed (2026-11-13)
 USER = {"id": "vitro", "name": "Vitro Showcase", "is_owner": False, "is_admin": False,
         "credentials": [{"auth_provider_type": "homeassistant", "auth_provider_id": None}], "mfa_modules": []}
-MANIFEST = {"name": "Vitro Parity", "short_name": "Vitro", "start_url": f"/{DASHBOARD}/sections",
+# HA's own name: the app takes a server as HA only if its manifest's name says "Home Assistant" (#2901).
+MANIFEST = {"name": "Home Assistant", "short_name": "Vitro", "start_url": f"/{DASHBOARD}/sections",
             "display": "standalone", "theme_color": "#03a9f4", "background_color": "#FFFFFF", "icons": []}
 
 
@@ -134,14 +142,14 @@ window.customCards.push({ type: "vitro-energy-ring-card", name: "Vitro energy ri
 """
 
 PANEL_CARD_JS = r"""// vitro-panel-card: a made-up full-screen custom card for the parity showcase: room cards from
-// hass.states, a toggle through hass.callService, a checklist through hass.callWS.
+// hass.states, a toggle through hass.callService, a live checklist through todo/item/subscribe.
 class VitroPanelCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
     this._config = null;
     this._hass = null;
-    this._todoKey = null;
+    this._todo = null;
     this._items = [];
   }
   setConfig(config) {
@@ -171,11 +179,15 @@ class VitroPanelCard extends HTMLElement {
       <div class="todo"><h2>Checklist</h2><ul></ul></div>`;
     this.shadowRoot.querySelector("h1").textContent = config.title || "Studio control";
     this._renderRooms();
+    this._syncTodo();
+    this._renderTodo();
   }
+  connectedCallback() { this._syncTodo(); }
+  disconnectedCallback() { this._stopTodo(); }
   set hass(hass) {
     this._hass = hass;
     this._renderRooms();
-    this._loadTodo();
+    this._syncTodo();
   }
   getCardSize() { return 10; }
   _renderRooms() {
@@ -207,19 +219,37 @@ class VitroPanelCard extends HTMLElement {
       box.appendChild(el);
     }
   }
-  async _loadTodo() {
-    const id = this._config && this._config.todo_entity;
-    const st = id && this._hass && this._hass.states[id];
-    if (!st) return;
-    const key = st.state + ":" + st.last_updated;      // refetch when the list changed
-    if (key === this._todoKey) return;
-    this._todoKey = key;
+  _stopTodo() {
+    const old = this._todo;
+    if (!old) return;
+    this._todo = null;
+    this._items = [];
+    this._renderTodo();
+    old.stop?.();
+  }
+  async _syncTodo() {
+    const id = this._config?.todo_entity;
+    const connection = this._hass?.connection;
+    if (this._todo && this._todo.id === id && this._todo.connection === connection) return;
+    this._stopTodo();
+    if (!this.isConnected || !id || !connection) return;
+
+    // A rename changes neither the open count nor last_updated. Listen to the list itself.
+    const sub = { id, connection };
+    this._todo = sub;
     try {
-      const res = await this._hass.callWS({ type: "todo/item/list", entity_id: id });
-      this._items = res.items || [];
-    } catch (e) {
-      this._items = [];
+      const stop = await connection.subscribeMessage(({ items }) => {
+        if (this._todo !== sub) return;
+        this._items = items;
+        this._renderTodo();
+      }, { type: "todo/item/subscribe", entity_id: id });
+      if (this._todo === sub) sub.stop = stop;
+      else stop(); // Detached or switched lists while subscribeMessage was pending.
+    } catch {
+      if (this._todo === sub) this._stopTodo();
     }
+  }
+  _renderTodo() {
     const ul = this.shadowRoot.querySelector(".todo ul");
     ul.textContent = "";
     for (const item of this._items) {
@@ -798,7 +828,12 @@ def panels():
                      "url_path": "lovelace", "require_admin": False, "config_panel_domain": None},
         DASHBOARD: {"component_name": "lovelace", "icon": "mdi:view-dashboard", "title": DASHBOARD_TITLE,
                     "config": {"mode": "storage"}, "url_path": DASHBOARD, "require_admin": False,
-                    "show_in_sidebar": True, "config_panel_domain": None}}
+                    "show_in_sidebar": True, "config_panel_domain": None},
+        # HA's profile panel, as HA core registers it for every user: no title keeps it out of the sidebar's list. Its
+        # "This browser" page (/profile/browser) holds "Always hide the sidebar", the frontend's only way to move
+        # dockedSidebar off always_hidden, so a device run can reach the rail and the dock (#2866).
+        "profile": {"component_name": "profile", "icon": None, "title": None, "config": None, "url_path": "profile",
+                    "require_admin": False, "config_panel_domain": None}}
 
 
 def dashboards_list():
@@ -987,16 +1022,33 @@ def forecast(now=None):
     return {"type": "daily", "forecast": out}
 
 
-def calendar_events(now=None):
-    """GET /api/calendars/<entity>: four made-up events, each one in the future of `now` (the next quarter hour is the base)."""
+def calendar_bound(value):
+    # The showcase uses UTC. parse_qs decodes a literal plus in a timezone offset as a space.
+    local, _, offset = value.rpartition(" ")
+    if ":" in local and re.fullmatch(r"[0-9]{2}:[0-9]{2}", offset):
+        value = f"{local}+{offset}"
+    date = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if date.tzinfo is None:
+        date = date.replace(tzinfo=datetime.timezone.utc)
+    return date.timestamp()
+
+
+def calendar_events(now=None, start=-math.inf, end=math.inf):
+    """Return events overlapping [start, end). The schedule starts from the next quarter hour after now."""
     now = time.time() if now is None else now
     base = now - now % 900 + 900
     plan = [(1, 1.0, "Design review", "Walk through the synthetic floorplan mockups."),
             (5, 0.5, "Lighting calibration", "Check every lamp against the test pattern."),
             (26, 1.5, "Studio planning", "Plan next week's made-up builds."),
             (50, 1.0, "Prototype demo", "Show the fixture ensemble to the test audience.")]
-    return [{"start": {"dateTime": _iso(base + h * 3600)}, "end": {"dateTime": _iso(base + (h + length) * 3600)},
-             "summary": summary, "description": text} for h, length, summary, text in plan]
+    events = []
+    for h, length, summary, text in plan:
+        event_start = base + h * 3600
+        event_end = event_start + length * 3600
+        if start < end and event_start < end and event_end > start:
+            events.append({"start": {"dateTime": _iso(event_start)}, "end": {"dateTime": _iso(event_end)},
+                           "summary": summary, "description": text})
+    return events
 
 
 # (minutes ago, entity, state, what happened): the last state of each entity matches the home's own start state
@@ -1086,7 +1138,7 @@ _DATE_FIELDS = {"year", "month", "day", "hour", "minute", "second", "microsecond
 class _Eval:
     """Recursive-descent evaluator for one expression (values come out directly, no tree)."""
 
-    def __init__(self, text, hub):
+    def __init__(self, text, hub, variables=None):
         self.hub, self.toks, self.i = hub, [], 0
         self.dry = 0        # > 0 while parsing an operand `and`/`or` doesn't need: consumed, not evaluated
         pos = 0
@@ -1098,7 +1150,10 @@ class _Eval:
             kind = m.lastgroup
             self.toks.append((kind, m.group(kind)))
             pos = m.end()
-        self.env = {"states": _States(hub), "true": True, "false": False, "none": None, "True": True, "False": False, "None": None}
+        # The frontend's variables (render_template's `variables`, as HA core takes them) are names like `states`, and
+        # shadow it as a Jinja context does; the literals stay literals. render_template detaches them, once per render.
+        self.env = {"states": _States(hub), **(variables or {}),
+                    "true": True, "false": False, "none": None, "True": True, "False": False, "None": None}
         self.funcs = {
             # A detached copy: a template must not be able to change the home through a list or dict it reads.
             "state_attr": lambda e, a: copy.deepcopy((hub.states.get(e) or {"attributes": {}})["attributes"].get(a)),
@@ -1352,8 +1407,11 @@ def _show(v):
     return "None" if v is None else str(v)
 
 
-def render_template(hub, template):
+def render_template(hub, template, variables=None):
     """The template's text and the entities it read. Raises TemplateError."""
+    # One detached copy of the frontend's variables for the whole render, like state_attr's: a template never reaches
+    # the caller's own lists or dicts.
+    variables = copy.deepcopy(variables or {})
     tree = _parse_template(_trim_markers(template))
     seen = set()
 
@@ -1364,10 +1422,10 @@ def render_template(hub, template):
             if n[0] == "text":
                 part = n[1]
             elif n[0] == "expr":
-                part = _show(_Eval(n[1], hub).run())
+                part = _show(_Eval(n[1], hub, variables).run())
             else:
                 for cond, body in n[1]:
-                    if _Eval(cond, hub).run():
+                    if _Eval(cond, hub, variables).run():
                         part = run(body)
                         break
                 else:
@@ -1910,7 +1968,7 @@ class Conn:
         out = {}
         for mid, sub in list(self.template_subs.items()):
             try:
-                out[("t", mid)] = render_template(self.hub, sub[0])
+                out[("t", mid)] = render_template(self.hub, sub[0], sub[2])
             except Exception as e:     # reported by push_template, never to the service caller
                 out[("t", mid)] = e
         for mid, sub in list(self.cond_subs.items()):
@@ -1949,7 +2007,7 @@ class Conn:
     def push_template(self, mid, sub, first=False, at=None):
         try:
             if at is None or at is _LIVE:
-                text, seen = render_template(self.hub, sub[0])
+                text, seen = render_template(self.hub, sub[0], sub[2])
             elif isinstance(at, Exception):
                 raise at
             else:
@@ -2096,7 +2154,9 @@ def _history_period(c, m):
 
 
 def _render_template(c, m):
-    sub = [m["template"], None]
+    # [template, last text, the frontend's variables]: HA's home strategy greets the user with {{ user }} (#2897).
+    variables = m.get("variables")
+    sub = [m["template"], None, variables if isinstance(variables, dict) else {}]
     c.result(m["id"])
     c.template_subs[m["id"]] = sub
     c.push_template(m["id"], sub, first=True)
@@ -2128,8 +2188,15 @@ def _todo_subscribe(c, m):
     if eid not in c.hub.todos:
         return c.error(m["id"], "not_found", "Entity not found")
     c.result(m["id"])
-    c.todo_subs[m["id"]] = eid
-    c.event(m["id"], {"items": c.hub.todos[eid]})
+    # Join the same publication order as call_service. Copy under the home lock, then send without it.
+    with c.hub.lock:
+        items = copy.deepcopy(c.hub.todos[eid])
+        c.hub.publish_lock.acquire()
+    try:
+        c.event(m["id"], {"items": items})
+        c.todo_subs[m["id"]] = eid
+    finally:
+        c.hub.publish_lock.release()
 
 
 def _forecast(c, m):
@@ -2180,6 +2247,8 @@ HANDLERS = {
     "frontend/get_user_data": _const({"value": None}), "frontend/set_user_data": _const(None),
     "frontend/subscribe_user_data": lambda c, m: (c.result(m["id"]), c.event(m["id"], {"value": None})),
     "frontend/subscribe_system_data": lambda c, m: (c.result(m["id"]), c.event(m["id"], {"value": None})),
+    # HA's Overview reads its home and security settings with it (#2897); nothing stored, as for the user's data.
+    "frontend/get_system_data": _const({"value": None}),
     "config/entity_registry/list_for_display": lambda c, m: c.result(m["id"], {
         "entity_categories": {"0": "config", "1": "diagnostic"},
         "entities": [{"ei": e, "pl": v["platform"], "ai": v["area_id"]} for e, v in entity_registry().items()]}),
@@ -2381,6 +2450,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/manifest.json":
             return self.send_bytes(200, json.dumps(MANIFEST).encode(), "application/manifest+json")
+        if path == getattr(self.server, "relay_check", None):
+            # --avd-relay's check (#2867): the relay starts only once this fake echoes it back.
+            return self.send_bytes(200, path.encode(), "text/plain")
         if path == "/api/" or path == "/api":
             return self.send_json({"message": "API running."})
         if path == "/api/config":
@@ -2410,7 +2482,13 @@ class Handler(BaseHTTPRequestHandler):
             eid = path[len("/api/calendars/"):]
             if domain_of(eid) != "calendar" or eid not in self.hub.states:
                 return self.send_json({"message": "Entity not found."}, 404)
-            return self.send_json(calendar_events())
+            try:
+                start, end = (calendar_bound(q[key][0]) for key in ("start", "end"))
+            except (KeyError, ValueError, OverflowError):
+                return self.send_json({"message": "Invalid datetime"}, 400)
+            if start > end:
+                return self.send_json({"message": "Invalid interval"}, 400)
+            return self.send_json(calendar_events(self.server.calendar_clock(), start, end))
         if path.startswith("/api/camera_proxy_stream/"):
             return self.camera_stream(path[len("/api/camera_proxy_stream/"):])
         if path.startswith("/api/camera_proxy/"):
@@ -2558,11 +2636,102 @@ def serve(port=8091, hls=False, local_dir=None, extra_resources=(), log_path=Non
     """The server, bound to 127.0.0.1 (port 0: any free port; read it from `srv.server_address`). `srv.hub` is the home."""
     front = os.path.realpath(hafrontend.root())
     srv = Server(("127.0.0.1", port), Handler)
+    srv.calendar_clock = time.time
     srv.front = front
     srv.index = render_index(front, None)
     srv.local_dir = local_dir
     srv.hub = Hub(hls, extra_resources, open(log_path, "a") if log_path else None)
     return srv
+
+
+def on_wsl():
+    return os.path.exists("/proc/sys/fs/binfmt_misc/WSLInterop")
+
+
+def start_avd_relay(listen_port, upstream_port, runner=subprocess.Popen, wsl=on_wsl, python=None, ready_seconds=15,
+                    check_path=None):
+    """tcp_relay.py on Windows' loopback, in front of this fake in WSL (#2867). Returns the function that stops it.
+
+    An emulator Windows started reaches Windows' loopback by Android's host alias, but not WSL's: wslrelay forwards Windows'
+    127.0.0.1 to WSL, and drops a connection whose client half-closes it, which the relay never passes on."""
+    if listen_port == upstream_port:
+        raise SystemExit(f"--avd-relay {listen_port} is the fake's own port: give the relay another one")
+    if not wsl():
+        raise SystemExit("--avd-relay is for WSL: elsewhere an emulator reaches the fake by its host alias directly")
+    py = python or os.environ.get("GW_WINDOWS_PYTHON") or shutil.which("python.exe") or shutil.which("py.exe")
+    if not py:
+        raise SystemExit("--avd-relay: no Windows python.exe on the PATH (set GW_WINDOWS_PYTHON)")
+    with open(os.path.join(HERE, "tcp_relay.py"), encoding="utf-8") as f:
+        source = f.read()
+    # The source goes in as -c, since Windows' Python can't open WSL's files by their Linux path, and it starts in
+    # /mnt/c, since a Windows program started from a Linux directory fails. Its stdin is a pipe it watches: when the
+    # fake closes it, or dies, the relay stops. Its stdout says when it listens.
+    # With [check_path], the relay first asks Windows' 127.0.0.1:upstream_port for it: only this fake answers it, so
+    # the relay never stands in front of some other server on that port.
+    check = ["--check-path", check_path] if check_path else []
+    proc = runner([py, "-I", "-c", source, "--listen", f"127.0.0.1:{listen_port}", "--to", f"127.0.0.1:{upstream_port}",
+                   "--exit-on-stdin-eof", *check], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, cwd="/mnt/c")
+
+    def stop():
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+    # The relay prints one line once it listens. Without it, it isn't there: an interpreter that exits at once, or a
+    # port Windows already uses (the bind fails and the relay exits), ends it before that line.
+    line = []
+    reader = threading.Thread(target=lambda: line.append(proc.stdout.readline()), daemon=True)
+    reader.start()
+    reader.join(ready_seconds)
+    if not (line and line[0].startswith("tcp_relay: ")):
+        try:
+            code = proc.wait(timeout=2)     # stdout's end can come before the exit is reaped
+        except subprocess.TimeoutExpired:
+            code = None
+        stop()
+        raise SystemExit(f"--avd-relay: no relay on Windows' 127.0.0.1:{listen_port}: "
+                         + (f"it exited with {code} (is the port free, does this fake answer on Windows' "
+                            f"127.0.0.1:{upstream_port}, and is python.exe a real Python?)" if code is not None
+                            else f"it didn't listen within {ready_seconds:g} s"))
+    return stop
+
+
+def serve_until_stopped(srv, start=lambda: (lambda: None)):
+    """Serves until Ctrl-C or SIGTERM. [start] (the relay's) runs once the fake is serving, since the relay checks it
+    answers before it listens, and returns the stop that runs however serving ends. A signal while [start] runs waits
+    for it to return its stop, so a relay that has started is always stopped."""
+    starting, pending = [True], []
+
+    def interrupt(signum, frame):
+        if starting[0]:
+            pending.append(signum)
+            return
+        raise KeyboardInterrupt
+    before = {sig: signal.signal(sig, interrupt) for sig in (signal.SIGINT, signal.SIGTERM)}
+    serving = threading.Thread(target=srv.serve_forever, name="showcase_ha", daemon=True)
+    stop = lambda: None  # noqa: E731
+    try:
+        serving.start()
+        stop = start()
+        starting[0] = False
+        if pending:
+            raise KeyboardInterrupt
+        while serving.is_alive():
+            serving.join(0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        for sig, handler in before.items():
+            signal.signal(sig, handler)
+        if serving.ident:               # shutdown() waits for serve_forever: only once that thread has started
+            srv.shutdown()
+        stop()
 
 
 def main():
@@ -2572,16 +2741,23 @@ def main():
     ap.add_argument("--local-dir", help="serve this folder at /local/ too (a HACS bundle, say)")
     ap.add_argument("--resource", action="append", default=[], help="add a Lovelace resource URL (repeatable)")
     ap.add_argument("--log", help="append every websocket command to this file (JSON lines)")
+    ap.add_argument("--avd-relay", type=int, metavar="PORT",
+                    help="under WSL, relay Windows' 127.0.0.1:PORT here, for an emulator Windows started (its host alias, PORT)")
     a = ap.parse_args()
     srv = serve(a.port, a.hls, a.local_dir, a.resource, a.log)
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     print(f"Vitro showcase Home Assistant {HA_VERSION}, frontend {hafrontend.VERSION}, on {base}", flush=True)
     for view in VIEWS:
         print(f"  {base}/{DASHBOARD}/{view}", flush=True)
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
+
+    def relay():
+        if not a.avd_relay:
+            return lambda: None
+        srv.relay_check = f"/__glassworks_relay/{secrets.token_hex(16)}"
+        stop = start_avd_relay(a.avd_relay, srv.server_address[1], check_path=srv.relay_check)
+        print(f"  a Windows emulator: Android's host alias, port {a.avd_relay} (tools/vitro/tcp_relay.py)", flush=True)
+        return stop
+    serve_until_stopped(srv, relay)
 
 
 if __name__ == "__main__":

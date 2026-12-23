@@ -2,8 +2,9 @@
  "case": "m-mushroom-climate-climate-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "5318e315fd71203ead8c14b6267fdc6c5a5406cab8db3c0ff7cbeb53e60dd730",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "e621fb5edb62d8ba840c8072ab475747de6ee75e662ca1bd4af9cf765a44d668",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -234,5 +235,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

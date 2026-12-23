@@ -1,9 +1,13 @@
 package dev.glassworks.shellyxl.relay
 
 import android.content.SharedPreferences
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("relay")
 
 /**
- * How a bezel button behaves locally on short press. Home Assistant always receives `press` and `long_press`
+ * How a bezel button behaves locally on short press. [label] is the `Button N mode` select's option in Home Assistant,
+ * so it stays English; [shown] and [shownSummary] are the panel's words for it. Home Assistant always receives `press` and `long_press`
  * events on `button_N` and always sees `button_N_led` regardless of mode, so changing modes never churns entities.
  */
 enum class ButtonMode(val id: String, val label: String, val summary: String) {
@@ -16,8 +20,23 @@ enum class ButtonMode(val id: String, val label: String, val summary: String) {
     /** Local relay control: short press toggles the relay locally and its LED mirrors the relay state. */
     RELAY("relay", "Relay", "Short press toggles the relay · LED follows relay");
 
+    /** [label] in the panel's language. */
+    val shown: String get() = when (this) {
+        BUTTON -> T("relay.mode.button")
+        SWITCH -> T("relay.mode.switch")
+        RELAY -> T("relay.mode.relay")
+    }
+
+    /** [summary] in the panel's language. */
+    val shownSummary: String get() = when (this) {
+        BUTTON -> T("relay.mode.button.summary")
+        SWITCH -> T("relay.mode.switch.summary")
+        RELAY -> T("relay.mode.relay.summary")
+    }
+
     companion object {
-        val OPTIONS: List<Pair<String, String>> = entries.map { it.id to it.label }
+        /** The panel's picker: each mode's id and its name in the panel's language. */
+        val OPTIONS: List<Pair<String, String>> get() = entries.map { it.id to it.shown }
         val LABELS: List<String> = entries.map { it.label }
 
         fun fromId(id: String?): ButtonMode = entries.firstOrNull { it.id == id } ?: BUTTON
