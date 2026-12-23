@@ -66,6 +66,8 @@ data class CardScope(
     val popUpHashes: Set<String> = emptySet(),
     /** Whether Home Assistant's sidebar is open beside the view now: layout-card's default column count depends on it. */
     val sidebarOpen: () -> Boolean = { false },
+    /** Home Assistant's `dockedSidebar`: `docked`, `auto` (the rail) or `always_hidden`. layout-card shows cards by it. */
+    val sidebarDock: () -> String = { "docked" },
     /**
      * The cards of an open Bubble Card pop-up (its format since 3.2.0) inherit `line-height: normal`, where HA's pages set
      * 1.6. It shows in cards whose text sets none itself: Markdown and glance.

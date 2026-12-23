@@ -603,12 +603,25 @@ class LayoutCardExactHeightTest {
             """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr 1fr"},"cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-area":"1 / 1 / 2 / 2"}},{"type":"tile","entity":"light.b","view_layout":{"grid-area":"1 / 1 / 2 / 2"}}]}""",
             """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr"},"cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-row-start":"1"}}]}""",
             """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr"},"cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-row-end":"2"}}]}""",
-            """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr"},"cards":[{"type":"tile","entity":"light.a","view_layout":{"show":"never"}}]}""",
-            """{"type":"custom:layout-card","layout_type":"custom:masonry-layout","layout":{"width":200},"cards":[{"type":"tile","entity":"light.a","view_layout":{"show":"never"}}]}""",
         )
         for (json in cases) {
             val v = measureLayoutCard(json, build = builder)
             assertTrue("expected NaN for $json, got ${v.exactHeightPx}", v.exactHeightPx.isNaN())
+        }
+    }
+
+    /** `view_layout.show: never` leaves the card out (#3727): the rest is as tall as without it. */
+    @Test
+    fun aCardThatIsNeverShownTakesNoHeight() {
+        val builder = stubBuilder(mapOf("light.a" to (38 to 38.4f), "light.b" to (38 to 38.4f)))
+        val shown = """{"type":"tile","entity":"light.a"}"""
+        val never = """{"type":"tile","entity":"light.b","view_layout":{"show":"never"}}"""
+        for (layout in listOf(""""layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr"}""", """"layout_type":"custom:masonry-layout","layout":{"width":200}""")) {
+            fun height(cards: String) = measureLayoutCard("""{"type":"custom:layout-card",$layout,"cards":[$cards]}""", build = builder).exactHeightPx
+            // Its padding alone: 4 px above and below, at 1.5x.
+            assertEquals(layout, 12f, height(never), 0.01f)
+            assertEquals(layout, height(shown), height("$shown,$never"), 0.01f)
+            assertTrue(layout, !height(shown).isNaN())
         }
     }
 

@@ -381,7 +381,7 @@ class VitroView(
     internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
         val s = session ?: return null
         val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration)
-        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebarOpen = { sidebar.docked }))
+        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebarOpen = { sidebar.docked }, sidebarDock = { sidebar.dock }))
     }
 
     private val screenChecks = LinkedHashSet<Runnable>()

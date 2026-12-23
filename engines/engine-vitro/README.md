@@ -295,6 +295,7 @@ Vitro reads the themes Home Assistant already has, so a dashboard looks the same
 - Multi-stop linear and radial gradients, wallpapers and `box-shadow` elevation are drawn natively.
 - Entity state colors follow the domain and the device class, such as amber for a light that is on.
 - A view or a single card can set its own `theme:`, and `card_mod` styles apply on the container.
+- A `card_mod` template gets card-mod's own variables: the card's `config`, the signed-in `user`'s name, the address's `hash` and `panel` (the dashboard and view). A custom card whose style names `browser` is drawn in an island, because only card-mod's script has that ID.
 
 The resolved variables are also exported to Tier 3 islands, so native and custom cards match. An island starts from every variable Home Assistant's own page declares for the light or dark mode (its color, spacing and font tokens), puts the theme over them as Home Assistant applies it (with the `rgb-` triple of each hex color), and then the custom properties that the cards around it set in their `card_mod`. Home Assistant's variables that follow the theme, such as `--mdc-theme-primary`, follow it in islands too. A theme value that names one of Home Assistant's variables (`var(--ha-color-surface-default)`) resolves to Home Assistant's value, natively and in islands.
 
