@@ -37,7 +37,8 @@ import org.robolectric.annotation.Config
 class ButtonCardTextTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
-    private val ctx by lazy { testContext(activity, store) }
+    private var version = "2026.12.2"
+    private val ctx by lazy { testContext(activity, session = testSession(store, haConfig = { JSONObject().put("version", version) })) }
 
     @After fun restore() {
         HaLocale.reset()
@@ -66,7 +67,7 @@ class ButtonCardTextTest {
         return texts(""", "entity": "$id", "show_name": false, "show_state": true$options""").singleOrNull()
     }
 
-    private fun language(tag: String) = HaLocale.set(FrontendLocale(language = tag), notify = false)
+    private fun language(tag: String, numbers: String = "language") = HaLocale.set(FrontendLocale(language = tag, numberFormat = numbers), notify = false)
 
     @Test fun aDurationIsAClock() {
         fun duration(value: String, unit: String) = state("sensor.wash", value, "device_class" to "duration", "unit_of_measurement" to unit)
@@ -175,6 +176,77 @@ class ButtonCardTextTest {
         assertEquals("Ceiling", name("""[{"type": "entity"}]""", """, "template": "room"""", template))
         assertEquals("a state's too", "Ceiling", texts(""", "entity": "light.a", "template": "s", "state": [{"id": "x", "value": "on", "name": [{"type": "entity"}]}]""",
             """{"s": {"state": [{"id": "x", "name": [{"type": "area"}]}]}}""").joinToString("|"))
+    }
+
+    /** `unsafeHTML`: a character reference is its character, in a friendly name as in a configured one. */
+    @Test fun aFriendlyNameIsDecoded() {
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Heating &amp; cooling &#176;")))
+        assertEquals(listOf("Heating & cooling °"), texts(""", "entity": "light.a""""))
+        assertEquals("Heating & cooling °", spoken(""", "entity": "light.a", "show_name": false"""))
+    }
+
+    private fun spoken(options: String): String? =
+        all(view(options)).first { it.javaClass.simpleName == "Surface" }.contentDescription?.toString()
+
+    /** `formatEntityName(state, undefined)`: the registry's parts from Home Assistant 2026.11, the friendly name before. */
+    @Test fun withNoNameItIsWhatThatHomeAssistantCallsIt() {
+        fun entity(id: String, own: String?, nextPart: String?) = JSONObject().put("ei", id).put("en", own ?: JSONObject.NULL).put("di", "d1").put("ai", "study")
+            .apply { if (nextPart != null) put("np", nextPart) }
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray(listOf(
+            entity("light.area", "Ceiling", null), entity("light.linked", "Ceiling", "device"), entity("light.main", null, null)))))
+        HaDisplay.applyDevices(JSONArray("""[{"id": "d1", "name": "Hue bridge"}]"""))
+        fun both(id: String, friendly: String?): String {
+            store.putLocal(EntityState(id, "on", if (friendly == null) emptyMap() else mapOf("friendly_name" to friendly)))
+            val drawn = texts(""", "entity": "$id"""").joinToString("|")
+            assertEquals("$id: spoken as drawn", drawn, spoken(""", "entity": "$id", "show_name": false"""))
+            return drawn
+        }
+        for (v in listOf("2026.11.0", "2026.12.2")) {
+            version = v
+            assertEquals("$v: an area of its own", "Ceiling", both("light.area", "Hue bridge Ceiling"))
+            assertEquals("$v: named after its device", "Hue bridge Ceiling", both("light.linked", "Old name"))
+            assertEquals("$v: the device's main entity", "Hue bridge", both("light.main", "Old name"))
+            assertEquals("$v: not in the registry", "Desk", both("light.loose", "Desk"))
+            assertEquals("$v: no name at all", "front porch", both("light.front_porch", null))
+        }
+        version = "2026.10.4"
+        assertEquals("Hue bridge Ceiling", both("light.area", "Hue bridge Ceiling"))
+        assertEquals("Old name", both("light.linked", "Old name"))
+        assertEquals("front porch", both("light.front_porch", null))
+    }
+
+    /** button-card's own `formatNumber`: `none` leaves the text as it is, and `quote_decimal`, which it doesn't know, is the language's. */
+    @Test fun numbersFollowTheFormatsButtonCardKnows() {
+        fun power(options: String = "") = state("sensor.p", "1234.5678", "unit_of_measurement" to "W", options = options)
+        for ((tag, format, shown) in listOf(
+            Triple("en", "none", "1234.5678 W"), Triple("de", "none", "1234.5678 W"),
+            Triple("en", "quote_decimal", "1,234.57 W"), Triple("de", "quote_decimal", "1.234,57 W"),
+            Triple("en", "decimal_comma", "1.234,57 W"),
+        )) {
+            language(tag, format)
+            assertEquals("$tag, $format", shown, power(""", "numeric_precision": 2"""))
+        }
+        language("en", "none")
+        assertEquals("1234.5678", state("sensor.cost", "1234.5678", "device_class" to "monetary", "unit_of_measurement" to "EUR", options = """, "numeric_precision": 1"""))
+    }
+
+    @Test fun moneyIsInTheUsersFormat() {
+        fun money(value: String, code: String = "EUR", options: String = "") =
+            state("sensor.cost", value, "device_class" to "monetary", "unit_of_measurement" to code, options = options)?.replace('\u00A0', ' ')?.replace('\u202F', ' ')
+        assertEquals("€12.34", money("12.34"))
+        assertEquals("-$1,234.50", money("-1234.5", "USD"))
+        assertEquals("the card's currency", "$12.34", money("12.34", options = """, "units": "USD""""))
+        assertEquals("the card's precision", "€12.3400", money("12.34", options = """, "numeric_precision": 4"""))
+        assertEquals("€12", money("12.34", options = """, "numeric_precision": 0"""))
+        assertEquals("two decimals for any currency", "¥1,200.00", money("1200", "JPY"))
+        assertEquals("not a currency: a number and its unit", "0.31 EUR/kWh", money("0.31", "EUR/kWh"))
+        assertEquals("not a number", "soon", money("soon"))
+        language("de")
+        assertEquals("12,34 €", money("12.34"))
+        assertEquals("-1.234,50 €", money("-1234.5"))
+        assertEquals("12,3 €", money("12.34", options = """, "numeric_precision": 1"""))
+        language("en", "decimal_comma")
+        assertEquals("12,34 €", money("12.34"))
     }
 
     /** `_applyConfig` puts its defaults under the card's own keys, so a blank one is off, but only `false` hides the name. */

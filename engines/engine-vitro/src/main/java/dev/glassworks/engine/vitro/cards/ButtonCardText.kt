@@ -8,14 +8,17 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log10
@@ -25,9 +28,15 @@ internal object ButtonCardText {
     /** Whether [raw]'s `show_*` option is on: a blank one replaces button-card's [default] and is off (`_applyConfig`). */
     fun shows(raw: JSONObject, key: String, default: Boolean): Boolean = if (raw.has(key)) truthy(raw.opt(key)) else default
 
-    /** `_buildName`: [configured] (the matching state's `name`, else the card's), or the entity's name when that's nothing. */
-    fun name(configured: Any?, s: EntityState?): String? = when {
-        !truthy(configured) -> s?.let { friendlyName(it) }
+    /**
+     * `_buildName`: [configured] (the matching state's `name`, else the card's), or when that's nothing the name Home
+     * Assistant ([haConfig]) gives the entity ([HaChange.DEFAULT_NAME_FROM_REGISTRY]).
+     */
+    fun name(configured: Any?, s: EntityState?, haConfig: JSONObject?): String? = when {
+        !truthy(configured) -> s?.let {
+            val own = if (HaRelease.has(HaChange.DEFAULT_NAME_FROM_REGISTRY, haConfig)) HaDisplay.deviceEntityName(it.entityId) else null
+            (own ?: friendlyName(it))?.let(ButtonCardCompat::decodeText)
+        }
         HaEntityName.isStructured(configured) -> structured(configured!!, s)
         else -> literal(configured)
     }
@@ -81,17 +90,34 @@ internal object ButtonCardText {
         }
     }
 
-    /** Null for a unit that isn't a currency. */
+    /** `formatNumber` with `style: "currency"`: at least two decimals, unless the precision says. Null for a unit that isn't a currency. */
     private fun money(s: EntityState, cfg: JSONObject): String? {
         val value = HaFormat.jsNumber(s.state)?.takeIf { it.isFinite() } ?: return s.state
-        val digits = precision(s, cfg) ?: 2
-        return runCatching {
-            java.text.NumberFormat.getCurrencyInstance(Locale.US).apply {
-                currency = java.util.Currency.getInstance((cfg.opt("units") as? String)?.takeIf { it.isNotEmpty() } ?: s.unit)
-                minimumFractionDigits = digits
-                maximumFractionDigits = digits
-            }.format(value)
-        }.getOrNull()
+        val locale = numbers() ?: return s.state
+        val options = options(s, cfg)
+        val min = options?.minimumFractionDigits ?: 2
+        val max = options?.maximumFractionDigits ?: 2
+        // `Intl` refuses the pair, and button-card falls back to a number.
+        if (min > max) return null
+        val code = cfg.opt("units")?.takeIf(::truthy)?.let(::jsString) ?: s.unit ?: return null
+        // Its sign, symbol and their places; the digits are the card's.
+        val currency = HaFormat.formatCurrency(value, code, locale) ?: return null
+        return currency.replace(DIGITS, Regex.escapeReplacement(HaFormat.formatNumber(abs(value), locale, HaFormat.NumberOptions(min, max))))
+    }
+
+    /** From the first digit to the last. */
+    private val DIGITS = Regex("""\p{Nd}(?:.*\p{Nd})?""")
+
+    /**
+     * The user's number format as button-card knows them (`numberFormatToLocale`), or null for `none`, which leaves a
+     * state's text as it is. `quote_decimal` came later: it's the language's.
+     */
+    private fun numbers(): FrontendLocale? = HaLocale.current.let {
+        when (it.numberFormat) {
+            "none" -> null
+            "quote_decimal" -> it.copy(numberFormat = "language")
+            else -> it
+        }
     }
 
     /** The card's `numeric_precision`, a blank one included, else the entity's own. */
@@ -100,18 +126,21 @@ internal object ButtonCardText {
         else HaFormat.jsNumber(jsString(cfg.opt("numeric_precision")))?.takeIf { cfg.opt("numeric_precision") != JSONObject.NULL && it.isFinite() }?.toInt()?.coerceIn(0, 20)
 
     /** `formatNumber` with `getNumberFormatOptions`: text that isn't a number stays as it is. */
-    private fun number(s: EntityState, cfg: JSONObject): String {
+    private fun number(s: EntityState, cfg: JSONObject): String =
+        numbers()?.let { HaFormat.formatNumber(s.state, it, options(s, cfg)) } ?: s.state
+
+    /** `getNumberFormatOptions`. */
+    private fun options(s: EntityState, cfg: JSONObject): HaFormat.NumberOptions? {
         val step = (s.attributes["step"] as? Number)?.toDouble()
         val value = HaFormat.jsNumber(s.state)
         val digits = precision(s, cfg)
-        val options = when {
+        return when {
             digits != null -> HaFormat.NumberOptions(digits, digits)
             step == null -> null
             whole(step) && value != null && whole(value) -> HaFormat.NumberOptions(maximumFractionDigits = 0)
             step > 0 -> HaFormat.NumberOptions(maximumFractionDigits = ceil(log10(1 / step)).toInt().coerceIn(0, 20))
             else -> null
         }
-        return HaFormat.formatNumber(s.state, HaLocale.current, options)
     }
 
     private fun whole(d: Double) = d.isFinite() && d == floor(d)

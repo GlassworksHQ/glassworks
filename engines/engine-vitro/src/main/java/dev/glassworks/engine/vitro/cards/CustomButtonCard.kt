@@ -337,9 +337,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val showsText = (listOf(nameView, stateView, labelView) + fields.values).any { it.visibility == VISIBLE && !it.text.isNullOrBlank() }
         surface.contentDescription = if (showsText) null else
             sequenceOf(configState?.opt("name"), raw.opt("name"))
-                .mapNotNull { n -> n?.takeIf(::truthy)?.let { ButtonCardText.name(it, s) } }
+                .mapNotNull { n -> n?.takeIf(::truthy)?.let { ButtonCardText.name(it, s, ctx.haConfig()) } }
                 .firstOrNull { it.isNotBlank() }
-                ?: s?.displayName ?: VitroAccess.iconWords(iconName).ifEmpty { null }
+                ?: ButtonCardText.name(null, s, ctx.haConfig()) ?: VitroAccess.iconWords(iconName).ifEmpty { null }
         lockOverlay?.style(ButtonCardCss.part(raw, configState, "lock"), fontColor, cardVars)
         requestLayout()
         invalidate()
@@ -458,7 +458,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     private fun buildName(s: EntityState?, configState: JSONObject?): String? {
         if (raw.opt("show_name") == false) return null
-        return ButtonCardText.name(configured(configState, "name"), s)
+        return ButtonCardText.name(configured(configState, "name"), s, ctx.haConfig())
     }
 
     private fun buildLabel(configState: JSONObject?): String? {
