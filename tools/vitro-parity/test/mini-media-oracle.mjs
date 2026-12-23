@@ -13,13 +13,13 @@
 //
 //   node tools/vitro-parity/test/mini-media-oracle.mjs          # write each case's `expected`
 //   node tools/vitro-parity/test/mini-media-oracle.mjs --check  # exit 1 when one differs from what the card does
-import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { register } from "node:module";
+import { createRequire, register } from "node:module";
 import { pathToFileURL } from "node:url";
+import { readFixture, writeFixture } from "../lib/hasource.mjs";
 
-const PIN = JSON.parse(fs.readFileSync(new URL("../cards.json", import.meta.url), "utf8")).cards.find((c) => c.name === "mini-media-player").version;
+const PIN = createRequire(import.meta.url)("../cards.json").cards.find((c) => c.name === "mini-media-player").version;
 const CACHE = path.join(process.env.GW_PERF_CACHE || path.join(os.homedir(), ".cache", "glassworks-perf"), "src");
 const SRC = path.join(CACHE, `kalkih__mini-media-player-${PIN}`, "src");
 
@@ -98,7 +98,7 @@ function elementsOf(template, out = []) {
 }
 
 const event = () => new CustomEvent("click");
-const fx = JSON.parse(fs.readFileSync(new URL("../../../engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/mini-media/commands.json", import.meta.url), "utf8"));
+const fx = readFixture("mini-media/commands.json");
 
 function run(c) {
   const calls = [];
@@ -156,7 +156,5 @@ for (const c of fx.cases) {
   if (JSON.stringify(expected) !== JSON.stringify(c.expected)) { differ++; if (process.argv.includes("--check")) console.error(`${c.name}: the card does something else`); }
   c.expected = expected;
 }
-if (process.argv.includes("--check")) process.exit(differ ? 1 : 0);
 fx.card = PIN;
-fs.writeFileSync(new URL("../../../engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/mini-media/commands.json", import.meta.url), `${JSON.stringify(fx, null, 1)}\n`);
-console.log(`${fx.cases.length} cases, ${differ} changed: commands.json`);
+if (writeFixture("mini-media/commands.json", `${JSON.stringify(fx, null, 1)}\n`, "mini-media-player")) console.log(`${fx.cases.length} cases, ${differ} changed`);
