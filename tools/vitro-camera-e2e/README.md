@@ -7,7 +7,7 @@ frontend uses, against Clarity's fake Home Assistant, and checks the result on t
 
 | Transport | Camera | What the fake serves |
 |---|---|---|
-| WebRTC | `camera.clarity_cam_1` (offers HLS and WebRTC) | An aiortc peer answers `camera/webrtc/offer` behind a TURN relay ([`perf/webrtc.py`](../perf/webrtc.py)), as go2rtc does in HA |
+| WebRTC | `camera.clarity_cam_1` (offers HLS and WebRTC) | An aiortc peer answers `camera/webrtc/offer` behind a TURN relay ([`perf/webrtc.py`](../perf/webrtc.py)), as go2rtc does in HA. It sends a tone too if the offer asks for sound |
 | HLS | `camera.clarity_hls_1` (offers HLS only) | `camera/stream`, then a live fMP4 playlist and segments, as HA's `stream` integration serves them |
 | WebRTC, like a Nest | `camera.vitro_e2e_doorbell` (offers WebRTC only) | The same peer, but it refuses an offer without audio, video and a data channel in that order, and it sends a tone (transport `doorbell`) |
 | MJPEG | `camera.vitro_e2e_mjpeg` (no stream feature) | `/api/camera_proxy_stream/<entity>`, multipart JPEG at 15 fps |
@@ -91,7 +91,8 @@ For each transport, the test opens a view of the test's dashboard that holds one
    the screen, so a still or the poster image fails. That area must show the test pattern's colors, so a black
    or blank surface fails too.
 3b. **Silent** (WebRTC only). A dashboard camera is muted. The app must run none of libwebrtc's audio playback or recording
-   threads and hold no audio focus, also while the doorbell sends its tone. Checked again after step 4.
+   threads and hold no audio focus, also while the doorbell sends its tone. The other WebRTC camera must not have been
+   asked for its sound. Checked again after step 4.
 4. **Paused when hidden.** The test presses HOME. The stream must go inactive (`setActive(false)`) or close, and
    draw nothing. A WebRTC stream must close, not just pause, so it keeps no session, threads or surface while
    hidden; Vitro opens a new one when the view shows again. On the server, MJPEG frames must stop and no HLS fetch
