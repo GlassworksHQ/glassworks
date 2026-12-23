@@ -104,7 +104,7 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
             if (available.size > 1) available.forEach { c ->
                 val b = mushroomButton(CONTROL_ICONS.getValue(c), c) { activeControl = c; eid?.let { render(ctx.store[it]) } }
                 switchButtons[c] = b
-                row.addView(b, LinearLayout.LayoutParams(ctx.px(42f), ctx.px(42f)).apply { marginStart = ctx.px(12f) })
+                row.addView(b, LinearLayout.LayoutParams(ctx.px(controlHeight), ctx.px(controlHeight)).apply { marginStart = ctx.px(controlGap) })
             }
         }
         switchButtons.forEach { (c, b) -> b.visibility = if (c == activeControl) GONE else VISIBLE }

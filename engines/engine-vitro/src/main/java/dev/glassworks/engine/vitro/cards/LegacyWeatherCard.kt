@@ -12,15 +12,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaIntl
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.windowWidthDp
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -43,7 +44,8 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
     init {
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         isClickable = true
-        setGuardedClickListener { ctx.openMoreInfo(entityId) }
+        // The warning in its place has no click of its own.
+        setGuardedClickListener { if (current != null) ctx.openMoreInfo(entityId) }
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         observe("sun.sun") { s -> sun = s; body.update() }
         observe(entityId) { s -> current = s; body.update() }
@@ -76,9 +78,21 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
         private val rows = ArrayList<Pair<MdiIconView, TextView>>()
         private var iconUrl: String? = null
 
+        /** `.not-found`: 8 px of yellow around the text, in the card's padding. */
+        private val missing = cssBlockText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+            text = "Entity not available: $entityId"
+            setBackgroundColor(android.graphics.Color.YELLOW)
+            setPadding(px(8f), px(8f), px(8f), px(8f))
+            lineBox(ctx, this, 14f, 1.6f, cumulative = true)
+        }
+
+        /** `@media (max-width: 460px)`: the screen's width, not the card's. */
+        private val narrow = ctx.windowWidthDp() <= 460
+
         init {
             clipChildren = true
-            addView(icon); addView(title); addView(temp); addView(tempc)
+            if (narrow) for ((v, em) in listOf(title to 2.2f, temp to 3f, tempc to 1f)) size(v, 14f * em)
+            addView(icon); addView(title); addView(temp); addView(tempc); addView(missing)
             repeat(6) {
                 val i = MdiIconView(ctx.context)
                 val t = text(14f, 300).apply { maxLines = 1 }
@@ -90,9 +104,13 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
         private fun text(px: Float, weight: Int) = TextView(ctx.context).apply {
             includeFontPadding = false
             setTextColor(ctx.theme.primaryTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(px))
-            cssTypeface = VitroFonts.typeface(ctx.context, weight, ctx.scaledSp(px))
+            size(this, px, weight)
             maxLines = 1
+        }
+
+        private fun size(v: TextView, px: Float, weight: Int = 300) {
+            v.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(px))
+            v.cssTypeface = VitroFonts.typeface(ctx.context, weight, ctx.scaledSp(px))
         }
 
         private val showCurrent get() = raw.opt("current") != false
@@ -105,6 +123,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
             title.visibility = if (show && showCurrent && raw.text("name") != null) VISIBLE else GONE
             temp.visibility = if (show && showCurrent) VISIBLE else GONE
             tempc.visibility = temp.visibility
+            missing.visibility = if (show) GONE else VISIBLE
             rows.forEach { (i, t) -> i.visibility = GONE; t.visibility = GONE }
             if (s == null) return
             title.text = raw.text("name").orEmpty()
@@ -129,14 +148,14 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
                 items += "mdi:gauge" to withUnit("${jsAttr(a["pressure"])} ", " ${unit("air_pressure")} ")
                 items += "mdi:weather-fog" to withUnit(" ${jsAttr(a["visibility"])}", " ${unit("length")} ")
                 sun?.let { sn ->
-                    parseTime(sn.attributes["next_rising"])?.let { items += "mdi:weather-sunset-up" to " ${timeText(it)}" }
-                    parseTime(sn.attributes["next_setting"])?.let { items += "mdi:weather-sunset-down" to " ${timeText(it)}" }
+                    parseTime(sn.attributes["next_rising"])?.let { items += "mdi:weather-sunset-up" to " ${browserTimeText(it)}" }
+                    parseTime(sn.attributes["next_setting"])?.let { items += "mdi:weather-sunset-down" to " ${browserTimeText(it)}" }
                 }
                 items.forEachIndexed { k, (iconName, txt) ->
                     val (iv, tv) = rows[k]
                     iv.visibility = VISIBLE
                     tv.visibility = VISIBLE
-                    iv.setIcon(iconName, ctx.theme.primaryTextColor)
+                    iv.setIcon(iconName, iconColor)
                     tv.text = styled(txt)
                 }
             }
@@ -161,18 +180,21 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
             }
         }
 
-        private fun parseTime(v: Any?): Date? = (v as? String)?.let { s ->
-            dev.glassworks.engine.vitro.data.EntityStore.parseIsoEpochSeconds(s)?.let { Date((it * 1000).toLong()) }
+        private fun parseTime(v: Any?): Long? = (v as? String)?.let { s ->
+            dev.glassworks.engine.vitro.data.EntityStore.parseIsoEpochSeconds(s)?.let { (it * 1000).toLong() }
         }
 
-        /** `toLocaleTimeString()` in HA's language (en-US: `6:42:00 AM`). */
-        private fun timeText(d: Date): String = SimpleDateFormat("h:mm:ss a", Locale.US).format(d)
+        /** `.variations ha-icon`'s `var(--paper-item-icon-color)`, the text's color without one. */
+        private val iconColor = (dev.glassworks.engine.vitro.theme.HaRootVars.of(ctx.theme.dark) + ctx.theme.themeDeclared + ctx.cardVars).let { declared ->
+            declared["paper-item-icon-color"]?.let { ButtonCardCss.color(it, declared) } ?: ctx.theme.primaryTextColor
+        }
 
         private fun px(cssPx: Float) = (cssPx * ctx.dp).roundToInt()
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             for (i in 0 until childCount) getChildAt(i).let { c -> if (c.visibility != GONE) c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }
+            missing.measure(MeasureSpec.makeMeasureSpec((w - px(28f)).coerceAtLeast(0), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             icon.measure(MeasureSpec.makeMeasureSpec(px(140f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(140f), MeasureSpec.EXACTLY))
             val liW = ((w - px(56f)) / 2).coerceAtLeast(0)
             for ((iv, tv) in rows) {
@@ -184,7 +206,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
                 if (showCurrent) h += px(CURRENT_H + CURRENT_MARGIN)
                 if (showDetails) h += px(24f) * ((rows.count { it.second.visibility != GONE } + 1) / 2)
             } else {
-                h = 0
+                h += missing.measuredHeight
             }
             setMeasuredDimension(w, h)
         }
@@ -193,6 +215,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
             val w = r - l
             // The padding box (left 0) and content box (1em in, 1.3em down) of ha-card, in this view's coordinates.
             val contentTop = px(PAD_V)
+            missing.layout(px(14f), contentTop, px(14f) + missing.measuredWidth, contentTop + missing.measuredHeight)
             val currentTop = contentTop + px(16.8f)
             if (showCurrent) {
                 // `.icon.bigger`: 10em square at left 0, `margin-top: -4em` (out of the top; the card clips it).
@@ -200,12 +223,15 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
                 // The texts take HA's page line-height (1.6), so half its leading sits above each glyph line.
                 fun lead(t: TextView) = ((1.6f * t.textSize - (t.paint.fontMetrics.descent - t.paint.fontMetrics.ascent)) / 2f).roundToInt()
                 val ty = currentTop + lead(title)
-                title.layout(px(126f), ty, px(126f) + title.measuredWidth, ty + title.measuredHeight)
-                // `right: 1em` in each text's own em: 56 px and 21 px (+ `margin-right: 7px`); `°C` 14 px higher.
-                val tr = w - px(56f)
+                // `left: 3em` of its own 42 px, or `4em` of 30.8 px on a narrow screen.
+                val tx = px(if (narrow) 123.2f else 126f)
+                title.layout(tx, ty, tx + title.measuredWidth, ty + title.measuredHeight)
+                // `right: 1em` in each text's own em: 56 px and 21 px (+ `margin-right: 7px`), or 42 and 14 px on a
+                // narrow screen; `°C` 14 px higher.
+                val tr = w - px(if (narrow) 42f else 56f)
                 val y8 = currentTop + lead(temp)
                 temp.layout(tr - temp.measuredWidth, y8, tr, y8 + temp.measuredHeight)
-                val cr = w - px(21f) - px(7f)
+                val cr = w - px(if (narrow) 14f else 21f) - px(7f)
                 val yc = currentTop - px(14f) + lead(tempc)
                 tempc.layout(cr - tempc.measuredWidth, yc, cr, yc + tempc.measuredHeight)
             }
@@ -260,9 +286,25 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
     }
 }
 
+/**
+ * JavaScript's `toLocaleTimeString()` without a language: the browser's own, and its clock (`6:42:00 AM`, `06:42:00`).
+ * Home Assistant's times write the hour with two digits on a 24-hour clock; these languages' own form doesn't.
+ */
+internal fun browserTimeText(ms: Long): String {
+    val tag = HaLocale.browserTag(HaLocale.deviceLocale())
+    val intl = HaIntl.of(tag)
+    val text = intl.dateFormat(if (intl.amPm) "timeSeconds.h12" else "timeSeconds.h23")?.format(ms, java.util.TimeZone.getDefault()).orEmpty()
+    val language = tag.substringBefore('-').lowercase(Locale.ROOT)
+    if (language == "bg") return "$text ч."
+    return if (!intl.amPm && language in ONE_DIGIT_HOURS && text.isNotEmpty() && Character.digit(text[0], 10) == 0) text.substring(1) else text
+}
+
+private val ONE_DIGIT_HOURS = setOf("ca", "cs", "es", "fa", "fi", "he", "hu", "hy", "ja", "sk")
+
 internal object LegacyWeatherCardSpec : CardSpec(
     type = "custom:weather-card",
     build = { LegacyWeatherCardView(ctx, card) },
+    masonry = MasonrySize.Static { 3 },
     optionCheck = {
         // The forecast comes from the entity's `forecast` attribute, which HA no longer sets: Vitro draws what HA draws.
         if (raw.optString("entity").isEmpty()) reasons += "weather-card needs an `entity` (HA shows an error)"
