@@ -1124,9 +1124,11 @@ class CompatCheckerTest {
             report.entries.map { it.path },
         )
         assertEquals(0, CardRouter.tierCounts(view)[CardTier.WEB_ISLAND])
-        // In other layouts the marker isn't consumed, so it stays a card.
+        // In other layouts the marker isn't consumed, so it stays a card, which draws nothing (#3814).
         val masonry = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "custom:layout-card", "cards": [{"type": "custom:layout-break"}]}]}"""))
-        assertEquals(1, CompatChecker.check(masonry).islands.size)
+        val inMasonry = CompatChecker.check(masonry)
+        assertEquals(2, inMasonry.entries.size)
+        assertTrue(inMasonry.format(), inMasonry.islands.isEmpty())
     }
 
     @Test
