@@ -18,6 +18,7 @@ import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -60,9 +61,9 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     private val labelLine = FloatArray(2)
     private val stateLine = FloatArray(2)
 
-    private val showName = config.raw.optBoolean("show_name", true)
+    private val showName = config.raw.defaultOn("show_name")
     private val showState = config.raw.optBoolean("show_state", false)
-    private val showIcon = config.raw.optBoolean("show_icon", true)
+    private val showIcon = config.raw.defaultOn("show_icon")
 
     /**
      * `setConfig`'s `color: config.color ?? (config.state_color === false ? "none" : undefined)`: `none` takes
@@ -518,7 +519,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
 internal object ButtonCardSpec : CardSpec(
     type = "button",
     build = { ButtonCardView(ctx, card) },
-    masonry = MasonrySize.Static { (if (raw.optBoolean("show_icon", true)) 4 else 0) + (if (raw.optBoolean("show_name", true)) 1 else 0) },
+    masonry = MasonrySize.Static { (if (raw.defaultOn("show_icon")) 4 else 0) + (if (raw.defaultOn("show_name")) 1 else 0) },
     // hui-button-card: `min_columns` 2, `min_rows` its rows.
     gridMinimums = { HaGridSize(2, if (buttonHasIconAndText(card.raw)) 2 else 1) },
     // hui-button-card's getGridOptions (`entity-button` is the same card).
@@ -530,7 +531,7 @@ internal object EntityButtonCardSpec : CardSpec(
     type = "entity-button",
     // HA's legacy alias: `hui-entity-button-card` is the button card, and without an entity HA shows its error.
     build = { if (card.entity != null) ButtonCardView(ctx, card) else HaErrorCardView(ctx, "Entity must be specified") },
-    masonry = MasonrySize.Static { (if (raw.optBoolean("show_icon", true)) 4 else 0) + (if (raw.optBoolean("show_name", true)) 1 else 0) },
+    masonry = MasonrySize.Static { (if (raw.defaultOn("show_icon")) 4 else 0) + (if (raw.defaultOn("show_name")) 1 else 0) },
     // hui-button-card: `min_columns` 2, `min_rows` its rows.
     gridMinimums = { HaGridSize(2, if (buttonHasIconAndText(card.raw)) 2 else 1) },
     // hui-button-card's getGridOptions (`entity-button` is the same card).

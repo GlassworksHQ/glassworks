@@ -168,7 +168,7 @@ data class ViewConfig(
         val colors = mutableMapOf<String?, MutableMap<String, String>>()
         fun walk(card: CardConfig, inherited: String?, parent: CardConfig? = null) {
             val theme = card.theme ?: inherited
-            if (card.type == "entities" || card.type == "glance" && card.raw.optBoolean("show_icon", true)) {
+            if (card.type == "entities" || card.type == "glance" && card.raw.defaultOn("show_icon")) {
                 val default = EntityRowConfig.explicitStateColor(card.raw)
                 fun record(override: RowStateColor?) {
                     val color = (override ?: default) as? RowStateColor.Custom ?: return

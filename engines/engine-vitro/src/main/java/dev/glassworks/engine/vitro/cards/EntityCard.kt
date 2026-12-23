@@ -17,7 +17,6 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaDuration
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -26,13 +25,11 @@ import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.bindHoldAction
-import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.bindHaActions
 
 /**
  * Native HA `entity` card (`hui-entity-card`), and the `sensor` card, which is an entity card with a graph footer
@@ -161,9 +158,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
 
         val eid = config.entity
         isClickable = true
-        setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info"), eid) }
-        bindHoldAction(ActionConfig.parse(config.raw.optJSONObject("hold_action"), "more-info"), eid)
-        bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
+        bindHaActions(ctx, config.raw, eid, defaultTap = "more-info", defaultHold = "none")
         enablePressFeedback()
         // hui-entity-card (and the sensor card, its subclass): hui-warning instead of the card while the entity doesn't exist.
         if (eid != null) observe(eid) { s -> if (!showEntityNotFound(eid, s)) update(s) } else render(null)
