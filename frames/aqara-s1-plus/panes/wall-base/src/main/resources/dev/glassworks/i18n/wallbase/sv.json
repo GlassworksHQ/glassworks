@@ -30,8 +30,6 @@
   "wallbase.press.min_ago": "för {min} min sedan",
   "wallbase.press.line": "{press} · {when}",
   "wallbase.relays": "Reläer och knappar",
-  "wallbase.names": "Reläernas namn",
-  "wallbase.names.hint": "Panelen visar numret",
   "wallbase.relay": "Relä {ch}",
   "wallbase.button": "Knapp {ch}",
   "wallbase.channels": "{n, plural, one {# kanal} other {# kanaler}}",

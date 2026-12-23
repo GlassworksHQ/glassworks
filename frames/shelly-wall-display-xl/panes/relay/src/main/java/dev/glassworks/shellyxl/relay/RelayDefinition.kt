@@ -59,6 +59,7 @@ class RelayDefinition(
                 detail = if (r.on() == null) T("relay.relay.unknown") else "",
             )
         }
+        items += p.names.setting(p.localRelays)
         items += SettingsItem.Info({ T("relay.wall_switch") }, { onOff(p.switchClosed, T("relay.closed"), T("relay.open"), T("relay.wall_switch.unknown")) })
         if (hasButtons) {
             items += SettingsItem.Info({ T("relay.buttons") }, { p.lastPress ?: T("relay.buttons.none") })
@@ -94,6 +95,7 @@ class RelayDefinition(
         val covers = buildSet {
             add(RelayPane.RELAY_1)
             if (relay2 != null) add(RelayPane.RELAY_2)
+            p.nameEntities.forEach { add(it.objectId) }
             add(RelayPane.SWITCH_INPUT_1)
             add(RelayPane.WALL_SWITCH_LINK)
             if (hasButtons) addAll(RelayPane.OBJECT_IDS)

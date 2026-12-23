@@ -30,8 +30,6 @@
   "wallbase.press.min_ago": "il y a {min} min",
   "wallbase.press.line": "{press} · {when}",
   "wallbase.relays": "Relais et boutons",
-  "wallbase.names": "Noms des relais",
-  "wallbase.names.hint": "Le panneau affiche son numéro",
   "wallbase.relay": "Relais {ch}",
   "wallbase.button": "Bouton {ch}",
   "wallbase.channels": "{n, plural, one {# canal} other {# canaux}}",

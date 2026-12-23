@@ -34,15 +34,15 @@ class LocalRelay(
     val on: () -> Boolean?,
     /** Switches it, exactly as Home Assistant's switch does. May block on the hardware, so never on the main thread. */
     val set: (Boolean) -> Unit,
-    /** What the person calls it ("Kitchen"), kept on the panel so it's there without Home Assistant; null for "Relay 1". Any thread. */
+    /** What the person calls it ("Kitchen"), kept on the panel so it's there without Home Assistant; null for "Relay 1" ([RelayNames]). Any thread. */
     val name: () -> String? = { null },
 ) {
     /**
      * The relay's toggle on its pane's settings page. Never copied from another panel, which would switch what is wired
      * to this one. It switches on a thread of its own, one tap after another, and says so when the relay didn't follow:
-     * for a pane whose [set] has read the relay back when it returns.
+     * for a pane whose [set] has read the relay back when it returns. Without a [detail] it shows the relay's [name].
      */
-    fun setting(title: String, detail: String) = SettingsItem.Switch(title, detail, value = { on() == true }, perPanel = true) { to, done ->
+    fun setting(title: String, detail: String) = SettingsItem.Switch(title, detail.ifEmpty { name().orEmpty() }, value = { on() == true }, perPanel = true) { to, done ->
         saving.execute { done(if (runCatching { set(to) }.isSuccess && on() == to) null else T("pane.switch.failed")) }
     }
 

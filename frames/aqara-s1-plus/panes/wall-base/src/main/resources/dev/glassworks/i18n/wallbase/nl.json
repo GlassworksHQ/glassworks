@@ -30,8 +30,6 @@
   "wallbase.press.min_ago": "{min} min geleden",
   "wallbase.press.line": "{press} · {when}",
   "wallbase.relays": "Relais en knoppen",
-  "wallbase.names": "Namen van de relais",
-  "wallbase.names.hint": "Het paneel toont het nummer",
   "wallbase.relay": "Relais {ch}",
   "wallbase.button": "Knop {ch}",
   "wallbase.channels": "{n, plural, one {# kanaal} other {# kanalen}}",

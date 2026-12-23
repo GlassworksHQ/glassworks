@@ -117,7 +117,7 @@ class BaseTrackerTest {
             BaseEntities.objectIds(BaseLayout(BaseKind.SWITCH, listOf(1, 2))),
         )
         val t = BaseTracker(BaseLayout.NONE)
-        val built = BaseEntities.build(BaseLayout(BaseKind.SWITCH, listOf(1, 2, 3)), t) { _, _ -> }
+        val built = BaseEntities.build(BaseLayout(BaseKind.SWITCH, listOf(1, 2, 3)), t, dev.glassworks.pane.RelayNames({ error("not read") }, {})) { _, _ -> }
         assertEquals(BaseEntities.objectIds(BaseLayout(BaseKind.SWITCH, listOf(1, 2, 3))), built.map { it.objectId })
         assertEquals(built.size, built.map { it.key }.toSet().size)
     }

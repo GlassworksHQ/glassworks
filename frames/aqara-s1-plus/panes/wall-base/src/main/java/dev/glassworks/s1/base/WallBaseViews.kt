@@ -52,7 +52,7 @@ internal class RelaysView(context: Context, private val pane: WallBasePane, priv
         addView(g.text(15f, Glass.MU).apply { setSingleLine() }.also { presses[ch] = it }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = g.px(3f) })
     }
 
-    private fun title(ch: Int) = pane.relayName(ch) ?: WallBasePage.relayTitle(ch)
+    private fun title(ch: Int) = pane.names[ch] ?: WallBasePage.relayTitle(ch)
 
     override fun refresh() {
         val now = System.currentTimeMillis()

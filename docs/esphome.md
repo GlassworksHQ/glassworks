@@ -151,7 +151,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Keep time zone, Time zone, Time zone status | `keep_time_zone`, `time_zone`, `time_zone_status` | Time zone | Config / Diagnostic | No | S1 Plus persistent time zone |
 | Base relay N, Base button N, Base power, Base energy | `base_relay_N`, `base_button_N`, `base_power`, `base_energy` | Wall base | None | Yes | S1 Plus relay base controls (present when mounted) |
 | Base protection | `base_protection` | Wall base | Diagnostic | Yes | Overheat and overload alerts |
-| Base relay N name | `base_relay_N_name` | Wall base | Config | No | What the panel calls each relay on its own screens |
+| Base relay N name, Relay N name | `base_relay_N_name`, `relay_N_name` | Wall base, Relay | Config | No | What the panel calls each relay on its own screens (every panel with relays) |
 | Wall base, Block Aqara cloud, Aqara cloud daemon, Base, Base firmware | `wall_base`, `block_aqara_cloud`, `aqara_cloud`, `base`, `base_firmware` | Wall base | Config / Diagnostic | No | Base and Aqara cloud controls (S1 Plus) |
 
 Home Assistant also creates its own built-in Assist entities automatically (**Assist satellite**, **Assist pipeline**, **Wake word**, and **Finished speaking detection**) using Home Assistant's defaults.

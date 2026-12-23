@@ -34,19 +34,7 @@ class WallBasePrefs(private val sp: SharedPreferences) {
         get() = sp.getString("base_layout", "") ?: ""
         set(v) = sp.edit().putString("base_layout", v).apply()
 
-    /** What the person calls relay [ch], or null for its number. Here and not in Home Assistant, so an outage doesn't lose it. */
-    fun relayName(ch: Int): String? = sp.getString(KEY_RELAY_NAME + ch, null)?.takeIf { it.isNotEmpty() }
-
-    /** One line of at most [NAME_MAX] characters; blank goes back to the relay's number. */
-    fun setRelayName(ch: Int, name: String) {
-        val line = name.map { if (it.isWhitespace() || it.isISOControl()) ' ' else it }.joinToString("")
-            .split(' ').filter { it.isNotEmpty() }.joinToString(" ").take(NAME_MAX).trim()
-        sp.edit().apply { if (line.isEmpty()) remove(KEY_RELAY_NAME + ch) else putString(KEY_RELAY_NAME + ch, line) }.apply()
-    }
-
     companion object {
-        const val NAME_MAX = 32
-        private const val KEY_RELAY_NAME = "base_relay_name_"
         const val KEY_ENABLED = "wall_base_enabled"
         const val KEY_BLOCK_AQARA_CLOUD = "block_aqara_cloud"
         const val KEY_BACKEND = "base_backend"

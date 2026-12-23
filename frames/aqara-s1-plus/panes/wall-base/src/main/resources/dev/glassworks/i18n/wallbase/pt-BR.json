@@ -30,8 +30,6 @@
   "wallbase.press.min_ago": "há {min} min",
   "wallbase.press.line": "{press} · {when}",
   "wallbase.relays": "Relés e botões",
-  "wallbase.names": "Nomes dos relés",
-  "wallbase.names.hint": "O painel mostra o número",
   "wallbase.relay": "Relé {ch}",
   "wallbase.button": "Botão {ch}",
   "wallbase.channels": "{n, plural, one {# canal} other {# canais}}",

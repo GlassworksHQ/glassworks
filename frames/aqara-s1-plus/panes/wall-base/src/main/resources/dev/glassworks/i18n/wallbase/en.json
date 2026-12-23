@@ -30,8 +30,6 @@
   "wallbase.press.min_ago": "{min} min ago",
   "wallbase.press.line": "{press} · {when}",
   "wallbase.relays": "Relays and buttons",
-  "wallbase.names": "Relay names",
-  "wallbase.names.hint": "The panel shows its number",
   "wallbase.relay": "Relay {ch}",
   "wallbase.button": "Button {ch}",
   "wallbase.channels": "{n, plural, one {# channel} other {# channels}}",
