@@ -1,0 +1,135 @@
+{
+ "title": "slider-entity-row 17.5.0 on a Hebrew page, from the right (#861)",
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.desk"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.desk",
+    "name": "מתג",
+    "toggle": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "cover.shutter"
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "cover.blind",
+    "name": "כפתורים",
+    "toggle": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.shelf",
+    "attribute": "color_temp",
+    "colorize": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.desk",
+    "full_row": true,
+    "show_icon": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "timer.laundry"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "brightness": 166,
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "supported_features": 0
+    }
+   },
+   "cover.shutter": {
+    "state": "open",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Shutter",
+     "current_position": 100,
+     "current_tilt_position": 30,
+     "supported_features": 255,
+     "device_class": "shutter"
+    }
+   },
+   "cover.blind": {
+    "state": "open",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Kitchen blind",
+     "current_position": 60,
+     "supported_features": 15,
+     "device_class": "blind"
+    }
+   },
+   "light.shelf": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "brightness": 40,
+     "color_mode": "color_temp",
+     "color_temp_kelvin": 3200,
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6500,
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "hs_color": [
+      28,
+      60
+     ],
+     "rgb_color": [
+      255,
+      170,
+      95
+     ],
+     "effect": "Rainbow",
+     "effect_list": [
+      "None",
+      "Rainbow",
+      "Fire",
+      "Sunset"
+     ],
+     "supported_features": 4
+    }
+   },
+   "timer.laundry": {
+    "state": "idle",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Laundry",
+     "duration": "0:45:00",
+     "editable": true
+    }
+   }
+  },
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

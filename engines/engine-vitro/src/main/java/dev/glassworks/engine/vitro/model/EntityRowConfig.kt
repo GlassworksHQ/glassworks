@@ -75,7 +75,10 @@ data class EntityRowConfig(
     val lastChanged: Boolean = false,
 ) {
     val isEntity: Boolean
-        get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute"
+        get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute" || isSlider
+
+    /** A `custom:slider-entity-row`. */
+    val isSlider: Boolean get() = rowType == SLIDER_ROW
 
     /**
      * The row's name for its [entity], whose state is [s]: [name], or [nameSpec] as HA's `formatEntityName` joins it.
@@ -87,7 +90,8 @@ data class EntityRowConfig(
     /** Propagates a wrapper/card default [color] down to rows without an explicit `color`/`state_color`. */
     fun withDefaultStateColor(color: RowStateColor): EntityRowConfig = when {
         rowType == "conditional" && inner != null -> copy(inner = inner.withDefaultStateColor(stateColor ?: color))
-        stateColor == null -> copy(stateColor = color)
+        // HA leaves a custom row's config as it is.
+        stateColor == null && !isSlider -> copy(stateColor = color)
         else -> this
     }
 
@@ -102,6 +106,7 @@ data class EntityRowConfig(
     companion object {
         /** [rowType] of a row HA can't make (`hui-error-card` as the row). */
         const val ERROR_ROW = "error"
+        const val SLIDER_ROW = "custom:slider-entity-row"
 
         /** The special row types Vitro parses ([parse]); a row Vitro doesn't draw as HA does sends its view to HA's frontend ([WebFallback]). */
         val SPECIAL_TYPES: Set<String> get() = VitroSupport.ENTITIES_ROW_TYPES
@@ -233,6 +238,7 @@ data class EntityRowConfig(
                     if (item.str("attribute") == null) return errorRow("Attribute not specified", item)
                     entityRowConfig(id, item, name, nameSpec, icon, "attribute")
                 }
+                SLIDER_ROW -> item.str("entity")?.let { entityRowConfig(it, item, name, nameSpec, icon, type) }
                 "simple-entity", "toggle-entity" -> {
                     // hui-simple-entity-row / hui-toggle-entity-row don't throw on missing `entity`;
                     // `hass.states[config.entity]` is undefined -> `<hui-warning>Entity not found</hui-warning>`.

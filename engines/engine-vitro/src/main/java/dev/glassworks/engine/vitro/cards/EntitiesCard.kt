@@ -352,8 +352,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
 
         val cardStateColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
         fun resolveRowTint(rowCfg: EntityRowConfig, s: EntityState?, control: EntityRowControls.Control?, mode: EntityRowSupport.RowMode, hasAttrAffix: Boolean): Int {
-            return HaStateColor.badge(ctx, s, rowCfg.stateColor ?: cardStateColor) {
-                if (control != null && !mode.twoLines && !hasAttrAffix) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
+            return HaStateColor.badge(ctx, s, rowCfg.stateColor ?: if (rowCfg.isSlider) RowStateColor.UNSET else cardStateColor) {
+                if (control != null && !mode.twoLines && !hasAttrAffix && !rowCfg.isSlider) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
             }
         }
 
@@ -466,7 +466,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         fun entityRow(rowCfg: EntityRowConfig): View {
             val mode = EntityRowSupport.rowMode(rowCfg)
             val hasSecondary = EntityRowSupport.hasSecondaryLine(rowCfg)
-            val hasDomainControl = rowCfg.rowType == "entity" && EntityRowControls.hasControl(rowCfg.entity)
+            val hasDomainControl = EntityRowControls.hasControl(rowCfg)
             val isCover = rowCfg.rowType == "entity" && rowCfg.entity.startsWith("cover.")
             val hasAttrAffix = EntityRowSupport.hasAttributeAffix(rowCfg)
             if (EntityRowView.enabled && !isCover && !hasSecondary && !hasDomainControl && !mode.twoLines && !hasAttrAffix) {
@@ -516,6 +516,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             }
             control?.rowHeightDp?.let { row.minimumHeight = ctx.px(it) }
             row.clipsEnd = control?.clipsRowEnd == true
+            if (control?.spills == true) row.clipChildren = false
+            val badge = control?.badge != false
+            if (!badge) iconView.visibility = GONE
 
             row.addView(iconView, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply {
                 marginStart = ctx.px(8f); marginEnd = ctx.px(if (control?.hideName == true) 8f else 24f)
@@ -544,10 +547,14 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 }
             }
 
-            val tap = rowCfg.tapAction ?: ActionConfig("more-info")
-            row.setGuardedClickListener { ctx.performAction(tap, rowCfg.entity) }
-            row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("more-info"), rowCfg.entity)
-            row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
+            if (control?.alone == true) {
+                row.takesNoTap()
+            } else {
+                val tap = rowCfg.tapAction ?: ActionConfig("more-info")
+                row.setGuardedClickListener { ctx.performAction(tap, rowCfg.entity) }
+                row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("more-info"), rowCfg.entity)
+                row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
+            }
             switchView?.apply {
                 isClickable = true
                 setGuardedClickListener { EntityRowSupport.toggleRowEntity(ctx, rowCfg.entity, ctx.store[rowCfg.entity]) }
@@ -563,8 +570,11 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
                 // The icon is set with a picture too; the row shows it while no picture is loading or shown (setPicture).
                 iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, control, mode, hasAttrAffix))
-                if (picUrl == null) iconView.visibility = VISIBLE
-                row.setPicture(ctx, picUrl, EntityRowSupport.badgeCorners(rowCfg.entity))
+                if (badge) {
+                    if (picUrl == null) iconView.visibility = VISIBLE
+                    row.setPicture(ctx, picUrl, EntityRowSupport.badgeCorners(rowCfg.entity))
+                }
+                control?.empty?.let { row.empty = it(s) }
                 row.bindName(nameView, rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
                 switchView?.contentDescription = "Toggle $spokenName"

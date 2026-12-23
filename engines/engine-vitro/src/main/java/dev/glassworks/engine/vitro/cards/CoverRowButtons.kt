@@ -27,8 +27,12 @@ import kotlin.math.roundToInt
 internal class CoverRowButtons(
     private val ctx: VitroCardContext,
     private val entityId: String,
-    row: EntityRowLayout,
+    row: LinearLayout,
     gap: Float,
+    /** How far they reach past the row's end, CSS px. */
+    overhang: Float = 8f,
+    /** They tilt a cover that only tilts. */
+    private val tilts: Boolean = true,
 ) {
     private val open = Button("open")
     private val stop = Button("stop")
@@ -47,10 +51,10 @@ internal class CoverRowButtons(
             isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        // Snap both edges from the row end, including the 8 CSS px overhang, before converting to local bounds.
+        // Snap both edges from the row end, including the [overhang], before converting to local bounds.
         val slots = listOf(open, stop, close)
         val size = 48f * ctx.dp
-        fun distance(index: Int) = (slots.lastIndex - index) * (size + gap) - 8f * ctx.dp
+        fun distance(index: Int) = (slots.lastIndex - index) * (size + gap) - overhang * ctx.dp
         val end = distance(slots.lastIndex).roundToInt()
         val start = (distance(0) + size).roundToInt()
         row.addView(controls, LinearLayout.LayoutParams(start - end, size.roundToInt()).apply { marginEnd = end })
@@ -72,7 +76,7 @@ internal class CoverRowButtons(
             return
         }
         val modern = HaRelease.has(HaChange.COVER_BUTTONS, ctx.haConfig())
-        val tilt = s.supports(CoverFeatures.OPEN_TILT or CoverFeatures.STOP_TILT or CoverFeatures.CLOSE_TILT) &&
+        val tilt = tilts && s.supports(CoverFeatures.OPEN_TILT or CoverFeatures.STOP_TILT or CoverFeatures.CLOSE_TILT) &&
             !s.supports(CoverFeatures.OPEN or CoverFeatures.STOP or CoverFeatures.CLOSE)
         mode = if (tilt) CoverMode.TILT else CoverMode.POSITION
         open.bind(
