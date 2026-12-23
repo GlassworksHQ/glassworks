@@ -22,7 +22,7 @@ class FrameMarkTest {
         val seen = ArrayList<Boolean>()
         val points = HashSet<Pair<Int, Int>>()
 
-        fun wait(until: Long = 40_000) = FrameMark.await(
+        fun wait(until: Long = 65_000) = FrameMark.await(
             ask = { mark ->
                 asked += mark
                 clock += 200
@@ -56,7 +56,31 @@ class FrameMarkTest {
         val s = Screen(60_000)
         assertEquals("the screen never showed the page's last frame", s.wait().failure)
         assertFalse("the page is asked to take the mark away", s.asked.last())
-        assertTrue("${s.clock}", s.clock in 40_000..41_000)
+        assertTrue("${s.clock}", s.clock in FrameMark.HALF_MS..FrameMark.HALF_MS + 1_000)
+    }
+
+    /** #3921: screenshots of 4.5 s on a busy emulator. The mark comes and goes, each within its own time. */
+    @Test fun slowScreenshotsAloneDoNotFailTheWait() {
+        for (lag in listOf(0L, 12_000L, 20_000L)) {
+            val s = Screen(lag, shotMs = 4_500)
+            assertEquals("lag $lag after ${s.clock} ms", null, s.wait().failure)
+            assertEquals("lag $lag: seen, then gone", listOf(true, false), s.seen.takeLast(2))
+        }
+        // Screenshots so slow that a half's time is over after four, with the change on the fifth: it still gets that one.
+        val s = Screen(40_000, shotMs = 9_000)
+        assertEquals(null, s.wait(until = 120_000).failure)
+    }
+
+    /** However slow the screenshots: a mark that stays fails, by the end of the screen's time at the latest. */
+    @Test fun aMarkThatStaysFailsHoweverSlowTheScreen() {
+        for (shot in listOf(300L, 4_500L, 9_000L)) {
+            var clock = 0L
+            var shots = 0
+            val wait = FrameMark.await({ intArrayOf(0, 0, 100, 100) }, { _, _ -> shots++; clock += shot; magenta }, { clock }, { clock += it }, until = 65_000)
+            assertEquals("shots of $shot ms", "the screen never let go of an older frame of the page", wait.failure)
+            assertTrue("shots of $shot ms: $clock", clock < 65_000 + shot)
+            assertTrue("shots of $shot ms: only $shots looks", shots > FrameMark.HALF_SHOTS)
+        }
     }
 
     @Test fun aMarkThatNeverLeavesIsNoCaptureEither() {

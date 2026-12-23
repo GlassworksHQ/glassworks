@@ -52,7 +52,7 @@ object VitroWebRtc {
     internal class Factory(private val host: CameraStreamHost) : CameraStreamFactory {
         override val supportsTalk = true
 
-        // Only the two-way dialog receives sound. HA leaves playback on while the microphone sends audio.
+        // Only the two-way dialog plays sound. HA leaves playback on while the microphone sends audio.
         override fun createForTalk(entityId: String): CameraStream {
             val options = HaWebRtcPlayer.Options(
                 stream = HaWebRtcStream.Options(audio = true, idleTeardownMs = 0),
