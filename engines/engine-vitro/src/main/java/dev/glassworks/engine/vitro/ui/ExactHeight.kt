@@ -24,11 +24,18 @@ interface ExactHeight {
      */
     val mainHeightPx: Int get() = -1
 
+    /**
+     * The whole-px height the view measured itself at as it worked [exactHeightPx] out, when the two can be a px or more
+     * apart; -1 otherwise, and while something stretches it. A stack rounds each card's edges, and is never shorter than its
+     * last card reaches: a title and a row of 103.2 and 184.55 px are 104 and 185, 289 px for 287.75, 0.4 px down (#3503).
+     */
+    val exactAtPx: Int get() = -1
+
     companion object {
         /**
          * [view]'s exact height, device px, for a [natural] measured height: an [ExactHeight]'s own, inside whole-px
          * wrappers that add only their paddings and margins (a card's visibility wrapper, its containment), when it's
-         * within a px of [natural]. NaN when the view reports none (or one a px or more off): the layout keeps main's
+         * within a px of [natural], or [natural] is what it was worked out at ([exactAtPx]). NaN when the view reports none (or one a px or more off): the layout keeps main's
          * whole px from it down (#3007: exactness only through a fully exact prefix), and for a card that failed: its own
          * code never runs again. A card HA's warning stands in for has the warning's height, and an empty box (a layout
          * card with no cards) its paddings' (#3496). Read once per measure of [view] ([HaGridLayout] keeps it), as a card may work it out here.
@@ -45,7 +52,7 @@ interface ExactHeight {
                     // Less a float's own error: ten gauges of 296.05 px (296.04999f) came out a hair under HA's half px,
                     // and everything under them a px high (#3496).
                     val exact = ExactOrigin.whole(v.exactHeightPx.toDouble()) + insets
-                    return if (abs(exact - natural) < 1.0) exact else Double.NaN
+                    return if (abs(exact - natural) < 1.0 || v.exactAtPx >= 0 && natural == v.exactAtPx + insets) exact else Double.NaN
                 }
                 val g = v as? ViewGroup ?: return Double.NaN
                 if (g.childCount == 0 && natural == insets + g.paddingTop + g.paddingBottom) return natural.toDouble()

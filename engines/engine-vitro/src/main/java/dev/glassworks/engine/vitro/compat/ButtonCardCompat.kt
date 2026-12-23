@@ -138,9 +138,10 @@ internal object ButtonCardCompat {
     /** Names, labels and states show as HTML in button-card (`unsafeHTML`): text only is drawn natively. */
     private fun checkTexts(o: JSONObject, prefix: String?, reasons: MutableSet<String>) {
         for (k in listOf("name", "label", "state_display")) {
-            val v = o.opt(k) as? String ?: continue
-            if (ButtonCardJs.isJs(v)) continue
-            if (isHtml(v)) reasons += "button-card `${prefix.orEmpty()}$k` holds HTML"
+            // The name picker's `text` parts, one or a list, go into the same HTML.
+            val parts = o.opt(k).let { v -> if (v is JSONArray && k == "name") List(v.length()) { v.opt(it) } else listOf(v) }
+            val texts = parts.map { if (it is JSONObject && k == "name") it.opt("text") else it }.filterIsInstance<String>()
+            if (texts.any { !ButtonCardJs.isJs(it) && isHtml(it) }) reasons += "button-card `${prefix.orEmpty()}$k` holds HTML"
         }
     }
 
@@ -151,15 +152,19 @@ internal object ButtonCardCompat {
     fun isHtml(s: String): Boolean = TAG.containsMatchIn(s) ||
         ENTITY_REF.findAll(s).any { decodeEntity(it.value) == null }
 
-    /** `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&nbsp;` and numeric references, as the browser decodes them. */
+    /** `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&nbsp;` and numeric references, as the browser decodes them; null for any other. */
     fun decodeEntity(ref: String): String? {
         val body = ref.removePrefix("&").removeSuffix(";")
         return when {
-            body.startsWith("#x", ignoreCase = true) -> body.substring(2).toIntOrNull(16)?.let { String(Character.toChars(it)) }
-            body.startsWith("#") -> body.substring(1).toIntOrNull()?.let { String(Character.toChars(it)) }
+            body.startsWith("#x", ignoreCase = true) -> character(body.substring(2).toIntOrNull(16))
+            body.startsWith("#") -> character(body.substring(1).toIntOrNull())
             else -> mapOf("amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "nbsp" to " ", "deg" to "°")[body]
         }
     }
+
+    /** The character numbered [code]; null for 0, half a surrogate pair, a number past U+10FFFF and one too long to read. */
+    private fun character(code: Int?): String? =
+        code?.takeIf { it in 1..0xD7FF || it in 0xE000..Character.MAX_CODE_POINT }?.let { String(Character.toChars(it)) }
 
     fun decodeText(s: String): String = ENTITY_REF.replace(s) { m -> decodeEntity(m.value) ?: m.value }
 

@@ -1458,6 +1458,11 @@ def http_get(path, query):
         still = camera_still(urllib_unquote(path[len("/api/camera_proxy/"):]))
         if still:
             return 200, still[0], still[1]
+    if path.startswith("/api/image_proxy/"):
+        # An image entity's own picture (HA's computeImageUrl): its fixture picture, as a camera's still is found.
+        still = camera_still(urllib_unquote(path[len("/api/image_proxy/"):]))
+        if still:
+            return 200, still[0], still[1]
     if path.startswith(FIXTURE_PREFIX) and HOME.get("fixtures_dir"):
         rel = path[len(FIXTURE_PREFIX):]
         full = fixture_file(rel)

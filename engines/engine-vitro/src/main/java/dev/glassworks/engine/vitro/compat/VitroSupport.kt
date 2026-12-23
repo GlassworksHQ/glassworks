@@ -127,7 +127,7 @@ object VitroSupport {
     )
 
     // ---------------------------------------------------------------------------------------------------------
-    // custom:button-card (v7.0.1). Its JavaScript (`[[[ ]]]`) always goes to an island; this is the rest.
+    // custom:button-card (v7.1.1). Its JavaScript (`[[[ ]]]`) always goes to an island; this is the rest.
     // ---------------------------------------------------------------------------------------------------------
 
     /** button-card `layout` values: each is one of its CSS grids (`#container.<layout>`). */

@@ -1,0 +1,38 @@
+{
+  "title": "Picture entity and picture glance of an image entity: its own picture, not the card's image",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "vertical-stack",
+    "cards": [
+      {
+        "type": "picture-entity",
+        "entity": "image.door",
+        "image": "/static/icons/favicon-192x192.png",
+        "aspect_ratio": "16:9",
+        "show_state": false
+      },
+      {
+        "type": "picture-glance",
+        "title": "Door",
+        "entity": "image.door",
+        "image": "/static/icons/favicon-192x192.png",
+        "aspect_ratio": "16:9",
+        "entities": []
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "image.door": {
+        "state": "2026-11-12T14:08:00+00:00",
+        "last_changed": "-5m",
+        "attributes": {
+          "friendly_name": "Door snapshot",
+          "entity_picture": "/local/vitro-harness-fixtures/images/album.png"
+        }
+      }
+    }
+  }
+}

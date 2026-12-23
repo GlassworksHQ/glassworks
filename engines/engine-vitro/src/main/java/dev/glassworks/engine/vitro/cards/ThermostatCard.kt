@@ -26,7 +26,6 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import java.util.Locale
@@ -250,11 +249,12 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         addView(dots, LayoutParams(ctx.px(48f), ctx.px(48f), (if (pageRtl(this)) Gravity.LEFT else Gravity.RIGHT) or Gravity.TOP))
 
         if (eid != null) {
-            bindHoldAction(holdFor(config.raw, eid), eid)
             // A water heater sets its tank through its own domain's service, and has no heat/cool range.
             val waterHeater = eid.startsWith("water_heater.")
             dial.waterHeater = waterHeater
             dial.humidifier = humid
+            dial.inCard = true
+            dial.currentAsPrimary = config.raw.optBoolean("show_current_as_primary")
             dial.onCommit = commit@{ target ->
                 if (humid) {
                     // ha-state-control-humidifier-humidity: humidifier.set_humidity with the target, a whole number
@@ -271,18 +271,20 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 val s = ctx.store[eid]
                 // Only while the store still holds a single target: not after HA moved to a range (its state, not the
                 // dial's last bind), and not for an entity the store no longer has.
-                if (s == null || ClimateTargets.of(s.attributes).value == null) return@commit
+                if (s == null || s.state == "unavailable" || ClimateTargets.of(s.attributes).value == null) return@commit
                 ctx.callOptimistic(ClimateTargets.withValue(s, target), domain, "set_temperature",
                     JSONObject().put("entity_id", eid).put("temperature", target))
             }
-            dial.onRangeCommit = { handle, low, high ->
+            dial.onRangeCommit = commit@{ handle, low, high ->
                 // Finished against the entity as the store holds it now: HA's newer other end wins.
                 val s = ctx.store[eid]
+                if (s?.state == "unavailable") return@commit
                 ClimateTargets.rangeToSend(handle, low, high, s)?.let { (lo, hi) ->
                     ctx.callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(eid, lo, hi))
                 }
             }
             dial.onSelect = { styleSteppers() }
+            dial.refresh = { bindDial(ctx.store[eid]) }
             observe(eid) { s ->
                 // hui-thermostat-card and hui-humidifier-card: hui-warning instead of the card while the entity doesn't exist.
                 // Its features go with it (told there's no entity): they come back on what HA has then.
@@ -292,38 +294,38 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 }
                 setTitle(config.name(s) ?: s?.displayName ?: eid)
                 featureBinders.forEach { it(s) }
-                if (humid) {
-                    bindHumidifier(s)
-                    return@observe
-                }
-                val attrs = s?.attributes.orEmpty()
-                val mode = s?.state ?: "off"
-                val action = attrs["hvac_action"] as? String
-                dial.label = if (waterHeater) null else actionLabel(s, "hvac_action")
-                val unit = temperatureUnit(ctx)
-                val targets = ClimateTargets.of(attrs).let { if (waterHeater) it.copy(low = null, high = null) else it }
-                dial.bind(
-                    min = (attrs["min_temp"] as? Number)?.toDouble() ?: 7.0,
-                    max = (attrs["max_temp"] as? Number)?.toDouble() ?: 35.0,
-                    step = ClimateTargets.stepOf(attrs, unit),
-                    current = (attrs["current_temperature"] as? Number)?.toDouble(),
-                    target = targets.value,
-                    mode = mode,
-                    action = action,
-                    // HA's formatEntityState: "Unavailable" and "Unknown" are the frontend's own words.
-                    stateLabel = s?.let { if (it.isUnavailable) it.formattedState() else HaDisplay.stateLabel(it) }
-                        ?: mode.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) },
-                    low = targets.low,
-                    high = targets.high,
-                    hvacModes = (attrs["hvac_modes"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty(),
-                )
                 // HA shows the steppers only while there's a target (or a range) to step, and only at the dial's
                 // large size.
-                hasTarget = s?.state != "unavailable" && (targets.value != null || targets.isRange)
+                hasTarget = bindDial(s)
                 showSteppers()
                 styleSteppers()
             }
         }
+    }
+
+    /** The dial alone, on [s]; true while it has a target (or a range). */
+    private fun bindDial(s: EntityState?): Boolean {
+        if (humid) return bindHumidifier(s)
+        val attrs = s?.attributes.orEmpty()
+        val mode = s?.state ?: "off"
+        dial.label = if (dial.waterHeater) null else actionLabel(s, "hvac_action")
+        val targets = ClimateTargets.of(attrs).let { if (dial.waterHeater) it.copy(low = null, high = null) else it }
+        dial.bind(
+            min = (attrs["min_temp"] as? Number)?.toDouble() ?: 7.0,
+            max = (attrs["max_temp"] as? Number)?.toDouble() ?: 35.0,
+            step = ClimateTargets.stepOf(attrs, temperatureUnit(ctx)),
+            current = (attrs["current_temperature"] as? Number)?.toDouble(),
+            target = targets.value,
+            mode = mode,
+            action = attrs["hvac_action"] as? String,
+            // HA's formatEntityState: "Unavailable" and "Unknown" are the frontend's own words.
+            stateLabel = s?.let { if (it.isUnavailable) it.formattedState() else HaDisplay.stateLabel(it) }
+                ?: mode.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) },
+            low = targets.low,
+            high = targets.high,
+            hvacModes = (attrs["hvac_modes"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty(),
+        )
+        return s?.state != "unavailable" && (targets.value != null || targets.isRange)
     }
 
     /**
@@ -340,7 +342,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
      * HA's humidity control: `min_humidity`..`max_humidity` (0..100), `target_humidity_step` (1), the target while the
      * humidifier is available, `current_humidity`, and a dehumidifier's slider filling to the end.
      */
-    private fun bindHumidifier(s: EntityState?) {
+    private fun bindHumidifier(s: EntityState?): Boolean {
         val attrs = s?.attributes.orEmpty()
         val state = s?.state ?: "unavailable"
         fun num(key: String) = (attrs[key] as? Number)?.toDouble()
@@ -357,12 +359,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             action = attrs["action"] as? String,
             stateLabel = s?.formattedState().orEmpty(),
         )
-        hasTarget = target != null
-        showSteppers()
-        stepButtons?.let { (minus, plus) ->
-            minus.contentDescription = "Lower target humidity"
-            plus.contentDescription = "Raise target humidity"
-        }
+        return target != null
     }
 
     /**
@@ -370,8 +367,12 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
      * temperature") and outlined in its color (heat for the low end, cool for the high one) while the thermostat is on.
      */
     private fun styleSteppers() {
-        if (humid) return
         val (minus, plus) = stepButtons ?: return
+        if (humid) {
+            minus.contentDescription = "Lower target humidity"
+            plus.contentDescription = "Raise target humidity"
+            return
+        }
         val handle = dial.selected.takeIf { dial.isRange }
         val outline = handle?.let { dial.handleColor(it) } ?: ctx.theme.secondaryTextColor
         for ((view, sign) in listOf(minus to -1, plus to 1)) {

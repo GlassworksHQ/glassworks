@@ -41,6 +41,19 @@ test('an unavailable camera gets no token: HA keeps a camera\'s access_token in 
   assert.equal(withMjpegToken(camera, idle).states[camera].attributes.access_token, 'parity-fixture-token');
 });
 
+test("an image entity with a fixture picture gets the token its image URL needs, and a reference doesn't keep it (#3637)", () => {
+  const door = (state, attributes) => ({ states: { 'image.door': { state, attributes } } });
+  const picture = { entity_picture: '/local/vitro-harness-fixtures/images/album.png' };
+  const fx = door('2026-11-12T14:08:00+00:00', picture);
+  const served = withMjpegToken(undefined, fx);
+  assert.equal(served.states['image.door'].attributes.access_token, 'parity-fixture-token');
+  assert.equal(fx.states['image.door'].attributes.access_token, undefined);
+  const shown = { 'image.door': { s: '2026-11-12T14:08:00+00:00', a: { ...picture, access_token: 'parity-fixture-token' } } };
+  assert.deepEqual(withoutMjpegToken(shown, undefined, fx)['image.door'].a, picture);
+  // One that only shows its state, or has nothing to show, stays as the case has it.
+  for (const other of [door('2026-11-12T14:08:00+00:00', {}), door('unavailable', picture)]) assert.equal(withMjpegToken(undefined, other), other);
+});
+
 test("the host capture gives the fake the case's fixture through the same helper as the device batches (#2938)", () => {
   const capture = readFileSync(fileURLToPath(new URL('../capture.mjs', import.meta.url)), 'utf8');
   assert.match(capture, /fakePost\('\/vitro-parity\/case', \{ id: c\.id, fixture: withMjpegToken\(c\.more_info, c\.fixture\)(?:, \.\.\.\([^)]*\bthemes\b[^)]*\))? \}\)/);

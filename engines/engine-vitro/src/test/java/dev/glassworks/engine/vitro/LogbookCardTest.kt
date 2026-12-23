@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.LogbookDate
 import dev.glassworks.engine.vitro.cards.LogbookInlineLine
+import dev.glassworks.engine.vitro.cards.LogbookItem
 import dev.glassworks.engine.vitro.cards.LogbookList
 import dev.glassworks.engine.vitro.cards.LogbookRow
 import dev.glassworks.engine.vitro.data.EntityState
@@ -70,7 +71,7 @@ class LogbookCardTest {
                 calls += msg
                 done(true, JSONArray().put(JSONObject().put("id", "user-alex").put("name", "Alex Doe").put("system_generated", false)), null)
             },
-            subscribeWs = { _, onEvent, _ -> stream(onEvent); onEvent(JSONObject().put("events", rows)); {} },
+            subscribeWs = { _, onEvent, _ -> stream(onEvent); onEvent(JSONObject().put("events", oldestFirst(rows))); {} },
             now = { now },
         )
         val titled = title?.let { """, "title": "$it"""" } ?: ""
@@ -127,6 +128,15 @@ class LogbookCardTest {
         assertEquals(14f * 1.5f * scale, message.textSize, 0.001f)
     }
 
+    /** As Home Assistant's logbook stream sends its rows. */
+    private fun oldestFirst(rows: JSONArray) = JSONArray((0 until rows.length()).map(rows::getJSONObject).sortedBy { it.getDouble("when") })
+
+    /** The day headers and rows in the list, from its top, whichever item each is in. */
+    private fun parts(list: LogbookList): List<View> =
+        (0 until list.childCount).map { list.getChildAt(it) as LogbookItem }.flatMap { item -> (0 until item.childCount).map(item::getChildAt) }
+
+    private fun topOf(part: View) = (part.parent as View).top + part.top
+
     private fun row(state: String, agoSec: Double, vararg extra: Pair<String, Any?>) =
         JSONObject().put("entity_id", "light.accent").put("state", state).put("when", nowSec - agoSec).apply {
             extra.forEach { (k, v) -> put(k, v) }
@@ -177,8 +187,8 @@ class LogbookCardTest {
         activity.setContentView(outer)
         fun idle() = repeat(8) { shadowOf(Looper.getMainLooper()).idle() }
         idle()
-        val list = all(c).filterIsInstance<android.widget.ScrollView>().single()
-        assertTrue("there's something to scroll", list.getChildAt(0).height > list.height)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        assertTrue("there's something to scroll", list.childCount < list.count)
         fun drag(by: Float) {
             val t = android.os.SystemClock.uptimeMillis()
             fun send(action: Int, y: Float, dt: Long) = android.view.MotionEvent.obtain(t, t + dt, action, 200f, y, 0).let { outer.dispatchTouchEvent(it); it.recycle() }
@@ -188,10 +198,11 @@ class LogbookCardTest {
             idle()
         }
         drag(150f)
-        assertTrue("the list scrolled: ${list.scrollY}", list.scrollY > 50)
+        assertTrue("the list scrolled: ${list.firstVisiblePosition}", list.firstVisiblePosition > 0 || list.getChildAt(0).top < -50)
         assertEquals("the dashboard stayed", 0, outer.scrollY)
         // At its end the dashboard takes over.
-        list.scrollTo(0, 100_000)
+        list.setSelection(list.count - 1)
+        idle()
         drag(300f)
         assertTrue("then the dashboard: ${outer.scrollY}", outer.scrollY > 50)
     }
@@ -321,11 +332,11 @@ class LogbookCardTest {
         assertEquals("a value of three 22.4 px lines", listOf(101, 101, 101, 101), values.map { it.height })
         // Each child's top is the running total of the unrounded heights, rounded: a day header's 16 px of padding and its
         // lines, a row's three lines and its border (a day's last row has none), at least 40 px.
-        val kids = (0 until list.childCount).map { list.getChildAt(it) }
+        val kids = parts(list)
         var total = 0f
         var rowIndex = 0
         for (k in kids) {
-            assertEquals("${k.javaClass.simpleName} top", Math.round(total), k.top)
+            assertEquals("${k.javaClass.simpleName} top", Math.round(total), topOf(k))
             total += when (k) {
                 is LogbookDate -> k.paddingTop + k.lineCount * 22.4f * dp
                 is LogbookRow -> maxOf(40 * dp, 3 * 22.4f * dp + (if (rowIndex++ < 2) 1 else 0))
@@ -335,7 +346,7 @@ class LogbookCardTest {
         // The three rows end where Gecko's do: 101.8 + 101.8 + 100.8 px below the header's end, within half a px.
         val headers = kids.filterIsInstance<LogbookDate>()
         val firstHeader = headers[0].paddingTop + headers[0].lineCount * 33.6f
-        assertEquals(firstHeader + 101.8f + 101.8f + 100.8f, headers[1].top.toFloat() - headers[0].top, 0.51f)
+        assertEquals(firstHeader + 101.8f + 101.8f + 100.8f, topOf(headers[1]).toFloat() - topOf(headers[0]), 0.51f)
     }
 
     /**
@@ -348,37 +359,36 @@ class LogbookCardTest {
         val rows = JSONArray().put(row("off", 600.0)).put(row("off", 3600.0)).put(row("off", 72_000.0))
         val c = card(rows)
         show(c, 150)
-        val list = all(c).filterIsInstance<LogbookList>().single()
-        val kids = (0 until list.childCount).map { list.getChildAt(it) }
+        val item = all(c).filterIsInstance<LogbookItem>().first()
+        val kids = (0 until item.childCount).map { item.getChildAt(it) }
         val heights = kids.map { it.measuredHeight }
-        fun measureList(widthPx: Int) {
-            list.forceLayout()
-            list.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        fun measureItem(widthPx: Int) {
+            item.forceLayout()
+            item.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         }
-        val width = list.width
-        measureList(width)
-        assertEquals("once", 1, list.lastPasses)
+        val width = item.width
+        measureItem(width)
+        assertEquals("once", 1, item.lastPasses)
         assertEquals(heights, kids.map { it.measuredHeight })
-        // Wider: a value on fewer lines, so the heights change and the rows are measured for them.
-        measureList(width * 3)
-        assertEquals(2, list.lastPasses)
+        // Wider: a value on fewer lines, so the heights change.
+        measureItem(width * 3)
+        assertTrue("twice at most", item.lastPasses <= 2)
         assertTrue(kids.map { it.measuredHeight }.sum() < heights.sum())
         val wide = kids.map { it.measuredHeight }
-        measureList(width * 3)
-        assertEquals(1, list.lastPasses)
+        measureItem(width * 3)
+        assertEquals(1, item.lastPasses)
         assertEquals(wide, kids.map { it.measuredHeight })
     }
 
     /**
-     * The list is emptied with removeAllViews on every render (every minute, and on every event), which never calls
-     * removeView: what the column kept for the rows it set a height for must go with them, or each render's rows pile up.
+     * The list draws a row by emptying an item with removeAllViews, which never calls removeView: what the item's column kept
+     * for the views it set a height for must go with them, or each redraw's pile up.
      */
     @Test @Config(qualifiers = "hdpi")
     fun renderingAgainAndAgainKeepsNothingForRowsThatAreGone() {
         var push: ((JSONObject) -> Unit)? = null
-        val c = card(JSONArray().put(row("off", 600.0)), stream = { push = it })
+        val c = card(JSONArray().put(row("off", 1900.0)), stream = { push = it })
         show(c, 150)
-        val list = all(c).filterIsInstance<LogbookList>().single()
         val dp = activity.resources.displayMetrics.density
         // Laid out again in place: show() would attach the card again, and a new stream starts from the first row.
         fun pass(widthCss: Int) = repeat(2) {
@@ -386,12 +396,13 @@ class LogbookCardTest {
             c.layout(0, 0, c.measuredWidth, c.measuredHeight)
         }
         for (i in 1..20) {
-            push!!(JSONObject().put("events", JSONArray().put(row(if (i % 2 == 0) "on" else "off", 600.0 + 60 * i))))
+            push!!(JSONObject().put("events", JSONArray().put(row(if (i % 2 == 0) "on" else "off", 1900.0 - 60 * i))))
             shadowOf(Looper.getMainLooper()).idle()
             pass(if (i % 2 == 0) 150 else 324)
-            assertTrue("render $i: the column keeps ${list.tracked} entries for ${list.childCount} children", list.tracked <= list.childCount)
+            for (item in all(c).filterIsInstance<LogbookItem>())
+                assertTrue("render $i: the column keeps ${item.tracked} entries for ${item.childCount} children", item.tracked <= item.childCount)
         }
-        assertTrue("every render's rows were laid out by the column (${list.childCount})", list.childCount > 20)
+        assertEquals(21, all(c).filterIsInstance<LogbookList>().single().count)
     }
 
     /**
@@ -413,12 +424,12 @@ class LogbookCardTest {
         val list = all(c).filterIsInstance<LogbookList>().single()
         val lines = all(c).filterIsInstance<LogbookInlineLine>()
         assertEquals(listOf(3, 2, 3, 2), lines.map { l -> all(l).filterIsInstance<TextView>().first().lineCount })
-        val headers = (0 until list.childCount).map { list.getChildAt(it) }.filterIsInstance<LogbookDate>()
+        val headers = parts(list).filterIsInstance<LogbookDate>()
         assertEquals(listOf(2, 3), headers.map { it.lineCount })
-        val rowViews = (0 until list.childCount).map { list.getChildAt(it) }.filterIsInstance<LogbookRow>()
+        val rowViews = parts(list).filterIsInstance<LogbookRow>()
         val badges = lines.map { l -> l.getChildAt(1) }
         val times = lines.map { l -> all(l).filterIsInstance<TextView>().last() }
-        fun inList(v: View, line: View, row: View) = row.top + line.top + v.top
+        fun inList(v: View, line: View, row: View) = topOf(row) + line.top + v.top
         val badgeTops = lines.indices.map { i -> inList(badges[i], lines[i], rowViews[i]) }
         // Row by row: 91.2 + 35.4 = 126.6, 193.0 + 18.6 = 211.6, 261.2 + 35.4 = 296.6 and 486.8 + 18.6 = 505.4, to the nearest px.
         assertEquals(listOf(127, 212, 297, 505), badgeTops)
@@ -463,13 +474,13 @@ class LogbookCardTest {
         showAt(c, 150)
         val list = all(c).filterIsInstance<LogbookList>().single()
         assertEquals(0.4f, list.originOffset(), 0.01f)
-        val kids = (0 until list.childCount).map { list.getChildAt(it) }
+        val kids = parts(list)
         // The first header is 91.2 px from 0.4: 91.6 rounds to 92, where it was 91.
-        assertEquals(92, kids[1].top)
+        assertEquals(92, topOf(kids[1]))
         val lines = all(c).filterIsInstance<LogbookInlineLine>()
         val rowViews = kids.filterIsInstance<LogbookRow>()
         // 91.6 + 35.4 = 127.0 and 193.4 + 18.6 = 212.0, the badges of the first two rows.
-        assertEquals(listOf(127, 212), (0..1).map { rowViews[it].top + lines[it].top + lines[it].getChildAt(1).top })
+        assertEquals(listOf(127, 212), (0..1).map { topOf(rowViews[it]) + lines[it].top + lines[it].getChildAt(1).top })
         // An untitled card has no offset.
         val plain = card(rows)
         showAt(plain, 150)
@@ -485,21 +496,21 @@ class LogbookCardTest {
         show(c, 150)
         val dp = activity.resources.displayMetrics.density
         val list = all(c).filterIsInstance<LogbookList>().single()
-        val lines = all(c).filterIsInstance<LogbookInlineLine>()
-        val values = lines.map { l -> all(l).filterIsInstance<TextView>().first() }
-        fun tops() = (0 until list.childCount).map { list.getChildAt(it).top }
+        // The list draws its rows again at another width.
+        fun lineCounts() = all(c).filterIsInstance<LogbookInlineLine>().map { l -> all(l).filterIsInstance<TextView>().first().lineCount }
+        fun tops() = parts(list).map(::topOf)
         fun pass(widthCss: Int) {
             c.measure(View.MeasureSpec.makeMeasureSpec((widthCss * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY))
             c.layout(0, 0, c.measuredWidth, c.measuredHeight)
         }
         val narrow = tops()
-        assertEquals(listOf(3, 3, 3), values.map { it.lineCount })
+        assertEquals(listOf(3, 3, 3), lineCounts())
         pass(324)
-        assertEquals(listOf(1, 1, 1), values.map { it.lineCount })
+        assertEquals(listOf(1, 1, 1), lineCounts())
         val wide = tops()
         assertTrue("the rows are shorter at 324 ($wide against $narrow)", wide.last() < narrow.last())
         pass(150)
-        assertEquals(listOf(3, 3, 3), values.map { it.lineCount })
+        assertEquals(listOf(3, 3, 3), lineCounts())
         assertEquals("150 again lays the rows out as 150 did", narrow, tops())
     }
 
@@ -584,7 +595,7 @@ class LogbookCardTest {
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             haUser = { JSONObject().put("is_admin", false) },
             callWs = { _, done -> done(true, JSONArray(), null) },
-            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", rows)); {} },
+            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", oldestFirst(rows))); {} },
             now = { now },
         )
         val ids = JSONArray().apply { entities.forEach { put(it.first) } }
@@ -718,7 +729,7 @@ class LogbookCardTest {
         val rows = all(c).filterIsInstance<LogbookRow>()
         val track = (60 * activity.resources.displayMetrics.density).toInt()
         assertEquals(listOf(track, track), rows.map { it.height })
-        assertEquals(track, rows.last().top - rows.first().top)
+        assertEquals(track, topOf(rows.last()) - topOf(rows.first()))
     }
 
     @Test @Config(qualifiers = "hdpi")
@@ -769,7 +780,7 @@ class LogbookCardTest {
         val list = all(c).filterIsInstance<LogbookList>().single()
         val rows = all(list).filterIsInstance<LogbookRow>()
         // logbook-list-areas: the date takes 57.6 px, then each single-line row adds 92.4 px plus a 1 px divider.
-        assertEquals(listOf(58, 151, 244), rows.map { it.top })
+        assertEquals(listOf(58, 151, 244), rows.map(::topOf))
         assertEquals(listOf(86, 179, 273), rows.map { GeckoSnap.topIn(all(it).filterIsInstance<MdiIconView>().single(), list) })
     }
 
