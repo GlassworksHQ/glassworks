@@ -16,7 +16,7 @@
       "visibility": [
        {
         "condition": "state",
-        "entity": "switch.gone",
+        "entity": "switch.missing",
         "state_not": "unavailable"
        }
       ]
@@ -28,7 +28,7 @@
       "visibility": [
        {
         "condition": "state",
-        "entity": "switch.gone",
+        "entity": "switch.missing",
         "state": "unavailable"
        }
       ]
