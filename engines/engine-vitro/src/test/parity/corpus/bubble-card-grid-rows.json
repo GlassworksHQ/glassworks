@@ -1,0 +1,98 @@
+{
+ "title": "Bubble Card: where cards land beside one with rows of its own (#3859, #3860)",
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "custom:bubble-card",
+      "card_type": "button",
+      "entity": "switch.fan",
+      "grid_options": {
+       "columns": 6
+      },
+      "rows": 2
+     },
+     {
+      "type": "tile",
+      "entity": "switch.fan",
+      "name": "Beside"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.fan",
+      "name": "Under it, beside"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.fan",
+      "name": "Below"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "custom:bubble-card",
+      "card_type": "button",
+      "entity": "switch.fan",
+      "grid_options": {
+       "columns": 6,
+       "rows": 1
+      },
+      "rows": 2
+     },
+     {
+      "type": "tile",
+      "entity": "switch.fan",
+      "name": "Beside"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.fan",
+      "name": "Below"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "custom:bubble-card",
+      "card_type": "separator",
+      "name": "Lights",
+      "grid_options": {
+       "columns": 6
+      },
+      "rows": 2
+     },
+     {
+      "type": "tile",
+      "entity": "switch.fan",
+      "name": "Beside"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.fan",
+      "name": "Below"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

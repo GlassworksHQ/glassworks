@@ -15,7 +15,7 @@ A picture shows one state of one configuration. It says nothing of a blank optio
 
 ## What we tried
 
-1. **Read each file with ours beside it** (2026-12-23, read): `cards/button`, `cards/separator`, `components/base-card`, `components/slider`, `components/sub-button` (without menus and sliders), `tools/tap-actions.js`, `tools/icon.js`, `tools/state-content.js`, `tools/text-scrolling.js`, and of `cards/pop-up` `create.js`, `changes.js`, `backdrop.js` and `slide-to-close.js`. Not read again: the pop-up's `helpers.js` and `styles.css`, measured in [vitro-bubble-pop-up.md](vitro-bubble-pop-up.md).
+1. **Read each file with ours beside it** (2026-12-23, read): `cards/button`, `cards/separator`, `components/base-card`, `components/slider`, `components/sub-button` (without menus and sliders), `tools/tap-actions.js`, `tools/icon.js`, `tools/state-content.js`, `tools/text-scrolling.js`, and of `cards/pop-up` `create.js`, `changes.js`, `backdrop.js` and `slide-to-close.js`. The rest is in [the second reading](#the-second-reading).
 2. **Drew each suspect on Home Assistant's page** (2026-12-23, verified in Chromium), or wrote a test where a picture can't show it.
 
 ## Result
@@ -32,6 +32,24 @@ A picture shows one state of one configuration. It says nothing of a blank optio
 | `slider/changes.js`, `updateEntity`: a climate that is off gets its temperature once `turn_on` is answered (#3799) | Sent both at once | `aClimateThatIsOffIsTurnedOnFirst` |
 
 **Nothing Bubble does on touch-down sends anything,** but its media player's mute ([vitro-bubble-media-player.md](vitro-bubble-media-player.md)) and a slider that sends as it moves (`slider_live_update`).
+
+## The second reading
+
+The pop-up's `helpers.js`, `style.js`, `styles.css`, `backdrop.css` and `view-popups.js`, `src/index.js` and `tools/validate-condition.js` (2026-12-23, read; each difference verified on Home Assistant's page in Chromium, by touch where it's one).
+
+| Branch | What Vitro did | Held by |
+|---|---|---|
+| `helpers.js`, `clickOutside`: a browser sends no click after a drag, so only a tap beside a pop-up closes it (#3856) | Closed it after a drag too | `aDragOutsideItLeavesItOpen` |
+| `styles.css`, `.large .bubble-header-action-button`: the close button is one row square whatever `rows` says, also without a header (#3857) | Made it as tall as the header, and 50 px without one | `BubblePopUpShapeTest`, `PopUpHostTest` |
+| `base-card/styles.css`: `--bubble-<type>-border`, `--bubble-<type>-box-shadow` and the ones without a type; `pop-up/styles.css`: `--bubble-pop-up-border`, `--bubble-pop-up-close-button-border` (#3858) | Ignored them | `BubbleFrameTest`, `bubble-card-theme-border` |
+| `index.js`, `setConfig`: `grid_options.rows` replaces the card's own `rows` (#3859) | The card's own came first | `bubble-card-rows-twice`, `bubble-card-grid-rows` |
+| `index.js`, `getGridOptions`: a card's own `rows` asks the section's grid for as many (#3860) | Took one, so a card beside it landed in another place | `bubble-card-grid-rows` |
+| `validate-condition.js`: a missing entity is "unavailable", `not` hides when any of its conditions holds, `view_columns` always holds, a rule that says nothing hides nothing (#3861) | Followed Home Assistant's own rules | `bubble-card-sub-button-conditions` |
+| `content-inset.js`: from 768 px a pop-up is centered over the page beside a docked sidebar (#3871) | Centered it over the whole window | `PopUpHostTest` |
+
+**A border or shadow Vitro doesn't draw makes the card a web card:** a dashed border, an `inset` shadow, a color that isn't one. A pop-up opens in Home Assistant's page then.
+
+**The rest only saves time:** `index.js` of the pop-up, `hass-gate.js`, `legacy.js`, `render-gate.js`, `deferred-card-updates.js` and the like skip updates or put them off.
 
 ## Different on purpose
 

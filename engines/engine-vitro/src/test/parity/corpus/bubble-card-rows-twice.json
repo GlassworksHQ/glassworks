@@ -1,5 +1,5 @@
 {
- "title": "Bubble Card: rows both on the card and in its grid options (#0)",
+ "title": "Bubble Card: rows both on the card and in its grid options (#3859, #3860)",
  "card": {
   "type": "vertical-stack",
   "cards": [
