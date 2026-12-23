@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures, withoutScreens } from '../lib/redraw.mjs';
+import { countKnown, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures, withoutScreens } from '../lib/redraw.mjs';
 import { planBatches } from '../lib/batches.mjs';
 
 test('an overflow retry keeps the other half out of an auto-entities glob (#2708)', () => {
@@ -362,4 +362,17 @@ test('a whole view taken early by its count is drawn again, with the full wait, 
   // Both waited the full time, or this is the second draw: a difference is the report's to tell.
   assert.equal(vitroStep(batch(4, false), r(5, false)), 'keep');
   assert.equal(vitroStep(batch(4, true, { redrawn: 'count' }), r(5, true)), 'keep');
+});
+
+test('a known count of cards ends the wait on Vitro\'s side of any card screen, and on HA\'s only of a whole view', () => {
+  const cards = { cases: ['conditional', 'tile-light'], expectSlots: 8 };
+  assert.deepEqual(countKnown(cards, { card: { type: 'conditional' } }), { vitro: true, web: false });
+  assert.deepEqual(countKnown({ cases: ['d-sections-home'], expectSlots: -1 }, { view_config: {} }), { vitro: true, web: true });
+  // Drawn once more, or a screen that counts something else: the full wait, on both sides.
+  for (const more of [{ redrawn: 'count' }, { transition: {} }, { more_info: 'light.a' }, { dialog: {} }]) {
+    assert.deepEqual(countKnown({ ...cards, ...more }, {}), { vitro: false, web: false }, JSON.stringify(more));
+  }
+  for (const kind of ['panel', 'chrome', 'toast', 'popup']) {
+    assert.deepEqual(countKnown({ ...cards, expectSlots: 1 }, { [kind]: {} }), { vitro: false, web: false }, kind);
+  }
 });
