@@ -417,7 +417,11 @@ internal fun VitroView.buildCardWithVars(
                 val child = card.childCards.firstOrNull()
                 // hui-conditional-card creates a plain hui-card without forwarding `layout`, so a card inside a
                 // section's conditional does not receive `layout = "grid"`.
-                return if (child == null) View(context) else buildCard(child, ctx, fillViewport)
+                if (child == null) return View(context)
+                val view = buildCard(child, ctx, fillViewport)
+                if (child.visibility.isEmpty() && child.conditionalConditions().isEmpty()) return view
+                // Its inner hui-card hides by the inner card's own conditions while the conditional stays, empty (#3785).
+                return ExactStackColumn(context).apply { addView(wrapVisibility(child, view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)) }
             }
         }
         val b = CardBuild(ctx, card, context, fillViewport, islandGrid, childBuilder, host)
