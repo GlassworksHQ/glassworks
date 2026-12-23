@@ -2,7 +2,7 @@
  "case": "todo-list-markdown",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d6767b0ec676d6c3c6aad8309363ad52aff35cef99e9018e32db90d40d05a7f4",
+ "pngSha256": "7d6d4b9ae7055cf76f7cfdac114f90f9e7db2bcbc75a225d35ed47516f215d21",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,18 +18,18 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 506
+  "height": 518
  },
  "docSize": {
   "width": 960,
-  "height": 538
+  "height": 550
  },
  "slots": [
   {
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 489.86,
+   "h": 501.86,
    "type": "hui-todo-list-card"
   }
  ],
@@ -169,7 +169,7 @@
    "clipped": false,
    "text": "Paint the shed",
    "x": 65,
-   "y": 291.14,
+   "y": 303.14,
    "w": 88.95,
    "h": 16,
    "size": 14,
@@ -182,7 +182,7 @@
    "clipped": false,
    "text": "First coat on Saturday.",
    "x": 65,
-   "y": 312.53,
+   "y": 324.53,
    "w": 119.22,
    "h": 14,
    "size": 12,
@@ -195,7 +195,7 @@
    "clipped": false,
    "text": "Second coat on Sunday, if it's dry.",
    "x": 65,
-   "y": 331.72,
+   "y": 343.72,
    "w": 176.69,
    "h": 14,
    "size": 12,
@@ -208,7 +208,7 @@
    "clipped": false,
    "text": "Then the door.",
    "x": 65,
-   "y": 350.91,
+   "y": 362.91,
    "w": 76.53,
    "h": 14,
    "size": 12,
@@ -221,7 +221,7 @@
    "clipped": false,
    "text": "In 3 days",
    "x": 83,
-   "y": 370.09,
+   "y": 382.09,
    "w": 47.64,
    "h": 14,
    "size": 12,
@@ -234,7 +234,7 @@
    "clipped": false,
    "text": "Call the plumber",
    "x": 65,
-   "y": 430.28,
+   "y": 442.28,
    "w": 101.41,
    "h": 16,
    "size": 14,
@@ -247,7 +247,7 @@
    "clipped": false,
    "text": "About the kitchen tap, mornings only",
    "x": 65,
-   "y": 451.67,
+   "y": 463.67,
    "w": 194.56,
    "h": 14,
    "size": 12,
@@ -336,7 +336,7 @@
        "uid": "item-2",
        "status": "needs_action",
        "due": null,
-       "description": "- Towels\n- Sunscreen\n- *Board games*\n- Kettle"
+       "description": "- Towels\n- Sunscreen\n- *Board games*"
       },
       {
        "summary": "Paint the shed",

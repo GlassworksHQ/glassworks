@@ -2,7 +2,7 @@
  "case": "ha2611-todo-list-markdown",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "57fd618483b5acb29addd424f78f5d8a0356c638fa06f47376fbd7238ee13987",
+ "pngSha256": "9622f602f1cdb53713ffc57268302eb65e7662553d45eaf671f84b9f504f52f9",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.11.3",
@@ -18,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 436
+  "height": 448
  },
  "docSize": {
   "width": 960,
@@ -29,7 +29,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 419.22,
+   "h": 431.22,
    "type": "hui-todo-list-card"
   }
  ],
@@ -169,7 +169,7 @@
    "clipped": false,
    "text": "Paint the shed",
    "x": 49,
-   "y": 241.22,
+   "y": 253.22,
    "w": 90.78,
    "h": 16,
    "size": 14,
@@ -182,7 +182,7 @@
    "clipped": false,
    "text": "First coat on Saturday.",
    "x": 49,
-   "y": 263.22,
+   "y": 275.22,
    "w": 122.23,
    "h": 14,
    "size": 12,
@@ -195,7 +195,7 @@
    "clipped": false,
    "text": "Second coat on Sunday, if it's dry.",
    "x": 49,
-   "y": 284.22,
+   "y": 296.22,
    "w": 181.28,
    "h": 14,
    "size": 12,
@@ -208,7 +208,7 @@
    "clipped": false,
    "text": "Then the door.",
    "x": 49,
-   "y": 305.22,
+   "y": 317.22,
    "w": 78.38,
    "h": 14,
    "size": 12,
@@ -221,7 +221,7 @@
    "clipped": false,
    "text": "In 3 days",
    "x": 67,
-   "y": 326.22,
+   "y": 338.22,
    "w": 48.83,
    "h": 14,
    "size": 12,
@@ -234,7 +234,7 @@
    "clipped": false,
    "text": "Call the plumber",
    "x": 49,
-   "y": 362.22,
+   "y": 374.22,
    "w": 103.52,
    "h": 16,
    "size": 14,
@@ -247,7 +247,7 @@
    "clipped": false,
    "text": "About the kitchen tap, mornings only",
    "x": 49,
-   "y": 384.22,
+   "y": 396.22,
    "w": 199.28,
    "h": 14,
    "size": 12,
@@ -336,7 +336,7 @@
        "uid": "item-2",
        "status": "needs_action",
        "due": null,
-       "description": "- Towels\n- Sunscreen\n- *Board games*\n- Kettle"
+       "description": "- Towels\n- Sunscreen\n- *Board games*"
       },
       {
        "summary": "Paint the shed",
