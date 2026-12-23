@@ -11123,3 +11123,30 @@ Before a camera dialog's capture, HA's page now puts a magenta mark over the mid
 With the real run, held to four CPUs, both flaky cases at all four screen sizes: 16 pictures, none with the controls or the mark. The wait took 1.2 to 13.3 s a screen, 2.6 s in the middle, with 3 to 6 screenshots. **Verified.** Each result has it as `frameMark`.
 
 Only camera dialogs wait for it: no other screen has shown this so far. The same call would work for any dialog.
+
+## A screen of Bubble Card pages runs out of time (#3564, 2026-12-22)
+
+### Question
+
+A screen with 8 to 12 Bubble Card web cards kept missing CI's 57 s wait, on pull requests that had nothing to do with it (#3546, #3581, #3613). How many web cards can a screen hold with room to spare?
+
+### What we tried
+
+The times of every screen of six CI runs (51200252468, 51200278051, 51204294061, 51218782980, 51218786155 and what 51233269845 had drawn by then), read from their artifacts: 5723 screens, 538 of them with web cards. **Verified.**
+
+| Screen's web cards | Pages | Screens | Wait until all had drawn: middle, longest | Out of time |
+|---|---|---|---|---|
+| Bubble Card | 8 | 6 | 52 s, 57 s | 3 |
+| Bubble Card | 12 | 20 | 33 s, 58 s | 4 |
+| Bubble Card | 2 to 4 | 6 | 3 s, 13 s | 0 |
+| mini-media-player | 6 to 8 | 27 | 11 s, 51 s | 0 |
+| mini-media-player | 2 to 4 | 10 | 5 s, 16 s | 0 |
+| Mushroom cards, without run 51204294061 (below) | 12 | 64 | 8 s, 37 s | 0 |
+
+- On the Bubble screens that ran out, the CPU was stalled for 26 to 83% of the time. **Verified.**
+- The number of pages doesn't tell. Twelve Mushroom pages are quick, and eight Bubble pages aren't. That a page's cost is its card's script, which each page runs whole, fits this and is **inferred**.
+- Nine Mushroom screens of one run (51204294061) also missed two pages each, with the CPU stalled far less (9 to 43%). That's something else: no other run had one, and this limit doesn't touch it.
+
+### Result
+
+`MAX_ISLAND_LOAD` in `lib/batches.mjs` caps a screen's island work at twelve ordinary pages, and a Bubble Card or mini-media-player page counts for three. That leaves four of either on a screen. The whole corpus takes 9 more screens (1056 instead of 1047), about 380 s more in all by the planner's own weights, and still 31 shards. A flat limit of four pages would have taken 65 more screens and two more shards.
