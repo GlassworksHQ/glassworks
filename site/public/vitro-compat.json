@@ -6975,12 +6975,21 @@
                     }
                   ]
                 }
+              },
+              "device_id": {
+                "list": "@configString"
+              },
+              "area_id": {
+                "list": "@configString"
+              },
+              "floor_id": {
+                "list": "@configString"
+              },
+              "label_id": {
+                "list": "@configString"
               }
             },
-            "required": [
-              "entity_id"
-            ],
-            "why": "a target's devices, areas, floors and labels aren't resolved to entities natively"
+            "why": "a target Vitro doesn't resolve to entities as Home Assistant does"
           },
           "title": "text",
           "hours_to_show": {
@@ -6991,13 +7000,15 @@
           },
           "name_detail": {
             "values": [
-              "auto"
+              "auto",
+              "none",
+              "entity",
+              "device",
+              "area"
             ]
           },
           "state_filter": {
-            "list": {
-              "gap": "the state filter isn't applied"
-            }
+            "list": "text"
           }
         }
       },
