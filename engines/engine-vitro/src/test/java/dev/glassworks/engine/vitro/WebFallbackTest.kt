@@ -1095,9 +1095,9 @@ class WebFallbackTest {
     @Test fun aBuiltInCardNestedInAStackOrAutoEntitiesCounts() {
         fun reason(card: String) = WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject("""{"cards": [$card]}""")))
         assertEquals("the built-in `map` card", reason("""{"type": "vertical-stack", "cards": [{"type": "tile"}, {"type": "map"}]}"""))
-        assertEquals("the built-in `gas-sankey` card", reason("""{"type": "conditional", "conditions": [], "card": {"type": "gas-sankey"}}"""))
+        assertEquals("the built-in `distribution` card", reason("""{"type": "conditional", "conditions": [], "card": {"type": "distribution"}}"""))
         assertEquals("the built-in `map` card", reason("""{"type": "custom:auto-entities", "card": {"type": "map"}, "filter": {"include": [{"domain": "person"}]}}"""))
-        assertEquals("the built-in `water-sankey` card", reason("""{"type": "custom:layout-card", "layout_type": "masonry", "cards": [{"type": "water-sankey"}]}"""))
+        assertEquals("the built-in `map` card", reason("""{"type": "custom:layout-card", "layout_type": "masonry", "cards": [{"type": "map"}]}"""))
         assertNull("a custom card goes to its island", reason("""{"type": "custom:acme-card"}"""))
         assertNull(reason("""{"type": "grid", "cards": [{"type": "tile"}, {"type": "entities", "entities": ["light.a"]}]}"""))
     }
@@ -1930,6 +1930,8 @@ class WebFallbackTest {
         "energy-gas-graph", "energy-water-graph", "energy-grid-neutrality-gauge", "energy-grid-balance",
         "energy-solar-consumed-gauge", "energy-self-sufficiency-gauge", "energy-solar-graph", "energy-sources-table",
         "energy-usage-graph", "energy-sankey", "water-sankey", "water-flow-sankey", "power-sources-graph", "power-sankey",
+        // From 2026.12 on.
+        "gas-sankey", "gas-flow-sankey",
         "entity-filter", "error", "home-summary", "shortcut", "discovered-devices", "repairs", "alert", "updates", "gauge",
         "history-graph", "horizontal-stack", "distribution", "humidifier", "iframe", "logbook", "map", "markdown", "clock",
         "date", "media-control", "picture-elements", "picture-entity", "picture-glance", "picture", "plant-status",
@@ -1982,7 +1984,8 @@ class WebFallbackTest {
         "energy-carbon-consumed-gauge", "energy-date-selection", "energy-compare",
         "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-graph",
         "energy-devices-detail-graph", "power-sources-graph",
-        "energy-sources-table", "energy-grid-balance", "energy-sankey", "power-sankey" -> """{"type": "$type"}"""
+        "energy-sources-table", "energy-grid-balance", "energy-sankey", "power-sankey",
+        "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey" -> """{"type": "$type"}"""
         "empty-state" -> """{"type": "$type", "title": "Welcome"}"""
         "toggle-group" -> """{"type": "$type", "entities": ["light.lounge_lamp"]}"""
         "iframe" -> """{"type": "$type", "url": "https://example.com/"}"""

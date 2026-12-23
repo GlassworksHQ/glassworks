@@ -805,7 +805,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val categories = JSONObject().put("0", "config").put("1", "diagnostic")
         HaDisplay.applyRegistry(JSONObject().put("entity_categories", categories).put("entities", d.optJSONArray("entities") ?: org.json.JSONArray()))
         d.optJSONArray("devices")?.let(HaDisplay::applyDevices)
-        d.optJSONArray("areas")?.let(HaDisplay::applyAreas)
+        // Home Assistant answers with none too: a target waits for all three.
+        HaDisplay.applyAreas(d.optJSONArray("areas") ?: org.json.JSONArray())
         d.optJSONArray("floors")?.let(HaDisplay::applyFloors)
         val requested = d.optJSONObject("requested") ?: JSONObject()
         fun names(key: String) = requested.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()

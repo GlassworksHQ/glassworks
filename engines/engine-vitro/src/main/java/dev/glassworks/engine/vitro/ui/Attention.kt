@@ -28,10 +28,24 @@ internal object Attention {
         all.forEach { it() }
     }
 
+    private val touches = WeakHashMap<Any, () -> Unit>()
+
+    /** A finger came down on the dashboard: someone is [here], and whoever asked for the next one ([onTouch]) hears of it. */
+    fun touched() {
+        here()
+        if (touches.isEmpty()) return
+        val all = touches.values.toList()
+        touches.clear()
+        all.forEach { it() }
+    }
+
+    /** Runs [heard] once with the next finger that comes down, before the view under it gets it, unless [owner] is gone or [forget]s it. */
+    fun onTouch(owner: Any, heard: () -> Unit) { touches[owner] = heard }
+
     fun away(): Boolean = SystemClock.uptimeMillis() - last > AWAY_MS
 
     /** Runs [resume] once with the next [here], unless [owner] is gone or [forget]s it. */
     fun onBack(owner: Any, resume: () -> Unit) { waiting[owner] = resume }
 
-    fun forget(owner: Any) { waiting.remove(owner) }
+    fun forget(owner: Any) { waiting.remove(owner); touches.remove(owner) }
 }

@@ -60,6 +60,10 @@
     "energy-grid-balance",
     "energy-sankey",
     "power-sankey",
+    "water-sankey",
+    "gas-sankey",
+    "water-flow-sankey",
+    "gas-flow-sankey",
     "updates",
     "repairs",
     "discovered-devices",
@@ -7062,12 +7066,21 @@
                     }
                   ]
                 }
+              },
+              "device_id": {
+                "list": "@configString"
+              },
+              "area_id": {
+                "list": "@configString"
+              },
+              "floor_id": {
+                "list": "@configString"
+              },
+              "label_id": {
+                "list": "@configString"
               }
             },
-            "required": [
-              "entity_id"
-            ],
-            "why": "a target's devices, areas, floors and labels aren't resolved to entities natively"
+            "why": "a target Vitro doesn't resolve to entities as Home Assistant does"
           },
           "title": "text",
           "hours_to_show": {
@@ -7078,13 +7091,15 @@
           },
           "name_detail": {
             "values": [
-              "auto"
+              "auto",
+              "none",
+              "entity",
+              "device",
+              "area"
             ]
           },
           "state_filter": {
-            "list": {
-              "gap": "the state filter isn't applied"
-            }
+            "list": "text"
           }
         }
       },
@@ -7861,6 +7876,178 @@
         }
       },
       "power-sankey": {
+        "keys": {
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "water-sankey": {
+        "keys": {
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "gas-sankey": {
+        "keys": {
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "water-flow-sankey": {
+        "keys": {
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "gas-flow-sankey": {
         "keys": {
           "layout": {
             "values": [
@@ -9022,6 +9209,71 @@
               "card_layout": "@bubbleLayouts",
               "rows": "@bubbleRows",
               "grid_options": "@bubbleGridOptions",
+              "styles": "@bubbleStyles",
+              "modules": "any"
+            }
+          },
+          "media-player": {
+            "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, state_content, button_type and sub-buttons that are menus or sliders.",
+            "keys": {
+              "card_type": "any",
+              "entity": {
+                "entity": [
+                  "media_player"
+                ]
+              },
+              "name": "@bubbleText",
+              "icon": "@bubbleIcon",
+              "force_icon": "@bool",
+              "show_name": "@bool",
+              "show_icon": "@bool",
+              "show_state": "@bool",
+              "show_attribute": "@bool",
+              "attribute": "@bubbleAttribute",
+              "show_last_changed": "@bool",
+              "show_last_updated": "@bool",
+              "scrolling_effect": "@bool",
+              "use_accent_color": "@bool",
+              "state_color": "@bool",
+              "card_layout": "@bubbleLayouts",
+              "rows": "@bubbleRows",
+              "grid_options": "@bubbleGridOptions",
+              "hide": {
+                "keys": {
+                  "power_button": "@bool",
+                  "previous_button": "@bool",
+                  "next_button": "@bool",
+                  "volume_button": "@bool",
+                  "play_pause_button": "@bool"
+                }
+              },
+              "cover_background": "@bool",
+              "min_volume": {
+                "range": [
+                  null,
+                  null
+                ],
+                "why": "Vitro reads a slider's numbers as numbers"
+              },
+              "max_volume": {
+                "range": [
+                  null,
+                  null
+                ],
+                "why": "Vitro reads a slider's numbers as numbers"
+              },
+              "slider_live_update": "@bool",
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action",
+              "button_action": {
+                "keys": {
+                  "tap_action": "@action",
+                  "hold_action": "@action",
+                  "double_tap_action": "@action"
+                }
+              },
+              "sub_button": "@bubbleSubButtons",
               "styles": "@bubbleStyles",
               "modules": "any"
             }

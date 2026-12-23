@@ -1,30 +1,14 @@
 // The device run's parity extension holds HA's `lovelace/config` answer for a strategy dashboard until HA has its
-// `lovelace` strings (engine-vitro's androidTest parity-extension/content.js, holdStrategyConfig; #1871). In headless
+// `lovelace` strings (engine-vitro's androidTest parity-extension/content.js, holdDashboardConfig; #1871). In headless
 // Chromium: the hook as content.js injects it, a stand-in `home-assistant` with HA's fragment bookkeeping, and a
 // WebSocket answered by Playwright in HA's message shapes (one object, or a coalesced array). Needs Chromium, so it
 // runs only with GW_VITRO_DEVICEPAGE_E2E=1 (CI's Node step skips it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { pageScript } from './page-script.mjs';
 
 const run = process.env.GW_VITRO_DEVICEPAGE_E2E === '1';
 const skip = !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it';
-
-const CONTENT = fileURLToPath(new URL('../../../engines/engine-vitro/src/androidTest/assets/parity-extension/content.js', import.meta.url));
-
-/** A page-world script content.js injects: [name]'s template, as it is (found by its literal start and end). */
-function pageScript(name) {
-  const src = readFileSync(CONTENT, 'utf8');
-  const open = `function ${name}() {\n    return \``;
-  const start = src.indexOf(open);
-  assert.ok(start >= 0, `content.js has ${name}`);
-  const from = start + open.length;
-  const end = src.indexOf('`;\n  }', from);
-  assert.ok(end > from, `content.js's ${name} ends`);
-  // The templates have no ${} of their own; a backslash-escaped backtick would be unescaped by the template.
-  return src.slice(from, end).split('\\`').join('`');
-}
 
 const STRATEGY = { views: [{ strategy: { type: 'original-states' } }] };
 const PLAIN = { views: [{ cards: [] }] };
@@ -34,7 +18,7 @@ const HELD_AT = Date.UTC(2026, 11, 10, 12, 0, 0);
 
 async function open(config, { coalesce = false, clock = false } = {}) {
   // As content.js injects them on HA's page: the held clock first (the run's screens hold it), then the hold.
-  const scripts = [...(clock ? [pageScript('holdClock')] : []), pageScript('holdStrategyConfig')];
+  const scripts = [...(clock ? [pageScript('holdClock')] : []), pageScript('holdDashboardConfig')];
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
   const page = await browser.newPage();
@@ -136,24 +120,60 @@ test('config hold: a coalesced answer is split, the config held', { skip, timeou
   }
 });
 
-test('config hold: a dashboard with no strategy, or a fragment already in, goes on at once', { skip, timeout: 20_000 }, async () => {
-  let { browser, page } = await open(PLAIN);
+test('config hold: with the texts already in, a dashboard goes on at once', { skip, timeout: 20_000 }, async () => {
+  for (const config of [STRATEGY, PLAIN]) {
+    const { browser, page } = await open(config);
+    try {
+      await page.evaluate(() => window.gwFragment());
+      await ask(page);
+      await until(page, 2);
+      assert.deepEqual(await got(page), ['config', 'event']);
+      assert.equal(await page.evaluate(() => window.__gwConfigHold), undefined);
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test('config hold: a dashboard with no strategy waits for the lovelace fragment too (#3777)', { skip, timeout: 20_000 }, async () => {
+  const { browser, page } = await open(PLAIN);
   try {
     await ask(page);
+    await until(page, 1);
+    assert.deepEqual(await got(page), ['event']);
+    await page.evaluate(() => window.gwFragment());
     await until(page, 2);
-    assert.deepEqual(await got(page), ['config', 'event']);
-    assert.equal(await page.evaluate(() => window.__gwConfigHold), undefined);
+    assert.deepEqual(await got(page), ['event', 'config']);
+    assert.equal((await page.evaluate(() => window.__gwConfigHold)).timedOut, false);
   } finally {
     await browser.close();
   }
-  ({ browser, page } = await open(STRATEGY));
-  try {
-    await page.evaluate(() => window.gwFragment());
-    await ask(page);
-    await until(page, 2);
-    assert.deepEqual(await got(page), ['config', 'event']);
-  } finally {
-    await browser.close();
+});
+
+// Only a dashboard with no strategy: HA generates a strategy view without the backend's texts, and Vitro draws it so.
+test("config hold: a dashboard with no strategy waits for the backend's state words, a strategy one doesn't", { skip, timeout: 30_000 }, async () => {
+  for (const [config, waits] of [[PLAIN, true], [STRATEGY, false]]) {
+    const { browser, page, server } = await open(config);
+    try {
+      await page.evaluate(() => { window.gwFragment(); window.gwSocket.send(JSON.stringify({ id: 5, type: 'frontend/get_translations', category: 'entity_component' })); });
+      await ask(page);
+      if (!waits) {
+        await until(page, 2);
+        assert.deepEqual(await got(page), ['config', 'event']);
+        continue;
+      }
+      await until(page, 1);
+      assert.deepEqual(await got(page), ['event'], 'held while the request is out');
+      server().send(JSON.stringify({ id: 5, type: 'result', success: true, result: { resources: { 'component.light.state.on': 'On' } } }));
+      await until(page, 2);
+      await page.waitForTimeout(100);
+      assert.deepEqual(await got(page), ['event', 'config'], "still held: the answer isn't in hass.localize yet");
+      await page.evaluate(() => { const ha = document.querySelector('home-assistant'); const { localize } = ha.hass; ha.hass = { localize: (k) => (k === 'component.light.state.on' ? 'On' : localize(k)) }; });
+      await until(page, 3);
+      assert.deepEqual(await got(page), ['event', 'config', 'config']);
+    } finally {
+      await browser.close();
+    }
   }
 });
 
