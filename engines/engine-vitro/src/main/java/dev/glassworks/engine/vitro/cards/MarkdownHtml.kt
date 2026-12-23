@@ -471,7 +471,7 @@ object MarkedLite {
                     val link = if (i < lastLink) link(s, i + 1, to) else null
                     if (link != null) {
                         sb.append("<img src=\"").append(escapeAttr(link.url)).append("\" alt=\"")
-                            .append(escapeAttr(MdHtml.parse(inline(s.substring(link.labelStart, link.labelEnd))).textContent())).append("\">")
+                            .append(escapeAttr(MdHtml.parse(buildString { inlineInto(s, link.labelStart, link.labelEnd, this, depth + 1) }).textContent())).append("\">")
                         i = link.end
                         token = true
                     } else {

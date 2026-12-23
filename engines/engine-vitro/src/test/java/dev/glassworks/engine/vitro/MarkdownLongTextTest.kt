@@ -45,6 +45,8 @@ class MarkdownLongTextTest {
         assertEquals(words(text), words(read("deep", text)))
         val links = "[a ".repeat(3000) + "](/x)".repeat(3000)
         assertTrue(read("links", links).startsWith("a a a"))
+        // An image's words are its alt text: the picture is there, and so is the word after it.
+        assertEquals("after", read("images", "![".repeat(1400) + "a" + "](a)".repeat(1400) + "after").trim())
     }
 
     @Test fun aLinkCodeOrTagThatNeverEndsIsText() {

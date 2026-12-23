@@ -20,7 +20,8 @@ import org.robolectric.annotation.Config
 /**
  * Markdown against what `marked` 18.2.1 makes of it with Home Assistant's options (`gfm`, `breaks`): nested emphasis (#3867)
  * and which lists are spaced out (#3870). Compared as the trees the card draws. The answers are `marked`'s own, for texts
- * written by hand and for 3,000 lines of words and marks made at random with a fixed seed.
+ * written by hand and for 3,000 lines of words and marks made at random with a fixed seed. Of 45,000 more, run once, one
+ * differed: "a .[`]()", a link with no address whose text is one backtick, is a link here and text there.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
