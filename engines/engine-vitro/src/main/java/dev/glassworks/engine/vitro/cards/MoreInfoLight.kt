@@ -731,6 +731,7 @@ internal class HaControlSwitchView(
         setPadding(pad, pad, pad, pad)
         button.addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
         addView(button)
+        SliderAccess.lockSheet(this)
         isClickable = true
         contentDescription = HaText.ui("ui.card.common.toggle")
         setOnGuardedClick { if (isEnabled) onToggle?.invoke(!checked) }

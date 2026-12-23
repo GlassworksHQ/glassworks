@@ -53,11 +53,13 @@ class EnergyData(
 }
 
 /**
- * What HA's energy collection always reads and Vitro's reads once a card that shows it subscribes: gas in an energy unit
+ * What HA's energy collection always reads and Vitro's reads once something that shows it subscribes: the energy itself, which
+ * every card shows ([ENERGY]), and what only some do: gas in an energy unit
  * of its own, water, the grid's share of fossil fuel, the period it's compared with, each source's and device's power (in
- * [EnergyData.stats], every 5 minutes for a day), and every statistic's entity, for its name. A home summary asks for none.
+ * [EnergyData.stats], every 5 minutes for a day), and every statistic's entity, for its name. A home summary asks for
+ * none of these.
  */
-enum class EnergyPart { GAS, WATER, FOSSIL, COMPARE, POWER, NAMES }
+enum class EnergyPart { ENERGY, GAS, WATER, FOSSIL, COMPARE, POWER, NAMES }
 
 /** HA's requests for the energy collection, field for field as HA's `callWS` sends them. */
 object EnergyRequests {
