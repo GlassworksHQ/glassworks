@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.AreaCardConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.enablePressFeedback
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -122,12 +123,12 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // `image_tap_action` (more-info on the camera for display_type camera), else the card's.
         val nav = raw.text("navigation_path")
         val tap = when {
-            raw.has("tap_action") -> ActionConfig.parse(raw.optJSONObject("tap_action"), "none")
+            raw.has("tap_action") -> ActionConfig.parse(raw.actionOf("tap_action"), "none")
             nav != null -> ActionConfig("navigate", navigationPath = nav)
             else -> ActionConfig("none")
         }
         val imageTap = when {
-            raw.has("image_tap_action") -> ActionConfig.parse(raw.optJSONObject("image_tap_action"), "none")
+            raw.has("image_tap_action") -> ActionConfig.parse(raw.actionOf("image_tap_action"), "none")
             displayType == "camera" -> ActionConfig("more-info")
             else -> null
         }

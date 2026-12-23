@@ -280,7 +280,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             // custom-card-helpers' handleAction: the configured action, else more-info. bar-card 3.2.0 never fires
             // `double_tap` (its actionHandler checks `options.hasDoubleTap`, while the card passes `hasDoubleClick`),
             // so `double_tap_action` is ignored and every tap runs `tap_action` immediately.
-            fun action(key: String) = bar.optJSONObject(key)?.let { ActionConfig.parse(it, "none") } ?: ActionConfig("more-info")
+            fun action(key: String) = bar.optJSONObject(key)?.let { ActionConfig.parse(it) } ?: ActionConfig("more-info")
             setGuardedClickListener { ctx.performAction(action("tap_action"), entity) }
             // bar-card's action handler fires `hold` whenever the press is held (its `hasHold` is never read), and
             // handleAction runs `hold_action`, else more-info: a held switch bar opens More Info, never its tap.

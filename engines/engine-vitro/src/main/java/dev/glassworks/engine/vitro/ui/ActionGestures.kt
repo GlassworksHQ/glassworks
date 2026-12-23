@@ -13,6 +13,7 @@ import android.view.ViewConfiguration
 import dev.glassworks.engine.vitro.GuardedHandler
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import kotlin.math.hypot
 
 /**
@@ -338,14 +339,14 @@ internal class ActionGestures private constructor(private val view: View) : View
 
 /** HA's `hasAction(config[key])`: true when the action object is present and its `action` is not `"none"`. */
 internal fun hasConfiguredAction(raw: org.json.JSONObject, key: String): Boolean {
-    val obj = raw.optJSONObject(key) ?: return false
+    val obj = raw.actionOf(key) ?: return false
     return (obj.opt("action") as? String)?.trim() != "none"
 }
 
 /**
  * HA's `actionHandler` and `handleAction` for [raw]'s `tap_action`, `hold_action` and `double_tap_action` on [this],
  * with [entityId] as the config's entity: an absent tap or hold is [defaultTap] or [defaultHold]. An action config
- * with no `action` (`tap_action: {}`) runs nothing, as no case of handleAction matches it; and `hasAction({})` arms a
+ * with no `action` (`tap_action: {}`, or one written as text) runs nothing, as no case of handleAction matches it; and `hasAction({})` arms a
  * hold, so an empty `hold_action` holds a long press (it doesn't tap on release) and runs nothing either.
  * [moreInfoId] is what handleAction opens More Info for when the config has no entity (its camera or image entity): no
  * other action acts on it, so a toggle then says there is no entity (#3639).
@@ -359,14 +360,11 @@ internal fun View.bindHaActions(
     moreInfoId: String? = entityId,
 ) {
     fun target(action: ActionConfig?) = if (action?.action == "more-info") moreInfoId else entityId
-    val tapRaw = raw.optJSONObject("tap_action")
-    val holdRaw = raw.optJSONObject("hold_action")
-    val tap = ActionConfig.parse(tapRaw, if (tapRaw != null) "none" else defaultTap)
-    val hold = ActionConfig.parse(holdRaw, if (holdRaw != null) "none" else defaultHold)
+    val tap = ActionConfig.parse(raw.actionOf("tap_action"), defaultTap)
+    val hold = ActionConfig.parse(raw.actionOf("hold_action"), defaultHold)
     val doubleTap = ActionConfig.doubleTap(raw)
     setGuardedClickListener { ctx.performAction(tap, target(tap)) }
-    if (holdRaw != null && holdRaw.optString("action").isEmpty()) bindHoldGesture {}
-    else bindHoldAction(ctx, hold, target(hold))
+    bindHoldAction(ctx, hold, target(hold))
     bindDoubleTapAction(ctx, doubleTap, target(doubleTap))
 }
 
