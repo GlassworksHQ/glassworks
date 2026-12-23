@@ -119,7 +119,7 @@ data class EntityState(
         val options = HaFormat.numberOptions(state, attributes["step"], precision)
         if (deviceClass == "monetary") HaFormat.moneyParts(state, unit, options)?.let { return it }
         val n = HaFormat.formatNumber(state, HaLocale.current, options)
-        val u = unit ?: return StateParts(n)
+        val u = HaDisplay.translatedUnit(this) ?: unit ?: return StateParts(n)
         return StateParts(n, u, text = "$n${HaFormat.blankBeforeUnit(u)}$u")
     }
 

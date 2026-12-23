@@ -342,14 +342,14 @@ object HaDisplay {
 
     /**
      * `frontend/get_translations` for `entity_component` or `entity`: only the `.state.` labels and the attributes'
-     * names (`.state_attributes.<name>.name`) are kept.
+     * names (`.state_attributes.<name>.name`) are kept, and an integration's units (`.unit_of_measurement`).
      */
     fun applyTranslations(result: JSONObject, component: Boolean, requested: Collection<String>) {
         val res = result.optJSONObject("resources") ?: JSONObject()
         val keys = res.keys()
         while (keys.hasNext()) {
             val k = keys.next()
-            if (".state." in k || ((".state_attributes." in k || ".entity_component." in k) && k.endsWith(".name"))) {
+            if (".state." in k || (".entity." in k && k.endsWith(".unit_of_measurement")) || ((".state_attributes." in k || ".entity_component." in k) && k.endsWith(".name"))) {
                 res.optString(k).takeIf { it.isNotEmpty() }?.let { if (stateLabels.put(k, it) != it) labelRevision++ }
             }
         }
@@ -465,9 +465,7 @@ object HaDisplay {
     fun stateLabel(s: EntityState): String? {
         val entry = registry[s.entityId]
         val domain = s.domain
-        if (entry?.translationKey != null && entry.platform != null) {
-            stateLabels["component.${entry.platform}.entity.$domain.${entry.translationKey}.state.${s.state}"]?.let { return it }
-        }
+        ownWords(entry, domain)?.let { own -> stateLabels["$own.state.${s.state}"] }?.let { return it }
         s.deviceClass?.let { dc -> stateLabels["component.$domain.entity_component.$dc.state.${s.state}"]?.let { return it } }
         stateLabels["component.$domain.entity_component._.state.${s.state}"]?.let { return it }
         return if (domain in translatedDomains) s.state else null
@@ -549,6 +547,18 @@ object HaDisplay {
 
     /** The localized name for [deviceClass] under [domain] (`component.<domain>.entity_component.<deviceClass>.name`), when loaded. */
     fun deviceClassName(domain: String, deviceClass: String): String? = stateLabels["component.$domain.entity_component.$deviceClass.name"]
+
+    /** The unit [s]'s integration translates (`component.<platform>.entity.<domain>.<key>.unit_of_measurement`), when loaded. */
+    fun translatedUnit(s: EntityState): String? {
+        val own = ownWords(registry[s.entityId], s.domain) ?: return null
+        return stateLabels["$own.unit_of_measurement"]
+    }
+
+    /** Where an integration's own words for [entry] start (`component.<platform>.entity.<domain>.<key>`), or null without a key. */
+    private fun ownWords(entry: Entry?, domain: String): String? {
+        if (entry?.translationKey == null || entry.platform == null) return null
+        return "component.${entry.platform}.entity.$domain.${entry.translationKey}"
+    }
 
     fun displayPrecision(entityId: String): Int? = registry[entityId]?.displayPrecision
 
