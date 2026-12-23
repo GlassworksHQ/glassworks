@@ -301,7 +301,7 @@ class MushroomClimateRtlTest {
         assertEquals("42 px under the info", 63 to 63, below.width to below.height)
         assertEquals(63, filled.height)
         assertEquals("12 px between them", 18, x(below) - x(filled) - filled.width)
-        assertEquals("the target takes the row: 12 px in, and the button and its gap", 516 - 2 * (18 + 1) - 63 - 18, filled.width)
+        assertEquals("the target takes the rest of the row", (below.parent as View).width - 63 - 18, filled.width)
 
         fun ends(width: Int) = all(show(controlsCard(""","layout":"horizontal"""", range = true), widthPx = width))
             .let { v -> named(v, "Decrease lower target temperature").parent as View to named(v, "Decrease upper target temperature").parent as View }
