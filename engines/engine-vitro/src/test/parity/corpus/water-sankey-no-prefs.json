@@ -1,0 +1,16 @@
+{
+ "title": "Water flow with no water set up: no data for the period",
+ "card": {
+  "type": "water-sankey",
+  "title": "Water flow"
+ },
+ "fixture": {
+  "states": {},
+  "energy_prefs": {
+   "energy_sources": [],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

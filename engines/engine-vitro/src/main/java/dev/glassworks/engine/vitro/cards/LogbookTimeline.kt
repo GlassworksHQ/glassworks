@@ -104,6 +104,7 @@ internal class LogbookTimeline(
     /** Draws the rows in view again: what they're named after, or the day they're counted from, changed. */
     fun refresh() {
         adapter.notifyDataSetChanged()
+        pinnedDay = null
         updateDate()
     }
 
@@ -123,8 +124,21 @@ internal class LogbookTimeline(
 
     private fun date(entry: LogbookEntry) = LogbookCardView.dateHeader((entry.whenSec * 1000).toLong(), ctx.now(), HaLocale.timeZone())
 
+    /** The day the pinned date says, and the one it was today then, in days; null to say it again. */
+    private var pinnedDay: Pair<Long, Long>? = null
+
+    /** How many times the pinned date was put into words (tests). */
+    internal var datesWritten = 0
+        private set
+
+    /** Every frame of a scroll asks: only another day is put into words (#3827). */
     private fun updateDate() {
         val entry = entries.getOrNull(list.firstVisiblePosition) ?: entries.lastOrNull() ?: return
+        val tz = HaLocale.timeZone()
+        val days = LogbookCardView.dayOf((entry.whenSec * 1000).toLong(), tz) to LogbookCardView.dayOf(ctx.now(), tz)
+        if (days == pinnedDay) return
+        pinnedDay = days
+        datesWritten++
         val label = date(entry)
         if (floating.tag == label) return
         floating.tag = label

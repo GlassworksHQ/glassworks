@@ -233,7 +233,8 @@ class LovelaceModelTest {
     fun actionConfigParsesBothServiceSpellings() {
         assertEquals("more-info", ActionConfig.parse(null).action)
         assertEquals("toggle", ActionConfig.parse(null, "toggle").action)
-        assertEquals("more-info", ActionConfig.parse(JSONObject("""{"action": ""}""")).action)
+        // handleAction has no case for it: it runs nothing, and doesn't take the default (#3680).
+        assertEquals("", ActionConfig.parse(JSONObject("""{"action": ""}""")).action)
 
         val performAction = ActionConfig.parse(
             JSONObject("""{"action": "perform-action", "perform_action": "light.turn_on", "data": {"brightness": 200}, "target": {"entity_id": "light.lounge_lamp"}}"""),
@@ -274,9 +275,10 @@ class LovelaceModelTest {
         for (t in listOf("custom:mushroom-entity-card", "custom:mushroom-template-card", "custom:mushroom-chips-card", "custom:swipe-card")) {
             assertEquals("$t is Tier 2", CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "$t"}""")))
         }
+        assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.den"}""")))
         // A fast path that doesn't match its card (the strict compat rule) goes to the island when a Lovelace resource
         // provides its script, and is drawn natively only when none does.
-        for (c in listOf("""{"type": "custom:bubble-card", "card_type": "media-player"}""", """{"type": "custom:mini-graph-card"}""", """{"type": "custom:clock-weather-card"}""")) {
+        for (c in listOf("""{"type": "custom:bubble-card", "card_type": "climate"}""", """{"type": "custom:mini-graph-card"}""", """{"type": "custom:clock-weather-card"}""")) {
             assertEquals("$c with its script", CardTier.WEB_ISLAND, CardRouter.tier(card(c)))
             assertEquals("$c without one", CardTier.NATIVE_HACS, CardRouter.tier(card(c), dev.glassworks.engine.vitro.compat.IslandScripts.of(emptyList())))
         }

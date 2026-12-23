@@ -430,14 +430,14 @@ jobs:
           GW_VITRO_TEXTS_E2E: '1'
         run: node --test tools/vitro-parity/test/texts.e2e.test.mjs
       # The device probe's settles (masonry, graph footers, apexcharts, :has() restyles, the page reader) and the
-      # parity extension's strategy config hold (#1871), each on a made-up page in that Chromium (#1874), and its pop-up
-      # step on Bubble Card itself, on the fake Home Assistant (#3362): the emulator run uses them, but they need no
-      # emulator. Seconds; the scripts job's Node step skips them.
+      # parity extension's config hold (#1871), each on a made-up page in that Chromium (#1874), and its pop-up step on
+      # Bubble Card itself (#3362) and that hold on HA's own cards with their texts late (#3777), on the fake Home
+      # Assistant: the emulator run uses them, but they need no emulator. Seconds; the scripts job's Node step skips them.
       - name: The device probe's page checks, end to end
         if: matrix.shard == 'engine-vitro-parity'
         env:
           GW_VITRO_DEVICEPAGE_E2E: '1'
-        run: node --test tools/vitro-parity/test/apexsettle.e2e.test.mjs tools/vitro-parity/test/confighold.e2e.test.mjs tools/vitro-parity/test/devicepage.e2e.test.mjs tools/vitro-parity/test/graphsettle.e2e.test.mjs tools/vitro-parity/test/hassettle.e2e.test.mjs tools/vitro-parity/test/masonry.e2e.test.mjs tools/vitro-parity/test/popup.e2e.test.mjs
+        run: node --test tools/vitro-parity/test/apexsettle.e2e.test.mjs tools/vitro-parity/test/confighold.e2e.test.mjs tools/vitro-parity/test/devicepage.e2e.test.mjs tools/vitro-parity/test/graphsettle.e2e.test.mjs tools/vitro-parity/test/hassettle.e2e.test.mjs tools/vitro-parity/test/late-texts.e2e.test.mjs tools/vitro-parity/test/masonry.e2e.test.mjs tools/vitro-parity/test/popup.e2e.test.mjs
 
       - name: Unit tests
         env:
@@ -559,6 +559,9 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false' || needs.changes.outputs.esphome != 'false' || needs.changes.outputs.raop != 'false' || needs.changes.outputs.urlcast != 'false' || needs.changes.outputs.avtransport != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # Each JVM's garbage collections, for tools/ci/gradle-failure-facts.sh (#3623).
+      JDK_JAVA_OPTIONS: '-Xlog:gc*:file=/tmp/gradle-gc-%p.log:uptime'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -1470,6 +1473,9 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      # Each JVM's garbage collections, for tools/ci/gradle-failure-facts.sh (#3623).
+      JDK_JAVA_OPTIONS: '-Xlog:gc*:file=/tmp/gradle-gc-%p.log:uptime'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -1545,7 +1551,7 @@ jobs:
       fail-fast: false
       matrix:
         # Emergency full run only if the planner itself failed. Derive the denominator from the matrix too.
-        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34]') }}
+        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35]') }}
     name: vitro-parity (${{ matrix.shard }} of ${{ strategy.job-total }})
     env:
       SHARDS: ${{ strategy.job-total }}
@@ -2058,6 +2064,9 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.size != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90   # two ABIs on two commits, plus the radio bundle's sisdk build on a cache miss
+    env:
+      # Each JVM's garbage collections, for tools/ci/gradle-failure-facts.sh (#3623).
+      JDK_JAVA_OPTIONS: '-Xlog:gc*:file=/tmp/gradle-gc-%p.log:uptime'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -2253,6 +2262,9 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.size_generic != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60   # the Play bundle (#1499) after the APKs
+    env:
+      # Each JVM's garbage collections, for tools/ci/gradle-failure-facts.sh (#3623).
+      JDK_JAVA_OPTIONS: '-Xlog:gc*:file=/tmp/gradle-gc-%p.log:uptime'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:

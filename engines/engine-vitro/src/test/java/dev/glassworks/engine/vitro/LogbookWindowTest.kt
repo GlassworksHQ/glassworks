@@ -74,4 +74,13 @@ class LogbookWindowTest {
         assertEquals("by their time, whichever message they came in", listOf(52, 51, 50, 49), shown)
         assertFalse("nothing waited", window.live(true, 100.0))
     }
+
+    @Test fun aStateFilterCountsOnlyItsRowsTowardTheLimit() {
+        val some = LogbookWindow(1.0, limit = 2, states = setOf("on"))
+        fun row(at: Int, state: String?) = JSONObject().put("when", at).put("state", state ?: JSONObject.NULL)
+        val chunk = some.read(JSONArray(listOf(row(1, "on"), row(2, "on"), row(3, "off"), row(4, null), row(5, "On"))))
+        assertEquals("a row without a state has none of them", listOf(1, 2), chunk.rows.map { it.whenSec.toInt() })
+        assertFalse(chunk.cut)
+        assertTrue(some.read(JSONArray(listOf(row(1, "on"), row(2, "on"), row(3, "on")))).cut)
+    }
 }

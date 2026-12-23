@@ -108,6 +108,15 @@ internal fun mushroomAlarmColor(ctx: VitroCardContext, state: String): Int = whe
 internal fun mushroomAlarmPulses(state: String): Boolean = state in setOf("arming", "triggered", "pending", "unavailable")
 
 /**
+ * How long a `mushroom-input-number` waits after the last press of − or + before it sends, ms: `--input-number-debounce` as
+ * `card_mod` sets it on the card, else the theme's `--mush-input-number-debounce`; 2 s without a number, and 0 is at once.
+ */
+internal fun mushroomInputWait(ctx: VitroCardContext, raw: JSONObject): Long {
+    val css = cardModVar(raw, ctx.styleVars(), "input-number-debounce") ?: ctx.styleVars()["mush-input-number-debounce"]
+    return AutoEntitiesFilter.jsParseFloat(css).takeUnless { it.isNaN() }?.toLong()?.coerceAtLeast(0) ?: 2_000L
+}
+
+/**
  * `mushroom-slider`'s `--slider-threshold`, CSS px: what `card_mod` sets on the card itself, else the theme's
  * `--mush-slider-threshold`, which Mushroom's `:host` reads it from (theme.ts); 10 without a number.
  */

@@ -915,17 +915,21 @@ class ChartView(context: Context, private val density: Float) : View(context) {
          * `debug/chart_labels.py`). GeckoView's accelerated canvas, which the device run left on until then, drew some
          * labels a row off from either rule; the .0025 step Vitro had here (0.305417 em) was read from runs with it on.
          * docs/research/vitro-device-parity.md, "Chart labels on GeckoView's accelerated canvas".
+         *
+         * The size it's taken at is the font's rounded to a whole CSS px ([baselineY]): a flow's names, which shrink to fit,
+         * sat where 7 px has them at 7.09 and 7.11 px, and where 8 px has them at 7.875 (75 of 78 labels at w498, 2026-12-23,
+         * against 70 with their own size).
          */
         const val MIDDLE_EM = 1591f / 5402f
 
         /**
          * Where a label's baseline sits (CSS px) when its center is at [cy]: GeckoView draws the glyphs on the bitmap
-         * row nearest the center's, [MIDDLE_EM] under it, in the canvas' own device pixels (zrender's bitmap is whole
+         * row nearest the center's, [MIDDLE_EM] of a whole-px size under it, in the canvas' own device pixels (zrender's bitmap is whole
          * pixels), and the bitmap is stretched over the canvas' box afterwards, so the row is found before the
          * stretch and drawn as that row.
          */
         fun baselineY(cy: Float, size: Float, density: Float): Float =
-            floor((cy + size * MIDDLE_EM).toDouble() * density + 0.5).toFloat() / density
+            floor((cy + Math.round(size) * MIDDLE_EM).toDouble() * density + 0.5).toFloat() / density
 
         /** HA's `measureTextWidth(text, size)`: the width of [text] in its chart font, rounded up (CSS px). */
         fun measure(text: String, size: Float = 12f, bold: Boolean = false): Float =

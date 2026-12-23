@@ -17,11 +17,11 @@ import kotlin.math.floor
  * a text view each asked the whole page for a layout, a third of a frame's time on a wall panel.
  */
 @SuppressLint("ViewConstructor")
-internal class BubbleSliderNumber(private val ctx: VitroCardContext, private val side: () -> Side) : View(ctx.context) {
+internal class BubbleSliderNumber(private val ctx: VitroCardContext, size: Float = SIZE, private val side: () -> Side) : View(ctx.context) {
     enum class Side { LEFT, CENTER, RIGHT }
 
     /** Bubble's text on its line, for its paint and where its baseline is. */
-    private val line = BubbleTextLine(ctx, SIZE, 400, scrolling = false)
+    private val line = BubbleTextLine(ctx, size, 400, scrolling = false)
 
     init { VitroAccess.notAControl(this); visibility = GONE }
 

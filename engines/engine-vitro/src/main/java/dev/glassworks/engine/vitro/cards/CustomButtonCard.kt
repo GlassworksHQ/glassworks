@@ -670,7 +670,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         if (!truthy(copy.opt("confirmation")) && raw.has("confirmation")) copy.put("confirmation", raw.opt("confirmation"))
         // A toggle or more-info may name its own `entity`.
         val target = copy.optString("entity", "").ifEmpty { null }?.takeIf { type == "toggle" || type == "more-info" }
-        return ActionConfig.parse(copy, "none") to (target ?: entityId)
+        return ActionConfig.parse(copy) to (target ?: entityId)
     }
 
     // -------------------------------------------------------------------------------------------------------------

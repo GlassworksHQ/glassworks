@@ -1,0 +1,388 @@
+{
+ "title": "card:gas-sankey: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  }
+ ],
+ "card": {
+  "type": "gas-sankey"
+ },
+ "fixture": {
+  "states": {
+   "sensor.gas_meter": {
+    "state": "1006.40",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "m³",
+     "device_class": "gas",
+     "friendly_name": "Gas meter"
+    }
+   },
+   "sensor.gas_meter_rate": {
+    "state": "2.6",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "m³/h",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Gas meter"
+    }
+   },
+   "sensor.workshop_gas": {
+    "state": "1000.80",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "m³",
+     "device_class": "gas",
+     "friendly_name": "Workshop gas"
+    }
+   },
+   "sensor.workshop_gas_rate": {
+    "state": "0.3",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "m³/h",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Workshop gas"
+    }
+   },
+   "sensor.boiler": {
+    "state": "1004.20",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "m³",
+     "device_class": "gas",
+     "friendly_name": "Boiler"
+    }
+   },
+   "sensor.boiler_rate": {
+    "state": "1.8",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "m³/h",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Boiler"
+    }
+   },
+   "sensor.heating": {
+    "state": "1002.90",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "m³",
+     "device_class": "gas",
+     "friendly_name": "Heating"
+    }
+   },
+   "sensor.heating_rate": {
+    "state": "1.3",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "m³/h",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Heating"
+    }
+   },
+   "sensor.stove": {
+    "state": "1000.45",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "m³",
+     "device_class": "gas",
+     "friendly_name": "Stove"
+    }
+   },
+   "sensor.stove_rate": {
+    "state": "0.22",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "m³/h",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Stove"
+    }
+   },
+   "sensor.fireplace": {
+    "state": "1001.10",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "m³",
+     "device_class": "gas",
+     "friendly_name": "Fireplace"
+    }
+   },
+   "sensor.fireplace_rate": {
+    "state": "0.4",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "m³/h",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Fireplace"
+    }
+   }
+  },
+  "history": {
+   "sensor.gas_meter": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1001.28"
+     ],
+     [
+      "-338m",
+      "1003.52"
+     ],
+     [
+      "-158m",
+      "1005.12"
+     ],
+     [
+      "-38m",
+      "1006.40"
+     ]
+    ]
+   },
+   "sensor.workshop_gas": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1000.16"
+     ],
+     [
+      "-338m",
+      "1000.44"
+     ],
+     [
+      "-158m",
+      "1000.64"
+     ],
+     [
+      "-38m",
+      "1000.80"
+     ]
+    ]
+   },
+   "sensor.boiler": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1000.84"
+     ],
+     [
+      "-338m",
+      "1002.31"
+     ],
+     [
+      "-158m",
+      "1003.36"
+     ],
+     [
+      "-38m",
+      "1004.20"
+     ]
+    ]
+   },
+   "sensor.heating": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1000.58"
+     ],
+     [
+      "-338m",
+      "1001.60"
+     ],
+     [
+      "-158m",
+      "1002.32"
+     ],
+     [
+      "-38m",
+      "1002.90"
+     ]
+    ]
+   },
+   "sensor.stove": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1000.09"
+     ],
+     [
+      "-338m",
+      "1000.25"
+     ],
+     [
+      "-158m",
+      "1000.36"
+     ],
+     [
+      "-38m",
+      "1000.45"
+     ]
+    ]
+   },
+   "sensor.fireplace": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1000.22"
+     ],
+     [
+      "-338m",
+      "1000.61"
+     ],
+     [
+      "-158m",
+      "1000.88"
+     ],
+     [
+      "-38m",
+      "1001.10"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "gas",
+     "stat_energy_from": "sensor.gas_meter",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_rate": "sensor.gas_meter_rate"
+    },
+    {
+     "type": "gas",
+     "stat_energy_from": "sensor.workshop_gas",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_rate": "sensor.workshop_gas_rate",
+     "name": "Workshop"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": [
+    {
+     "stat_consumption": "sensor.boiler",
+     "stat_rate": "sensor.boiler_rate"
+    },
+    {
+     "stat_consumption": "sensor.heating",
+     "stat_rate": "sensor.heating_rate",
+     "included_in_stat": "sensor.boiler"
+    },
+    {
+     "stat_consumption": "sensor.stove",
+     "stat_rate": "sensor.stove_rate"
+    },
+    {
+     "stat_consumption": "sensor.fireplace",
+     "stat_rate": "sensor.fireplace_rate"
+    }
+   ]
+  },
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0
+   },
+   {
+    "floor_id": "first",
+    "name": "First floor",
+    "level": 1
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "bathroom",
+    "name": "Bathroom",
+    "floor_id": "first"
+   },
+   {
+    "area_id": "garden",
+    "name": "Garden"
+   }
+  ],
+  "entities": [
+   {
+    "ei": "sensor.heating",
+    "pl": "esphome",
+    "ai": "bathroom"
+   },
+   {
+    "ei": "sensor.heating_rate",
+    "pl": "esphome",
+    "ai": "bathroom"
+   },
+   {
+    "ei": "sensor.stove",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.stove_rate",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.fireplace",
+    "pl": "esphome",
+    "ai": "garden"
+   },
+   {
+    "ei": "sensor.fireplace_rate",
+    "pl": "esphome",
+    "ai": "garden"
+   }
+  ]
+ }
+}
