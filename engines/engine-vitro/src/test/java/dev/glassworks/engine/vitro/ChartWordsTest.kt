@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -115,7 +116,9 @@ class ChartWordsTest {
         assertEquals("Occupancy in the large office up...", HaTimelineChart.truncated("Occupancy in the large office upstairs", 185f))
         assertEquals("Short", HaTimelineChart.truncated("Short", 185f))
         assertEquals(185f, HaTimelineChart.labelWidth(listOf(row), emptyMap(), narrow = false))
-        fun room(narrow: Boolean) = HaTimelineChart.scene(listOf(row), emptyMap(), 0L, 1_000_000L, 0f, 600f, ctx, narrow = narrow).texts.first { it.text == row.name }.maxWidth
-        assertEquals(listOf(105f, 185f), listOf(room(true), room(false)))
+        for ((narrow, room) in listOf(true to 105f, false to 185f)) {
+            val texts = HaTimelineChart.scene(listOf(row), emptyMap(), 0L, 1_000_000L, 0f, 600f, ctx, narrow = narrow).texts.map { it.text }
+            assertTrue("$room: $texts", HaTimelineChart.truncated(row.name, room) in texts && row.name !in texts)
+        }
     }
 }
