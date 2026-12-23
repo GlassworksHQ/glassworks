@@ -418,7 +418,27 @@ class EnergyChartsTest {
     fun theBarsStartBesideTheLongestName() {
         for (names in listOf(listOf("Car", "Heat pump energy"), listOf("Fridge", "Lights and everything else upstairs"))) {
             val texts = DeviceBars.scene(names.map { DeviceSlice(it, 0, 1.0, null, null) }, false, 480f, 200f, false, ctx).scene.texts
-            assertEquals(names[1], 5f + ChartView.width(names[1]) + 3f, texts.first { it.text == names[1] }.x, 0.01f)
+            assertEquals(names[1], 5f + ChartView.width(names[1]) + 3f, texts.first { it.text == names[1] }.x, 0.2f)
+        }
+    }
+
+    /** In a 150 px card a one-word title stays whole on one line and its button runs into the padding, as the emulator showed in Hebrew. */
+    @Test
+    fun aTitlesWordIsNeverBrokenForItsButton() {
+        withDevices()
+        fun parts(title: String): Triple<TextView, View, View> {
+            val c = show(card("energy-devices-graph", ",title:'$title'"), 150f)
+            val text = all(c).filterIsInstance<TextView>().first { it.text.toString() == title }
+            return Triple(text, (text.parent as ViewGroup).getChildAt(1), text.parent as View)
+        }
+        parts("Consumption").let { (text, button, row) ->
+            assertEquals("one line", 1, text.lineCount)
+            assertEquals("the button right after it, whole", listOf(text.right, ctx.px(48f)), listOf(button.left, button.width))
+            assertTrue("into the padding", button.right > row.width - row.paddingRight)
+        }
+        parts("Heat use").let { (text, button, row) ->
+            assertEquals("two words, two lines", 2, text.lineCount)
+            assertEquals(row.width - row.paddingRight, button.right)
         }
     }
 

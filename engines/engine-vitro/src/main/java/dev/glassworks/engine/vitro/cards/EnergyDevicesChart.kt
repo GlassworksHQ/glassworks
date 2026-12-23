@@ -18,7 +18,10 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.PI
 import kotlin.math.abs
@@ -48,12 +51,12 @@ internal object DeviceBars {
         // width from the grid, and 3 px beside it (`labelLayout`'s margin).
         val most = min(if (mobile) 100f else 200f, (devices.maxOfOrNull { ChartView.measure(it.name) } ?: 0f) + 5f)
         val written = devices.map { cut(it.name, most) }
-        val names = (written.maxOfOrNull { ChartView.width(it) } ?: 0f) + ChartText.LABEL_PAD_X
+        val names = (written.maxOfOrNull { geckoWidth(it, ctx.dp) } ?: 0f) + ChartText.LABEL_PAD_X
         val top = devices.maxOfOrNull { max(it.value, it.compared ?: 0.0) } ?: 0.0
         val scale = ECharts.valueScale(0.0, max(0.0, top), null, null, 0.0)
         // `layOutGridByOuterBounds`: over the grid as configured first, less what the names and the numbers' ends take from it.
         val whole = widthCss - EDGE - RIGHT
-        val numbers = scale.ticks.map { it to ChartView.width(plain(it)) }
+        val numbers = scale.ticks.map { it to geckoWidth(plain(it), ctx.dp) }
         var shown = numbersShown(numbers, scale.max, whole, null)
         val past = shown.maxOfOrNull { (v, w) -> (v / scale.max).toFloat().let { at -> if (at > 0f) (w / 2 + ChartText.LABEL_PAD_X - whole * (1 - at)) / at else 0f } }?.coerceAtLeast(0f) ?: 0f
         val before = names + NAME_GAP
@@ -115,6 +118,19 @@ internal object DeviceBars {
         outmost(numbers.getOrNull(numbers.size - 1), numbers.getOrNull(numbers.size - 2))
         return numbers - gone
     }
+
+    /**
+     * The width of [text] as GeckoView's canvas measures it, CSS px. A device's own Roboto is a little wider than the one Home
+     * Assistant ships, 0.2 px over a long name, which is enough to move the grid's lines by one ([ChartView.width] misses it).
+     */
+    private fun geckoWidth(text: String, density: Float): Float {
+        named.cssTypeface = VitroFonts.system(400)
+        named.textSize = 12f * density
+        val au = GeckoTextCut.appUnitsPerDevPx(density)
+        return GeckoTextCut.advances(text, named, au).sum() / (au * density)
+    }
+
+    private val named = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private fun cut(name: String, room: Float): String = ZrText.truncate(name, room.toDouble(), { ChartView.width(it).toDouble() }, { ZrText.charWidth(it) })
 

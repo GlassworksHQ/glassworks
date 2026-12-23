@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.annotation.SuppressLint
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -12,6 +13,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
@@ -24,10 +26,12 @@ import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -76,7 +80,7 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
     init {
         val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         val title = config.raw.truthyText("title")
-        column.addView(MirrorLinearLayout(ctx.context).apply {
+        column.addView(Header(ctx, title).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), 0)
@@ -253,3 +257,33 @@ internal object EnergyDevicesGraphCardSpec : CardSpec(
     build = { EnergyDevicesGraphCardView(ctx, card) },
     masonry = MasonrySize.Static { 3 },
 )
+
+/**
+ * The flex row of the card's [title] and its button: a title gives way to the button down to its longest word, which is never
+ * broken. From there the button runs out at the row's end, past the card too, as nothing in HA's page cuts it.
+ */
+@SuppressLint("ViewConstructor")
+private class Header(ctx: VitroCardContext, private val title: String?) : MirrorLinearLayout(ctx.context) {
+    private val spill = CardSpill(this)
+
+    init { clipToPadding = false }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val button = if (childCount > 1) getChildAt(1).layoutParams.width else 0
+        val text = getChildAt(0) as? TextView
+        val word = if (text == null) 0 else title.orEmpty().split(' ').maxOf { ceil(CssFlex.width(text, it)).toInt() }
+        (getChildAt(0).layoutParams as LayoutParams).let {
+            val held = word > width - paddingLeft - paddingRight - button
+            it.width = if (held) word else 0
+            it.weight = if (held) 0f else 1f
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (paddingLeft + word + button > width) spill.spill() else spill.unspill()
+    }
+
+    override fun onDetachedFromWindow() {
+        spill.unspill()
+        super.onDetachedFromWindow()
+    }
+}
