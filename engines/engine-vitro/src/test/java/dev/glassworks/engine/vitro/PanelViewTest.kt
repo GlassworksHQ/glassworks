@@ -12,6 +12,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EmptyStateCardView
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.compat.CompatChecker
+import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
@@ -131,5 +132,12 @@ class PanelViewTest {
         assertEquals("a report's place", "View 1 › card 1 (empty-state)", CompatChecker.check(views[0]).entries.single().path)
         val unnamed = HaText.ui("ui.panel.lovelace.views.unnamed_view")
         assertEquals("its tab", listOf(unnamed, unnamed, unnamed), views.map { v -> v.tab { unnamed }.text })
+    }
+
+    @Test fun openingAViewWithoutATitleInHomeAssistantNamesItsDashboard() = open("""{"title":"Home","cards":[]}""") { view, _ ->
+        fun opening(title: String) = FrontendVisit(LovelaceParser.parseDashboard(JSONObject("""{"views":[{$title"cards":[]}]}""")).views[0], WebFallback.Decision("a card")).title(view)
+        assertEquals("Room", opening(""""title":"Room","""))
+        // Null: "Opening" and the dashboard's own name from Home Assistant's list, or just a page. Never an empty name.
+        for (title in listOf("", """"title":"",""", """"title":null,""")) assertEquals(null, opening(title))
     }
 }
