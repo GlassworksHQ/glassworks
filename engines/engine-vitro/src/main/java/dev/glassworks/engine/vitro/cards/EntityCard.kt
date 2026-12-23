@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.enablePressFeedback
 import dev.glassworks.engine.vitro.ui.LocalRelayout
@@ -53,6 +54,10 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     private val unitView = extLabel(ctx, 16f, ctx.theme.secondaryTextColor, cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
+    }
+    init {
+        // In a right-to-left page HA's browser cuts a line at its left edge: a number loses its first digits.
+        for (t in listOf(nameView, valueView, unitView)) (t as? GeckoCutText)?.pageParagraph = true
     }
     /** `.info`: the value and its unit. */
     private val info: LinearLayout
