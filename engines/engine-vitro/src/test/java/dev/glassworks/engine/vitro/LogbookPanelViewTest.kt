@@ -428,8 +428,9 @@ class LogbookPanelViewTest {
         val rows = items(v).map { all(it).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().single() }
         assertEquals("with its border, then a day's last row", listOf(95.5f, 94.5f), rows.map { Math.round(it.fractionalHeight() * 100) / 100f })
         for (row in rows) {
-            val content = all(row).filterIsInstance<android.widget.LinearLayout>().first { it.orientation == android.widget.LinearLayout.VERTICAL }
-            assertTrue("its drawn lines (${content.measuredHeight} px) fit its ${row.height} px", content.measuredHeight <= row.height)
+            val texts = all(row).filterIsInstance<TextView>().filter { it.text.isNotEmpty() }.toList()
+            assertTrue("the setup: its two lines", texts.size >= 3)
+            for (t in texts) assertTrue("“${t.text}” (${t.top} to ${t.bottom}) is within its ${row.height} px", t.top >= 0 && t.bottom <= row.height)
         }
     }
 

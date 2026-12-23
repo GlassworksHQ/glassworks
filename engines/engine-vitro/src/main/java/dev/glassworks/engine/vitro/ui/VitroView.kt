@@ -377,7 +377,7 @@ class VitroView(
     internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
         val s = session ?: return null
         val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration)
-        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebarOpen = { sidebar.docked }))
+        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebarOpen = { sidebar.docked }, sidebarDock = { sidebar.dock }))
     }
 
     private val screenChecks = LinkedHashSet<Runnable>()
@@ -713,7 +713,7 @@ class VitroView(
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.here()
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.touched()
         popUps.onTouch(ev)
         val c = clarity ?: return super.dispatchTouchEvent(ev)
         val handled = super.dispatchTouchEvent(ev)
