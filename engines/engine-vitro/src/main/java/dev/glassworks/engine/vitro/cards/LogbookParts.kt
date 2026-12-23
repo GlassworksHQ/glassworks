@@ -19,7 +19,6 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -437,22 +436,6 @@ internal class LogbookListLines(
             val by = baseline - GeckoSnap.topIn(this, row) - b
             if (by != 0) offsetTopAndBottom(by)
         }
-    }
-}
-
-/**
- * The logbook's rows and day headers, one under another as HA's flex column stacks them ([FractionalColumn]): a
- * three-line value is 101.8 device px with its border, and rows of 102 or 100.8 each added a pixel when they were whole,
- * so three rows put the next day's header 3 px low. Its [originOffset] is the card's title lines' remainder: the header
- * is whole px of lines (43 for a 43.2 px title line), where Gecko's stack of them is not, so a card with a two-line title
- * starts its list 0.4 px lower than the px it sits on (`s-logbook-title-living-room`). A listed row includes the border in its
- * height but centers the chevron above it (#3122).
- */
-internal class LogbookList(context: Context) : FractionalColumn(context), MeasuresFromOriginY {
-    /** The title over it is measured by now, and the card's fraction known: its rows are as tall as from there in this pass. */
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        settleOrigin()
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }
 

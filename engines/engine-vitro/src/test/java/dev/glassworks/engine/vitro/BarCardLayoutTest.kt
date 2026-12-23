@@ -344,7 +344,7 @@ class BarCardLayoutTest {
         org.robolectric.shadows.ShadowLooper.idleMainLooper(40, java.util.concurrent.TimeUnit.MILLISECONDS)
         card.dispatchTouchEvent(android.view.MotionEvent.obtain(t, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, 20f, 10f, 0))
         org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
-        assertEquals(listOf("switch.toggle"), calls)
+        assertEquals(listOf("switch.turn_off"), calls)
     }
 
     @Test
@@ -558,7 +558,7 @@ class BarCardLayoutTest {
             org.robolectric.shadows.ShadowLooper.idleMainLooper(40, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
         org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
-        assertEquals(listOf("switch.toggle", "switch.toggle"), calls)
+        assertEquals(listOf("switch.turn_off", "switch.turn_on"), calls)
         assertEquals(emptyList<String>(), opened)
     }
 

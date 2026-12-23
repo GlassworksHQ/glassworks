@@ -980,7 +980,9 @@ class StackInCardGaugePortTest {
         val iconB = tileB.all().first { (tileB as dev.glassworks.engine.vitro.cards.TileCardView).isIconView(it) }
         val boxIconB = boxIn(iconB, vv)
         tap(vv, boxIconB.exactCenterX(), boxIconB.exactCenterY())
-        assertEquals("tapping spilled second tile icon toggles light.b", listOf("light.toggle:light.b"), calls)
+        assertEquals("tapping spilled second tile icon turns light.b off", listOf("light.turn_off:light.b"), calls)
+        tap(vv, boxIconB.exactCenterX(), boxIconB.exactCenterY())
+        assertEquals("and on again", listOf("light.turn_on:light.b"), calls)
 
         // 2. Vertical with card_mod height: 100%: second tile light.d sits past ha-card and slot.
         val tileD = vertFixed.children[1]

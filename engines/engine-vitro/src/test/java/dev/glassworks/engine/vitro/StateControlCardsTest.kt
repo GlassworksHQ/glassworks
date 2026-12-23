@@ -318,7 +318,7 @@ class StateControlCardsTest {
         // Default: tap toggles.
         val (card, dial) = light("on", dimmable + ("brightness" to 128))
         dial.performClick()
-        assertEquals("light.toggle", calls.single().service)
+        assertEquals("light.turn_off", calls.single().service)
         // HA's #info has no action: tapping the name does nothing.
         all(card).filterIsInstance<TextView>().filter { it.text == "Desk" }.forEach { assertFalse(it.isClickable); assertFalse((it.parent as View).isClickable) }
         // A configured tap_action replaces the toggle.
@@ -357,7 +357,7 @@ class StateControlCardsTest {
         val (unknown, unknownDial) = light("unknown", mapOf("supported_color_modes" to listOf("brightness")))
         assertEquals(listOf("Unknown", "Desk"), visibleTexts(unknown))
         unknownDial.performClick()
-        assertEquals("light.toggle", calls.single().service)
+        assertEquals("light.turn_off", calls.single().service)
     }
 
     @Test

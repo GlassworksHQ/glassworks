@@ -1,0 +1,114 @@
+{
+ "title": "Entities rows whose state Home Assistant can't be sure of: separate off and on buttons for an assumed state (on, off, unavailable) and an unknown one, beside a plain switch (#3630)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "title": "Garden",
+  "entities": [
+   "switch.rf_socket",
+   "light.ir_strip",
+   "valve.sprinkler",
+   "switch.pump",
+   "switch.gate_light",
+   {
+    "entity": "switch.fountain",
+    "secondary_info": "last-changed"
+   },
+   {
+    "entity": "switch.rf_socket",
+    "secondary_info": "last-changed",
+    "name": "A socket with a rather long name"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.rf_socket": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "RF socket",
+     "assumed_state": true
+    }
+   },
+   "light.ir_strip": {
+    "state": "off",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "IR strip",
+     "assumed_state": true,
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "supported_features": 0
+    }
+   },
+   "valve.sprinkler": {
+    "state": "unknown",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Sprinkler",
+     "supported_features": 3
+    }
+   },
+   "switch.fountain": {
+    "state": "unknown",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Fountain"
+    }
+   },
+   "switch.pump": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   },
+   "switch.gate_light": {
+    "state": "unavailable",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Gate light",
+     "assumed_state": true
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.rf_socket",
+    "pl": "demo",
+    "en": "RF socket"
+   },
+   {
+    "ei": "light.ir_strip",
+    "pl": "demo",
+    "en": "IR strip"
+   },
+   {
+    "ei": "valve.sprinkler",
+    "pl": "demo",
+    "en": "Sprinkler"
+   },
+   {
+    "ei": "switch.fountain",
+    "pl": "demo",
+    "en": "Fountain"
+   },
+   {
+    "ei": "switch.pump",
+    "pl": "demo",
+    "en": "Pump"
+   },
+   {
+    "ei": "switch.gate_light",
+    "pl": "demo",
+    "en": "Gate light"
+   }
+  ],
+  "devices": []
+ }
+}
