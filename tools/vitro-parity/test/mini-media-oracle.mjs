@@ -17,17 +17,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { register } from "node:module";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 
-const HERE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const FIXTURE = path.resolve(HERE, "../../engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/mini-media/commands.json");
-const PIN = JSON.parse(fs.readFileSync(path.join(HERE, "cards.json"), "utf8")).cards.find((c) => c.name === "mini-media-player").version;
+const PIN = JSON.parse(fs.readFileSync(new URL("../cards.json", import.meta.url), "utf8")).cards.find((c) => c.name === "mini-media-player").version;
 const CACHE = path.join(process.env.GW_PERF_CACHE || path.join(os.homedir(), ".cache", "glassworks-perf"), "src");
 const SRC = path.join(CACHE, `kalkih__mini-media-player-${PIN}`, "src");
-if (!fs.existsSync(SRC)) {
-  console.error(`mini-media-player ${PIN} isn't fetched: node tools/vitro-parity/branches.mjs fetch`);
-  process.exit(2);
-}
 
 // Templates stay what they're made of: the card's own handlers are found in them, and nothing is drawn.
 const LIT = `
@@ -43,7 +37,7 @@ register(`data:text/javascript,${encodeURIComponent(`
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-const ts = createRequire(${JSON.stringify(pathToFileURL(path.join(HERE, "node_modules") + "/").href)})("typescript");
+const ts = createRequire(${JSON.stringify(new URL("../node_modules/", import.meta.url).href)})("typescript");
 const LIT = "data:text/javascript," + encodeURIComponent(${JSON.stringify(LIT)});
 const SRC = ${JSON.stringify(pathToFileURL(SRC + "/").href)};
 export async function resolve(spec, ctx, next) {
@@ -77,7 +71,11 @@ const elements = {};
 globalThis.customElements = { get: (name) => elements[name], define: (name, Card) => { elements[name] = Card; } };
 globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } stopPropagation() {} preventDefault() {} };
 
-const { generateConfig } = await import("mmp-src:config/config.ts");
+const { generateConfig } = await import("mmp-src:config/config.ts").catch((e) => {
+  if (e.code !== "ERR_MODULE_NOT_FOUND" && e.code !== "ENOENT") throw e;
+  console.error(`mini-media-player ${PIN} isn't fetched: node tools/vitro-parity/branches.mjs fetch`);
+  process.exit(2);
+});
 const { default: MediaPlayerObject } = await import("mmp-src:model.ts");
 await import("mmp-src:components/shortcuts.js");
 await import("mmp-src:components/tts.js");
@@ -100,7 +98,7 @@ function elementsOf(template, out = []) {
 }
 
 const event = () => new CustomEvent("click");
-const fx = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
+const fx = JSON.parse(fs.readFileSync(new URL("../../../engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/mini-media/commands.json", import.meta.url), "utf8"));
 
 function run(c) {
   const calls = [];
@@ -160,5 +158,5 @@ for (const c of fx.cases) {
 }
 if (process.argv.includes("--check")) process.exit(differ ? 1 : 0);
 fx.card = PIN;
-fs.writeFileSync(FIXTURE, `${JSON.stringify(fx, null, 1)}\n`);
-console.log(`${fx.cases.length} cases, ${differ} changed: ${path.basename(FIXTURE)}`);
+fs.writeFileSync(new URL("../../../engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/mini-media/commands.json", import.meta.url), `${JSON.stringify(fx, null, 1)}\n`);
+console.log(`${fx.cases.length} cases, ${differ} changed: commands.json`);
