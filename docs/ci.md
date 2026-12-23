@@ -272,20 +272,20 @@ home to restore. `core-emulators.yml` only reads too.
 
 ## When a build fails
 
-The jobs that package the app (`app-apk`, `size`, `size-generic`, `vitro-parity-apk`) run Gradle with `--stacktrace`.
-After a failure, `tools/ci/gradle-failure-facts.sh` prints the free disk and memory, the heap of each daemon still
-running, and what the daemons' logs say about memory or disk.
+The jobs that package the app (`app-apk`, `size`, `size-generic`, `vitro-parity-apk`) run Gradle with `--stacktrace` and
+log each JVM's garbage collections. After a failure, `tools/ci/gradle-failure-facts.sh` prints the free disk and memory,
+the heap of each daemon still running, what the daemons' logs say about memory or disk, and the last collections.
 
-They do because `:kiosk:packageRelease` failed twice in `size` on 2026-12-23 at `IncrementalSplitterRunnable`, with no
-cause in the log (#3623). **The cause isn't known yet.** What's known:
+**`packageRelease` failing at `IncrementalSplitterRunnable`** (#3623) is an `OutOfMemoryError: Java heap space` in the
+Gradle daemon. It hit about 1 release build in 160, a second or two after lint. The base builds in `size` and
+`size-generic` failed the same way without turning their job red. About a second after the first one with a stack trace
+(2026-12-23), the daemon used 370 MB of its 3 GB. The likely reason is JDK 21: packaging compresses many files at once in
+native code, which holds off the garbage collector, and an allocation gives up after two tries
+([JDK-8308507](https://bugs.openjdk.org/browse/JDK-8308507)). So `gradle.properties` has it try 100 times.
 
-- The plugin packages on several threads. An error in one of them reaches Gradle through `ForkJoinTask.join()`, which
-  keeps the message of a full disk or a broken zip, but not of an `OutOfMemoryError` or a `NullPointerException`
-  (tried on JDK 21). The logs showed no message, so it's more likely one of those two.
-- It isn't simply a heap that's too small: the same build also passes with 2 GB instead of the usual 3.
-
-When it happens again, start with the last `Caused by:` of the stack trace. #3257 looked the same in `libs-publish`, whose
-build had only 512 MB of heap.
+If it happens again, the collection log decides. "Retried waiting for GCLocker too often" means this reason, and 100
+tries weren't enough. A `Pause Full` that leaves the heap nearly full means it's too small. #3257 was that second kind:
+its build had only 512 MB.
 
 ## Reruns
 
