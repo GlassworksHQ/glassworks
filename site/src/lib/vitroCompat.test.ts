@@ -40,7 +40,7 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
     expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
     expect(published.nativeCoreTypes).toHaveLength(69);
-    expect(published.nativeHacsTypes).toHaveLength(31);
+    expect(published.nativeHacsTypes).toHaveLength(33);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
@@ -786,6 +786,14 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     });
   });
 
+  it("says that a named theme's other card-mod styles aren't drawn", () => {
+    const warnings = (view: object, card: object) => auditDashboard(JSON.stringify({ views: [{ ...view, cards: [{ type: "tile", entity: "light.a", ...card }] }] })).warnings.filter((w) => w.includes("card-mod styles from your theme"));
+    expect(warnings({}, {})).toEqual([]);
+    expect(warnings({}, { theme: "default" })).toEqual([]);
+    expect(warnings({}, { theme: "Glass" })).toHaveLength(1);
+    expect(warnings({ theme: "Glass" }, {})).toHaveLength(1);
+  });
+
   it("says that a Bubble Card's colors from the theme are for the panel to check", () => {
     const styled = (styles: string) => native({ type: "custom:bubble-card", card_type: "separator", name: "Den", styles });
     expect(styled(".bubble-line { background: VAR(--my-panel) }").join()).toMatch(/colors from your theme: check on the panel$/);
@@ -1067,7 +1075,6 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   });
 
   it("matches Kotlin toDoubleOrNull() semantics for mini-graph-card numbers", () => {
-    const extrema = "mini-graph-card `show.extrema` over more than 24 hours";
     const wholeHours = "mini-graph-card `hours_to_show` that isn't a whole number of hours";
     const missingEndpoints = "mini-graph-card `color_thresholds` without a first and last `value`";
     const run = (card: Record<string, unknown>) => {
@@ -1075,15 +1082,14 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       expect(r.ok).toBe(true);
       return r.triggers[0].reasons;
     };
-    expect(run({ hours_to_show: "48d", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "48.5d" })).toContain(wholeHours);
     expect(run({ hours_to_show: "NaN" })).toContain(wholeHours);
-    expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).toContain(extrema);
-    expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).not.toContain(wholeHours);
-    expect(run({ hours_to_show: "0x30p0", show: { extrema: true } })).toContain(extrema);
-    expect(run({ hours_to_show: "0x30p0", show: { extrema: true } })).not.toContain(wholeHours);
-    expect(run({ hours_to_show: "48\u0001", show: { extrema: true } })).toContain(extrema);
-    expect(run({ hours_to_show: "48\ufeff", show: { extrema: true } })).not.toContain(extrema);
-    expect(run({ hours_to_show: "48\u0085", show: { extrema: true } })).not.toContain(extrema);
+    expect(run({ hours_to_show: "Infinity" })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "0x30.8p0" })).toContain(wholeHours);
+    expect(run({ hours_to_show: "0x30p0" })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "48.5\u0001" })).toContain(wholeHours);
+    expect(run({ hours_to_show: "48.5\ufeff" })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "48.5\u0085" })).not.toContain(wholeHours);
     expect(run({ color_thresholds: [{ value: "1_0", color: "#00ff00" }, { value: 30, color: "#ff0000" }] })).toContain(missingEndpoints);
     // Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
     expect(run({ entities: [{ entity: "sensor.a", color: null }] })).toContain(
@@ -1110,7 +1116,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     const t0 = performance.now();
     expect(run({ line_color: `rgb(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
     expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
-    expect(run({ hours_to_show: `${longDigits}x` })).not.toContain(extrema);
+    expect(run({ hours_to_show: `${longDigits}.5x` })).not.toContain(wholeHours);
     expect(performance.now() - t0).toBeLessThan(500);
   });
 

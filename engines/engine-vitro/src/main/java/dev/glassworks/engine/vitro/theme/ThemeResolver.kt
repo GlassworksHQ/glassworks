@@ -546,6 +546,20 @@ object ThemeResolver {
         return (0 until 3).joinToString(",") { six.substring(it * 2, it * 2 + 2).toInt(16).toString() }
     }
 
+    /**
+     * [vars] with the card style card-mod 4.2.1 reads for them (`get_theme`, helpers/themes.ts): the one of the theme
+     * `card-mod-theme` names, whichever theme sets it, and none without that name. `card-mod-card-yaml` goes first.
+     */
+    private fun cardModTheme(vars: Map<String, String>, catalog: ThemeCatalog): Map<String, String> {
+        val named = catalog.themes[vars["card-mod-theme"]?.trim()]?.base.orEmpty()
+        val yaml = named["card-mod-card-yaml"]
+        val sheet = if (yaml.isNullOrEmpty()) named["card-mod-card"] else CardModYaml.rootSheet(yaml)
+        return vars - CARD_MOD_CARD + (if (sheet.isNullOrEmpty()) emptyMap() else mapOf("card-mod-card" to sheet))
+    }
+
+    /** A theme's style for every card, in card-mod's two forms. In a resolved theme it's the first, as CSS. */
+    private val CARD_MOD_CARD = setOf("card-mod-card", "card-mod-card-yaml")
+
     /** The theme [resolve] draws [overrideTheme] with: that one, or else the catalog's default for the mode. */
     fun pickedName(catalog: ThemeCatalog, dark: Boolean, overrideTheme: String?): String =
         overrideTheme?.takeIf { it.isNotBlank() && it != "Backend-selected" }
@@ -578,7 +592,7 @@ object ThemeResolver {
         val declared = LinkedHashMap<String, String>()
         // apply_themes_on_element.ts:64-69 reserves "default" for the stock theme.
         val definition = if (pickedName == "default") null else catalog.themes[pickedName]
-        val themeVars = definition?.let { it.base + if (dark) it.dark else it.light }.orEmpty()
+        val themeVars = definition?.let { cardModTheme(it.base + if (dark) it.dark else it.light, catalog) }.orEmpty()
             .filter { (name, value) -> name.startsWith("card-mod-") || acceptsThemeValue(value) }
         if (pickedName == "default" || definition != null) {
             catalog.profile?.let { declared.putAll(HaPalette.userRules(it, themeVars, dark, pickedName == "default")) }
@@ -952,9 +966,9 @@ object ThemeResolver {
         return ThemeBackground.Solid(fallbackColor)
     }
 
-    /** Extracts safe container CSS properties from `card-mod-card` / `card-mod-card-yaml` and flags complex rules. */
+    /** Extracts safe container CSS properties from `card-mod-card` and flags complex rules. */
     fun parseCardMod(vars: Map<String, String>): CardModStyle {
-        val css = CardModClasses.defaults(themeSheet(vars))
+        val css = CardModClasses.defaults(vars["card-mod-card"].orEmpty())
         if (css.isBlank()) return CardModStyle()
         val complex = "$" in css || "::part" in css || "@keyframes" in css || "{{" in css || "ha-state-icon" in css
         val lowerCss = css.lowercase(Locale.ROOT)
@@ -1479,15 +1493,11 @@ object ThemeResolver {
     fun parseCardMod(cardMod: JSONObject?, vars: Map<String, String>): CardModStyle =
         selectedStyle(cardMod, null, vars, cardModStyleString(cardMod))?.let { parseCardMod(it, vars) } ?: CardModStyle()
 
-    private fun themeSheet(vars: Map<String, String>): String =
-        vars["card-mod-card"].orEmpty() + "\n" + vars["card-mod-card-yaml"].orEmpty()
-
     fun cardStyle(raw: JSONObject, vars: Map<String, String>, css: String? = cardModStyleString(raw.optJSONObject("card_mod"))): String? =
         selectedStyle(raw.optJSONObject("card_mod"), raw, vars, css)
 
     private fun selectedStyle(mod: JSONObject?, raw: JSONObject?, vars: Map<String, String>, css: String?): String? {
-        val theme = if ("card-mod-card" in vars || "card-mod-card-yaml" in vars) themeSheet(vars) else null
-        return CardModClasses.select(theme, css, mod, raw)
+        return CardModClasses.select(vars["card-mod-card"], css, mod, raw)
     }
 
     fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>): CardModStyle =

@@ -50,6 +50,7 @@ import { cameraCodecGaps, camerasConnecting, holdCameraControls, releaseCameraCo
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { haMissing, imageOutcomes, imageResponse, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds, targetEntities, targetNames } from './lib/display.mjs';
+import { cardTap, tapPoint } from './lib/cardtap.mjs';
 import { typePickerSearch } from './lib/pickersearch.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall, energyEntities } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, cardElement, navigateFromWarmup, notOurs, warmup } from './lib/harness.mjs';
@@ -857,6 +858,8 @@ async function fullShot(page, opts) {
 }
 
 /** The window each grown page had ([growTo]), to put back. */
+/** The pages whose pointer is on a tapped card ([restoreWindow]). */
+const tapped = new Set();
 const grownPages = new WeakMap();
 
 /** Grows [page]'s window to [height] CSS px (`grow` capture mode), remembering the panel's own. */
@@ -887,6 +890,8 @@ async function setTouch(page, on) {
  * size, and touch emulation back on after a pinned page's full-page shot turned it off.
  */
 async function restoreWindow(page) {
+  // Off the card a `card_tap` clicked: the page is the next case's too, and its card would stand under the pointer.
+  if (tapped.delete(page)) await page.mouse.move(0, 0);
   const vp = grownPages.get(page);
   if (vp) {
     grownPages.delete(page);
@@ -1445,6 +1450,14 @@ async function capture() {
               if (grows > 3) throw new Error(`the ${panelElement(c)} page still scrolls inside after 3 grows`);
               await growTo(page, page.viewportSize().height + Math.ceil(info.slots[0].scrollExcess));
               ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c), false, c.panel));
+            }
+            const tap = cardTap(c);
+            if (tap && info.slots.length) {
+              // A mouse's click, which leaves the pointer on the card: what a finger's tap does in GeckoView, and doesn't here.
+              const at = tapPoint(info.slots[0], tap);
+              tapped.add(page);
+              await page.mouse.click(at.x, at.y);
+              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, false, errorCardOk(c), false, c.panel));
             }
             if (c.panel && c.panel_action) {
               await panelAction(page, c.panel_action, c.panel_search);

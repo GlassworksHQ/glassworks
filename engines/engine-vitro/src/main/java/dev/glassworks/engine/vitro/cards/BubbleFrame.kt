@@ -1,0 +1,97 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Canvas
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.view.View
+import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.ui.BoxShadow
+import dev.glassworks.engine.vitro.ui.BoxShadows
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import java.util.Locale
+import kotlin.math.floor
+import kotlin.math.min
+
+/**
+ * The border and shadow a theme gives Bubble's cards (#3858): `--bubble-<type>-border`, `--bubble-<type>-box-shadow`, and
+ * the ones without a type (components/base-card/styles.css). [unreadable]: one of them is something Vitro doesn't draw (a
+ * dashed border, an `inset` shadow), so the card is a web card.
+ */
+internal class BubbleFrame private constructor(val border: BubbleLook.Border?, private val shadows: List<BoxShadow>, val unreadable: Boolean) {
+    /** Draws the shadow round [box], whose corners are [corner] px, on its parent's canvas. Null without one. */
+    fun shadowOf(box: View, corner: Float, dp: Float): ((Canvas) -> Unit)? {
+        if (shadows.isEmpty()) return null
+        val drawing = BoxShadows(shadows, dp)
+        val at = RectF()
+        return { canvas ->
+            at.set(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat())
+            drawing.draw(canvas, at, FloatArray(8) { min(corner, min(at.width(), at.height()) / 2f) })
+        }
+    }
+
+    companion object {
+        private val NONE = BubbleFrame(null, emptyList(), false)
+        private val TOKEN = Regex("""[a-z-]+\([^)]*\)|\S+""", RegexOption.IGNORE_CASE)
+        private val WIDTH = Regex("""(\d+\.?\d*|\.\d+)px|0""")
+        private val WORDS = mapOf("thin" to 1f, "medium" to 3f, "thick" to 5f)
+
+        fun of(ctx: VitroCardContext, type: String): BubbleFrame = of(type, ctx.theme, ctx.cardVars)
+
+        /** [type]: `button`, `separator`, `media-player` or `pop-up`. [outer]: what the cards around it set. */
+        fun of(type: String, theme: ResolvedTheme, outer: Map<String, String> = emptyMap()): BubbleFrame {
+            fun first(vararg names: String) = names.firstNotNullOfOrNull { (outer[it] ?: theme.vars[it])?.trim()?.ifEmpty { null } }
+            // A separator's stylesheet says `--bubble-separator-border: none`, and a pop-up has no shadow of the theme's.
+            val border = if (type == "separator") null else first("bubble-" + type + "-border", "bubble-border")
+            val shadow = if (type == "pop-up") null else first("bubble-" + type + "-box-shadow", "bubble-box-shadow")
+            return read(border, shadow, theme)
+        }
+
+        /** The close button's border: its own, else the pop-up's. */
+        fun ofCloseButton(theme: ResolvedTheme, outer: Map<String, String>): BubbleFrame =
+            (outer[CLOSE] ?: theme.vars[CLOSE])?.trim()?.ifEmpty { null }?.let { read(it, null, theme) } ?: of("pop-up", theme, outer)
+
+        private const val CLOSE = "bubble-pop-up-close-button-border"
+
+        private fun read(border: String?, shadow: String?, theme: ResolvedTheme): BubbleFrame {
+            if (border == null && shadow == null) return NONE
+            val ink = theme.primaryTextColor
+            val line = border?.let { border(it, ink) ?: return BubbleFrame(null, emptyList(), true) }?.takeIf { it.width > 0f }
+            val cast = BoxShadows.parse(shadow, ink)?.takeIf { shadow?.contains("inset", ignoreCase = true) != true }
+            return BubbleFrame(line, cast ?: emptyList(), cast == null)
+        }
+
+        /** A solid border, or one 0 px wide for none; its parts stand in any order. Null for any other. */
+        private fun border(css: String, ink: Int): BubbleLook.Border? {
+            var width: Float? = null
+            var style: String? = null
+            var color: Int? = null
+            for (t in TOKEN.findAll(css).map { it.value.lowercase(Locale.ROOT) }) when {
+                width == null && WIDTH.matches(t) -> width = t.removeSuffix("px").toFloat()
+                width == null && t in WORDS -> width = WORDS[t]
+                style == null && (t == "solid" || t == "none" || t == "hidden") -> style = t
+                color == null -> color = if (t == "currentcolor") ink else CssColors.parse(t) ?: return null
+                else -> return null
+            }
+            return BubbleLook.Border(if (style == "solid") width ?: 3f else 0f, color ?: ink)
+        }
+    }
+}
+
+/** [fill] with this border over it, as CSS paints a background under its border. [corners]: rounds a shape as [fill] is. */
+internal fun BubbleLook.Border.over(fill: Drawable, dp: Float, corners: GradientDrawable.() -> Unit): Drawable {
+    val line = GradientDrawable()
+    line.corners()
+    line.setColor(0)
+    line.setStroke(widthPx(dp), color)
+    return LayerDrawable(arrayOf(fill, line))
+}
+
+/** As a browser rounds a border: down to whole device px, and never away. */
+internal fun BubbleLook.Border.widthPx(dp: Float): Int = floor(width * dp).toInt().coerceAtLeast(1)
