@@ -31,6 +31,8 @@ import dev.glassworks.engine.vitro.compat.CompatWarmup
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.data.ClientRequests
+import dev.glassworks.engine.vitro.data.EntityFollows
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -617,8 +619,13 @@ class VitroEngine(
             subscribeSelectedView()
         }
 
+        /** What the page's dialogs follow while they're open, on the current client. */
+        private val follows = EntityFollows(main)
+
+        /** What the page's session asks of the current client. */
+        private val requests = ClientRequests { client }
+
         /** The islands' registry feed, on the current client ([IslandRegistryFeed]). */
-        private val follows = dev.glassworks.engine.vitro.data.EntityFollows(main)
         private val registryFeed = IslandRegistryFeed(main, { disposed }, { client })
 
         /**
@@ -774,33 +781,19 @@ class VitroEngine(
             callServiceWithOutcome = ::callService,
             callServiceWithError = ::callServiceWithError,
             followWhile = follows::follow,
-            callWs = { msg, done ->
-                val c = client
-                if (c != null) c.callWs(msg, done) else done(false, null, null)
-            },
+            callWs = requests::call,
             navigate = { path -> navigateInPlace(path) },
             navigateReplace = { path -> navigateInPlace(path, replace = true) },
             openMoreInfo = { entityId -> vitroView.openMoreInfo(entityId) },
             fetchHistory = { ids, hours, done -> client?.fetchHistory(ids, hours, done) },
             fetchHistoryUntil = { ids, hours, endMs, done -> client?.fetchHistoryUntil(ids, hours, endMs, done) },
             subscribeForecast = { id, kind, onForecast -> client?.subscribeForecast(id, kind, onForecast) ?: {} },
-            subscribeWs = { msg, onEvent, onError ->
-                val c = client
-                if (c != null) c.subscribeWs(msg, onEvent, onError) else { onError(null); {} }
-            },
-            subscribeWsFresh = { message, onEvent, onError ->
-                val c = client
-                if (c != null) c.subscribeWsFresh(message, onEvent, onError) else { onError(null); {} }
-            },
+            subscribeWs = requests::subscribe,
+            subscribeWsFresh = requests::subscribeFresh,
             subscribeTemplate = { tpl, onRendered ->
                 client?.subscribeTemplate(tpl, onRendered) ?: {}
             },
-            subscribeWsStarted = { msg, onStarted, onEvent, onError ->
-                val c = client
-                // On this connection only: the island starts its subscriptions again itself after a reconnect (each
-                // page's own `resubscribe` and `preCheck`), so the client doesn't hold them.
-                if (c != null) c.subscribeWs(msg, onEvent, onError, resubscribe = false, onStarted = onStarted) else { onError(null); {} }
-            },
+            subscribeWsStarted = requests::subscribeStarted,
             // One set of players for the page and this Home Assistant: each kind's player is looked up as a camera asks,
             // so WebRTC's counts once it registers.
             cameraPlayers = pageCameraPlayers(activity, main, haBase, { tokenFor(haBase) }, { client }, store),
