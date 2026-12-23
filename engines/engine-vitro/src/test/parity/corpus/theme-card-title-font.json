@@ -1,0 +1,53 @@
+{
+ "title": "A theme with its own font for card titles only (#3878)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "ha-card-header-font-family": "monospace"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "title": "Garden",
+  "cards": [
+   {
+    "type": "entities",
+    "title": "Pumps",
+    "entities": [
+     "switch.pump"
+    ]
+   },
+   {
+    "type": "markdown",
+    "title": "Notes",
+    "content": "The pond pump runs until ten."
+   },
+   {
+    "type": "glance",
+    "title": "Now",
+    "entities": [
+     "switch.pump",
+     "switch.fan"
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.pump": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Pond pump"
+    }
+   },
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Attic fan"
+    }
+   }
+  }
+ }
+}
