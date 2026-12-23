@@ -4,7 +4,7 @@
   "panel.relays.title": "Przekaźniki",
   "panel.relays.relay": "Przekaźnik {n}",
   "panel.relays.unknown": "Nie można teraz odczytać",
-  "panel.relays.badge": "Priorytet lokalnych przekaźników",
+  "panel.relays.badge": "Tryb offline",
   "panel.relays.on": "Wł.",
   "panel.relays.off": "Wył.",
   "panel.relays.turn_on": "Dotknij, aby włączyć",

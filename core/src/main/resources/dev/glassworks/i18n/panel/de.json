@@ -4,7 +4,7 @@
   "panel.relays.title": "Relais",
   "panel.relays.relay": "Relais {n}",
   "panel.relays.unknown": "Gerade nicht lesbar",
-  "panel.relays.badge": "Lokale Relais haben Vorrang",
+  "panel.relays.badge": "Offline-Modus",
   "panel.relays.on": "Ein",
   "panel.relays.off": "Aus",
   "panel.relays.turn_on": "Zum Einschalten tippen",

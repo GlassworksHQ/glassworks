@@ -4,7 +4,7 @@
   "panel.relays.title": "Reläer",
   "panel.relays.relay": "Relä {n}",
   "panel.relays.unknown": "Kan inte läsas just nu",
-  "panel.relays.badge": "Lokala reläer har företräde",
+  "panel.relays.badge": "Offlineläge",
   "panel.relays.on": "På",
   "panel.relays.off": "Av",
   "panel.relays.turn_on": "Tryck för att slå på",

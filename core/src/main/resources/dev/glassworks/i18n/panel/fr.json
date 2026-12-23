@@ -4,7 +4,7 @@
   "panel.relays.title": "Relais",
   "panel.relays.relay": "Relais {n}",
   "panel.relays.unknown": "Illisible pour le moment",
-  "panel.relays.badge": "Priorité aux relais locaux",
+  "panel.relays.badge": "Mode hors ligne",
   "panel.relays.on": "Allumé",
   "panel.relays.off": "Éteint",
   "panel.relays.turn_on": "Toucher pour allumer",

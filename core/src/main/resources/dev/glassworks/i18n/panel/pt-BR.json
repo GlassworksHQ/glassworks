@@ -4,7 +4,7 @@
   "panel.relays.title": "Relés",
   "panel.relays.relay": "Relé {n}",
   "panel.relays.unknown": "Não é possível ler agora",
-  "panel.relays.badge": "Prioridade aos relés locais",
+  "panel.relays.badge": "Modo offline",
   "panel.relays.on": "Ligado",
   "panel.relays.off": "Desligado",
   "panel.relays.turn_on": "Toque para ligar",
