@@ -3,6 +3,7 @@
  "frames": [
   "s1"
  ],
+ "text_rows": true,
  "theme_vars": {
   "ha-tile-info-primary-font-size": "18px",
   "ha-tile-info-primary-font-weight": "700",

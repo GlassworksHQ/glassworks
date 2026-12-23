@@ -3,6 +3,7 @@
  "frames": [
   "s1"
  ],
+ "text_rows": true,
  "theme_vars": {
   "ha-heading-card-title-font-size": "22px",
   "ha-heading-card-title-color": "#ff9800"

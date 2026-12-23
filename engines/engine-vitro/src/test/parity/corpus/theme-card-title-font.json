@@ -3,6 +3,7 @@
  "frames": [
   "s1"
  ],
+ "text_rows": true,
  "theme_vars": {
   "ha-card-header-font-family": "monospace"
  },
