@@ -1925,18 +1925,34 @@ class HaDashboardClientTest {
     }
 
     @Test
-    fun aDialogClosedBeforeANewConnectionAnswersTakesItsOldStateAlong() {
-        val c = paged("light.lounge_lamp")
+    fun aDialogClosedWhileTheConnectionIsDownTakesAStateThePageBrought() {
+        val c = paged("light.lounge_lamp", "binary_sensor.front_door", "sensor.kitchen_temp")
+        // The page no longer wants the sensor, but still brings it: the dialog asks for nothing itself.
+        c.followEntities(setOf("light.lounge_lamp", "binary_sensor.front_door"), additive = true)
         val end = c.followWhile(setOf("sensor.kitchen_temp"))
-        awaitCondition("its state") { store["sensor.kitchen_temp"] != null }
-        server.holdEntitySnapshot = true
-        server.dropConnection()
-        awaitConnection(2, "both asked for again") { subs().size == 4 }
         readerBarrier(c)
-        assertNotNull("the last connection's", store["sensor.kitchen_temp"])
+        assertEquals(1, subs().size)
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitCondition("down, and tried again") { server.timeline.any { "connect refused" in it } }
+        assertNotNull(store["sensor.kitchen_temp"])
         end()
-        assertNull(store["sensor.kitchen_temp"])
+        assertNull("nobody will ask for it again", store["sensor.kitchen_temp"])
         assertNotNull("the page's stays", store["light.lounge_lamp"])
+    }
+
+    @Test
+    fun aDialogClosedBeforeANewClientConnectsTakesTheLastOnesStateAlong() {
+        val c = paged("light.lounge_lamp")
+        c.followWhile(setOf("sensor.kitchen_temp"))
+        awaitCondition("its state") { store["sensor.kitchen_temp"] != null }
+        c.close()
+        // As a page that restarts: the same store, and the open dialog follows on the new client.
+        val next = newClient()
+        next.followWhile(setOf("sensor.kitchen_temp", "light.lounge_lamp"))()
+        next.followEntities(setOf("light.lounge_lamp"), additive = true)
+        assertNull("nobody's", store["sensor.kitchen_temp"])
+        assertNotNull("the page's", store["light.lounge_lamp"])
     }
 
     @Test
