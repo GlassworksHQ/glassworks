@@ -182,6 +182,37 @@ class BubbleMediaPlayerTest {
         assertEquals(listOf(listOf(8, 7, 42, 42), listOf(58, 7, 368, 42), listOf(434, 7, 42, 42)), boxes(one))
     }
 
+    /** Where [v] stands on the card, in px from its start: its left edge and its right one. */
+    private fun BubbleCardView.across(v: View) = at(this, v).first.let { (it - v.width / 2f).toInt() to (it + v.width / 2f).toInt() }
+
+    @Test fun onANarrowCardTheButtonsStandAfterItsSubButtons() {
+        put("playing")
+        val round = """{"entity": "media_player.tv", "icon": "mdi:cog"}"""
+        // `.bubble-sub-button-container`: 36 px each and 8 px between them, drawn 8 px before their place in the row.
+        val v = build(""", "sub_button": [$round, $round]""", width = 200)
+        fun subs(c: BubbleCardView) = c.subLayer!!.atEnd.map { c.across(it) }
+        assertEquals(listOf(62 to 98, 106 to 142), subs(v))
+        assertEquals("the row's 70 px, then theirs", 150 to 186, v.across(v.media!!.buttons.getValue("power")))
+        val wide = build(""", "sub_button": [$round, $round]""", width = 400)
+        assertEquals(listOf(92 to 128, 136 to 172), subs(wide))
+        assertEquals(180 to 216, wide.across(wide.media!!.buttons.getValue("power")))
+        // `.fixed-top .bubble-content-container { overflow: hidden }`: with some along the bottom, even the icon gives way.
+        val pinned = build(""", "sub_button": {"main": [$round], "bottom": [$round]}""", width = 200)
+        assertEquals(listOf(-8 to 28), subs(pinned))
+        assertEquals(36 to 72, pinned.across(pinned.media!!.buttons.getValue("power")))
+        assertTrue("and is cut", (pinned.iconTarget!!.parent as ViewGroup).clipToPadding)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun linesThatWrapStayInTheMiddle() {
+        val long = "Concerto for Two Violins in D minor, BWV 1043: II. Largo ma non tanto"
+        put("playing", "media_title" to long, "media_artist" to long)
+        val v = build(""", "scrolling_effect": false""")
+        val info = v.media!!.info
+        // Two lines of 14 px each, with 2 px over and under both: taller than the card, which cuts them at both ends alike.
+        assertEquals(64, info.height)
+        assertEquals(28f, at(v, info).second, 0.5f)
+    }
+
     @Test fun muteWaitsForTheTap() {
         put("playing")
         val v = build()

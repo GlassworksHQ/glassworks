@@ -50,7 +50,10 @@ internal class BubbleMediaPlayer(
     private val title = line(600)
     private val artist = line(400)
     private fun line(weight: Int) = BubbleTextLine(ctx, BubbleLook.TextLook(12f, weight, 1f, ctx.theme.primaryTextColor, 0f, null), scrolls, lineHeight = 14f, spills = false)
-    val info = LinearLayout(ctx.context).apply {
+    val info = object : LinearLayout(ctx.context) {
+        /** As tall as its lines, on a lower card too: it stands in the middle, and the card cuts it. */
+        override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+    }.apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_VERTICAL
         for (l in listOf(title, artist)) addView(l, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dpx(2f); bottomMargin = dpx(2f) })
@@ -110,13 +113,19 @@ internal class BubbleMediaPlayer(
     fun taken(): Float = shown().let { b -> if (b.isEmpty()) 0f else b.sumOf { it.size.toDouble() }.toFloat() + 8f * b.size }
     private fun shown() = buttons.values.filter { it.visibility != View.GONE }.map { it as Button }
 
-    /** Everything but the background: [inner] (the icon, the name and the sub-buttons, which leave [taken] free) with the buttons over its end. */
-    fun around(inner: View, rest: () -> List<View>): ViewGroup {
+    /**
+     * Everything but the background: [inner] (the icon, the name and the sub-buttons, which leave [taken] free) with the
+     * buttons over its end, after [before] CSS px of sub-buttons.
+     */
+    fun around(inner: View, before: () -> Float, rest: () -> List<View>): ViewGroup {
         this.rest = rest
-        return Row(inner).also { row = it }
+        return Row(inner, before).also { row = it }
     }
 
-    private inner class Row(private val inner: View) : ViewGroup(ctx.context) {
+    /** What the row keeps for the icon and the margins, CSS px; along with sub-buttons at the bottom nothing (`.fixed-top .bubble-content-container { overflow: hidden }`). */
+    val least: Float = if (pinned) 0f else if (!showIcon) 32f else if (large) 76f else 70f
+
+    private inner class Row(private val inner: View, private val before: () -> Float) : ViewGroup(ctx.context) {
         init {
             addView(inner)
             buttons.values.forEach(::addView)
@@ -135,8 +144,8 @@ internal class BubbleMediaPlayer(
             val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
             fun place(v: View, x: Int, y: Int) { val at = if (rtl) width - x - v.measuredWidth else x; v.layout(at, y, at + v.measuredWidth, y + v.measuredHeight) }
             place(inner, 0, 0)
-            // The name gives way first; the icon and the margins stay, and the buttons run out of the card.
-            var x = max(width / dp - taken(), if (showIcon) if (large) 76f else 70f else 32f)
+            // The name gives way first; the rest stays, and the buttons run out of the card.
+            var x = max(width / dp - taken(), least + before())
             // `.fixed-top .bubble-buttons-container { margin-top: 7px; height: 42px }`, else in the middle.
             val top = if (pinned) 7f else (height / dp - 42f) / 2
             for (button in shown()) {

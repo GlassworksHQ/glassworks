@@ -54,6 +54,9 @@ The card has the icon, name and state line every Bubble card has (`components/ba
 | Branch | Ours | Held by |
 |---|---|---|
 | Buttons of 36 px, 8 px apart; play 42 px in the large layout | `BubbleMediaPlayer.Row` | `bubble-media-normal`, `bubble-media-playing-*` |
+| `.bubble-wrapper`: the title gives way first, then the buttons run out of the card, after the sub-buttons | `BubbleMediaPlayer.least`, `Row` | `onANarrowCardTheButtonsStandAfterItsSubButtons`, `bubble-media-sub-buttons` |
+| `.fixed-top .bubble-content-container`: with sub-buttons along the bottom even the icon gives way, cut at its end | the same, `clipToPadding` | the same |
+| `.bubble-media-info-container`: centered, so lines that wrap are cut at both ends of the card alike | `BubbleMediaPlayer.info` | `linesThatWrapStayInTheMiddle`, `bubble-media-long` |
 | `--bubble-media-player-*` colors and corners | `BubbleColors(type)` | `bubble-media-theme` |
 | `.bubble-background`: `blur(50px)`, half see-through | `BubbleMediaCover.blurred` | `theBlurredCoverIsAFewPixelsAndFaintAtItsEdges`, `bubble-media-cover-*` |
 | `.fixed-top`: 7 px down with sub-buttons along the bottom | `Row`, `VolumeSlider` | `theOpenSliderStandsWhereBubblePutsIt`, `bubble-media-sub-buttons` |

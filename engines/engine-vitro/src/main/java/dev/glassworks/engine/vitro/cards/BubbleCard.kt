@@ -369,16 +369,18 @@ class BubbleCardView internal constructor(
         player?.info?.let { row.addView(it, LinearLayout.LayoutParams(nameColumn.layoutParams as LinearLayout.LayoutParams)) }
         // `.fixed-top`: the icon and the text centered in 54 px, 1 px down, the sub-buttons at the end 10 px down.
         val rowParams = if (pinned) FrameLayout.LayoutParams(MATCH_PARENT, (56f * ctx.dp).roundToInt() - 2 * dpx(1f)).apply { topMargin = dpx(1f) } else FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        // A media player's own lines wrap past the 54 px, and the icon stays in their middle (`min-height: 54px`).
+        if (pinned && player != null) { row.minimumHeight = rowParams.height; rowParams.height = WRAP_CONTENT }
         fun put(v: View, lp: FrameLayout.LayoutParams) = if (sliderFrame != null) sliderFrame.setContent(v, lp) else container.addView(v, lp)
         if (player != null) {
-            val inner = if (subs != null) withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = (if (!showIcon) 16f else if (large) 60f else 54f) + 8f, after = player::taken)
+            val inner = if (subs != null) withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = player.least - 8f, after = player::taken).also { row.clipToPadding = pinned }
             else object : FrameLayout(ctx.context) {
                 override fun onMeasure(w: Int, h: Int) {
                     row.setPaddingRelative(0, 0, (player.taken() * ctx.dp).roundToInt(), 0)
                     super.onMeasure(w, h)
                 }
             }.apply { row.clipToPadding = false; addView(row, rowParams) }
-            put(player.around(inner) { listOf<View>(row) + subLayer?.atEnd.orEmpty() }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            put(player.around(inner, { subLayer?.endWidth() ?: 0f }) { listOf<View>(row) + subLayer?.atEnd.orEmpty() }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             player.cover = BubbleMediaCover(ctx, this, raw.optBoolean("force_icon", false), player.iconCover, player.background, iconSize).apply { pictureOf = ::bubbleImage }
         } else if (subs == null) put(row, rowParams)
         else put(withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = (if (!showIcon) 16f else if (large) 60f else 54f) + 8f), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
