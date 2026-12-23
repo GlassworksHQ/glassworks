@@ -1,5 +1,5 @@
 {
- "about": "What mini-media-player's own code sends for each tap (tools/vitro-parity/mini-media-oracle.mjs).",
+ "about": "What mini-media-player's own code sends for each tap (tools/vitro-parity/test/mini-media-oracle.mjs).",
  "cases": [
   {
    "name": "buttons on a player that is playing",

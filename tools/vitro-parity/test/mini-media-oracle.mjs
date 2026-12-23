@@ -11,15 +11,15 @@
 // What it touches: reads the card's source from ~/.cache/glassworks-perf/src (branches.mjs fetch), reads and writes
 // engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/mini-media/commands.json. No network, no Home Assistant.
 //
-//   node tools/vitro-parity/mini-media-oracle.mjs          # write each case's `expected`
-//   node tools/vitro-parity/mini-media-oracle.mjs --check  # exit 1 when one differs from what the card does
+//   node tools/vitro-parity/test/mini-media-oracle.mjs          # write each case's `expected`
+//   node tools/vitro-parity/test/mini-media-oracle.mjs --check  # exit 1 when one differs from what the card does
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { register } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HERE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const FIXTURE = path.resolve(HERE, "../../engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/mini-media/commands.json");
 const PIN = JSON.parse(fs.readFileSync(path.join(HERE, "cards.json"), "utf8")).cards.find((c) => c.name === "mini-media-player").version;
 const CACHE = path.join(process.env.GW_PERF_CACHE || path.join(os.homedir(), ".cache", "glassworks-perf"), "src");

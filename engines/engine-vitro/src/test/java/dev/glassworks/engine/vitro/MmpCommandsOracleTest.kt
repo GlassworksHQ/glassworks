@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 
 /**
  * What each shortcut, speaker switch, group button and text sends, and a volume for the group, against mini-media-player 1.16.12's own code: the
- * fixture's `expected` is written by `tools/vitro-parity/mini-media-oracle.mjs`, which runs it.
+ * fixture's `expected` is written by `tools/vitro-parity/test/mini-media-oracle.mjs`, which runs it.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)

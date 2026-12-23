@@ -110,7 +110,7 @@ mute sends the opposite of `is_volume_muted`, the slider `volume_set` in its ste
 `volume_down` or, with `volume_step`, a `volume_set` that far, repeat goes off, all, one, jump seeks within the track.
 
 What the shortcuts, the speaker list and the text field send (`MmpCommands.kt`) is held to the card's own code:
-`tools/vitro-parity/mini-media-oracle.mjs` runs `model.ts`, `shortcuts.js`, `groupList.ts` and `tts.js` on 83 setups and writes down
+`tools/vitro-parity/test/mini-media-oracle.mjs` runs `model.ts`, `shortcuts.js`, `groupList.ts` and `tts.js` on 83 setups and writes down
 their 248 calls, which `MmpCommandsOracleTest` compares. It was checked against that code only, not on real speakers
 (`read`, not `verified`).
 
@@ -124,7 +124,7 @@ Three things the source doesn't show at a glance:
 
 `tools/vitro-parity/run.sh --refresh --cases 'mini-media-player*,s-mini-media-player*,t-mini-media-player*,x-census-mini-media-player-*'` (fake HA, read-only, writes the corpus's refs), then
 `./gradlew :engine-vitro:testDebugUnitTest --tests '*MiniMediaPlayer*' --tests '*Mmp*'`. The calls:
-`node tools/vitro-parity/mini-media-oracle.mjs --check`.
+`node tools/vitro-parity/test/mini-media-oracle.mjs --check`.
 
 ## Open questions
 
