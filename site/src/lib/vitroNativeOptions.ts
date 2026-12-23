@@ -19,6 +19,7 @@ export interface NativeOptionsSchema {
   cards: Record<string, Spec>;
   view: Spec;
   ignored: IgnoredOptions;
+  rowConfirmation: { asks: string[]; note: string };
   [key: string]: unknown;
 }
 
@@ -242,6 +243,21 @@ function ignoredKeys(list: IgnoredOptions, type: string, card: Obj): (path: stri
     if (parent === "") return (anywhere && has(list.anyCard, key)) || markdown(key);
     return !type.startsWith("custom:") && parent.endsWith("_action") && has(list.haActions, key);
   };
+}
+
+/** A note for each row of an entities card with a `confirmation` that HA doesn't ask for (IgnoredKeys.confirmationNotes). */
+export function confirmationNotes(schema: NativeOptionsSchema, card: Obj): string[] {
+  const { asks, note } = schema.rowConfirmation;
+  const notes: string[] = [];
+  const check = (row: unknown, at: string) => {
+    if (!isObj(row)) return;
+    if (row.type === "conditional") check(row.row, `${at}.row`);
+    const domain = typeof row.entity === "string" ? row.entity.split(".")[0] : "";
+    if (!row.type && asks.includes(domain)) return;
+    if (row.confirmation) notes.push(`\`${at}\`: ${note}`);
+  };
+  if (Array.isArray(card.entities)) card.entities.forEach((row, i) => check(row, `entities[${i}]`));
+  return notes;
 }
 
 /** Why a `type` card's config isn't drawn exactly natively (NativeOptions.cardReasons): empty when it is, or undeclared. */

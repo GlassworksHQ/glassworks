@@ -343,6 +343,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.namePart.why` | a name part HA's name picker doesn't write |
 | `defs.entitylessAction.why` | a card without an entity has nothing to toggle or show More-Info for |
 | `defs.miniGraphAction.why` | mini-graph-card runs only more-info, navigate, url and call-service (handleClick.js) |
+| `defs.confirmation.anyOf[2].keys.exemptions.why` | the dialog's words are text, and an exemption names a user by its ID |
+| `defs.confirmation.anyOf[2].why` | the dialog's words are text, and an exemption names a user by its ID |
+| `defs.confirmationText.why` | the dialog's words are text, and an exemption names a user by its ID |
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
 | `defs.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |

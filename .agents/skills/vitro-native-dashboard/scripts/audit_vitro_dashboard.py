@@ -749,6 +749,29 @@ def _ignored_keys(ctype: str, card: dict):
     return ignores
 
 
+def confirmation_notes(card: dict) -> list[str]:
+    """A note for each row of an entities card with a `confirmation` HA doesn't ask for (IgnoredKeys.confirmationNotes)."""
+    rule = NATIVE_OPTIONS["rowConfirmation"]
+    notes: list[str] = []
+
+    def check(row, at: str):
+        if not isinstance(row, dict):
+            return
+        if row.get("type") == "conditional":
+            check(row.get("row"), f"{at}.row")
+        entity = row.get("entity")
+        domain = entity.split(".")[0] if isinstance(entity, str) else ""
+        if not row.get("type") and domain in rule["asks"]:
+            return
+        if js_truthy(row.get("confirmation")):
+            notes.append(f"`{at}`: {rule['note']}")
+
+    entities = card.get("entities")
+    for i, row in enumerate(entities if isinstance(entities, list) else []):
+        check(row, f"entities[{i}]")
+    return notes
+
+
 def native_option_reasons(card: dict, ctype: str) -> list[str]:
     """What a native card's config holds that it doesn't draw as HA does (NativeOptions.cardReasons)."""
     spec = NATIVE_OPTIONS["cards"].get(ctype)
@@ -2155,6 +2178,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         triggers.append(trigger if opens_itself(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
+    if ctype == "entities":
+        warnings += [f"  WARN  {loc}: {note}" for note in confirmation_notes(card)]
     if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
         warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
     children = produced_cards(card, ctype, False)

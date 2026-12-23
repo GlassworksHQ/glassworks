@@ -14,6 +14,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.compat.IgnoredKeys
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
@@ -777,6 +778,7 @@ internal object EntitiesCardSpec : CardSpec(
     },
     fullHeight = true,
     heavy = { card -> (card.raw.optJSONArray("entities")?.length() ?: 0) >= HEAVY_ENTITY_ROWS },
+    optionCheck = { IgnoredKeys.confirmationNotes(raw, notes) },
     configError = configError@{
         val e = raw.opt("entities") as? JSONArray ?: return@configError "Entities must be specified"
         processConfigEntities(e)

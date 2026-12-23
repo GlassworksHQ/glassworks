@@ -114,24 +114,21 @@ internal object HaConfirmDialog {
      * second tap can't reach a card, and a second dialog would run the action twice.
      */
     fun ask(ctx: VitroCardContext, action: ActionConfig, confirmation: ActionConfirmation, onConfirm: () -> Unit) {
+        if (confirmation.text != null) return ask(ctx, words(confirmation, ""), onConfirm)
         if (busy()) return
         asking = java.lang.ref.WeakReference(ctx.context)
         val gen = ++generation
         lookupSince = android.os.SystemClock.elapsedRealtime()
-        val words = { name: String ->
-            Words(
-                title = confirmation.title ?: HaText.ui("ui.dialogs.generic.default_confirmation_title"),
-                text = confirmation.text ?: HaText.ui("ui.panel.lovelace.cards.actions.action_confirmation", "action" to name),
-                dismiss = confirmation.dismissText ?: HaText.ui("ui.common.cancel"),
-                confirm = confirmation.confirmText ?: HaText.ui("ui.common.ok"),
-            )
-        }
-        if (confirmation.text != null) {
-            show(ctx, gen, words(""), onConfirm)
-            return
-        }
-        actionName(ctx, action) { name -> show(ctx, gen, words(name), onConfirm) }
+        actionName(ctx, action) { name -> show(ctx, gen, words(confirmation, name), onConfirm) }
     }
+
+    /** What [confirmation] says for an action named [action], HA's own words where it has none. */
+    fun words(confirmation: ActionConfirmation, action: String) = Words(
+        title = confirmation.title ?: HaText.ui("ui.dialogs.generic.default_confirmation_title"),
+        text = confirmation.text ?: HaText.ui("ui.panel.lovelace.cards.actions.action_confirmation", "action" to action),
+        dismiss = confirmation.dismissText ?: HaText.ui("ui.common.cancel"),
+        confirm = confirmation.confirmText ?: HaText.ui("ui.common.ok"),
+    )
 
     /**
      * Asks [words] directly (such as a destructive delete confirmation) and runs [onConfirm] on confirm or [onDismiss]

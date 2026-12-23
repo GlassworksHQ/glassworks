@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -63,6 +64,9 @@ class HaConfirmDialogTest {
         HaConfirmDialog.forget()
         store.putLocal(EntityState("switch.kettle", "off", mapOf("friendly_name" to "Kettle")))
     }
+
+    /** An open dialog would keep the next test's from opening. */
+    @After fun close() = HaConfirmDialog.forget()
 
     private fun ctx() = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,

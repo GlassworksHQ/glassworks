@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.ActionConfirmation
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -263,10 +264,13 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
     }
 
+    /** Whether [confirmation] asks the signed-in user. HA reads who that is at each press. */
+    fun asks(confirmation: ActionConfirmation?): Boolean = confirmation != null && !confirmation.exempts(session.knownUserId())
+
     private fun performActionNow(action: ActionConfig, defaultEntityId: String?) {
         val prompt = action.confirmation
         // HA's handleAction: `exemptions` lists the users it never asks (`e.user === hass.user?.id`).
-        if (prompt != null && action.action != "none" && !prompt.exempts(session.knownUserId())) {
+        if (prompt != null && action.action != "none" && asks(prompt)) {
             // The dialog's button runs on its own message, outside [performAction]'s guard.
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.ask(this, action, prompt) {
                 try {
