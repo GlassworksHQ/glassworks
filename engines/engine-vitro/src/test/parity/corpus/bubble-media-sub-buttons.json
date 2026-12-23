@@ -1,0 +1,97 @@
+{
+ "title": "Bubble Card media player: sub-buttons before its own buttons, and along the bottom (#3362)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.kitchen",
+    "show_state": true,
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     },
+     {
+      "icon": "mdi:cog",
+      "name": "Setup",
+      "show_name": true
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.off",
+    "show_state": true,
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     },
+     {
+      "icon": "mdi:cog",
+      "name": "Setup",
+      "show_name": true
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.kitchen",
+    "show_state": true,
+    "rows": 2,
+    "sub_button": {
+     "main": [
+      {
+       "entity": "switch.fan",
+       "icon": "mdi:fan"
+      }
+     ],
+     "bottom": [
+      {
+       "entity": "switch.fan",
+       "show_name": true
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.kitchen": {
+    "state": "playing",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_content_type": "music",
+     "media_title": "Feeling Good",
+     "media_artist": "Nina Simone"
+    }
+   },
+   "media_player.off": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Bedroom speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

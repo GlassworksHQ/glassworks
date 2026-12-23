@@ -46,10 +46,12 @@ internal class BubbleTextLine(
     private val scrolling: Boolean,
     /** Its line's height, CSS px. */
     private val lineHeight: Float = 18f,
+    /** A text larger than its line shows past it ([spill]): a card's name and state, whose size its `styles` set. */
+    spills: Boolean = true,
 ) : GeckoWrapText(ctx.context), HoldsStill, ExactTextClip {
     /** A line a card's `styles` don't reach. */
     constructor(ctx: VitroCardContext, size: Float, weight: Int, scrolling: Boolean, lineHeight: Float = 18f) :
-        this(ctx, BubbleLook.TextLook(size, weight, 1f, ctx.theme.primaryTextColor, 0f, null), scrolling, lineHeight)
+        this(ctx, BubbleLook.TextLook(size, weight, 1f, ctx.theme.primaryTextColor, 0f, null), scrolling, lineHeight, spills = false)
 
     private val cssSize = look.size
 
@@ -61,7 +63,7 @@ internal class BubbleTextLine(
      * A text larger than its line is drawn past it, up to the edge of the name's column: this many px of room over and
      * under the line, which its margins in the column take back.
      */
-    val spill: Int = ceil(max(0f, cssSize * TALLEST - lineHeight) / 2f * ctx.dp * ctx.theme.fontScale).toInt()
+    val spill: Int = if (!spills) 0 else ceil(max(0f, cssSize * TALLEST - lineHeight) / 2f * ctx.dp * ctx.theme.fontScale).toInt()
     private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val sepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var startedAt = -1L
@@ -79,6 +81,7 @@ internal class BubbleTextLine(
         setTextColor(look.color)
         alpha = look.opacity
         if (spill > 0) setPadding(0, spill, 0, spill)
+        visibility = GONE // until it says something
         if (scrolling) {
             maxLines = 1
             setHorizontallyScrolling(true)

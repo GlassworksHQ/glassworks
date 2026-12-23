@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.text
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -36,24 +35,11 @@ internal class IgnoredKeys(private val list: JSONObject, private val type: Strin
         !readsConfig(card.text("content").orEmpty()) && (key !in ENTITIES || ACTIONS.none { card.has(it) })
 
     companion object {
-        /** A template that names `config`, or runs another that may: one it includes or extends gets the context, an import on request. */
-        private val CONFIG_READER = Regex("""config|include|extends|with\s+context""")
+        /** A template that runs another with its own variables: one it includes or extends gets them, an import on request. */
+        internal val HANDS_ON = Regex("""include|extends|with\s+context""")
 
-        private fun readsConfig(template: String) = CONFIG_READER.containsMatchIn(template)
-
-        /**
-         * Whether [card]'s card_mod templates may read any of its keys: card-mod hands them its whole config
-         * (src/patch/ha-card.ts:25-31). Then no key of the card is one nothing reads, HA's or anyone's.
-         */
-        fun cardModReadsConfig(card: JSONObject): Boolean = anyText(card.opt("card_mod"), ::readsConfig)
-
-        /** Whether a text anywhere in [value] passes [test]. */
-        private fun anyText(value: Any?, test: (String) -> Boolean): Boolean = when (value) {
-            is String -> test(value)
-            is JSONObject -> value.keys().asSequence().any { anyText(value.opt(it), test) }
-            is JSONArray -> (0 until value.length()).any { anyText(value.opt(it), test) }
-            else -> false
-        }
+        /** Whether [template] may read a key of the config: it names `config`, or runs another template that may. */
+        private fun readsConfig(template: String) = "config" in template || HANDS_ON.containsMatchIn(template)
 
         /**
          * [out] gets a note for each row of an entities [card] with a `confirmation` that HA doesn't ask for: the

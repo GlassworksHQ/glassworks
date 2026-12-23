@@ -18,10 +18,12 @@ import dev.glassworks.engine.vitro.cards.HaTimelineChart
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.LogbookNode
 import dev.glassworks.engine.vitro.cards.LogbookRow
+import dev.glassworks.engine.vitro.cards.LogbookTimeline
 import dev.glassworks.engine.vitro.cards.logbookPath
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaTarget
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
@@ -143,7 +145,7 @@ class LogbookCardFeedTest {
         val line = all(c).filterIsInstance<TextView>().single { it.text.toString() == more }
         assertEquals("a button to TalkBack", "android.widget.Button", line.createAccessibilityNodeInfo().className)
         assertTrue(line.performClick())
-        assertEquals(listOf(logbookPath(listOf("light.accent"), now, now - 48 * 3_600_000L)), opened)
+        assertEquals(listOf(logbookPath(HaTarget(listOf("light.accent")), now, now - 48 * 3_600_000L)), opened)
         assertTrue(opened.single(), "2026-11-10T16" in opened.single())
     }
 
@@ -161,6 +163,27 @@ class LogbookCardFeedTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
         idle()
         assertTrue(texts(c).toString(), today !in texts(c) && texts(c).any { "Yesterday" in it })
+    }
+
+    @Test fun aScrollPutsTheDateIntoWordsOnceADay() {
+        val c = shown(options = """, "hours_to_show": 72""")
+        send((400 downTo 1).map { row(it * 300) }, first = true)
+        val timeline = all(c).filterIsInstance<LogbookTimeline>().single()
+        fun pinned() = all(timeline).filterIsInstance<TextView>().first().text.toString()
+        val today = pinned()
+        val before = timeline.datesWritten
+        for (p in 1..60) { list(c).setSelection(p); idle() }
+        assertEquals("one day", before, timeline.datesWritten)
+        assertEquals(today, pinned())
+        list(c).setSelection(300)
+        idle()
+        assertEquals("another", before + 1, timeline.datesWritten)
+        assertTrue(pinned(), "Yesterday" in pinned())
+        // Midnight passes, and the next frame of a scroll says so.
+        now += 86_400_000
+        list(c).setSelection(301)
+        idle()
+        assertFalse(pinned(), "Yesterday" in pinned())
     }
 
     @Test fun newRowsWaitWhileTheListIsScrolledDown() {

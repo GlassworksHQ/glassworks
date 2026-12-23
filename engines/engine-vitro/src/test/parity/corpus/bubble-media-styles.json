@@ -1,0 +1,51 @@
+{
+ "title": "Bubble Card media player: the card's own styles (#3362)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.idle",
+    "show_state": true,
+    "styles": ".bubble-name { color: #ffb300; font-size: 15px } .bubble-icon-container { background: #004d40; border-radius: 8px } .bubble-button-card-container { background: red }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.kitchen",
+    "show_state": true,
+    "styles": "ha-card { --bubble-main-background-color: #37474f; --bubble-accent-color: #2e7d32; --bubble-border-radius: 10px }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.kitchen": {
+    "state": "playing",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_content_type": "music",
+     "media_title": "Feeling Good",
+     "media_artist": "Nina Simone"
+    }
+   },
+   "media_player.idle": {
+    "state": "idle",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Office speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_title": "Feeling Good",
+     "media_artist": "Nina Simone"
+    }
+   }
+  }
+ }
+}

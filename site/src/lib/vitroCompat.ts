@@ -1469,6 +1469,9 @@ function markdownReasons(content: string): string[] {
 /** Which CSS a sheet holds, so selectors and properties are checked against what Vitro draws there. */
 type Sheet = "card" | "stack" | "markdownCard" | "markdownContent" | "clockCard" | "clockDigital";
 
+/** Whether a style's Jinja, first opening mark to last closing one, names card-mod's `browser` (`CardModTemplate.named`). */
+const namesBrowser = (css: string) => /\bbrowser\b/.test(css.match(/\{[{%][\s\S]*[}%]\}/)?.[0] ?? "");
+
 function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<string>) {
   const cardMod = card.card_mod;
   if (!isObj(cardMod)) return;
@@ -1497,6 +1500,8 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
       continue;
     }
     if (css.trim() === "") continue;
+    // An ID card-mod makes up for each browser: only its own script has one.
+    if (namesBrowser(css)) reasons.add(`card_mod \`${key}\` \`browser\` isn't supported here`);
     const sheet: Sheet =
       key === "ha-markdown$"
         ? "markdownContent"

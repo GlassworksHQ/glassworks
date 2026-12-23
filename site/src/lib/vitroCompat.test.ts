@@ -562,10 +562,11 @@ describe("parseYaml", () => {
 });
 
 describe("auditDashboard and the cards built from a configuration", () => {
-  it("draws Bubble Card's separator and plain buttons, sends the rest to its island, and an unknown layout to the island or HA's frontend by what it holds", () => {
+  it("draws Bubble Card's separator, plain buttons and media player, sends the rest to its island, and an unknown layout to the island or HA's frontend by what it holds", () => {
     const r = auditDashboard(
       JSON.stringify({
         views: [{ cards: [
+          { type: "custom:bubble-card", card_type: "climate" },
           { type: "custom:bubble-card", card_type: "media-player" },
           { type: "custom:bubble-card", card_type: "separator" },
           { type: "custom:bubble-card" },
@@ -573,7 +574,7 @@ describe("auditDashboard and the cards built from a configuration", () => {
         ] }],
       }),
     );
-    // Vitro draws Bubble Card 3.4.3's separator and its switch, state and name buttons; a media player goes to the island.
+    // Vitro draws Bubble Card 3.4.3's separator, its switch, state and name buttons and its media player; a climate card goes to the island.
     expect(r.triggers.map((t) => [t.type, t.reasons[0].split(": ")[0]])).toEqual([
       ["custom:bubble-card", "`custom:bubble-card` `card_type"],
     ]);
@@ -972,7 +973,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   it("routes the options of the custom cards Vitro draws", () => {
     island({ type: "custom:mushroom-chips-card", chips: [{ type: "quickbar" }] }, "`chips[0].type: quickbar`");
     island({ type: "custom:mushroom-chips-card", chips: [{ type: "conditional", chip: { type: "conditional" } }] }, "`chips[0]");
-    island({ type: "custom:bubble-card", card_type: "media-player" }, "`card_type: media-player`");
+    island({ type: "custom:bubble-card", card_type: "climate" }, "`card_type: climate`");
     island({ type: "custom:mushroom-entity-card", entity: "light.a", icon_color: "amber" }, "`icon_color`");
     island({ type: "custom:layout-card", layout_type: "custom:foo-layout", cards: [] }, "`layout_type: custom:foo-layout`");
     native({ type: "custom:layout-card", layout_type: "custom:vertical-layout", cards: [{ type: "tile" }, { type: "custom:layout-break" }, { type: "tile" }] });

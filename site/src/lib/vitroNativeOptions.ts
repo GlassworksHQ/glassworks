@@ -223,9 +223,7 @@ export interface IgnoredOptions {
 /** A template that names `config`, or runs another that may: one it includes or extends gets the context, an import on request. */
 const CONFIG_READER = /config|include|extends|with\s+context/;
 
-/** Whether a text anywhere in `value` may read the config. */
-const readsConfig = (value: unknown): boolean =>
-  typeof value === "string" ? CONFIG_READER.test(value) : typeof value === "object" && value !== null && Object.values(value).some(readsConfig);
+const readsConfig = (template: unknown): boolean => typeof template === "string" && CONFIG_READER.test(template);
 
 const ACTION_ENTITY_KEYS = ["entity", "camera_image", "image_entity"];
 const ACTION_KEYS = ["tap_action", "hold_action", "double_tap_action"];
@@ -263,10 +261,8 @@ export function confirmationNotes(schema: NativeOptionsSchema, card: Obj): strin
 /** Why a `type` card's config isn't drawn exactly natively (NativeOptions.cardReasons): empty when it is, or undeclared. */
 export function cardOptionReasons(schema: NativeOptionsSchema, type: string, card: Obj, reads?: HaReads): string[] {
   if (!has(schema.cards, type)) return [];
-  // card-mod hands its templates the card's whole config: one that may read it leaves no key nothing reads.
-  const open = readsConfig(card.card_mod);
-  const read = !open && reads && has(reads.cards, type) ? new Set(reads.cards[type]) : null;
-  const w = new Walk(schema, `\`${type}\``, read, open ? null : ignoredKeys(schema.ignored, type, card));
+  const read = reads && has(reads.cards, type) ? new Set(reads.cards[type]) : null;
+  const w = new Walk(schema, `\`${type}\``, read, ignoredKeys(schema.ignored, type, card));
   w.check(card, schema.cards[type], "", schema.common as Obj);
   return [...w.reasons];
 }
