@@ -343,7 +343,10 @@ internal sealed class CompiledInclude {
         val rule: CompiledRule,
         val options: JSONObject?,
         val sort: JSONObject?,
-    ) : CompiledInclude()
+    ) : CompiledInclude() {
+        /** It takes only some of its matches (`sort`'s `first` or `count`), which it picks before `exclude` runs (main.ts `update_entities`). */
+        val counts: Boolean = sort != null && (sort.optInt("first", 0) != 0 || sort.optInt("count", 0) != 0)
+    }
 }
 
 /**
@@ -365,11 +368,13 @@ internal class CompiledAutoEntities(raw: JSONObject) {
     val showEmpty: Boolean = raw.optBoolean("show_empty", true)
     val generatedParam: String? = AutoEntitiesConfig.generatedParam(raw)
     val hasAnySort: Boolean
+    private val anyCounts: Boolean
     val hasDynamicRule: Boolean
     val usesDisplay: Boolean
 
     private class CachedEntity(
         val state: EntityState,
+        /** The rules it matches; for an [excluded] one only those that [CompiledInclude.Rule.counts], whose result it still sways. */
         val includeMask: Long,
         val includeBits: BooleanArray?,
         val excluded: Boolean,
@@ -459,6 +464,7 @@ internal class CompiledAutoEntities(raw: JSONObject) {
         excludes = excList
 
         hasAnySort = globalSort != null || incRules.any { it.sort != null }
+        anyCounts = incRules.any { it.counts }
         hasDynamicRule = incRules.any { !it.rule.isPurePerState } || excList.any { !it.isPurePerState }
         usesDisplay = incRules.any { it.rule.dependsOnDisplay } || excList.any { it.dependsOnDisplay }
     }
@@ -500,21 +506,21 @@ internal class CompiledAutoEntities(raw: JSONObject) {
                 val prev = evalCache[id]
                 if (cur == null) {
                     evalCache.remove(id)
-                    if (prev != null && prev.matchesAnyInclude() && !prev.excluded) membershipChanged = true
+                    if (prev != null && prev.matchesAnyInclude()) membershipChanged = true
                     if (id in staticEntityIds) membershipChanged = true
                 } else if (prev == null || prev.state !== cur) {
                     val next = evalPure(cur, store::get, now, memoFormatter(formatState))
                     evalCache[id] = next
                     if (prev == null) {
-                        if (next.matchesAnyInclude() && !next.excluded) membershipChanged = true
+                        if (next.matchesAnyInclude()) membershipChanged = true
                         if (id in staticEntityIds) membershipChanged = true
                     } else if (!prev.sameResult(next)) {
-                        val wasIn = prev.matchesAnyInclude() && !prev.excluded
-                        val nowIn = next.matchesAnyInclude() && !next.excluded
+                        val wasIn = prev.matchesAnyInclude()
+                        val nowIn = next.matchesAnyInclude()
                         if (wasIn || nowIn || (id in staticEntityIds && prev.excluded != next.excluded)) {
                             membershipChanged = true
                         }
-                    } else if (hasAnySort && !next.excluded && (next.matchesAnyInclude() || id in staticEntityIds)) {
+                    } else if (hasAnySort && (next.matchesAnyInclude() || !next.excluded && id in staticEntityIds)) {
                         matchedMutated = true
                     }
                 }
@@ -558,9 +564,10 @@ internal class CompiledAutoEntities(raw: JSONObject) {
                     }
                 }
             }
-            if (!excluded) {
+            if (!excluded || anyCounts) {
                 for (rIdx in 0 until ruleIncludes.size) {
                     val inc = ruleIncludes[rIdx]
+                    if (excluded && !inc.counts) continue
                     val matched = if (inc.rule.isPurePerState) {
                         cached.matchesRule(rIdx)
                     } else {
@@ -579,7 +586,8 @@ internal class CompiledAutoEntities(raw: JSONObject) {
         }
 
         // Assemble matches in exact `AutoEntitiesFilter.evaluate` order:
-        // static `entities:` -> each `include` (sorted per-rule) -> exclude static entries -> global sort -> unique -> paginate.
+        // static `entities:` -> each `include` (sorted and counted per rule) -> exclude -> global sort -> unique -> paginate.
+        fun isExcluded(id: String) = evalCache[id]?.excluded == true || (dynamicExcluded != null && id in dynamicExcluded)
         val out = ArrayList<AutoEntitiesFilter.Match>(staticEntries.size + 16)
         for (i in 0 until staticEntries.size) {
             val m = staticEntries[i]
@@ -587,13 +595,7 @@ internal class CompiledAutoEntities(raw: JSONObject) {
                 out += m
             } else {
                 val s = store[m.entityId]
-                val isExcluded = if (s == null) {
-                    false
-                } else {
-                    val c = evalCache[m.entityId]
-                    (c?.excluded == true) || (dynamicExcluded != null && m.entityId in dynamicExcluded)
-                }
-                if (!isExcluded) out += m
+                if (s == null || !isExcluded(m.entityId)) out += m
             }
         }
         for (i in 0 until includes.size) {
@@ -608,7 +610,7 @@ internal class CompiledAutoEntities(raw: JSONObject) {
                     if (inc.sort != null && list.isNotEmpty()) {
                         list = AutoEntitiesFilter.sort(list, inc.sort, store::get)
                     }
-                    out += list
+                    out += if (inc.counts) list.filterNot { isExcluded(it.entityId) } else list
                 }
             }
         }
@@ -650,10 +652,10 @@ internal class CompiledAutoEntities(raw: JSONObject) {
         }
         var mask = 0L
         var bits: BooleanArray? = if (ruleIncludes.size > 64) BooleanArray(ruleIncludes.size) else null
-        if (!excluded) {
+        if (!excluded || anyCounts) {
             for (i in 0 until ruleIncludes.size) {
                 val inc = ruleIncludes[i]
-                if (inc.rule.isPurePerState && inc.rule.matches(s, lookup, now, fmt)) {
+                if ((!excluded || inc.counts) && inc.rule.isPurePerState && inc.rule.matches(s, lookup, now, fmt)) {
                     if (i < 64) mask = mask or (1L shl i) else bits!![i] = true
                 }
             }
