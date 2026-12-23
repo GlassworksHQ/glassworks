@@ -1,0 +1,60 @@
+{
+ "title": "Tile: an unavailable water heater with its modes and target",
+ "card": {
+  "type": "tile",
+  "entity": "water_heater.boiler",
+  "features": [
+   {
+    "type": "water-heater-operation-modes"
+   },
+   {
+    "type": "water-heater-operation-modes",
+    "style": "dropdown",
+    "operation_modes": [
+     "eco",
+     "off"
+    ]
+   },
+   {
+    "type": "target-temperature"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "water_heater.boiler": {
+    "state": "unavailable",
+    "last_changed": "-45m",
+    "attributes": {
+     "min_temp": 43.3,
+     "max_temp": 60,
+     "operation_list": [
+      "eco",
+      "electric",
+      "performance",
+      "off"
+     ],
+     "target_temp_high": null,
+     "target_temp_low": null,
+     "away_mode": "off",
+     "friendly_name": "Boiler",
+     "supported_features": 15
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "water_heater.boiler",
+    "pl": "demo",
+    "di": "dev-boiler",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-boiler",
+    "name": "Boiler"
+   }
+  ]
+ }
+}
