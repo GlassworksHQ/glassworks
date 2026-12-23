@@ -22,6 +22,24 @@ def run_audit(data: dict) -> tuple[int, str, str]:
 
 
 class AuditVitroDashboardTest(unittest.TestCase):
+    def test_rows_that_dont_ask_for_their_confirmation_are_noted(self):
+        sure = {"text": "Sure?"}
+        asking = [{"entity": f"{d}.a", "confirmation": sure} for d in ("script", "scene", "button", "input_button", "lock")]
+        self.assertEqual(auditor.confirmation_notes({"entities": asking}), [])
+        notes = auditor.confirmation_notes({"entities": ["sun.sun", {"entity": "switch.pump", "confirmation": sure},
+                                                       {"type": "conditional", "row": {"entity": "switch.pump", "confirmation": True}},
+                                                       {"type": "button", "entity": "scene.a", "confirmation": True},
+                                                       {"entity": "switch.pump", "confirmation": False}]})
+        self.assertEqual([n.split(":")[0] for n in notes], ["`entities[1]`", "`entities[2].row`", "`entities[3]`"])
+        for kind in ("lock-entity", "script-entity", "scene-entity", "button-entity", "input-button-entity", "custom:acme-row"):
+            self.assertEqual(auditor.confirmation_notes({"entities": [{"type": kind, "entity": "lock.a", "confirmation": True}]}), [], kind)
+        self.assertEqual(len(auditor.confirmation_notes({"entities": [{"type": "custom:slider-entity-row", "entity": "light.a", "confirmation": True}]})), 1)
+        warnings = []
+        auditor.walk_card({"type": "entities", "entities": [{"entity": "switch.pump", "confirmation": sure}]}, "v/card[0]",
+                        {"tier1": 0, "tier2": 0, "tier3": 0}, [], warnings)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("Home Assistant doesn't ask", warnings[0])
+
     def test_host_classes_end_at_the_card(self):
         for selector in (":host(.hero)", ":host(.hero.warn) ha-card", ":host(.hero)>ha-card", ":host(.hero) > ha-card"):
             with self.subTest(selector=selector):

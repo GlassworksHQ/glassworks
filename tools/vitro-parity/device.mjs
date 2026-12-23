@@ -587,6 +587,9 @@ async function main() {
         const c0 = byId.get(current.cases[0]);
         // The slots the screen plans, as DeviceParityRun is told them: what ScreenGuard holds each side's capture to.
         current.expectSlots = c0.panel || c0.chrome || c0.toast || c0.popup ? 1 : (c0.view_config ? -1 : expect);
+        // A whole view has no planned count, and waited 15 s on each side for whatever it draws. Its first draw goes on
+        // once it holds a count something knows: the committed reference's on HA's side, HA's own on Vitro's.
+        current.byCount = !!c0.view_config && current.expectSlots === -1 && !current.transition && !current.more_info && !current.dialog && !current.redrawn;
         current.expectBefore = current.transition ? (c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * widthCount) : null;
         // Content-addressed web render cache: skip GeckoView when an identical screen was already rendered.
         let skipWeb = false;
@@ -599,7 +602,7 @@ async function main() {
             dashboardTemplates, home, globalHash: webGlobalHash,
           });
           current.webCacheKey = cacheKey;
-          if (webCacheRead) {
+          if (webCacheRead && current.redrawn !== 'count') {
             const hit = readWebCache(webCacheDir, cacheKey, current);
             if (hit) {
               const dir = join(out, current.id);
@@ -623,6 +626,7 @@ async function main() {
               }
               skipWeb = true;
               cachedWebSlots = restored.dump.slots.length;
+              current.webDraw = { slots: cachedWebSlots, byCount: !!restored.byCount };
               webWholeTops = webWholeTopsFromDump(restored.dump);
               webCalendarScrolls = (!current.more_info && !current.toast && !current.popup && !current.dialog) ? webCalendarScrollsFromDump(restored.dump) : {};
               webCacheStats.hits++;
@@ -646,6 +650,7 @@ async function main() {
           frontendApp: fakeApp,
           dark: c0.dark !== false,
           expect: current.expectSlots, timeoutMs,
+          ...(current.byCount ? { byCount: true, knownSlots: refOf(current.cases[0])?.slots?.length ?? 0 } : {}),
           canvasW: Math.round(canvas.width * canvas.density),
           canvasH: Math.round(canvas.height * canvas.density),
           ...(current.viewport ? { viewport: current.viewport } : {}),
@@ -798,6 +803,7 @@ async function main() {
           // Vitro side of this one still runs, and is dropped). A card taller than the whole screen stays as it is.
           const batch = views.get(r.batch);
           batch.textsLate = textsMissing(r.dump);
+          batch.webDraw = { slots: r.dump.slots?.length ?? 0, byCount: !!r.byCount };
           const dpr = r.dump.dpr ?? CANVAS.density;
           const bottom = Math.max(0, ...(r.dump.slots || []).map((x) => (x.y + x.h) * dpr + (r.dump.viewY || 0)));
           if (bottom > r.screen.h && batch.cases.length > 1) {
@@ -881,7 +887,7 @@ async function main() {
             current = null;
             return send(res, 200, {});
           };
-          if (step === 'blank' || step === 'texts') return redraw(step);
+          if (step === 'blank' || step === 'texts' || step === 'count') return redraw(step);
           if (step === 'untexted') {
             const why = `HA's page went on without its texts on two draws (${r.batch}), so its cards may show an empty or a raw one`;
             Object.assign(unsettled, unsettledEntries(batch.cases.map((id) => byId.get(id)), batch.id, why));

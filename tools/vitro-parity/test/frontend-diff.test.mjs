@@ -105,6 +105,9 @@ test('maps headers, strategies, badges, default views and shared More Info witho
   assert.deepEqual(rows.map(x => x.cases), [['h'], ['view'], ['view'], ['view'], ['view'], ['info']]);
 });
 
+// GIT_DIR would send this test's git to the repository it names, whatever the folder (tools/scratch_git.py).
+for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name];
+
 function fixture(t) {
   const repo = mkdtempSync(join(tmpdir(), 'frontend-test-'));
   t.after(() => rmSync(repo, { recursive: true, force: true }));

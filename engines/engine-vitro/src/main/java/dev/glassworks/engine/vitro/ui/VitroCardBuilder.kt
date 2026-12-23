@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.CardBuild
 import dev.glassworks.engine.vitro.cards.CardBuilder
 import dev.glassworks.engine.vitro.cards.CardHost
 import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.cards.cssBlockText
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
@@ -659,10 +660,12 @@ internal fun VitroView.wrapConditions(
 /**
  * Shows or hides a conditional card. Detached (first bind, tests) it flips at once; on screen it fades its
  * opacity over [durationMs] (`card_mod` `transition: opacity …`, else 300 ms) and only goes GONE at the end.
+ * A condition is heard with the screen off or the screensaver up too: then it flips at once, as a fade counts from its
+ * first frame, which may be the one that wakes the panel (#3917).
  */
 internal fun VitroView.crossfade(view: View, show: Boolean, durationMs: Long) {
     view.animate().cancel()
-    if (!view.isAttachedToWindow || durationMs <= 0L) {
+    if (!view.isAttachedToWindow || durationMs <= 0L || !nativeShown || HaMotion.settling) {
         snapVisibility(view, show)
         return
     }
@@ -731,12 +734,12 @@ internal fun VitroView.removePeriodicCheck(check: PeriodicCheck) {
 }
 
 /**
- * The dashboard showed or stopped showing ([VitroView.dashboardShown], [VitroView.activityShown]): the `time` and
+ * The dashboard showed or stopped showing ([VitroView.nativeShown]): the `time` and
  * `user` checks stop while it's out of sight, and as it shows they run at once, before it draws (a card shown only
  * until 07:00 is gone on a wake at 07:30), then on the minute again.
  */
 internal fun VitroView.followPeriodicChecks() {
-    if (!dashboardShown || !activityShown) {
+    if (!nativeShown) {
         removeCallbacks(periodicTick)
         return
     }
@@ -774,7 +777,7 @@ internal fun VitroView.scheduleTick() {
     removeCallbacks(periodicTick)
     // Nobody sees the dashboard (HA's frontend in front, the activity behind, the screen off): no checks until it
     // shows again, when [followPeriodicChecks] runs them at once.
-    if (periodicChecks.isEmpty() || !dashboardShown || !activityShown) return
+    if (periodicChecks.isEmpty() || !nativeShown) return
     val now = VitroClock.now()
     var delay = PERIODIC_CHECK_MS - now % PERIODIC_CHECK_MS + 250L
     if (checkBoundaries.isNotEmpty()) {
