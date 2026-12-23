@@ -760,4 +760,52 @@ class BubbleCardTest {
         assertEquals("Home Assistant's own is plain text", "Tom &amp; <i>Jerry</i>", name(""""card_type": "button", "entity": "light.hall""""))
         assertEquals("A & B", (laid(""""card_type": "button", "entity": "switch.fan", "sub_button": [{"name": "A &amp; B", "show_name": true}]""").says()).last())
     }
+
+    // ---- the second reading
+
+    /** `setConfig`: `grid_options.rows` takes the place of the card's own `rows`, `auto` too. */
+    @Test
+    @Config(qualifiers = "mdpi")
+    fun theGridsRowsWinOverTheCards() {
+        fun high(more: String) = laid(""""card_type": "button", "entity": "switch.fan", $more""").height
+        assertEquals(56, high(""""rows": 2, "grid_options": {"rows": 1}"""))
+        assertEquals(120, high(""""rows": 1, "grid_options": {"rows": 2}"""))
+        assertEquals(56, high(""""rows": 2, "grid_options": {"rows": "auto"}"""))
+        assertEquals(120, high(""""rows": 2, "grid_options": {"columns": 6}"""))
+    }
+
+    /** `getGridOptions`: a card's own `rows` ask the sections grid for as many, so what stands beside it fits them. */
+    @Test
+    fun itsOwnRowsAskTheGridForAsMany() {
+        fun size(more: String) = dev.glassworks.engine.vitro.ui.HaGridSize.of(card("""{"type": "custom:bubble-card", $more}""")).let { it.rows to it.rowSize }
+        assertEquals(2 to 2.0, size(""""card_type": "button", "entity": "switch.fan", "rows": 2"""))
+        assertEquals(2 to 2.0, size(""""card_type": "media-player", "entity": "media_player.tv", "rows": 2"""))
+        assertEquals(1 to 1.5, size(""""card_type": "button", "entity": "switch.fan", "rows": 1.5"""))
+        assertEquals(null to null, size(""""card_type": "button", "entity": "switch.fan""""))
+        assertEquals(1 to 0.8, size(""""card_type": "separator", "name": "Lights""""))
+        assertEquals("a separator's own leave it to its height", null to null, size(""""card_type": "separator", "name": "Lights", "rows": 2"""))
+        assertEquals(1 to 1.0, size(""""card_type": "separator", "name": "Lights", "grid_options": {"rows": 1}"""))
+    }
+
+    /** `validate-condition.js`, where it isn't Home Assistant's: an entity that's gone, `not`, `view_columns` and an unfinished condition. */
+    @Test
+    fun aSubButtonShowsByBubblesOwnRules() {
+        fun shows(condition: String, columns: Int? = null): Boolean {
+            val ctx = context(store(entity("switch.fan", "on"), entity("switch.off", "off"))).apply { viewType = "sections"; scope.viewColumns = columns }
+            val v = BubbleCardView(ctx, card("""{"type": "custom:bubble-card", "card_type": "button", "entity": "switch.fan", "sub_button": [{"icon": "mdi:fan", "visibility": [$condition]}]}"""))
+            ShadowLooper.idleMainLooper()
+            return v.subLayer!!.atEnd.single().visibility == View.VISIBLE
+        }
+        fun state(e: String, v: String, k: String = "state") = """{"condition": "state", "entity": "$e", "$k": "$v"}"""
+        assertFalse("gone is unavailable", shows(state("switch.gone", "unavailable", "state_not")))
+        assertTrue(shows(state("switch.gone", "unavailable")))
+        assertFalse(shows(state("switch.gone", "unknown")))
+        assertFalse("not: none of them", shows("""{"condition": "not", "conditions": [${state("switch.fan", "on")}, ${state("switch.off", "on")}]}"""))
+        assertTrue(shows("""{"condition": "not", "conditions": [${state("switch.fan", "off")}, ${state("switch.off", "on")}]}"""))
+        assertTrue("columns are never counted", shows("""{"condition": "view_columns", "min": 3}""", columns = 1))
+        assertTrue("an unfinished one leaves it", shows("""{"condition": "state", "entity": "switch.fan"}"""))
+        assertFalse("but not inside another", shows("""{"condition": "and", "conditions": [{"condition": "state", "entity": "switch.fan"}]}"""))
+        assertTrue(shows(state("switch.fan", "on")))
+        assertFalse(shows(state("switch.fan", "off")))
+    }
 }
