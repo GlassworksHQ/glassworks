@@ -50,6 +50,7 @@ internal class SurfaceRecovery(
     private val clock: () -> Long = SystemClock::uptimeMillis,
     commits: Boolean = Platform.hasFrameCommitCallbacks,
     private val newSurface: (View) -> Boolean = ::newWindowSurface,
+    private val canDraw: (View) -> Boolean = ::windowCanDraw,
 ) {
     private val watch = Watch(commits)
     private var observer: ViewTreeObserver? = null
@@ -58,8 +59,9 @@ internal class SurfaceRecovery(
     /** Runs after the traversal whose pre-draw posted it: whether that traversal drew, and what to do if not. */
     private val check = Runnable {
         checkPosted = false
-        val canDraw = view.isAttachedToWindow && view.windowVisibility == View.VISIBLE && view.display?.state != Display.STATE_OFF
-        act(watch.afterTraversal(canDraw, clock()), fromTimeout = false)
+        // Every healthy frame ends here. On Android 10 the display's state is a call to the system server each time
+        // ([windowCanDraw]): asked after every frame, it was 7% of the main thread on the S1 while states came in.
+        if (watch.missedDraw) act(watch.afterTraversal(canDraw(view), clock()), fromTimeout = false)
     }
 
     /**
@@ -211,6 +213,9 @@ internal class SurfaceRecovery(
          */
         val wantsCommit: Boolean get() = unconfirmed
 
+        /** The last traversal's pre-draw ran and nothing was drawn since: only then is there anything to check. */
+        val missedDraw: Boolean get() = awaitingDraw
+
         fun onPreDraw() {
             awaitingDraw = true
         }
@@ -311,6 +316,10 @@ internal class SurfaceRecovery(
         const val TAG = "Glassworks.Vitro"
     }
 }
+
+/** [view]'s window shows and its display is on, so a traversal should draw. The display's state may be a call to the system server. */
+internal fun windowCanDraw(view: View): Boolean =
+    view.isAttachedToWindow && view.windowVisibility == View.VISIBLE && view.display?.state != Display.STATE_OFF
 
 /**
  * Hands [view]'s window its own layout params again, as `Window.setAttributes` does: the window manager relays the

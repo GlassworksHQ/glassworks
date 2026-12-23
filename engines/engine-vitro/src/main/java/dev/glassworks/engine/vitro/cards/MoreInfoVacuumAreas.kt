@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.VacuumAreas
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -95,7 +96,8 @@ internal class VacuumCleanAreasButton(private val ctx: VitroCardContext) : HaSel
  * ([MoreInfoChild]): "Clean areas" over the entity's name. It reads the vacuum's registry entry (a spinner until it
  * answers), then shows the areas mapped to its segments by floor ([VacuumAreas.sections]), each a card to pick (its
  * place in the order in a badge), HA's hint, and a footer whose "Start cleaning (n)" calls `vacuum.clean_area` with the
- * areas in the order picked, then goes back to the dialog. With none mapped, HA's empty state. Mapping segments to
+ * areas in the order picked, then goes back to the dialog once HA took the call; refused, the view stays and shows why
+ * in place of the areas. With none mapped, HA's empty state. Mapping segments to
  * areas edits configuration: an admin's "Configure" and the header's mapping button open HA's own dialog.
  */
 internal object VacuumCleanAreas {
@@ -103,10 +105,7 @@ internal object VacuumCleanAreas {
         val ctx = host.ctx
         // HA's More Info settings (an admin's, as both ways here are), whose "Segment mapping" row opens the mapping.
         val configure = { host.inFrontend(entityId, "settings", "More Info: mapping a vacuum's segments to areas") }
-        val view = VacuumCleanAreasView(ctx, entityId, configure) { ids ->
-            ctx.callService("vacuum", "clean_area", JSONObject().put("entity_id", entityId).put("cleaning_area_id", JSONArray(ids)), null)
-            host.closeChild()
-        }
+        val view = VacuumCleanAreasView(ctx, entityId, configure) { host.closeChild() }
         host.showChild(MoreInfoChild(
             title = HaText.ui("ui.dialogs.more_info_control.vacuum.clean_areas"),
             content = view,
@@ -122,7 +121,7 @@ internal class VacuumCleanAreasView(
     private val ctx: VitroCardContext,
     private val entityId: String,
     private val configure: () -> Unit,
-    private val start: (List<String>) -> Unit,
+    private val started: () -> Unit,
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
     private val admin: Boolean = runCatching { ctx.haUser().optBoolean("is_admin", false) }.getOrDefault(false)
@@ -131,6 +130,12 @@ internal class VacuumCleanAreasView(
     private var released = false
     private var entry: JSONObject? = null
     private var entryAnswered = false
+
+    /** `_submitting`: the call is on its way, so "Start cleaning" is off. */
+    private var submitting = false
+
+    /** `_error`: a message takes the areas' place, for as long as the view is open. */
+    private var failed = false
 
     /** `.footer`: 16 px around "Start cleaning", a 1 px divider over it, on the dialog's surface. */
     val footer = LinearLayout(ctx.context).apply {
@@ -144,7 +149,7 @@ internal class VacuumCleanAreasView(
         visibility = GONE
     }
     private val startButton = HaButton(ctx, accent = true).apply {
-        setOnGuardedClick { if (picked.isNotEmpty()) start(picked.toList()) }
+        setOnGuardedClick { start() }
     }
 
     /** `ha-more-info-view-vacuum-clean-areas-header-action`: an admin's mapping button, once the vacuum has a mapping. */
@@ -190,7 +195,7 @@ internal class VacuumCleanAreasView(
      * ([MoreInfoChild.bind]), and so does the view, if what it shows changed. The picks still shown stay picked.
      */
     fun refresh() {
-        if (released || !entryAnswered || entry == null) return
+        if (released || !entryAnswered || entry == null || failed) return
         if (shown != sectionsNow()) render()
     }
 
@@ -211,6 +216,7 @@ internal class VacuumCleanAreasView(
     }
 
     private fun showError(message: String) {
+        failed = true
         removeAllViews()
         footer.visibility = GONE
         val alert = HaAlert(ctx).apply { bind(message) }
@@ -344,6 +350,23 @@ internal class VacuumCleanAreasView(
         addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
+    /** `_startCleaning`. */
+    private fun start() {
+        if (picked.isEmpty() || submitting) return
+        submitting = true
+        bindPicks()
+        val data = JSONObject().put("entity_id", entityId).put("cleaning_area_id", JSONArray(picked))
+        ctx.session.callServiceWithError("vacuum", "clean_area", data, null) { outcome, error ->
+            ctx.main.post {
+                // Left meanwhile (its back button, another dialog): there's nothing to close or tell here.
+                if (released) return@post
+                submitting = false
+                if (outcome == ServiceCallOutcome.ACCEPTED) started()
+                else showError(VacuumAreas.errorMessage(error) ?: "Failed to start cleaning")
+            }
+        }
+    }
+
     private fun toggle(id: String) {
         if (!picked.remove(id)) picked += id
         bindPicks()
@@ -354,7 +377,7 @@ internal class VacuumCleanAreasView(
         for ((id, card) in cards) card.bind(picked.indexOf(id).takeIf { it >= 0 }?.plus(1))
         val label = HaText.ui("ui.dialogs.more_info_control.vacuum.start_cleaning_areas")
         startButton.setLabel(if (picked.isEmpty()) label else "$label (${picked.size})")
-        startButton.setState(enabled = picked.isNotEmpty(), loading = false)
+        startButton.setState(enabled = picked.isNotEmpty() && !submitting, loading = false)
     }
 }
 

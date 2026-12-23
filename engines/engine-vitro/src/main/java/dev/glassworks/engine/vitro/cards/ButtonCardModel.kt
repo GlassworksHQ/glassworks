@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
  *
- * Ported from button-card: custom-cards/button-card, tag v7.0.1. Copyright (c) 2018, Alexandre Garcia.
+ * Ported from button-card: custom-cards/button-card, tag v7.1.1. Copyright (c) 2018, Alexandre Garcia.
  * The licence text is in THIRD-PARTY-NOTICES.md and LICENSES/MIT.txt.
  * Changes: rewritten in Kotlin for Vitro's native views; only the config side (templates, `[[[ ]]]` detection, `state:` matching), no JavaScript. */
 
@@ -11,7 +11,7 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import org.json.JSONArray
 import org.json.JSONObject
 
-// custom:button-card (custom-cards/button-card v7.0.1, MIT), the parts of its config that don't draw anything:
+// custom:button-card (custom-cards/button-card v7.1.1, MIT), the parts of its config that don't draw anything:
 // dashboard templates, its `[[[ ]]]` JavaScript values, its defaults and its `state:` matching. Ported from
 // src/button-card.ts and src/helpers.ts at that release; the notice is in THIRD-PARTY-NOTICES.md.
 
@@ -124,10 +124,10 @@ object ButtonCardTemplates {
                 val name = n as? String ?: return null
                 val t = templates.optJSONObject(name) ?: return null
                 val res = expandLevel(t, templates, depth + 1, extras) ?: return null
-                merged = mergeDeep(merged, res)
+                merged = mergeConfig(merged, res)
                 mergedStates = mergeStatesById(mergedStates, res.optJSONArray("state"))
             }
-            merged = mergeDeep(merged, JSONObject(card.toString()))
+            merged = mergeConfig(merged, JSONObject(card.toString()))
             merged.put("state", mergeStatesById(mergedStates, card.optJSONArray("state")))
             result = merged
         }
@@ -164,6 +164,10 @@ object ButtonCardTemplates {
         return out
     }
 
+    /** `mergeConfig`: [mergeDeep], but [from]'s `name` replaces [into]'s, a list or an object of the name picker's too. */
+    private fun mergeConfig(into: JSONObject, from: JSONObject): JSONObject =
+        mergeDeep(into, from).apply { if (from.has("name")) put("name", from.opt("name")) }
+
     /**
      * button-card's `mergeStatesById(into, from)`: each entry of [into] merged with the entries of [from] that have
      * the same truthy `id`, then the entries of [from] that match none of [into].
@@ -180,7 +184,7 @@ object ButtonCardTemplates {
                         val fid = idOf(f)
                         val iid = idOf(into.opt(i))
                         if (fid != null && iid != null && looseEquals(fid, iid) && local is JSONObject && f is JSONObject) {
-                            local = mergeDeep(local, f)
+                            local = mergeConfig(local, f)
                         }
                     }
                 }

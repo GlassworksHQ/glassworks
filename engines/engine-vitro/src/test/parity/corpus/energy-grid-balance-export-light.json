@@ -1,0 +1,149 @@
+{
+ "title": "Grid balance: more went back, with a title, on the light theme",
+ "dark": false,
+ "card": {
+  "type": "energy-grid-balance",
+  "title": "Net"
+ },
+ "fixture": {
+  "states": {
+   "sensor.grid_low": {
+    "state": "1205.95",
+    "last_changed": -23880,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid low tariff"
+    },
+    "last_updated": -2280
+   },
+   "sensor.roof": {
+    "state": "2218.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Roof solar"
+    }
+   }
+  },
+  "history": {
+   "sensor.grid_low": {
+    "points": [
+     [
+      "-20h",
+      "1204.00"
+     ],
+     [
+      "-578m",
+      "1204.60"
+     ],
+     [
+      "-518m",
+      "1205.15"
+     ],
+     [
+      "-458m",
+      "1205.65"
+     ],
+     [
+      "-398m",
+      "1205.95"
+     ],
+     [
+      "-338m",
+      "1205.95"
+     ],
+     [
+      "-278m",
+      "1205.95"
+     ],
+     [
+      "-218m",
+      "1205.95"
+     ],
+     [
+      "-158m",
+      "1205.95"
+     ],
+     [
+      "-98m",
+      "1205.95"
+     ],
+     [
+      "-38m",
+      "1205.95"
+     ]
+    ]
+   },
+   "sensor.roof": {
+    "points": [
+     [
+      "-20h",
+      "2210.00"
+     ],
+     [
+      "-578m",
+      "2210.00"
+     ],
+     [
+      "-518m",
+      "2210.00"
+     ],
+     [
+      "-458m",
+      "2210.00"
+     ],
+     [
+      "-398m",
+      "2210.10"
+     ],
+     [
+      "-338m",
+      "2210.70"
+     ],
+     [
+      "-278m",
+      "2212.00"
+     ],
+     [
+      "-218m",
+      "2214.00"
+     ],
+     [
+      "-158m",
+      "2216.20"
+     ],
+     [
+      "-98m",
+      "2217.80"
+     ],
+     [
+      "-38m",
+      "2218.50"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_low",
+     "stat_energy_to": "sensor.roof",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

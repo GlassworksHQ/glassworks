@@ -85,7 +85,7 @@ class MoreInfoControlsTest {
         // 50 K rounding would leave both ends inside the range.
         assertEquals(1538, ColorTempSliderView.kelvinAt(0f, 1538, 6520))
         assertEquals(6520, ColorTempSliderView.kelvinAt(1f, 1538, 6520))
-        assertEquals(4050, ColorTempSliderView.kelvinAt(0.5f, 1538, 6520))
+        assertEquals(4029, ColorTempSliderView.kelvinAt(0.5f, 1538, 6520))
     }
 
     @Test

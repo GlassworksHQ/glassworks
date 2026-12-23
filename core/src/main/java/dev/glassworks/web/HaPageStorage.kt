@@ -56,17 +56,14 @@ class HaPageStorage(private val prefs: SharedPreferences) {
     }
 
     /**
-     * Keeps [value] as [url]'s origin's item [key] when a card outside Home Assistant's page set it (a period picked in
-     * Vitro's energy date picker). It's beside the page's copy, which the page's next report replaces whole, and goes
-     * with it at a reset. A key that names a credential is never kept here either.
+     * Hands [save] what an earlier version kept here for [url]'s origin's item [key], once: a choice made on Vitro's energy
+     * cards, which has preferences of its own now (EnergyChoices). It's removed here only once [save] says it's on disk there
+     * (or is no use), so a crash in between loses nothing. Nothing of ours is kept in here.
      */
-    fun keep(url: String, key: String, value: String) {
-        val origin = OAuth.origin(url) ?: return
-        if (!closed && !secret(key)) prefs.edit().putString("$KEY_KEPT$origin/$key", value).apply()
+    fun moveKept(url: String, key: String, save: (String) -> Boolean) {
+        val name = "$KEY_KEPT${OAuth.origin(url) ?: return}/$key"
+        if (save(prefs.getString(name, null) ?: return)) prefs.edit().remove(name).apply()
     }
-
-    /** What [keep] kept for [url]'s origin's item [key], or null. */
-    fun kept(url: String, key: String): String? = OAuth.origin(url)?.let { prefs.getString("$KEY_KEPT$it/$key", null) }
 
     companion object {
         private const val PREFS = "ha_page_storage"

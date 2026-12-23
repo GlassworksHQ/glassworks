@@ -20,10 +20,15 @@ import dev.glassworks.engine.vitro.cards.VacuumCleanAreasView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.ViewBuildTag
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroSession
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -63,6 +68,9 @@ class MoreInfoVacuumCleanAreasTest {
     private var entryAnswer: String? = null
     private var held: ((Boolean, Any?, JSONObject?) -> Unit)? = null
 
+    /** How Home Assistant answers `vacuum.clean_area`: it takes it. */
+    private var service: ((ServiceCallOutcome, JSONObject?) -> Unit) -> Unit = { it(ServiceCallOutcome.ACCEPTED, null) }
+
     @After fun forget() = HaDisplay.reset()
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -81,14 +89,15 @@ class MoreInfoVacuumCleanAreasTest {
             "supported_features" to features, "friendly_name" to "Robot",
             "fan_speed" to "standard", "fan_speed_list" to listOf("quiet", "standard"),
         )))
-        val ctx = VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        val session = VitroSession(
+            haBase = FakeHaServer.BASE, store = store,
             accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> calls += "$d.$s" to data },
+            callServiceWithError = { d, s, data, _, done -> calls += "$d.$s" to data; service(done) },
             callWs = { msg, done -> answer(msg, done) },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             haUser = { JSONObject().put("id", "u1").put("is_admin", admin) },
         )
+        val ctx = VitroCardContext(session, CardScope(context = activity, theme = ThemeResolver.resolve(ThemeCatalog(), true), build = ViewBuildTag(emptyList())))
         return MoreInfoSheet(ctx) {}.also {
             it.inFrontend = { _, view, _ -> handedOff += view }
             it.show(ID)
@@ -372,6 +381,72 @@ class MoreInfoVacuumCleanAreasTest {
         val s = sheet().openAreas()
         s.named("Configure area mapping").performClick()
         assertEquals(listOf("settings"), handedOff)
+    }
+
+    // #3657: `_startCleaning` waits for Home Assistant.
+
+    /** The clean-areas view with Office picked and "Start cleaning" tapped, Home Assistant's answer still to come. */
+    private fun starting(): Pair<MoreInfoSheet, (ServiceCallOutcome, JSONObject?) -> Unit> {
+        lateinit var answer: (ServiceCallOutcome, JSONObject?) -> Unit
+        service = { answer = it }
+        val s = sheet().openAreas()
+        s.areaCard("Office").performClick()
+        s.named("Start cleaning (1)").performClick()
+        idle()
+        return s to answer
+    }
+
+    @Test
+    fun startCleaningWaitsForTheAnswerAndSendsOnce() {
+        val (s, answer) = starting()
+        val start = s.named("Start cleaning (1)")
+        assertFalse("off while the call is on its way", start.isEnabled)
+        assertTrue("still open", "Kitchen" in s.texts())
+        start.performClick()
+        s.areaCard("Hall").performClick()
+        assertFalse("another pick doesn't turn it back on", s.named("Start cleaning (2)").isEnabled)
+        assertEquals(1, calls.size)
+        answer(ServiceCallOutcome.ACCEPTED, null)
+        idle()
+        assertTrue("back to the main view", "By area" in s.texts())
+    }
+
+    @Test
+    fun aRefusedStartKeepsTheViewOpenAndSaysWhy() {
+        val (s, answer) = starting()
+        answer(ServiceCallOutcome.REFUSED, JSONObject().put("code", "home_assistant_error").put("message", "The dustbin is full"))
+        idle()
+        assertTrue(s.texts().toString(), "The dustbin is full" in s.texts())
+        // `_error` takes the place of the areas and the footer, and a registry change doesn't bring them back.
+        HaDisplay.applyAreas(JSONArray("""[{"area_id": "office", "name": "Study", "floor_id": "first"}]"""))
+        store.putLocal(store[ID]!!.copy(state = "error"))
+        idle()
+        assertTrue("The dustbin is full" in s.texts())
+        assertFalse(s.texts().any { it == "Office" || it == "Study" || it == "By area" || it.startsWith("Start cleaning") })
+    }
+
+    @Test
+    fun aStartWhoseConnectionWasLostSaysSoToo() {
+        val (s, answer) = starting()
+        answer(ServiceCallOutcome.UNKNOWN, null)
+        idle()
+        assertTrue(s.texts().toString(), "Failed to start cleaning" in s.texts())
+    }
+
+    @Test
+    fun anAnswerAfterGoingBackClosesNothing() {
+        for (outcome in listOf(ServiceCallOutcome.ACCEPTED, ServiceCallOutcome.REFUSED)) {
+            val (s, answer) = starting()
+            s.named(HaText.ui("ui.dialogs.more_info_control.back_to_info")).performClick()
+            idle()
+            assertTrue("By area" in s.texts())
+            // The view opened again is another one: the first one's answer isn't its own.
+            s.openAreas()
+            answer(outcome, JSONObject().put("message", "Too late"))
+            idle()
+            assertTrue(s.texts().toString(), "Kitchen" in s.texts())
+            assertFalse("Too late" in s.texts())
+        }
     }
 
     @Test

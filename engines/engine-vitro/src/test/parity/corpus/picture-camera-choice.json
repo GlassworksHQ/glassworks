@@ -1,0 +1,47 @@
+{
+  "title": "Picture entity of a camera ignores camera_image; picture glance shows its image, not its entity's camera",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "vertical-stack",
+    "cards": [
+      {
+        "type": "picture-entity",
+        "entity": "camera.front",
+        "camera_image": "camera.back",
+        "aspect_ratio": "16:9"
+      },
+      {
+        "type": "picture-glance",
+        "title": "Front door",
+        "entity": "camera.front",
+        "image": "/static/icons/favicon-192x192.png",
+        "aspect_ratio": "16:9",
+        "entities": []
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "camera.front": {
+        "state": "idle",
+        "last_changed": "-6h",
+        "attributes": {
+          "friendly_name": "Front",
+          "supported_features": 0,
+          "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+        }
+      },
+      "camera.back": {
+        "state": "unavailable",
+        "last_changed": "-6h",
+        "attributes": {
+          "friendly_name": "Back",
+          "supported_features": 0,
+          "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+        }
+      }
+    }
+  }
+}

@@ -229,6 +229,9 @@ class VitroSession(
                 done(if (ok) ServiceCallOutcome.ACCEPTED else ServiceCallOutcome.REFUSED)
             }
         },
+    /** [callServiceWithOutcome] with HA's error object when it refuses the call, for a dialog that shows it in place. */
+    val callServiceWithError: (String, String, JSONObject?, JSONObject?, (ServiceCallOutcome, JSONObject?) -> Unit) -> Unit =
+        { domain, service, data, target, done -> callServiceWithOutcome(domain, service, data, target) { done(it, null) } },
     val openAssist: (startListening: Boolean, pipelineId: String) -> Unit = { _, _ -> },
 ) {
     internal var cameraTalk: dev.glassworks.engine.vitro.camera.CameraTalkPage? = null

@@ -125,6 +125,22 @@ export const BUILT_KEYS = [
       ['power_graph.usage', '"power_graph.usage"'], ...['solar', 'grid', 'battery'].map((id) => [`power_graph.${id}`, '"power_graph.${type.key}"', `"${id}"`]),
       ...['named_battery_discharged', 'named_battery_charged', 'named_grid_imported', 'named_grid_exported'].map((id) => [`energy_sources_table.${id}`, '"energy_sources_table.$key"', `"${id}"`]),
     ],
+    'energy/EnergySourcesTable.kt': [
+      ...['solar', 'gas', 'water'].map((id) => [`energy_sources_table.${id}_total`, '"energy_sources_table.$key"', '"${type}_total"', `"${id}"`]),
+      ...['battery_total', 'grid_total', 'total_costs', 'named_battery_discharged', 'named_battery_charged', 'named_grid_imported', 'named_grid_exported']
+        .map((id) => [`energy_sources_table.${id}`, '"energy_sources_table.$key"', `"${id}"`]),
+      ...['battery', 'grid'].map((id) => [`energy_distribution.${id}`, '"energy_distribution.$type"', `"${id}"`]),
+    ],
+    'cards/EnergySourcesTableCard.kt': ['source', 'energy', 'previous_energy', 'cost', 'previous_cost']
+      .map((id) => [`energy_sources_table.${id}`, '"ui.panel.lovelace.cards.energy.energy_sources_table.$key"', `"${id}"`]),
+    'energy/EnergySankey.kt': [
+      ...['battery', 'grid', 'solar'].map((id) => [`energy_distribution.${id}`, '"energy_distribution.$type"', `"${id}"`]),
+      ...['named_battery_discharged', 'named_battery_charged', 'named_grid_imported', 'named_grid_exported'].map((id) => [`energy_sources_table.${id}`, '"energy_sources_table.$key"', `"${id}"`]),
+      ...['other', 'untracked_consumption'].map((id) => [`energy_devices_detail_graph.${id}`, `"energy_devices_detail_graph.${id}"`]),
+    ],
+    'cards/EnergySankeyCard.kt': ['no_data', 'no_data_period', 'loading'].map((id) => [id, `"${id}"`]),
+    'cards/EnergyGridBalanceCard.kt': ['title', 'imported', 'exported', 'net_import', 'net_export']
+      .map((id) => [`grid_balance.${id}`, '"ui.panel.lovelace.cards.energy.grid_balance.$key"', `"${id}"`]),
   }).flatMap(([file, keys]) => keys.map(([id, ...literals]) => ({ key: `ui.panel.lovelace.cards.energy.${id}`, source: `dev/glassworks/engine/vitro/${file}`, literals }))),
   // The Lights panel's area badge: `"ui.panel.lovelace.strategy.light.$state"` and `…turn_${turn}_area`.
   { key: 'ui.panel.lovelace.strategy.light.on', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', ON] },

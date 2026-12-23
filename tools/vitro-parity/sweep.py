@@ -201,6 +201,8 @@ def bases():
         "card:energy-solar-graph": "energy-solar-graph", "card:energy-gas-graph": "energy-gas-graph",
         "card:energy-water-graph": "energy-water-graph-light", "card:energy-devices-graph": "energy-devices-graph",
         "card:energy-devices-detail-graph": "energy-devices-detail-graph", "card:power-sources-graph": "power-sources-graph",
+        "card:energy-sources-table": "energy-sources-table", "card:energy-grid-balance": "energy-grid-balance",
+        "card:energy-sankey": "energy-sankey", "card:power-sankey": "power-sankey",
     }.items():
         card, fx, expect = hand(case_id)
         if target == "card:shopping-list":

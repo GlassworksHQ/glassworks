@@ -36,7 +36,8 @@ import kotlin.math.hypot
  * event. A release the handler takes over (a hold, a cancelled touch, a tap that waits for a double tap) is ended
  * as a cancel for the view, so its click doesn't also run, and a quick tap still flashes the ripple as a click does.
  *
- * Only views with a hold or a double tap get one. A view with a tap alone keeps Android's click.
+ * A view with a tap alone gets one where HA's card can take a hold and has none ([bindHoldAction] with `none`): a long
+ * press runs its tap on release, and one that moved runs nothing. Any other view keeps Android's click.
  */
 internal class ActionGestures private constructor(private val view: View) : View.OnTouchListener {
     /**
@@ -86,7 +87,10 @@ internal class ActionGestures private constructor(private val view: View) : View
         }
     }
 
-    private val active: Boolean get() = hold != null || doubleTap != null
+    /** The view's tap is HA's, with no hold and no double tap: it still doesn't run once the finger has moved ([guardTap]). */
+    private var guardsTap = false
+
+    private val active: Boolean get() = hold != null || doubleTap != null || guardsTap
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(v: View, ev: MotionEvent): Boolean {
@@ -280,6 +284,11 @@ internal class ActionGestures private constructor(private val view: View) : View
             of(view).hold = run
         }
 
+        /** Drops [view]'s tap when the finger moves past the slop, whether or not it has a hold or a double tap. */
+        fun guardTap(view: View) {
+            of(view).guardsTap = true
+        }
+
         /** Sets [view]'s double tap ([run]), or takes it away (null), and whose handler [style] times it. */
         fun bindDoubleTap(view: View, run: (() -> Unit)?, style: Style = Style.HA) {
             if (run == null && find(view) == null) return
@@ -338,25 +347,39 @@ internal fun hasConfiguredAction(raw: org.json.JSONObject, key: String): Boolean
  * with [entityId] as the config's entity: an absent tap or hold is [defaultTap] or [defaultHold]. An action config
  * with no `action` (`tap_action: {}`) runs nothing, as no case of handleAction matches it; and `hasAction({})` arms a
  * hold, so an empty `hold_action` holds a long press (it doesn't tap on release) and runs nothing either.
+ * [moreInfoId] is what handleAction opens More Info for when the config has no entity (its camera or image entity): no
+ * other action acts on it, so a toggle then says there is no entity (#3639).
  */
-internal fun View.bindHaActions(ctx: VitroCardContext, raw: org.json.JSONObject, entityId: String?, defaultTap: String, defaultHold: String) {
+internal fun View.bindHaActions(
+    ctx: VitroCardContext,
+    raw: org.json.JSONObject,
+    entityId: String?,
+    defaultTap: String,
+    defaultHold: String,
+    moreInfoId: String? = entityId,
+) {
+    fun target(action: ActionConfig?) = if (action?.action == "more-info") moreInfoId else entityId
     val tapRaw = raw.optJSONObject("tap_action")
     val holdRaw = raw.optJSONObject("hold_action")
     val tap = ActionConfig.parse(tapRaw, if (tapRaw != null) "none" else defaultTap)
-    setGuardedClickListener { ctx.performAction(tap, entityId) }
+    val hold = ActionConfig.parse(holdRaw, if (holdRaw != null) "none" else defaultHold)
+    val doubleTap = ActionConfig.doubleTap(raw)
+    setGuardedClickListener { ctx.performAction(tap, target(tap)) }
     if (holdRaw != null && holdRaw.optString("action").isEmpty()) bindHoldGesture {}
-    else bindHoldAction(ctx, ActionConfig.parse(holdRaw, if (holdRaw != null) "none" else defaultHold), entityId)
-    bindDoubleTapAction(ctx, ActionConfig.doubleTap(raw), entityId)
+    else bindHoldAction(ctx, hold, target(hold))
+    bindDoubleTapAction(ctx, doubleTap, target(doubleTap))
 }
 
 /**
  * Wires HA's `hold_action` on any view: a press held [ActionGestures.HOLD_MS] runs [action] on release
- * ([ActionGestures]), and an accessibility long press runs it at once. `none` leaves it off. Nothing runs while
- * [enabled] says no (a picture element that shows HA's warning).
+ * ([ActionGestures]), and an accessibility long press runs it at once. `none` leaves it off: a long press is then a
+ * tap, as HA's handler has no timer without a hold. Nothing runs while [enabled] says no (a picture element that shows
+ * HA's warning).
  */
 fun View.bindHoldAction(ctx: VitroCardContext, action: ActionConfig, entityId: String?, enabled: () -> Boolean = { true }) {
     if (action.action == "none") {
         bindHoldGesture(null)
+        ActionGestures.guardTap(this)
         return
     }
     bindHoldGesture { if (enabled()) ctx.performAction(action, entityId) }
