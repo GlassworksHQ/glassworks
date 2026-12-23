@@ -75,7 +75,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val header = FrameLayout(ctx.context)
     private val headerIcon = MdiIconView(ctx.context)
     private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE }
-    private val cameraView = if (displayType == "camera") AreaCamera(ctx, this, raw.text("camera_view") == "live") else null
+    private val cameraView = if (displayType == "camera") AreaCamera(ctx, this, !ctx.scope.lookOnly && raw.text("camera_view") == "live") else null
     private val alerts = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))

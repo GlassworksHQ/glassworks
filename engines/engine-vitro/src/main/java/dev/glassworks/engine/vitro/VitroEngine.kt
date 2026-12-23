@@ -24,6 +24,8 @@ import dev.glassworks.engine.ViewDrawing
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.ViewBlock
+import dev.glassworks.engine.ViewProblem
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.clarity.VitroClarity
@@ -69,6 +71,7 @@ import dev.glassworks.engine.vitro.ui.cardFailedInIsland
 import dev.glassworks.engine.vitro.ui.fallbackReason
 import dev.glassworks.engine.vitro.ui.leaveForFrontend
 import dev.glassworks.engine.vitro.ui.gaveUpReason
+import dev.glassworks.engine.vitro.ui.IdleBlock
 import dev.glassworks.engine.vitro.ui.islandPagesGone
 import dev.glassworks.engine.vitro.ui.learnedViewReason
 import dev.glassworks.engine.vitro.ui.matchedNeedFrontend
@@ -843,6 +846,8 @@ class VitroEngine(
             assist.setActive(active)
         }
         override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
+        override fun openBlock(block: ViewBlock, done: (View?, ViewProblem?) -> Unit) =
+            IdleBlock(vitroView, block, mayOpen = { client?.mayOpen(it) == true }, done).also { it.open() }
 
         init {
             // HA's own theme variables, read off the main thread before the first view resolves its theme.

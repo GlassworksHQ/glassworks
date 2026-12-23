@@ -1,0 +1,243 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Color
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import dev.glassworks.engine.EngineSettings
+import dev.glassworks.engine.Page
+import dev.glassworks.engine.ViewBlock
+import dev.glassworks.engine.ViewProblem
+import dev.glassworks.engine.vitro.cards.CalendarCardView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/** A dashboard view over the screensaver (#3923), asked of the engine's page as the panel does, over a scripted Home Assistant. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land")
+class IdleBlockTest {
+    @get:Rule val mainThread = MainThreadChecks()
+    @get:Rule val noFrontendFetch = NoHaFrontendFetch()
+
+    private val server = FakeHaServer()
+    private lateinit var activity: Activity
+    private lateinit var engine: VitroEngine
+    private lateinit var page: Page
+    private val host = RecordingHost()
+
+    /** Every view of it hidden from the panel's user. */
+    private val hidden = """{"views": [{"title": "Theirs", "path": "theirs", "visible": [{"user": "someone-else"}], "cards": [{"type": "entities", "entities": ["sensor.garden"]}]}]}"""
+
+    private val idle = """{"views": [
+        {"title": "Glance", "path": "glance", "cards": [{"type": "entities", "entities": ["sensor.garden"]}]},
+        {"title": "Agenda", "path": "agenda", "cards": [{"type": "calendar", "entities": ["calendar.home"], "initial_view": "listWeek"}]},
+        {"title": "Web", "path": "web", "cards": [{"type": "custom:acme-card"}, {"type": "entities", "entities": ["sensor.garden"]}]},
+        {"title": "Gate", "path": "gate", "cards": [{"type": "picture-entity", "entity": "camera.gate", "camera_view": "live"}]},
+        {"title": "Gone", "path": "gone", "cards": [{"type": "entities", "entities": ["sensor.removed", "sensor.garden"]}]}]}"""
+
+    @Before
+    fun setUp() {
+        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        server.dashboardConfigs = mapOf(
+            "idle" to JSONObject(idle), "admin-only" to JSONObject(idle), "hidden" to JSONObject(hidden),
+            // What the page shows: it follows this one's entity, and only a block asks for the garden's.
+            "wall-test" to JSONObject("""{"views": [{"title": "Living", "path": "living", "cards": [{"type": "entities", "entities": ["sensor.living"]}]}]}"""),
+        )
+        server.dashboards = org.json.JSONArray("""[{"url_path": "wall-test", "title": "Wall", "require_admin": false}, {"url_path": "idle", "title": "Idle", "require_admin": false},
+            {"url_path": "hidden", "title": "Hidden", "require_admin": false}, {"url_path": "admin-only", "title": "Admin", "require_admin": true}]""")
+        server.initialEntities.put("camera.gate", JSONObject("""{"s": "idle", "a": {"friendly_name": "Gate", "supported_features": 2}}"""))
+        server.initialEntities.put("sensor.living", JSONObject("""{"s": "21.5", "a": {"friendly_name": "Living", "unit_of_measurement": "°C"}}"""))
+        server.initialEntities.put("sensor.garden", JSONObject("""{"s": "8.5", "a": {"friendly_name": "Garden", "unit_of_measurement": "°C"}}"""))
+        server.initialEntities.put("calendar.home", JSONObject("""{"s": "off", "a": {"friendly_name": "Home"}}"""))
+        val settings = EngineSettings(listOf("192.0.2.10"), 1f, false, "${FakeHaServer.BASE}/wall-test/living")
+        engine = VitroEngine(
+            fallback = RecordingEngine(), settings = { settings }, enabled = { true },
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
+        )
+        page = engine.open(activity, host, Color.BLACK)
+        activity.setContentView(FrameLayout(activity).apply { addView(page.view) })
+    }
+
+    @After
+    fun tearDown() {
+        page.close()
+        engine.islandServer.stop()
+        server.shutdown()
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun later(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun ready() {
+        page.load("${FakeHaServer.BASE}/wall-test/living")
+        awaitCondition("ready", tick = { idle() }) { host.messages("ready").isNotEmpty() }
+    }
+
+    private class Answer { var times = 0; var view: View? = null; var problem: ViewProblem? = null; lateinit var handle: AutoCloseable }
+
+    private fun ask(view: String?, dashboard: String? = "idle", clear: Boolean = true): Answer = Answer().also { a ->
+        a.handle = page.openBlock(ViewBlock(dashboard, view, 360, clear)) { v, p -> a.times++; a.view = v; a.problem = p }!!
+    }
+    private fun open(view: String?, dashboard: String? = "idle", clear: Boolean = true): Answer = ask(view, dashboard, clear).also { a ->
+        awaitCondition("an answer", tick = { later(50) }) { a.times > 0 }
+        later(3_000)
+        assertEquals("one answer", 1, a.times)
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun texts(v: View) = all(v).flatMap(::drawnWords)
+    private val main get() = (page.view as ViewGroup).getChildAt(0) as VitroView
+
+    @Test
+    fun theViewShowsItsCardsBesideTheDashboardAndFollowsItsEntities() {
+        ready()
+        val before = main.dashboard
+        val a = open("glance")
+        assertNull(a.problem)
+        val block = a.view!!
+        (page.view.parent as ViewGroup).addView(block)
+        assertTrue(texts(block).toString(), texts(block).any { "8.5" in it })
+        assertTrue("the page keeps its dashboard", main.dashboard === before && main.dashboardShown)
+        main.store.putLocal(dev.glassworks.engine.vitro.data.EntityState("sensor.garden", "9.5", mapOf("friendly_name" to "Garden", "unit_of_measurement" to "°C")))
+        later(500)
+        assertTrue(texts(block).toString(), texts(block).any { "9.5" in it })
+        (block.parent as ViewGroup).removeView(block)
+        a.handle.close()
+        a.handle.close()
+        awaitCondition("its entity is let go", tick = { later(50) }) { main.store["sensor.garden"] == null }
+    }
+
+    @Test
+    fun theCardsGoOnWhileTheDashboardUnderThemRests() {
+        ready()
+        page.setCovered(true)
+        val block = open("glance").view!!
+        (page.view.parent as ViewGroup).addView(block)
+        main.store.putLocal(dev.glassworks.engine.vitro.data.EntityState("sensor.garden", "9.5", mapOf("friendly_name" to "Garden", "unit_of_measurement" to "°C")))
+        later(500)
+        assertTrue(texts(block).any { "9.5" in it })
+        assertTrue(main.cover.resting)
+    }
+
+    @Test
+    fun noPathIsTheFirstViewAndANumberIsThatOne() {
+        ready()
+        assertTrue(all(open(null).view!!).any { it is EntitiesCardView })
+        assertTrue(all(open("1").view!!).any { it is CalendarCardView })
+    }
+
+    @Test
+    fun whatCantShowSaysWhy() {
+        ready()
+        fun problem(view: String?, dashboard: String? = "idle") = open(view, dashboard).also { assertNull(it.view) }.problem
+        assertEquals("not the first view in its place", ViewProblem.MISSING, problem("kitchen"))
+        assertEquals(ViewProblem.MISSING, problem(null, dashboard = "missing"))
+        assertEquals(ViewProblem.NEEDS_WEB, problem("web"))
+        server.configFailures += "unknown_command"
+        assertEquals("Home Assistant is still starting", ViewProblem.OFFLINE, problem("glance"))
+    }
+
+    /** Home Assistant answers `lovelace/config` to anyone signed in; its own page is what keeps a dashboard to administrators. */
+    @Test
+    fun aDashboardForAdministratorsStaysClosedToOthers() {
+        server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
+        ready()
+        assertEquals(ViewProblem.MISSING, open("glance", dashboard = "admin-only").problem)
+        assertNotNull("the others open", open("glance").view)
+    }
+
+    @Test
+    fun aViewHiddenFromTheUserIsNeverTheFirstButOpensByItsAddress() {
+        ready()
+        assertEquals(ViewProblem.MISSING, open(null, dashboard = "hidden").problem)
+        assertNotNull(open("theirs", dashboard = "hidden").view)
+    }
+
+    @Test
+    fun aLiveCameraIsAStillThere() {
+        ready()
+        val card = all(open("gate").view!!).single { it is dev.glassworks.engine.vitro.cards.PictureCardView }
+        assertFalse(org.robolectric.util.ReflectionHelpers.getField<Boolean>(card, "stream"))
+    }
+
+    @Test
+    fun aPageThatIsntSignedInYetIsOffline() {
+        assertEquals(ViewProblem.OFFLINE, open("glance").problem)
+    }
+
+    @Test
+    fun anEntityHomeAssistantDoesntHaveHoldsNothingUp() {
+        ready()
+        assertTrue(texts(open("gone").view!!).any { "8.5" in it })
+    }
+
+    @Test
+    fun closedBeforeTheAnswerNothingComes() {
+        ready()
+        val a = ask("glance")
+        a.handle.close()
+        repeat(20) { later(200); Thread.sleep(10) }
+        assertEquals(0, a.times)
+    }
+
+    @Test
+    fun clearCardsHaveNoSurfaceAndTheOthersKeepTheirs() {
+        ready()
+        fun surface(a: Answer) = org.robolectric.util.ReflectionHelpers.getField<dev.glassworks.engine.vitro.ui.VitroCardContext>(
+            all(a.view!!).filterIsInstance<CardSurface>().first(), "ctx").theme.cardBackgroundColor
+        assertEquals(Color.TRANSPARENT, surface(open("glance")))
+        assertFalse(surface(open("glance", clear = false)) == Color.TRANSPARENT)
+    }
+
+    /** Nobody can press them there. */
+    @Test
+    fun theCalendarHasItsTitleAndNoButtons() {
+        ready()
+        val calendar = all(open("agenda").view!!).single { it is CalendarCardView }
+        val header = all(calendar).single { it.javaClass.simpleName == "CalendarHeader" } as ViewGroup
+        assertEquals(1, header.childCount)
+        calendar.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertTrue(header.getChildAt(0).measuredHeight in 1..header.measuredHeight)
+        // As tall as its events, of which there are none here: not Home Assistant's 400 px.
+        assertTrue("${calendar.measuredHeight}", calendar.measuredHeight < 400 * activity.resources.displayMetrics.density)
+    }
+
+    /** What waits for another number asks whether a sheet is open over the page, which the block must not answer for it. */
+    @Test
+    fun theDashboardsOpenSheetIsStillThePages() {
+        ready()
+        val a = open("glance")
+        assertNotNull(a.view)
+        val session = main.session!!
+        assertFalse(session.stateDraws.sheetOpen())
+        main.openMoreInfo(main.store.all().keys.first())
+        idle()
+        assertTrue(session.stateDraws.sheetOpen())
+        a.handle.close()
+        assertTrue(session.stateDraws.sheetOpen())
+    }
+}

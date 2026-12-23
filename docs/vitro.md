@@ -93,6 +93,39 @@ If you use an AI coding agent, it can do the same audit for you and go further. 
   affected. Until this is fixed, use Home Assistant's picture entity or picture glance card for those cameras, or turn
   Vitro off.
 
+## Show a dashboard view over the screensaver
+
+With a screensaver such as [Photos](../shards/photos/README.md), Vitro can draw one of your dashboard's views on top of it: the weather, the family calendar, what's playing. You choose the cards in Home Assistant, as for any other view.
+
+1. **In Home Assistant, make a view for it.** A dashboard of its own is easiest, since you can then pick it by name on the panel. Two or three cards read best from across the room.
+2. **On the panel or its [Manage page](manage.md), open Screen** and choose a screensaver.
+3. **Under Dashboard over the screensaver, choose the dashboard.** To use a view other than its first, enter the last part of that view's address under **View**. For `http://homeassistant.local:8123/panels/evening`, that's `evening`.
+4. **Choose where it sits and how wide it is.** Photos keeps its own clock at the bottom left. Pick another place for the view, or turn off **Show clock** in **Shards → Photos** if your view has a clock.
+
+| Setting | What it does |
+|---|---|
+| **Position** | One of the corners, the middle of the top or bottom, or the full screen for a view that arranges its cards itself |
+| **Width** | Small, Medium or Large. The view is as tall as its cards, and shrinks if they don't fit |
+| **Transparent cards** | On by default. Shows the cards without their backgrounds, with one soft shade behind them so the text stays readable on a bright photo |
+
+The view is only for looking at. The first touch closes the screensaver and does nothing else, wherever it lands. The view always uses your theme's dark mode, so its text is light. Anyone in the room can read it, calendar included.
+
+**Which views work:** those where Vitro draws every card itself. A view with a card that needs a browser won't show, and neither will one that uses auto-entities. The photos stay up, and the Screen page says why. The same goes for a view that was deleted, or a dashboard only administrators may open. A camera shows a still picture that refreshes every 10 seconds, even if its card is set to live. The view's badges, its header and footer, and cards pinned with card-mod are left out. These settings don't appear while Vitro is off.
+
+### Coming from WallPanel
+
+[WallPanel](https://github.com/j-a-n/lovelace-wallpanel) runs inside Home Assistant's page, so Vitro doesn't load it. To set up the same screen here:
+
+| In WallPanel | On the panel |
+|---|---|
+| `image_url` with your own media | **Shards → Photos**, with a folder in **My media** or an Immich album |
+| `idle_time` | **Screen → Start screensaver** |
+| `display_time` | **Shards → Photos → Change photo every** |
+| `cards`, `views` | The cards in a dashboard view, chosen under **Dashboard over the screensaver** |
+| Styles that place the box or clear the cards | **Position**, **Width** and **Transparent cards** |
+
+Videos, pictures from the web and websites as the background have no counterpart yet.
+
 ## See how Vitro draws your dashboard
 
 While Vitro is on, open **Home Assistant & dashboard → Vitro details** in Settings or on the Manage page to see how it draws your dashboard. The page follows the view on screen, so it changes when you switch views or edit the dashboard.

@@ -25,6 +25,7 @@ internal class IdleHost(
     val registered get() = ::screensaver.isInitialized
     private var frame: FrameLayout? = null
     val showing: Boolean get() = frame != null
+    private var over: AutoCloseable? = null
     @Volatile private var access: HomeAssistantMedia? = null
     private val rate = PhotoRate()
 
@@ -33,7 +34,8 @@ internal class IdleHost(
         this.screensaver = screensaver
     }
 
-    fun show(root: FrameLayout) {
+    /** [above] puts what Core shows over the shard's view into the layer it gets, until that's closed. */
+    fun show(root: FrameLayout, above: (FrameLayout) -> AutoCloseable? = { null }) {
         if (frame != null) return
         val reader = HaPhotos(rate) { reader -> network && access === reader }
         // Keep even an elevated child below the other overlays by nesting it inside Core's layer.
@@ -50,7 +52,7 @@ internal class IdleHost(
                 root.addView(layer, -1, -1)
             }
         }
-        if (layer.parent == null) hide()
+        if (layer.parent == null) hide() else over = above(layer)
     }
 
     fun hide() {
@@ -58,6 +60,8 @@ internal class IdleHost(
         frame = null
         access = null
         (layer.parent as? FrameLayout)?.removeView(layer)
+        over?.close()
+        over = null
         guard { screensaver.onHidden() }
     }
 }
@@ -69,6 +73,8 @@ internal class IdleDisplay(
     private val delayMs: Long,
     private val covered: () -> Boolean,
     private val now: () -> Long = SystemClock::elapsedRealtime,
+    /** What Core shows over the shard's view ([IdleHost.show]). */
+    private val above: (FrameLayout) -> AutoCloseable? = { null },
     /**
      * The screensaver hides the page from its next frame on (true), or is about to go (false): the page can stop
      * drawing meanwhile, and is up to date before anyone sees it again (#3942).
@@ -100,7 +106,7 @@ internal class IdleDisplay(
         if (provider == null || now() < earliest) return
         active = provider
         root.viewTreeObserver.addOnPreDrawListener(this)
-        provider.show(root)
+        provider.show(root, above)
         if (provider.showing) coversPage(true) else dismiss()
     }
 

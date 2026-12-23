@@ -91,8 +91,12 @@ internal class CalendarHeader(
      */
     private fun titleLines(): Int = (title.measuredHeight / titleLine).roundToInt().coerceAtLeast(1)
 
+    /** Only the title, on the narrow header's line: nobody can use the buttons ([dev.glassworks.engine.vitro.ui.CardScope.lookOnly]). */
+    private val titleOnly = ctx.scope.lookOnly
+
     init {
-        listOf(title, prev, next, today, group).forEach { addView(it) }
+        addView(title)
+        if (!titleOnly) listOf(prev, next, today, group).forEach { addView(it) }
         clipChildren = false
     }
 
@@ -103,6 +107,14 @@ internal class CalendarHeader(
         val maxContent = CssFlex.width(title)
         val minContent = text.split(' ').maxOfOrNull { CssFlex.width(title, it) } ?: 0f
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        if (titleOnly) {
+            titleW = kotlin.math.min(a, maxContent)
+            title.measure(MeasureSpec.makeMeasureSpec(kotlin.math.ceil(titleW).toInt(), MeasureSpec.EXACTLY), unspecified)
+            controlsH = titleLines() * titleLine + 2 * H1_MARGIN * dp
+            exactHeight = controlsH
+            measuredAt = MeasureSpec.getSize(widthMeasureSpec)
+            return setMeasuredDimension(a.toInt(), exactHeight.roundToInt())
+        }
         val b = MeasureSpec.makeMeasureSpec(btn, MeasureSpec.EXACTLY)
         prev.measure(b, b)
         next.measure(b, b)
@@ -195,6 +207,7 @@ internal class CalendarHeader(
         // The title's first line at its exact top (the h1's margin, when the title is the row's tallest): its baseline
         // goes where GeckoView snaps it ([lineBox]'s `gecko`).
         val titleY = (controlsH - titleLines() * titleLine) / 2f
+        if (titleOnly) return place(title, 0f, titleY)
         if (wide) {
             val y = (controlsH - btn) / 2f
             val nav = navWidth()

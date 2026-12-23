@@ -148,6 +148,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 prefs.screensaverSec.coerceAtLeast(1) * 1000L,
                 covered = { childCount > 0 || covered() },
                 coversPage = { page?.setCovered(it) },
+                above = { layer -> page?.let { dev.glassworks.shards.IdleView(prefs, it).open(layer) } },
             )
             runtime.screen.onIdle = display?.let { it::idle }
         }

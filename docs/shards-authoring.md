@@ -226,7 +226,8 @@ app stops.
   Cancel work and release the view in `onHidden`. A screensaver never extends the screen’s power deadline.
   Always on still allows the screensaver. The delay appears only when a provider is selected and defaults
   to two minutes. If the panel sleeps sooner or at the same time, sleep wins. The first touch only dismisses
-  the screensaver. The next one reaches the dashboard.
+  the screensaver. The next one reaches the dashboard. The owner can have Core draw a
+  [dashboard view](vitro.md#show-a-dashboard-view-over-the-screensaver) over any screensaver. Your shard isn't told.
 - **Read-only media for screensavers.** Declare `network`. On a worker thread while visible,
   call `media.list(folderId)` with a media-source folder from your settings, for example
   `media-source://media_source/local/Trips` (blank for My media). It returns only opaque IDs and titles.
