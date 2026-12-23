@@ -14,7 +14,8 @@ line of each version is what Home Assistant shows on the update card. A change o
 ### Added
 
 - **Vitro opens Bubble Card's pop-ups itself.** A dashboard with pop-ups now stays in Vitro, and a tap on their link
-  slides them up over the view. (#3594)
+  slides them up over the view. A centered pop-up, or one with something Vitro can't draw, still opens in Home
+  Assistant's frontend. (#3594)
 - **Vitro draws the thermostat and humidifier cards' features natively.** Mode buttons, dropdowns and target controls
   under the dial no longer send the view to Home Assistant's frontend. (#3497)
 - **Vitro draws mini-graph-card's bar graphs, and graphs grouped by day or hour.** These cards no longer need a web
@@ -25,6 +26,19 @@ line of each version is what Home Assistant shows on the update card. A change o
   update's status, take any color, and headings can show them by time, weekday or user. (#3563)
 - **Glance cards show pictures and dates in Vitro.** People, media players, cameras and updates show their picture,
   and buttons can show a scene's or a doorbell's last time. (#3563)
+- **Calendar month grids work with a keyboard in Vitro.** Tab and the arrow keys reach days, "+N more" links and
+  events with a visible focus ring, and Enter opens them. (#3581)
+- **Markdown and picture cards handle tap, hold and double tap in Vitro.** Links in Markdown and actions on picture
+  cards no longer need Home Assistant's frontend. (#3581)
+- **Picture cards in Vitro load pictures from media sources.** This works on the picture, picture-entity,
+  picture-glance and picture-elements cards. (#3581)
+- **Picture-glance cards show state text in Vitro.** `show_state` works on the card and on each of its entities.
+  (#3581)
+- **Picture-entity and picture-glance cards follow `fit_mode` in Vitro.** Cover, contain and fill size the picture as
+  Home Assistant does. (#3581)
+- **Statistics graphs can show months in Vitro.** A graph with `period: month` groups its data by month. (#3581)
+- **Entity-filter cards do more in Vitro.** They support `show_empty`, comparison operators, conditions on other
+  entities, and glance or other cards inside. (#3581)
 
 ### Fixed
 
