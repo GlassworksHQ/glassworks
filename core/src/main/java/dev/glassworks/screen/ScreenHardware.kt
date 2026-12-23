@@ -44,7 +44,7 @@ data class ScreenHardware(
     val sensesPresence: Boolean get() = presence is Presence.Sensor || (presence as? Presence.Pane)?.on == true
 
     /**
-     * The Log page's "Screen and sensors" line (#675), in words, with a row only for what this device has: no
+     * The Screen page's "Right now" line (#675), in words, with a row only for what this device has: no
      * room light without a light sensor, no one near without presence. [brightness] below 0 means the app leaves
      * the screen's brightness to Android (every frame's app can set it, so that row always shows).
      */
