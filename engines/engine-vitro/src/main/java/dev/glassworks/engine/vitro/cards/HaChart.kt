@@ -223,10 +223,10 @@ object ECharts {
     }
 
     /**
-     * `drawSegment` of `poly.ts` for each run of non-null points, into [path]: straight ([smooth] 0) or smoothed
+     * `drawSegment` of `poly.ts` for each run of non-null points, with [pen]: straight ([smooth] 0) or smoothed
      * with control points clamped to each segment's box. Points with a NaN coordinate break the line.
      */
-    fun polyline(xs: DoubleArray, ys: DoubleArray, smooth: Double, path: Path, scale: Float, reverse: Boolean = false, continuePath: Boolean = false) {
+    internal fun polyline(xs: DoubleArray, ys: DoubleArray, smooth: Double, pen: ChartPen, reverse: Boolean = false, continuePath: Boolean = false) {
         val n = xs.size
         val idx = if (reverse) (n - 1 downTo 0).toList() else (0 until n).toList()
         var k = 0
@@ -236,13 +236,13 @@ object ECharts {
             if (k >= idx.size) break
             var end = k
             while (end < idx.size && !xs[idx[end]].isNaN() && !ys[idx[end]].isNaN()) end++
-            segment(xs, ys, idx.subList(k, end), smooth, path, scale, !(first && continuePath))
+            segment(xs, ys, idx.subList(k, end), smooth, pen, !(first && continuePath))
             first = false
             k = end
         }
     }
 
-    private fun segment(xs: DoubleArray, ys: DoubleArray, idx: List<Int>, smooth: Double, path: Path, s: Float, move: Boolean) {
+    private fun segment(xs: DoubleArray, ys: DoubleArray, idx: List<Int>, smooth: Double, pen: ChartPen, move: Boolean) {
         var prevX = 0.0
         var prevY = 0.0
         var cpx0 = 0.0
@@ -252,7 +252,7 @@ object ECharts {
             var x = xs[idx[i]]
             var y = ys[idx[i]]
             if (i == 0) {
-                if (move) path.moveTo((x * s).toFloat(), (y * s).toFloat()) else path.lineTo((x * s).toFloat(), (y * s).toFloat())
+                if (move) pen.moveTo(x.toFloat(), y.toFloat()) else pen.lineTo(x.toFloat(), y.toFloat())
                 cpx0 = x; cpy0 = y
             } else {
                 val dx = x - prevX
@@ -296,10 +296,10 @@ object ECharts {
                         nextCpy0 = y + vy * lenNext / lenPrev
                         cpx1 = c1x; cpy1 = c1y
                     }
-                    path.cubicTo((cpx0 * s).toFloat(), (cpy0 * s).toFloat(), (cpx1 * s).toFloat(), (cpy1 * s).toFloat(), (x * s).toFloat(), (y * s).toFloat())
+                    pen.cubicTo(cpx0.toFloat(), cpy0.toFloat(), cpx1.toFloat(), cpy1.toFloat(), x.toFloat(), y.toFloat())
                     cpx0 = nextCpx0; cpy0 = nextCpy0
                 } else {
-                    path.lineTo((x * s).toFloat(), (y * s).toFloat())
+                    pen.lineTo(x.toFloat(), y.toFloat())
                 }
             }
             prevX = x; prevY = y
@@ -464,9 +464,9 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     /** What a stretched label's pixels follow from: the label as the scene gives it, and the stretch. */
     private data class LabelKey(
         val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
-        val size: Float, val maxWidth: Float, val border: Float, val sx: Float, val sy: Float,
+        val size: Float, val border: Float, val sx: Float, val sy: Float,
     ) {
-        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.drawn, t.x, t.cy, t.align, t.color, t.bold, t.size, t.maxWidth, t.border, sx, sy)
+        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.drawn, t.x, t.cy, t.align, t.color, t.bold, t.size, t.border, sx, sy)
     }
 
     /** How many labels [rasterize] drew (tests). */
@@ -715,8 +715,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textAlign = t.align
         textPaint.style = if (t.border > 0f) Paint.Style.STROKE else Paint.Style.FILL
         textPaint.strokeWidth = t.border
-        var text = t.drawn
-        if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
+        val text = t.drawn
         if (text.isEmpty()) return null
         val by = baselineY(t.cy, t.size, density)
         val width = textPaint.measureText(text)
@@ -794,16 +793,8 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textAlign = t.align
         textPaint.style = if (t.border > 0f) Paint.Style.STROKE else Paint.Style.FILL
         textPaint.strokeWidth = t.border
-        var text = t.drawn
-        if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
+        val text = t.drawn
         canvas.drawText(text, t.x, baselineY(t.cy, t.size, density), textPaint)
-    }
-
-    /** ECharts' `overflow: 'truncate'`: cut to fit with an ellipsis. */
-    private fun truncate(text: String, maxWidth: Float): String {
-        var end = text.length
-        while (end > 0 && textPaint.measureText(text.substring(0, end) + "…") > maxWidth) end--
-        return if (end <= 0) "" else text.substring(0, end) + "…"
     }
 
     companion object {

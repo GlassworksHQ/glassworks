@@ -176,7 +176,7 @@ class TodoRowGeometryTest {
         val list = card(true, scale = 1.3f)
         list.setItemsForTest(listOf(
             TodoItem("a", "Previous", false),
-            TodoItem("b", "A\nB\nC", false, description = "First\nSecond"),
+            TodoItem("b", "A\nB\nC", false, description = "First<br>Second"),
         ))
         relayout(list)
         val block = descendants(list).filterIsInstance<TextView>().single { it.text.toString() == "First\nSecond" }
@@ -279,13 +279,13 @@ class TodoRowGeometryTest {
 
     @Test fun aWrappedSecondLineUsesTheFractionLeftByPreviousItems() {
         val list = card(true)
-        // Line counts from the narrow capture. Force the breaks so the host's font and
+        // Line counts from the narrow capture. Force the breaks (`<br>` in Markdown, which joins plain newlines) so the host's font and
         // relative time formatting cannot change the starting position of the completed section.
         list.setItemsForTest(listOf(
-            TodoItem("a", "Replace\nthe\nhallway\nbulb", false, description = "In 2\ndays"),
+            TodoItem("a", "Replace\nthe\nhallway\nbulb", false, description = "In 2<br>days"),
             TodoItem("b", "Descale\nthe kettle", false, description = "Today"),
-            TodoItem("c", "Test the\nsmoke\nalarms", false, description = "In 2\nweeks"),
-            TodoItem("d", "Clean the\ndryer filter", true, description = "3 days\nago"),
+            TodoItem("c", "Test the\nsmoke\nalarms", false, description = "In 2<br>weeks"),
+            TodoItem("d", "Clean the\ndryer filter", true, description = "3 days<br>ago"),
         ))
         list.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
         list.layout(0, 0, list.measuredWidth, list.measuredHeight)

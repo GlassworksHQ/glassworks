@@ -107,7 +107,7 @@ class LovelaceModelTest {
     }
 
     @Test
-    fun masonryViewIsTheDefaultAndGetsATitleFromItsPosition() {
+    fun masonryViewIsTheDefaultAndNeedsNoTitle() {
         val dash = LovelaceParser.parseDashboard(
             JSONObject(
                 """{"views": [
@@ -119,7 +119,7 @@ class LovelaceModelTest {
         assertNull(dash.title)
         assertEquals(listOf("masonry", "masonry"), dash.views.map { it.type })
         assertEquals("Home", dash.views[0].title)
-        assertEquals("View 2", dash.views[1].title)
+        assertEquals("as HA leaves it", "", dash.views[1].title)
         assertEquals(1, dash.views[0].cards.size)
         assertEquals(listOf(0, 1), dash.views.map { it.index })
         assertEquals(4, dash.views[0].maxColumns) // default
@@ -844,12 +844,16 @@ class LovelaceModelTest {
                 """{"items": [
                   {"uid": "a1", "summary": "Milk", "status": "needs_action"},
                   {"uid": "b2", "summary": "Eggs", "status": "completed"},
-                  {"summary": "No uid"}
+                  {"summary": "No uid"},
+                  {"uid": null, "summary": "Null uid", "status": "needs_action"},
+                  {"uid": "c3", "summary": null, "status": "needs_action"},
+                  {"uid": null, "summary": null}
                 ]}""",
             ),
         )
         assertEquals(
-            listOf(TodoItem("a1", "Milk", false), TodoItem("b2", "Eggs", true), TodoItem("No uid", "No uid", false)),
+            listOf(TodoItem("a1", "Milk", false), TodoItem("b2", "Eggs", true), TodoItem("", "No uid", false, noStatus = true),
+                TodoItem("", "Null uid", false), TodoItem("c3", "", false)),
             items,
         )
         assertTrue(TodoListCardView.parseItems(null).isEmpty())

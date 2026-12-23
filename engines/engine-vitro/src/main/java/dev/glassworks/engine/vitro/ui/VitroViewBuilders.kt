@@ -11,11 +11,13 @@ import android.view.View.GONE
 import android.view.View.OnAttachStateChangeListener
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
@@ -58,6 +60,37 @@ internal fun VitroView.pinIfFixed(
 }
 
 /**
+ * Panel view: single full-width card. A full-viewport island (custom panel card or iframe) fills the viewport
+ * and manages its own scrolling, while a native card or container (such as `custom:mod-card` wrapping a stack)
+ * keeps its content height inside a scroller so tall panels scroll instead of clipping, as HA's hui-panel-view does.
+ */
+internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): View {
+    val card = view.cards.first()
+    val built = buildCard(card, ctx.forPanel(card.type), fillViewport = true)
+    val island = built.unwrapMarginFrame() is IslandCard
+    val wrapped = wrapVisibility(card, built, ctx).let { if (view.cards.size > 1) PanelWarning(ctx, it, scrolls = !island) else it }
+    // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
+    // card's conditions the card inside it, so returning to the view can't undo a hidden card.
+    val frame: FrameLayout = if (island) {
+        IslandPanelFrame(context).apply { addView(wrapped, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+    } else {
+        PanelScrollView(context).apply {
+            // hui-empty-state-card sets both :host and ha-card to height: 100%. Keep tall content scrollable.
+            isFillViewport = card.hasPanelEmptyState()
+            isVerticalScrollBarEnabled = false
+            addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+    }
+    // A panel subview keeps HA's toolbar, its back arrow, header hidden or not (#1001); the card fills the rest.
+    if (!view.subview) return frame
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(subviewBackRow(view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+    }
+}
+
+/**
  * A subview's toolbar, as HA's `hui-root` draws it (frontend 20261125.1): its back arrow, which goes the way HA's does
  * ([subviewBack]), and the view's title. It shows with the kiosk's header hidden too (#1001): the kiosk's CSS keeps
  * HA's subview toolbar for the same reason (engine-gecko's content.js, `HUI_CSS`), so a panel that opens a subview can
@@ -94,7 +127,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
     }, LinearLayout.LayoutParams(px(48f), px(48f)))
     val size = if (panel) 20f else theme.headerSize(true)
     val title = TextView(context).apply {
-        text = view.title.orEmpty()
+        text = view.title
         textSize = size
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(context, 400, size, fontFamily = VitroFonts.familyFor(theme))

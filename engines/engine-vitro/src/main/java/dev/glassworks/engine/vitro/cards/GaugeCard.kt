@@ -265,12 +265,15 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         const val SEVERITY_RED = 0xFFDB4437.toInt()
         const val INFO = 0xFF039BE5.toInt()
 
-        /** Reads `severity: { green, yellow, red }` into `(threshold, color)` pairs, highest threshold first. */
+        /**
+         * Reads `severity: { green, yellow, red }` into `(threshold, color)` pairs, highest threshold first. HA sorts them
+         * as the card writes them and takes the last one reached, so of two equal thresholds the later one counts.
+         */
         fun parseSeverity(raw: JSONObject?, color: (String) -> Int? = ::defaultSeverityColor): List<Pair<Double, Int>> {
             if (raw == null) return emptyList()
-            return listOf("green", "yellow", "red")
+            return raw.keys().asSequence().toList().asReversed()
                 .mapNotNull { key ->
-                    if (!raw.has(key) || raw.isNull(key)) return@mapNotNull null
+                    if (raw.isNull(key)) return@mapNotNull null
                     val c = color(key) ?: return@mapNotNull null
                     raw.optDouble(key).takeIf { !it.isNaN() }?.let { it to c }
                 }

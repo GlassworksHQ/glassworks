@@ -1,0 +1,58 @@
+{
+ "title": "A panel view whose first of two cards is hidden: only the warning (#3781)",
+ "dark": true,
+ "view_config": {
+  "type": "panel",
+  "cards": [
+   {
+    "type": "entities",
+    "title": "Hallway",
+    "entities": [
+     "light.hall_lamp",
+     "light.porch_lamp"
+    ],
+    "visibility": [
+     {
+      "condition": "state",
+      "entity": "light.hall_lamp",
+      "state": "off"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Hall Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.porch_lamp": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Porch Lamp",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

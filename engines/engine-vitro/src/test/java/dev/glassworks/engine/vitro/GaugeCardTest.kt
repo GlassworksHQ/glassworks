@@ -53,6 +53,14 @@ class GaugeCardTest {
     private fun name(c: View) = all(c).filterIsInstance<TextView>().single().text.toString()
 
     @Test
+    fun ofTwoEqualThresholdsTheOneWrittenLastCounts() {
+        // #3737. Here and not beside the other thresholds: a plain JUnit test's JSONObject doesn't keep the keys' order.
+        fun at60(json: String) = GaugeCardView.severityColor(GaugeCardView.parseSeverity(JSONObject(json)), 60.0)
+        assertEquals(GaugeCardView.SEVERITY_RED, at60("""{"green": 0, "yellow": 50, "red": 50}"""))
+        assertEquals(GaugeCardView.SEVERITY_YELLOW, at60("""{"red": 50, "green": 0, "yellow": 50}"""))
+    }
+
+    @Test
     fun theArcTakesTheSeverityColorElseInfo() {
         val c = card("""{"type": "gauge", "entity": "sensor.ink", "severity": {"green": 50, "yellow": 20, "red": 10}}""")
         assertEquals(GaugeCardView.SEVERITY_GREEN, c.severityOf(74.0))

@@ -269,6 +269,13 @@ def bases():
     }
     for target, (feat, pair) in features.items():
         b[target] = mat({"type": "tile", "entity": E(*pair), "features": [feat]}, pair)
+    fan_fx = view_fixture("tile-fan-features")
+    for feat_type in ("fan-direction", "fan-oscillate", "fan-preset-modes"):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": "fan.bedroom_tower", "features": [{"type": feat_type}]},
+            copy.deepcopy(fan_fx),
+            {"fan.bedroom_tower": "on"},
+        )
     cover_tilt_fx = view_fixture("tile-cover-tilt-features")
     for feat_type in ("cover-tilt", "cover-tilt-position", "cover-tilt-favorite"):
         b["feature:" + feat_type] = (
