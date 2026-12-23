@@ -680,12 +680,22 @@ const isOldStack = (card: Obj): boolean => POP_UP_STACKS.has(cardType(card)) && 
 /** Closed, a pop-up (and an old one's whole stack) draws nothing: what's in it counts only once its link opens it. */
 const drawsNothing = (card: Obj): boolean => isPopUp(card) || isOldStack(card);
 
-/** A sub-button that takes its card's `select` or `input_select` entity is a menu, which Vitro doesn't draw (BubbleSubButtons.menuReason). */
-function bubbleMenuReason(card: Obj): string | null {
-  if (!/^(input_)?select\./.test(typeof card.entity === "string" ? card.entity : "")) return null;
+/** A Bubble card's sub-buttons, in groups or not. */
+function subButtons(card: Obj): Obj[] {
   const given = card.sub_button;
   const items: unknown[] = Array.isArray(given) ? given : isObj(given) ? [given.main, given.bottom].flatMap((s) => (Array.isArray(s) ? s : [])) : [];
-  const buttons = items.flatMap((b) => (isObj(b) && Array.isArray(b.group) ? (b.group as unknown[]) : [b])).filter(isObj);
+  return items.flatMap((b) => (isObj(b) && Array.isArray(b.group) ? (b.group as unknown[]) : [b])).filter(isObj);
+}
+
+/**
+ * What no option says alone (BubbleSubButtons.menuReason and shortReason): a sub-button that takes its card's `select` or `input_select`
+ * entity is a menu, and one in `large-2-rows` is too short for an icon over or under its text.
+ */
+function bubbleSubReason(card: Obj): string | null {
+  const buttons = subButtons(card);
+  if (card.card_layout === "large-2-rows" && buttons.some((b) => b.content_layout === "icon-top" || b.content_layout === "icon-bottom"))
+    return gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", "bubbleShortStack");
+  if (!/^(input_)?select\./.test(typeof card.entity === "string" ? card.entity : "")) return null;
   return buttons.some((b) => b.entity == null && b.sub_button_type == null) ? gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", "bubbleSubMenu") : null;
 }
 
@@ -723,7 +733,7 @@ function popUpReason(card: Obj): string | null {
   const cards = Array.isArray(card.cards) ? card.cards.filter(isObj) : [];
   const popUps = isPopUp(card) ? [card] : cards.filter(isOldPopUp);
   for (const p of popUps) {
-    const own = cardOptionReasons(NATIVE_OPTIONS, BUBBLE, p, HA_READS)[0] ?? bubbleMenuReason(p);
+    const own = cardOptionReasons(NATIVE_OPTIONS, BUBBLE, p, HA_READS)[0] ?? bubbleSubReason(p);
     if (own) return own;
   }
   const needsFrontend = (c: Obj): string | null => {
@@ -898,7 +908,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       for (const r of buttonCardReasons(card, buttonCardTemplates)) reasons.add(`button-card ${r}`);
       break;
     case BUBBLE: {
-      const menu = bubbleMenuReason(card);
+      const menu = bubbleSubReason(card);
       if (menu) reasons.add(menu);
       break;
     }

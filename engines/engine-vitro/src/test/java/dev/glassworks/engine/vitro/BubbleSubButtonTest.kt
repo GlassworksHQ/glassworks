@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubbleSubButtonView
@@ -288,6 +289,26 @@ class BubbleSubButtonTest {
         assertEquals(36, alone.width)
         assertEquals(listOf(8, 10, 16, 16), beside.at())
         assertEquals(View.GONE, named.icon().visibility)
+    }
+
+    /** `large-2-rows` and `large-sub-buttons-grid`: the card's own parts as in `large`, its sub-buttons in cells, short ones with their content at the start. */
+    @Test fun theirLayoutPutsThemInAGrid() {
+        val sub = """[{"icon": "mdi:cog"}, {"icon": "mdi:cog", "name": "Setup", "show_name": true, "width": 90}, {"icon": "mdi:eye"}]"""
+        fun parts(v: BubbleCardView) = ParityViews.all(v).filter { it !is ViewGroup && it.parent !is BubbleSubButtonView && it.isShown && it.width > 0 }
+            .map { IntArray(2).also(it::getLocationInWindow).toList() + it.height }.toList()
+        for (rows in listOf(1, 2)) {
+            val more = """"icon": "mdi:sofa", "rows": $rows, "card_layout": """
+            val large = parts(show("[]", more = """$more"large", """))
+            val (short, wide, last) = show(sub, more = """$more"large-2-rows", """).also { assertEquals("$rows rows", large, parts(it)) }.subs()
+            assertEquals(listOf(20, 20, 20), listOf(short, wide, last).map { it.height })
+            assertEquals("under each other", if (rows == 1) listOf(6, 30) else listOf(24, 48), listOf(short.top, wide.top))
+            assertEquals(if (rows == 1) short.left + 90 + 4 to short.top else short.left to 72, last.left to last.top)
+            assertEquals("its icon at its start", 8 to 2, wide.icon().left to wide.icon().top)
+            val (first, second, third) = show(sub, more = """$more"large-sub-buttons-grid", """).subs()
+            assertEquals(36, first.height)
+            if (rows == 1) assertEquals(listOf(first.top, first.top), listOf(second.top, third.top))
+            else assertEquals(listOf(16 to first.left, 68 to first.left, 16 to first.left + 90 + 8), listOf(first, second, third).map { it.top to it.left })
+        }
     }
 
     @Test fun aLongLineScrollsInAButtonWithAWidth() {

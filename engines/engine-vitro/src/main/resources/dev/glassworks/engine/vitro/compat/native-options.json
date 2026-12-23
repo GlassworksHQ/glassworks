@@ -1119,16 +1119,12 @@
       "why": "Bubble renders templates (Jinja or its JavaScript) itself"
     },
     "bubbleIcon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
-    "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws Bubble's normal and large layouts"},
+    "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws a pop-up's header in Bubble's normal and large layouts"},
+    "bubbleLayouts": {"values": ["normal", "large", "large-2-rows", "large-sub-buttons-grid"]},
     "bubbleRows": {
-      "range": [1, 24],
-      "why": "a row size Vitro doesn't lay out",
-      "note": "Below one row a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
-    },
-    "bubbleSeparatorRows": {
       "range": [0.8, 24],
       "why": "a row size Vitro doesn't lay out",
-      "note": "Bubble's own separator default is 0.8; BubbleCardView's BUBBLE_MIN_ROWS_SEPARATOR"
+      "note": "A separator's own default is 0.8. Below it a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
     },
     "bubbleGridOptions": {
       "keys": {
@@ -1138,16 +1134,6 @@
         "min_rows": "any",
         "max_rows": "any",
         "rows": {"anyOf": ["@bubbleRows", {"values": ["auto"]}], "why": "a row size Vitro doesn't lay out"}
-      }
-    },
-    "bubbleSeparatorGridOptions": {
-      "keys": {
-        "columns": "any",
-        "min_columns": "any",
-        "max_columns": "any",
-        "min_rows": "any",
-        "max_rows": "any",
-        "rows": {"anyOf": ["@bubbleSeparatorRows", {"values": ["auto"]}], "why": "a row size Vitro doesn't lay out"}
       }
     },
     "bubbleEntity": {
@@ -1261,6 +1247,7 @@
       ]
     },
     "bubbleSubMenu": {"gap": "a sub-button on a select entity, which opens a menu"},
+    "bubbleShortStack": {"gap": "a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both"},
     "bubbleSubLayout": {"values": ["inline", "rows"]},
     "bubbleSubButtons": {
       "note": "BubbleSubButtons and BubbleSubLayout, from components/sub-button (create.js, changes.js, styles.css)",
@@ -1294,7 +1281,7 @@
         "show_last_updated": "@bool",
         "use_accent_color": "@bool",
         "scrolling_effect": "@bool",
-        "card_layout": "@bubbleLayout",
+        "card_layout": "@bubbleLayouts",
         "rows": "@bubbleRows",
         "grid_options": "@bubbleGridOptions",
         "tap_action": "@action",
@@ -1344,7 +1331,7 @@
         "show_last_updated": "@bool",
         "use_accent_color": "@bool",
         "scrolling_effect": "@bool",
-        "card_layout": "@bubbleLayout",
+        "card_layout": "@bubbleLayouts",
         "rows": "@bubbleRows",
         "grid_options": "@bubbleGridOptions",
         "tap_action": "@action",
@@ -2710,9 +2697,9 @@
             "sub_button": "@bubbleSubButtons",
             "name": "@bubbleText",
             "icon": "@bubbleIcon",
-            "card_layout": "@bubbleLayout",
-            "rows": "@bubbleSeparatorRows",
-            "grid_options": "@bubbleSeparatorGridOptions",
+            "card_layout": "@bubbleLayouts",
+            "rows": "@bubbleRows",
+            "grid_options": "@bubbleGridOptions",
             "modules": "any"
           }
         },

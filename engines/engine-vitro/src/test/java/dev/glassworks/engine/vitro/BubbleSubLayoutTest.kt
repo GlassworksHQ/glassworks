@@ -32,7 +32,8 @@ class BubbleSubLayoutTest {
             val subs = BubbleSubButtons.of(config)!!
             val index = subs.all.withIndex().associate { (i, b) -> b to i }
             // The width of its content, as its text and icon were measured.
-            fun natural(b: BubbleSubButtons.Button): Float {
+            fun natural(b: BubbleSubButtons.Button): Float? {
+                if (c.getJSONArray("boxes").isNull(index.getValue(b))) return null
                 fun w(key: String) = c.getJSONArray(key).optJSONArray(index.getValue(b))?.getDouble(2)?.toFloat() ?: 0f
                 val (icon, text) = w("icons") to w("texts")
                 val stacked = b.raw.optString("content_layout") in setOf("icon-top", "icon-bottom")
@@ -40,15 +41,16 @@ class BubbleSubLayoutTest {
             }
             val separator = config.getString("card_type") == "separator"
             val pinned = subs.bottom.isNotEmpty()
-            val least = if (separator) 0f else if (!config.optBoolean("show_icon", true)) 24f else if (config.optString("card_layout") == "large") 68f else 62f
-            val layout = BubbleSubLayout(subs, ::natural)
+            val least = if (separator) 0f else if (!config.optBoolean("show_icon", true)) 24f else if (config.optString("card_layout").startsWith("large")) 68f else 62f
+            val grid = BubbleSubButtons.Grid.entries.firstOrNull { it.layout == config.optString("card_layout") }
+            val layout = BubbleSubLayout(subs, grid, config.optDouble("rows", if (separator) 0.8 else 1.0).toFloat(), ::natural)
             layout.place(width, height, if (!pinned) null else if (separator) 0f else 10f, least)
             // What it leaves the card's own parts: the name ends 16 px before them, a separator's line 22.
             val free = width - layout.mainWidth
             c.optJSONArray("name")?.floats()?.let { (x, _, w) -> if (w > 0f) assertEquals("${c.getString("case")}: the name's end", x + w, free - 16f, 0.12f) }
-            c.optJSONArray("line")?.floats()?.let { (x, _, w) -> assertEquals("${c.getString("case")}: the line's end", x + w, free - if (layout.mainWidth > 0f) 22f else 14f, 0.12f) }
+            c.optJSONArray("line")?.floats()?.let { (x, _, w) -> assertEquals("${c.getString("case")}: the line's end", x + w, free - if (layout.mainWidth <= 0f) 14f else if (grid == BubbleSubButtons.Grid.TWO_ROWS) 28f else 22f, 0.12f) }
             val boxes = c.getJSONArray("boxes")
-            assertEquals(c.getString("case"), boxes.length(), layout.boxes.size)
+            assertEquals(c.getString("case"), (0 until boxes.length()).count { !boxes.isNull(it) }, layout.boxes.size)
             for ((b, box) in layout.boxes) {
                 val want = boxes.getJSONArray(index.getValue(b)).floats()
                 val got = listOf(box.x, box.y, box.w, box.h)

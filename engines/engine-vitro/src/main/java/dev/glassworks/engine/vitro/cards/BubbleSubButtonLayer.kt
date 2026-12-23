@@ -40,9 +40,11 @@ internal class BubbleSubButtonLayer(
     /** They show, and take a tap, where they run past the card (a separator's `overflow: visible`). */
     private val spills: Boolean,
     private val wire: BubbleSubButtonView.Wire,
+    /** The card's layout puts the ones at its end in a grid, [rowSize] rows of the card tall. */
+    grid: BubbleSubButtons.Grid?, rowSize: Float,
 ) : ViewGroup(ctx.context) {
     val views: Map<BubbleSubButtons.Button, BubbleSubButtonView> = subs.all.associateWith { b ->
-        BubbleSubButtonView(ctx, card, b, colors, wire, inBottom = subs.bottom.any { b in it.buttons }).also(::addView)
+        BubbleSubButtonView(ctx, card, b, colors, wire, inBottom = subs.bottom.any { b in it.buttons }, atStart = grid == BubbleSubButtons.Grid.TWO_ROWS).also(::addView)
     }
 
     /** Every entity a sub-button shows or its conditions read. */
@@ -100,7 +102,7 @@ internal class BubbleSubButtonLayer(
         super.onDetachedFromWindow()
     }
 
-    private val layout = BubbleSubLayout(subs) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
+    private val layout = BubbleSubLayout(subs, grid, rowSize) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
 
     /** The width the buttons at the end take, CSS px. */
     fun endWidth(): Float = layout.mainWidth
@@ -139,6 +141,8 @@ internal class BubbleSubButtonLayer(
 internal class BubbleSubButtonView(
     private val ctx: VitroCardContext, private val card: JSONObject, private val button: BubbleSubButtons.Button, private val colors: BubbleColors,
     private val wire: Wire, private val inBottom: Boolean,
+    /** Its content keeps to its start instead of its middle (`.rows-2 .bubble-sub-button { justify-content: start }`). */
+    private val atStart: Boolean,
 ) : FrameLayout(ctx.context) {
     /** The card's own way to give a view its actions (`addActions`), and to find a picture's address. */
     interface Wire {
@@ -328,7 +332,7 @@ internal class BubbleSubButtonView(
             put(mark, (exactWidth - size) / 2f, if (iconFirst) y else y + height, size)
             text((exactWidth - textWidth) / 2f, if (iconFirst) y + size else y)
         } else {
-            val x = (exactWidth - size - gap - textWidth) / 2f
+            val x = if (atStart) PADDING else (exactWidth - size - gap - textWidth) / 2f
             val iconFirst = layout != "icon-right"
             put(mark, if (iconFirst) x else x + textWidth + gap, (exactHeight - size) / 2f, size)
             text(if (iconFirst) x + size + gap else x, (exactHeight - height) / 2f)
