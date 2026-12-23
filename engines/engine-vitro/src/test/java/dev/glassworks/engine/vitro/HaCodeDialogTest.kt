@@ -660,11 +660,12 @@ class HaCodeDialogTest {
         assertEquals("abc", calls.single().third!!.getString("code"))
     }
 
-    /** One touch on [v] that begins now. */
-    private fun touch(v: View) {
+    /** One touch on [v] that begins now, and lasts [held] ms. */
+    private fun touch(v: View, held: Long = 0) {
         val t = android.os.SystemClock.uptimeMillis()
         for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
-            val e = android.view.MotionEvent.obtain(t, t, action, v.width / 2f, v.height / 2f, 0)
+            if (action == android.view.MotionEvent.ACTION_UP) shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(held))
+            val e = android.view.MotionEvent.obtain(t, t + if (action == android.view.MotionEvent.ACTION_UP) held else 0, action, v.width / 2f, v.height / 2f, 0)
             v.dispatchTouchEvent(e)
             e.recycle()
         }
@@ -681,7 +682,9 @@ class HaCodeDialogTest {
             view.codeInput.setText("1234")
             touch(submit)
             assertEquals(format, emptyList<String>(), sent)
-            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250))
+            // Held past the 250 ms, it still sends nothing. (That holds for `downTime` and `eventTime` alike: the press is swallowed, so its release is no click.)
+            touch(submit, held = 300)
+            assertEquals("$format, held", emptyList<String>(), sent)
             touch(submit)
             assertEquals(format, listOf("1234"), sent)
         }

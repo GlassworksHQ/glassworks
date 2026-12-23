@@ -107,7 +107,7 @@ class LovelaceModelTest {
     }
 
     @Test
-    fun masonryViewIsTheDefaultAndGetsATitleFromItsPosition() {
+    fun masonryViewIsTheDefaultAndNeedsNoTitle() {
         val dash = LovelaceParser.parseDashboard(
             JSONObject(
                 """{"views": [
@@ -119,7 +119,7 @@ class LovelaceModelTest {
         assertNull(dash.title)
         assertEquals(listOf("masonry", "masonry"), dash.views.map { it.type })
         assertEquals("Home", dash.views[0].title)
-        assertEquals("View 2", dash.views[1].title)
+        assertEquals("as HA leaves it", "", dash.views[1].title)
         assertEquals(1, dash.views[0].cards.size)
         assertEquals(listOf(0, 1), dash.views.map { it.index })
         assertEquals(4, dash.views[0].maxColumns) // default

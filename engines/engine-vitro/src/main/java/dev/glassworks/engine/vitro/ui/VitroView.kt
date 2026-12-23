@@ -1087,33 +1087,7 @@ class VitroView(
 
     /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
     internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {
-        // Panel view: single full-width card. A full-viewport island (custom panel card or iframe) fills the viewport
-        // and manages its own scrolling, while a native card or container (such as `custom:mod-card` wrapping a stack)
-        // keeps its content height inside a scroller so tall panels scroll instead of clipping, as HA's hui-panel-view does.
-        if (view.type == "panel" && view.cards.isNotEmpty()) {
-            val card = view.cards.first()
-            val built = buildCard(card, ctx.forPanel(card.type), fillViewport = true)
-            val wrapped = wrapVisibility(card, built, ctx)
-            // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
-            // card's conditions the card inside it, so returning to the view can't undo a hidden card.
-            val frame: FrameLayout = if (built.unwrapMarginFrame() is dev.glassworks.engine.vitro.cards.IslandCard) {
-                IslandPanelFrame(context).apply { addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
-            } else {
-                PanelScrollView(context).apply {
-                    // hui-empty-state-card sets both :host and ha-card to height: 100%. Keep tall content scrollable.
-                    isFillViewport = card.hasPanelEmptyState()
-                    isVerticalScrollBarEnabled = false
-                    addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                }
-            }
-            // A panel subview keeps HA's toolbar, its back arrow, header hidden or not (#1001); the card fills the rest.
-            if (!view.subview) return frame
-            return LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(subviewBackRow(view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            }
-        }
+        if (view.type == "panel" && view.cards.isNotEmpty()) return buildPanelView(view, ctx)
 
         val scroll = ViewportCull.Scroller(context).apply {
             isFillViewport = true

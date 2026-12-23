@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.VitroDrawing
 import dev.glassworks.engine.vitro.model.AutoEntitiesConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -65,7 +66,7 @@ object CompatChecker {
      */
     fun check(view: ViewConfig, scripts: IslandScripts = IslandScripts.ANY): CompatReport {
         val out = ArrayList<CompatEntry>()
-        val viewName = view.path ?: view.title
+        val viewName = view.path ?: VitroDrawing.name(view)
         // Vitro builds none of such a view: HA's frontend draws it.
         view.webFallbackReason?.let { return CompatReport(emptyList(), listOf("view $viewName" to it)) }
         for (root in CardRouter.viewRoots(view)) {
@@ -90,7 +91,7 @@ object CompatChecker {
      */
     fun islands(view: ViewConfig, scripts: IslandScripts = IslandScripts.ANY, iframes: Boolean = false): List<CompatEntry> {
         val out = ArrayList<CompatEntry>()
-        val viewName = view.path ?: view.title
+        val viewName = view.path ?: VitroDrawing.name(view)
         for (root in CardRouter.viewRoots(view)) {
             val where = location(root, viewName)
             walk(root.card, where, scripts, out, islandsOnly = true, iframes = iframes)

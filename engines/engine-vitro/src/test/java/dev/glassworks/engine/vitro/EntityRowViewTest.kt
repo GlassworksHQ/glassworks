@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
+import dev.glassworks.engine.vitro.cards.PictureFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.device.ShownChars
@@ -363,6 +364,28 @@ class EntityRowViewTest {
         idle()
         return if (flat) all(card).filterIsInstance<EntityRowView>().single()
             else all(card).filterIsInstance<EntityRowLayout>().single()
+    }
+
+    /** Different from HA on purpose (docs/vitro-differences.md): its row leaves an empty space for a picture that doesn't load. */
+    @Test fun aRowWhosePictureCantBeLoadedKeepsItsIcon() {
+        val json = """{"type": "entities", "entities": ["person.sam"]}"""
+        for (flat in listOf(true, false)) {
+            EntityRowView.enabled = flat
+            put("person.sam", "home", "friendly_name" to "Sam")
+            val (plain, _) = render(json, widthPx = 225)
+            showWindow(activity.window.decorView)
+            idle()
+            val icon = pixels(plain)
+            val broken = "data:image/png;base64,AAAA$flat"
+            put("person.sam", "home", "friendly_name" to "Sam", "entity_picture" to broken)
+            val (card, _) = render(json, widthPx = 225)
+            showWindow(activity.window.decorView)
+            val end = System.nanoTime() + 3_000_000_000L
+            while (System.nanoTime() < end && !PictureFallback.skip(broken)) { idle(); Thread.sleep(5) }
+            assertTrue("the load failed", PictureFallback.skip(broken))
+            idle()
+            assertTrue("flat=$flat: the same row as without a picture", icon.contentEquals(pixels(card)))
+        }
     }
 
     // The 60 px picture in a 100.8 px row starts at 20.4 (20). Subtracting 12 from the snapped SVG's 33 gives 21.

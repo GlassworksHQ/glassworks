@@ -12,7 +12,6 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.ui.Inter
 import org.json.JSONObject
 
 /**
@@ -39,12 +38,8 @@ open class StackInCardView(
         // A child whose content overflows its slot (a big heading in a 1-row Markdown card) paints past it, as in
         // the browser; only the card's own rounded outline clips.
         val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
-        config.title?.let { t ->
-            column.addView(mushroomLabel(ctx, 16f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-                text = t
-                setPadding(ctx.px(16f), ctx.px(14f), ctx.px(16f), ctx.px(4f))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        }
+        // `<ha-card header=${title}>` (stack-in-card.ts:98).
+        config.title?.takeIf { it.isNotEmpty() }?.let { column.addView(haCardHeader(ctx, it), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         // stack-in-card 0.2.0 wraps the cards in a plain vertical/horizontal stack; `keep.margin` turns on
         // `outer_padding`, 8 px around that stack.
         val outerPadding = if (keep.has("outer_padding")) keep.optBoolean("outer_padding") else keep.optBoolean("margin", false)

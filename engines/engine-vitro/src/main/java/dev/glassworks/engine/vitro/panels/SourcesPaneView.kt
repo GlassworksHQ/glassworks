@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.baselineAt
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -124,6 +125,7 @@ internal class SourcesPaneView(
      * again. [shown] is what each row drew, to tell those from a state change that leaves the row as it is.
      */
     private val follows = HashMap<String, () -> Unit>()
+    private val statistics = ExternalStatistics(ctx, query.entityIds.filter(HaHistory::isExternal)) { build() }
     private var shown: Map<String, List<Any?>> = emptyMap()
 
     /** How many times the rows were drawn (tests). */
@@ -132,8 +134,9 @@ internal class SourcesPaneView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        statistics.load()
         for (id in query.entityIds) {
-            if (id in follows) continue
+            if (id in follows || HaHistory.isExternal(id)) continue
             follows[id] = ctx.store.subscribe(id) { _ ->
                 ctx.main.post { if (id in follows && rowKey(id) != shown[id]) build() }
             }
@@ -338,7 +341,8 @@ internal class SourcesPaneView(
      * for it without one) is the `.error` row: its id over "Entity not found", on the warning's quiet fill.
      */
     private fun entityRow(id: String): View {
-        val notFound = ctx.store.isMissing(id)
+        val external = HaHistory.isExternal(id)
+        val notFound = if (external) statistics.isMissing(id) else ctx.store.isMissing(id)
         val (primary, context) = pickerDisplay(id)
         val secondary = if (notFound) HaText.ui("ui.components.target-picker.entity_not_found") else context
         val texts = LinearLayout(ctx.context).apply { orientation = VERTICAL }
@@ -367,7 +371,7 @@ internal class SourcesPaneView(
             if (notFound) setBackgroundColor(theme.color("ha-color-fill-warning-quiet-resting"))
         }
         val iconColor = theme.color("ha-color-on-neutral-normal")
-        row.addView(MdiIconView(ctx.context).apply { setIcon(MdiIcons.resolveIconName(null, iconState(id)), iconColor) },
+        row.addView(MdiIconView(ctx.context).apply { setIcon(if (external && !notFound) "mdi:chart-line" else MdiIcons.resolveIconName(null, iconState(id)), iconColor) },
             LayoutParams(ctx.px(24f), ctx.px(24f)))
         row.addView(texts, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(16f) })
         // HA's label: `ui.common.remove` alone.
@@ -410,7 +414,7 @@ internal class SourcesPaneView(
      * parent device and device, omitting the device if already shown above. Without a state, the id alone.
      */
     private fun pickerDisplay(id: String): Pair<String, String?> {
-        val s = ctx.store[id] ?: return id to null
+        val s = ctx.store[id] ?: return statistics.display(id) ?: (id to null)
         val parts = HaDisplay.nameParts(id, s.friendlyName ?: id)
         val primary = parts.entity ?: parts.device ?: id
         val secondary = listOfNotNull(parts.area, parts.parentDevice, if (parts.entity != null) parts.device else null)
