@@ -153,7 +153,7 @@ const RANGES_CAPTURE_PAGE = join(HERE, 'lib/locale-ranges-capture.html');
 const DATE_STYLE_CAPTURE_PAGE = join(HERE, 'lib/locale-date-style-capture.html');
 const RANGES_MODULE = join(HERE, 'lib/localeranges.mjs');
 
-async function runFirefoxCapture(flag, capturePage, tags) {
+async function runFirefoxCapture(flag, isDateStyle, tags) {
   const geckoMajor = parseGeckoMajor(readFileSync(join(ROOT, 'engines/engine-gecko/build.gradle.kts'), 'utf8'));
   const firefoxBin = process.env.FIREFOX || 'firefox';
   const firefoxVersion = assertFirefoxMajor(execFileSync(firefoxBin, ['--version'], { encoding: 'utf8' }), geckoMajor);
@@ -164,9 +164,12 @@ async function runFirefoxCapture(flag, capturePage, tags) {
     const captured = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`${flag}: headless Firefox timed out after 30s`)), 30000);
       server = createServer((req, res) => {
-        if (req.url === '/') {
+        if (req.url === '/date-style') {
           res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-          createReadStream(capturePage).pipe(res);
+          createReadStream(DATE_STYLE_CAPTURE_PAGE).pipe(res);
+        } else if (req.url === '/ranges') {
+          res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+          createReadStream(RANGES_CAPTURE_PAGE).pipe(res);
         } else if (req.url === '/localeranges.mjs') {
           res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
           createReadStream(RANGES_MODULE).pipe(res);
@@ -188,9 +191,10 @@ async function runFirefoxCapture(flag, capturePage, tags) {
         }
       });
       server.on('error', (err) => { clearTimeout(timer); reject(err); });
+      const pagePath = isDateStyle ? '/date-style' : '/ranges';
       server.listen(0, '127.0.0.1', () => {
         const { port } = server.address();
-        proc = spawn(firefoxBin, ['--headless', '--no-remote', '--profile', profile, `http://127.0.0.1:${port}/`], { stdio: 'ignore' });
+        proc = spawn(firefoxBin, ['--headless', '--no-remote', '--profile', profile, `http://127.0.0.1:${port}${pagePath}`], { stdio: 'ignore' });
         proc.on('error', (err) => { clearTimeout(timer); reject(err); });
       });
     });
@@ -207,11 +211,7 @@ if (process.argv.includes('--ranges-firefox') || process.argv.includes('--date-s
   const flag = isDateStyle ? '--date-style-firefox' : '--ranges-firefox';
   const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
   const tags = recorded.tags;
-  const { firefoxVersion, captured } = await runFirefoxCapture(
-    flag,
-    isDateStyle ? DATE_STYLE_CAPTURE_PAGE : RANGES_CAPTURE_PAGE,
-    tags,
-  );
+  const { firefoxVersion, captured } = await runFirefoxCapture(flag, isDateStyle, tags);
   const changed = [];
   for (const tag of tags) {
     const got = captured[tag];
