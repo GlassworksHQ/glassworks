@@ -124,7 +124,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         isClickable = true
         setGuardedClickListener { ctx.performAction(tap, eid) }
         // `hold_action` is more-info with or without an entity, so a long press never runs the tap (#3663).
-        val hold = ActionConfig.parse(config.raw.optJSONObject("hold_action"), "more-info")
+        val hold = config.raw.actionOr("hold_action", "more-info")
         val doubleTap = ActionConfig.doubleTap(config.raw)
         bindHoldAction(hold, eid)
         bindDoubleTapAction(doubleTap, eid)
