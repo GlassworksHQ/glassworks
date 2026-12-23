@@ -43,6 +43,9 @@ class ManageLog(
         current.appendText(line, Charsets.UTF_8)
     }
 
+    /** Changes when a line was written or pruned: whether to [read] again, without reading. Takes no lock, so any thread may ask. */
+    fun stamp(): List<Long> = listOf(current.length(), current.lastModified(), old.length())
+
     /** Newest first, at most [limit]. [level]: only that level and worse. [search]: case-insensitive, in source or text. */
     @Synchronized
     fun read(level: LogEntry.Level = LogEntry.Level.INFO, search: String = "", limit: Int = 500): List<LogEntry> {

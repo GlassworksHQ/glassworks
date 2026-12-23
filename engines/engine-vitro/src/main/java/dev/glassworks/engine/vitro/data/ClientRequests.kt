@@ -9,10 +9,14 @@ import org.json.JSONObject
 /**
  * What a page's session asks of its [client], the current one at the time. While there's none, a request fails at once,
  * as it does when the connection is gone, so a card never waits for an answer nobody will give.
+ *
+ * [onServiceCall] hears each service a card calls through [call]: someone acted, as with the page's own service calls,
+ * so what comes next may be the answer and is drawn at once (`StateDraws.acted`).
  */
-internal class ClientRequests(private val client: () -> HaDashboardClient?) {
+internal class ClientRequests(private val onServiceCall: () -> Unit = {}, private val client: () -> HaDashboardClient?) {
     /** [HaDashboardClient.callWs]. */
     fun call(msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) {
+        if (msg.optString("type") == "call_service") onServiceCall()
         client()?.callWs(msg, done) ?: done(false, null, null)
     }
 

@@ -8,6 +8,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -43,6 +44,8 @@ import kotlin.math.roundToInt
 internal class BubblePopUpSheet(
     private val ctx: VitroCardContext, private val popUp: BubblePopUp, content: View,
     private val onClose: () -> Unit, private val onClosed: () -> Unit,
+    /** What a sidebar beside it takes of the window, px. */
+    private val aside: () -> Int = { 0 },
 ) : MoreInfoGuardFrame(ctx.context) {
     private val raw = popUp.card.raw
     private fun dpx(v: Float): Int = (v * ctx.dp).roundToInt()
@@ -58,12 +61,23 @@ internal class BubblePopUpSheet(
     }
 
     /** The sheet itself: what slides, and what a screenshot compares with HA's pop-up. */
-    internal val shell = FrameLayout(ctx.context).apply {
-        background = GradientDrawable().apply {
-            val r = (px("bubble-pop-up-border-radius") ?: px("bubble-border-radius") ?: 42f) * ctx.dp
-            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            setColor(color("bubble-pop-up-main-background-color") ?: surface())
+    internal val shell = object : FrameLayout(ctx.context) {
+        /** The header's shadow shows past the header, under what the sheet draws after it. */
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+            if (child === header) header?.castShadow?.let { cast ->
+                val saved = canvas.save()
+                canvas.translate(child.left.toFloat(), child.top.toFloat())
+                cast(canvas)
+                canvas.restoreToCount(saved)
+            }
+            return super.drawChild(canvas, child, drawingTime)
         }
+    }.apply {
+        val r = (px("bubble-pop-up-border-radius") ?: px("bubble-border-radius") ?: 42f) * ctx.dp
+        val round: GradientDrawable.() -> Unit = { cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+        val fill = GradientDrawable().apply { round(); setColor(color("bubble-pop-up-main-background-color") ?: surface()) }
+        // Over the sheet's background and under its content, which keeps its place.
+        background = BubbleFrame.of(ctx, "pop-up").border?.over(fill, ctx.dp, round) ?: fill
         clipToOutline = true
         isClickable = true // a tap on it isn't one outside
         VitroAccess.notAControl(this)
@@ -92,7 +106,7 @@ internal class BubblePopUpSheet(
     init {
         addView(scrim, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(shell)
-        shell.setPaneTitle(raw.text("name") ?: raw.text("entity")?.let { ctx.store[it]?.friendlyName ?: it } ?: popUp.hash.removePrefix("#"))
+        shell.setPaneTitle(raw.text("name")?.let(dev.glassworks.engine.vitro.compat.ButtonCardCompat::decodeName) ?: raw.text("entity")?.let { ctx.store[it]?.friendlyName ?: it } ?: popUp.hash.removePrefix("#"))
     }
 
     /** `_hasHeaderContent` (create.js): without an entity, a name, an icon or a sub-button the header holds the close button alone. */
@@ -121,13 +135,15 @@ internal class BubblePopUpSheet(
     }
 
     private fun closeButton(): View = FrameLayout(ctx.context).apply {
-        background = GradientDrawable().apply {
-            cornerRadius = (px("bubble-pop-up-border-radius") ?: px("bubble-border-radius") ?: 42f) * ctx.dp
+        val round: GradientDrawable.() -> Unit = { cornerRadius = (px("bubble-pop-up-border-radius") ?: px("bubble-border-radius") ?: 42f) * ctx.dp }
+        val fill = GradientDrawable().apply {
+            round()
             setColor(
                 color("bubble-pop-up-main-background-color") ?: color("bubble-secondary-background-color") ?: color("background-color")
                     ?: ctx.theme.secondaryBackgroundColor,
             )
         }
+        background = BubbleFrame.ofCloseButton(ctx.theme, ctx.cardVars).border?.over(fill, ctx.dp, round) ?: fill
         clipToOutline = true
         addView(MdiIconView(ctx.context).apply { setIcon("mdi:close", ctx.theme.primaryTextColor) }, LayoutParams(dpx(24f), dpx(24f), Gravity.CENTER))
         contentDescription = HaText.ui("ui.common.close")
@@ -146,7 +162,8 @@ internal class BubblePopUpSheet(
 
     private fun place(w: Float, h: Float) {
         header?.measure(MeasureSpec.makeMeasureSpec(dpx(w), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        val s = BubblePopUpShape(raw, popUp.old, w, h, headerHeight = header?.let { it.measuredHeight / ctx.dp } ?: 50f)
+        val button = if (bubbleIsLarge(ctx, raw, pinned = false)) bubbleRowHeight(ctx) ?: 56f else 50f
+        val s = BubblePopUpShape(raw, popUp.old, w, h, headerHeight = header?.let { it.measuredHeight / ctx.dp } ?: button, button = button, aside = aside() / ctx.dp)
         shape = s
         fun put(v: View, x: Float, y: Float, width: Float, height: Float) {
             val left = dpx(x); val top = dpx(y)
@@ -160,7 +177,7 @@ internal class BubblePopUpSheet(
         // In the shell's own coordinates.
         header?.let { put(it, s.headerLeft - s.left, s.headerTop - s.top, s.headerWidth, it.measuredHeight / ctx.dp) }
         closeButton.visibility = if (s.showsClose) VISIBLE else GONE
-        put(closeButton, s.closeLeft - s.left, s.headerTop - s.top, header?.let { it.measuredHeight / ctx.dp } ?: 50f, header?.let { it.measuredHeight / ctx.dp } ?: 50f)
+        put(closeButton, s.closeLeft - s.left, s.headerTop - s.top, button, button)
         handle?.let { put(it, (s.popUpWidth - 40f) / 2f, 6f, 40f, 4f) }
         put(scroller, 0f, s.containerTop - s.top, s.popUpWidth, s.containerHeight)
         scroller.fades = s::fades
@@ -237,24 +254,42 @@ internal class BubblePopUpSheet(
     }
     private var follows = false
 
+    /** Where the press began, until it's clear which way it goes. */
+    private var from: android.graphics.PointF? = null
+    private val slop = android.view.ViewConfiguration.get(ctx.context).scaledTouchSlop
+
+    /** `handleTouchMove`: a touch that starts sideways or up is never the sheet's, wherever it goes then. */
+    private fun aim(ev: MotionEvent) {
+        val start = from ?: return
+        val across = ev.x - start.x
+        val down = ev.y - start.y
+        if (kotlin.math.hypot(across, down) <= slop) return
+        from = null
+        if (kotlin.math.abs(across) > kotlin.math.abs(down) || down < 0f) follows = false
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (dismissed) return true
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             drag.reset() // the last touch's, which `slide_to_close` may keep from seeing this press
             follows = slides(ev)
-        }
+            from = android.graphics.PointF(ev.x, ev.y)
+        } else if (ev.actionMasked == MotionEvent.ACTION_MOVE) aim(ev)
         return (follows && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
     }
 
-    /** Where the press that may close it began: `clickOutside` closes only on a press that also began outside. */
+    /** `clickOutside`: a tap that began outside, which a finger that drags isn't (a browser sends no click then). */
     private var pressedOutside = false
+    private var pressX = 0f
+    private var pressY = 0f
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (dismissed) return true
         if (drag.swipeDragging) return drag.trackSwipe(event)
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> pressedOutside = true
+            MotionEvent.ACTION_DOWN -> { pressedOutside = true; pressX = event.x; pressY = event.y }
+            MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot(event.x - pressX, event.y - pressY) > slop) pressedOutside = false
             MotionEvent.ACTION_CANCEL -> pressedOutside = false
             MotionEvent.ACTION_UP -> if (pressedOutside && !onShell(event) && raw.optBoolean("close_by_clicking_outside", true)) onClose()
         }

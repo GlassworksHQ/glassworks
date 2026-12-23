@@ -1,0 +1,304 @@
+{
+ "case": "rtl-he-mini-graph-card-state-map",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "84e260ee12905268b72cffda718eb80524b6d35ad4ac93a7197853f07cb2ffe6",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 298
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 281.38,
+   "type": "mini-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "דלת",
+   "x": 453.55,
+   "y": 20.39,
+   "w": 29.45,
+   "h": 20,
+   "size": 16.8,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "פתוח",
+   "x": 404.98,
+   "y": 57.3,
+   "w": 74.52,
+   "h": 39,
+   "size": 33.6,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "פתוח",
+   "x": 452.77,
+   "y": 190.25,
+   "w": 23.52,
+   "h": 13,
+   "size": 10.6,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "סגור",
+   "x": 456.44,
+   "y": 255.97,
+   "w": 19.84,
+   "h": 13,
+   "size": 10.6,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "min",
+   "x": 459.38,
+   "y": 116.61,
+   "w": 23.63,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "capitalize"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "סגור",
+   "x": 456.78,
+   "y": 139,
+   "w": 26.22,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "יום ב׳ ה-9, 10:08",
+   "x": 383.86,
+   "y": 161.39,
+   "w": 99.14,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "max",
+   "x": 17,
+   "y": 116.61,
+   "w": 26.88,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "capitalize"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "פתוח",
+   "x": 17,
+   "y": 139,
+   "w": 31.06,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "יום ג׳ ה-10, 8:08",
+   "x": 17,
+   "y": 161.39,
+   "w": 96.69,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "binary_sensor.front_door": {
+   "s": "on",
+   "a": {
+    "device_class": "door",
+    "friendly_name": "דלת"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "binary_sensor.front_door",
+    "pl": "demo",
+    "di": "device-1",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "דלת"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "binary_sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "binary_sensor": {
+     "_": {
+      "default": "mdi:radiobox-blank",
+      "state": {
+       "on": "mdi:checkbox-marked-circle"
+      }
+     },
+     "door": {
+      "default": "mdi:door-closed",
+      "state": {
+       "on": "mdi:door-open"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.binary_sensor.entity_component._.state.off": "כבוי",
+    "component.binary_sensor.entity_component._.state.on": "מופעל",
+    "component.binary_sensor.entity_component.door.name": "דלת",
+    "component.binary_sensor.entity_component.door.state.off": "נסגר",
+    "component.binary_sensor.entity_component.door.state.on": "פתוח"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "binary_sensor.front_door"
+    ],
+    "start_time": "2026-11-09T16:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": true,
+    "no_attributes": true,
+    "significant_changes_only": true,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "binary_sensor.front_door",
+      "state": "off",
+      "attributes": {},
+      "last_changed": "2026-11-09T16:08:00+00:00",
+      "last_updated": "2026-11-09T16:08:00+00:00"
+     },
+     {
+      "state": "on",
+      "last_changed": "2026-11-10T14:08:00+00:00"
+     },
+     {
+      "state": "off",
+      "last_changed": "2026-11-10T17:08:00+00:00"
+     },
+     {
+      "state": "on",
+      "last_changed": "2026-11-12T10:08:00+00:00"
+     },
+     {
+      "state": "off",
+      "last_changed": "2026-11-12T11:08:00+00:00"
+     },
+     {
+      "state": "on",
+      "last_changed": "2026-11-12T15:28:00+00:00"
+     }
+    ]
+   ]
+  }
+ ]
+}

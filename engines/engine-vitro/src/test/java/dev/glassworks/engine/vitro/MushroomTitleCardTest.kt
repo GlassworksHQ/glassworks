@@ -30,6 +30,7 @@ import org.robolectric.annotation.Config
 /** Mushroom 5's title card: its sizes and spacing, the theme's `--mush-title-*` overrides, alignment, the chevron. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class MushroomTitleCardTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
@@ -106,5 +107,29 @@ class MushroomTitleCardTest {
         assertEquals(listOf(1, 0), chevrons(card("""{"type": "custom:mushroom-title-card", "title": "A", "subtitle": "B",
             "title_tap_action": {"action": "navigate", "navigation_path": "/x"}}""")))
         assertEquals(listOf(0), chevrons(card("""{"type": "custom:mushroom-title-card", "title": "A", "title_tap_action": {"action": "none"}}""")))
+    }
+
+    /** `.align-justify`, and `renderArrow` where the page reads right to left. */
+    @Test
+    fun justifiedTextAndTheArrowInHebrew() {
+        val justified = lines(card("""{"type": "custom:mushroom-title-card", "title": "Hi", "alignment": "justify"}""")).single()
+        assertEquals(android.text.Layout.JUSTIFICATION_MODE_INTER_WORD, justified.justificationMode)
+        val config = """{"type": "custom:mushroom-title-card", "title": "Hi", "alignment": "%s", "title_tap_action": {"action": "navigate", "navigation_path": "/x"}}"""
+        fun gravity(alignment: String) = lines(card(config.format(alignment))).single().gravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK
+        fun arrow(): android.graphics.Bitmap = lines(card(config.format("start"))).single().let { t ->
+            ((t.text as Spanned).getSpans(0, t.text.length, ImageSpan::class.java).single().drawable as android.graphics.drawable.BitmapDrawable).bitmap
+        }
+        val right = arrow()
+        assertEquals(android.view.Gravity.LEFT, gravity("start") and android.view.Gravity.LEFT)
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            assertEquals(android.view.Gravity.RIGHT, gravity("start"))
+            assertEquals(android.view.Gravity.LEFT, gravity("end"))
+            val title = card(config.format("start")).also(::layout)
+            assertEquals(android.text.Layout.DIR_RIGHT_TO_LEFT, lines(title).single().layout.getParagraphDirection(0))
+            org.junit.Assert.assertFalse("the arrow points left", right.sameAs(arrow()))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
     }
 }

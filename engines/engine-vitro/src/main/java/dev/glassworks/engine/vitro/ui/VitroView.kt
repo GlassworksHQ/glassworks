@@ -362,6 +362,10 @@ class VitroView(
      * the page goes. Main thread.
      */
     var session: VitroSession? = null
+        set(value) {
+            field = value
+            value?.stateDraws?.sheetOpen = { moreInfo != null || popUps.sheet != null }
+        }
 
     /**
      * The page's walk generation (the engine's, bumped with each dashboard config): a view build records it in its
@@ -461,7 +465,7 @@ class VitroView(
         val previous = sidebar.inset
         sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
         if (sidebar.inset != previous) {
-            for (child in insetViews) {
+            for (child in insetViews + listOfNotNull(popUps.sheet)) {
                 val lp = child.layoutParams as LayoutParams
                 lp.marginStart = sidebar.inset
                 lp.resolveLayoutDirection(layoutDirection)
@@ -712,9 +716,16 @@ class VitroView(
         return true
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        session?.stateDraws?.acted()
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.touched()
+        session?.stateDraws?.touched(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL)
         popUps.onTouch(ev)
+        dev.glassworks.engine.vitro.cards.MiniGraphTouch.onTouch(ev)
         val c = clarity ?: return super.dispatchTouchEvent(ev)
         val handled = super.dispatchTouchEvent(ev)
         c.touched(ev)
@@ -1177,9 +1188,18 @@ class VitroView(
     /** Asks for the window's surface again when Android dropped it and the screen stopped changing (#1318). */
     private val surfaceRecovery = SurfaceRecovery(this)
 
+    /**
+     * Numbers that wait go with whatever frame comes next ([StateDraws.frame]). One that needs a new layout holds the frame
+     * back until it's laid out, so no frame shows a text in the place of the one before.
+     */
+    private val drawTogether = android.view.ViewTreeObserver.OnPreDrawListener {
+        session?.stateDraws?.frame() != true || !isLayoutRequested
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         surfaceRecovery.attach()
+        viewTreeObserver.addOnPreDrawListener(drawTogether)
         backdropController.reattach()
         tidyMoreInfo()
         scheduleTick()
@@ -1193,6 +1213,7 @@ class VitroView(
         backdropController.releaseForDetach()
         scheduler.routeLog.invalidate(replan = false)
         surfaceRecovery.detach()
+        viewTreeObserver.removeOnPreDrawListener(drawTogether)
         removeCallbacks(periodicTick)
         super.onDetachedFromWindow()
         // A detach can cut a sheet's exit short (its animation is cancelled, so it never calls back): finish it here.

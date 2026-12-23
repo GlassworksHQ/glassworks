@@ -2,6 +2,7 @@
 // com.android.application, and its own build file keeps only its namespace, its dependencies and what differs
 // (minSdk 23 for the libraries, the apps' testing/gecko). Its android {} block runs after this, so it wins.
 import com.android.build.api.dsl.CommonExtension
+import com.android.build.gradle.tasks.PackageAndroidArtifact
 
 // The libraries in libs/ test on their own: no RepoFiles, no repo inputs (RepoFiles.libraries: a module in libs/).
 val library = projectDir.parentFile == rootProject.file("libs")
@@ -44,6 +45,12 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEa
         else org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY
     })
 }
+
+// A full garbage collection before an APK is packaged (#3623, docs/ci.md). Packaging compresses the app's files on several
+// threads in native code, and JDK 21's G1 can't start a full collection while any of them does. Lint, which ends just
+// before, leaves gigabytes of old garbage in the daemon. Only a full collection frees that, so packaging ran out of heap
+// ("Java heap space") with most of it garbage. It takes about half a second. No longer needed from JDK 22 on (JEP 423).
+tasks.withType<PackageAndroidArtifact>().configureEach { doFirst { System.gc() } }
 
 // Robolectric fetches its Android jars (android-all-instrumented) itself while the tests run, from Maven Central by
 // default, and Central's 429s (too many requests) failed whole test classes in CI. This sends it to Google's mirror
