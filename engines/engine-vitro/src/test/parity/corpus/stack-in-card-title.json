@@ -1,0 +1,48 @@
+{
+  "title": "stack-in-card with a title: ha-card's header over its cards, one long enough to wrap in a narrow slot (#3931)",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "custom:stack-in-card",
+    "title": "Upstairs lights",
+    "cards": [
+      {
+        "type": "tile",
+        "entity": "light.porch"
+      },
+      {
+        "type": "tile",
+        "entity": "light.hall"
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "light.porch": {
+        "state": "on",
+        "last_changed": "-20m",
+        "attributes": {
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": "onoff",
+          "friendly_name": "Porch",
+          "supported_features": 0
+        }
+      },
+      "light.hall": {
+        "state": "off",
+        "last_changed": "-20m",
+        "attributes": {
+          "supported_color_modes": [
+            "onoff"
+          ],
+          "color_mode": null,
+          "friendly_name": "Hall",
+          "supported_features": 0
+        }
+      }
+    }
+  }
+}

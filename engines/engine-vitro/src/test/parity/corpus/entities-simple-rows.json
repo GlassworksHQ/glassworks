@@ -1,0 +1,72 @@
+{
+  "title": "Entities: rows without a row of their own in HA, drawn as simple rows (#3930)",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "entities",
+    "entities": [
+      "lawn_mower.garden",
+      "notify.phone",
+      {
+        "entity": "camera.door",
+        "secondary_info": "last-changed"
+      },
+      "image.map",
+      "assist_satellite.kitchen",
+      "lawn_mower.back"
+    ]
+  },
+  "fixture": {
+    "states": {
+      "lawn_mower.garden": {
+        "state": "mowing",
+        "last_changed": "-20m",
+        "attributes": {
+          "friendly_name": "Garden mower",
+          "supported_features": 7
+        }
+      },
+      "notify.phone": {
+        "state": "unknown",
+        "last_changed": "-20m",
+        "attributes": {
+          "friendly_name": "Phone",
+          "supported_features": 0
+        }
+      },
+      "camera.door": {
+        "state": "idle",
+        "last_changed": "-20m",
+        "attributes": {
+          "friendly_name": "Door",
+          "supported_features": 0,
+          "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?v=1"
+        }
+      },
+      "image.map": {
+        "state": "unknown",
+        "last_changed": "-20m",
+        "attributes": {
+          "friendly_name": "Map"
+        }
+      },
+      "assist_satellite.kitchen": {
+        "state": "idle",
+        "last_changed": "-20m",
+        "attributes": {
+          "friendly_name": "Kitchen satellite",
+          "supported_features": 0
+        }
+      },
+      "lawn_mower.back": {
+        "state": "unavailable",
+        "last_changed": "-20m",
+        "attributes": {
+          "friendly_name": "Back mower",
+          "supported_features": 7
+        }
+      }
+    }
+  }
+}
