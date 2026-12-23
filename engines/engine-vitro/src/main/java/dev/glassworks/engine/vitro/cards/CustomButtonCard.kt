@@ -658,7 +658,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private fun actionFor(key: String, default: JSONObject?): Pair<ActionConfig, String?>? {
         // `_finishSetup` spreads the card over its default: a key that's there, blank or not an action, runs nothing.
         val a = (if (raw.has(key)) raw.optJSONObject(key) else default) ?: return null
-        val type = a.optString("action", "")
+        val type = a.opt("action") as? String ?: ""
         if (type.isEmpty() || type == "none") return null
         // A PIN- or password-protected action only runs in an island, where button-card asks for it. A card that stays
         // native without its script (no Lovelace resource for it) never runs it unprotected.

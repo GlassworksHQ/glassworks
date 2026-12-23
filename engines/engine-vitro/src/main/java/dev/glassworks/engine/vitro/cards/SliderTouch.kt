@@ -39,6 +39,7 @@ internal class SliderTouch(
     var downX = 0f
         private set
     private var downY = 0f
+    private var downAt = 0L
     private var strayed = false
 
     /** The finger is moving the slider. */
@@ -53,6 +54,8 @@ internal class SliderTouch(
                 finger = event.getPointerId(0)
                 downX = event.x
                 downY = event.y
+                // Not `downTime`: that's the first finger's, which may be on another card.
+                downAt = event.eventTime
                 strayed = false
                 view.parent?.requestDisallowInterceptTouchEvent(true)
             }
@@ -66,7 +69,7 @@ internal class SliderTouch(
             }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
                 val i = event.actionIndex
-                if (event.getPointerId(i) == finger) lift(event.getX(i), event.getY(i), event.eventTime - event.downTime)
+                if (event.getPointerId(i) == finger) lift(event.getX(i), event.getY(i), event.eventTime - downAt)
             }
             MotionEvent.ACTION_CANCEL -> stop()
         }

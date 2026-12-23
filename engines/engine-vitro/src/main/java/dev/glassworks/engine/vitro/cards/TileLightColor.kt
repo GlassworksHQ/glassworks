@@ -242,8 +242,14 @@ internal class TileLightColor(
 
         private val touch: SliderTouch = SliderTouch(
             this, ctx.dp,
-            slide = { x -> panned = true; preview(at(x, true)) },
+            // Both count from the light's color now: it may have changed since the finger came down.
+            slide = { x ->
+                if (!panned) start = value
+                panned = true
+                preview(at(x, true))
+            },
             drop = { x ->
+                if (!panned) start = value
                 val result = at(x, panned).roundToInt()
                 finish(if (isHue) result % 360 else result)
             },
@@ -257,7 +263,6 @@ internal class TileLightColor(
             if (this !== expanded) return super.onTouchEvent(event)
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 touch.stop()
-                start = value
                 panned = false
             }
             touch.on(event)

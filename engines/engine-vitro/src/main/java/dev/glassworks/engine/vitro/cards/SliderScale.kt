@@ -22,6 +22,8 @@ internal class SliderScale(
     private val unit: String,
     /** The value the entity has, as it has it: the track's fraction is a float, a whole step off on a range of 65,535. */
     val value: Double?,
+    /** `round-value`: read as a whole number, whatever its steps are (a fan's of 33.33 %). */
+    private val whole: Boolean = false,
     val set: (Double) -> Unit,
 ) {
     /** The decimals its values are kept to, enough for its step, its value and where the range starts. */
@@ -64,7 +66,7 @@ internal class SliderScale(
     fun text(value: Double?): String {
         if (value == null) return HaText.ui("state.default.unknown")
         val stepped = if (step > 0) ClimateTargets.roundToStep(Math.round(value / step) * step, step) else value
-        return HaFormat.formatNumberWithUnit(bounded(stepped), unit)
+        return HaFormat.formatNumberWithUnit(bounded(stepped).let { if (whole) Math.round(it).toDouble() else it }, unit)
     }
 
     private companion object {

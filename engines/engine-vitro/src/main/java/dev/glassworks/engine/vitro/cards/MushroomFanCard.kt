@@ -19,17 +19,24 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
  */
 class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
     private val row = controlRow()
-    private val slider = if (config.raw.optBoolean("show_percentage_control")) mushroomSlider(GREEN) { frac ->
+    private val slider = if (config.raw.optBoolean("show_percentage_control")) mushroomSlider(GREEN) { frac -> setPercentage(frac * 100.0) } else null
+
+    /** The slider let go at [at] percent, or moved there by a key or TalkBack. */
+    private fun setPercentage(at: Double) {
         // fan-percentage-control.ts: in the fan's speeds (`computePercentageStep`), and `set_percentage` at 0 too: a fan
         // that sets its speed may not support `turn_off`. Kept to 100, all Home Assistant takes, where Mushroom's isn't.
-        val step = (eid?.let { ctx.store[it] }?.attributes?.get("percentage_step") as? Number)?.toDouble()?.takeIf { it > 0.0 } ?: 1.0
-        val to = (Math.round(frac * 100.0 / step) * step).coerceAtMost(100.0)
+        val step = stepOf(eid?.let { ctx.store[it] })
+        val to = (Math.round(at / step) * step).coerceAtMost(100.0)
         val pct: Number = if (to % 1.0 == 0.0) to.toInt() else to
         // mushroom-slider keeps the dropped percentage (callShowing).
         callShowing({ s -> s.copy(state = if (to == 0.0) "off" else "on", attributes = s.attributes + ("percentage" to pct)) }, "fan", "set_percentage") {
             it.put("percentage", pct)
         }
-    } else null
+    }
+
+    /** `computePercentageStep`. */
+    private fun stepOf(s: EntityState?): Double = (s?.attributes?.get("percentage_step") as? Number)?.toDouble()?.takeIf { it > 0.0 } ?: 1.0
+
     private val oscillate = if (config.raw.optBoolean("show_oscillate_control")) mushroomButton("mdi:arrow-oscillating", "Oscillate") {
         val on = eid?.let { ctx.store[it] }?.attributes?.get("oscillating") == true
         call("fan", "oscillate") { it.put("oscillating", !on) }
@@ -56,6 +63,8 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
         // `getPercentage`: whole.
         val pct = (s?.attributes?.get("percentage") as? Number)?.toDouble()?.roundToInt()
         setSecondary(s?.let { mushroomStateLine(config.type, it) } ?: "…")
+        // TalkBack and keys move it one speed; a tenth of the track could round back to where it was.
+        slider?.scale = SliderScale(0.0, 100.0, stepOf(s), "%", if (on) pct?.toDouble() else 0.0, whole = true, set = ::setPercentage)
         slider?.setValue(if (on && pct != null) (pct / 100.0).toFloat() else 0f, active = on)
         // fan-percentage-control.ts: `.disabled=${!isAvailable(entity)}`.
         slider?.isEnabled = s != null && s.state != "unavailable"

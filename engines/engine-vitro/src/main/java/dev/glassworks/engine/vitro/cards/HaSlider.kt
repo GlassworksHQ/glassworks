@@ -306,6 +306,9 @@ internal class HaHorizontalSliderView(
         if (!enabled) touch.stop()
     }
 
+    /** How far across a finger goes before it slides, CSS px. */
+    var slideAfter: () -> Float = { SliderTouch.PAN }
+
     private val touch = SliderTouch(
         this, ctx.dp,
         slide = { x -> dragTo(x, width.toFloat().coerceAtLeast(1f)) },
@@ -317,11 +320,7 @@ internal class HaHorizontalSliderView(
         },
         // Nothing was sent: drop the preview and show the value Home Assistant reported.
         cancel = { setValue(boundFraction, boundActive); invalidate() },
-        // `--slider-threshold`, from the card or its theme.
-        threshold = {
-            val own = if (mushroom) AutoEntitiesFilter.jsParseFloat(ctx.cardVars["slider-threshold"] ?: ctx.theme.vars["slider-threshold"]) else Double.NaN
-            if (own.isNaN()) SliderTouch.PAN else own.toFloat()
-        },
+        threshold = { slideAfter() },
         tapMs = { if (mushroom) SliderTouch.TAP_MS else Long.MAX_VALUE },
     )
     private val dragging: Boolean get() = touch.sliding

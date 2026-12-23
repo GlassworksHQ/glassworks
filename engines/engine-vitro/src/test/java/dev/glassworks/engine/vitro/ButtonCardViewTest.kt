@@ -428,6 +428,7 @@ class ButtonCardViewTest {
                 JSONObject("""{"type": "custom:button-card", "entity": "light.desk_lamp"$rest}"""), JSONObject(templates))!!
             val surface = button(merged.toString()).getChildAt(0)
             calls.clear()
+            assertEquals("a button only with something to do: $rest", rest.isEmpty() || "template" in rest && "null" !in rest, surface.isClickable)
             surface.performClick()
             shadowOf(Looper.getMainLooper()).idle()
             return calls.toList()

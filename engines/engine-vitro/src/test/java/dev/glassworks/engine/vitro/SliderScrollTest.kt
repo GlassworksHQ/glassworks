@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -325,17 +326,67 @@ class SliderScrollTest {
         assertFalse(isSheetSwipeLocked(root, 50f, 20f))
     }
 
+    /** Mushroom's `:host` takes `--slider-threshold` from `--mush-slider-threshold`: the bare name counts on the card itself only. */
     @Test fun aThemeSetsHowFarMushroomWaits() {
+        val json = """{"type": "custom:mushroom-light-card", "entity": "light.desk", "show_brightness_control": true%s}"""
+        fun waits(vars: Map<String, String>, own: String = ""): Boolean {
+            mushroomLight()
+            ctx.cardVars = vars
+            try {
+                val v = alone(all(MushroomLightCardView(ctx, card(json.format(own)))).filterIsInstance<HaHorizontalSliderView>().single())
+                calls.clear()
+                touch(v, Triple(300f, 20f, 0), Triple(330f, 20f, 20), Triple(330f, 20f, 40))
+                val waited = calls.isEmpty()
+                calls.clear()
+                touch(v, Triple(300f, 20f, 0), Triple(345f, 20f, 20), Triple(500f, 20f, 40))
+                assertEquals("past it", listOf("""light.turn_on {"brightness_pct":51}"""), calls)
+                return waited
+            } finally {
+                ctx.cardVars = emptyMap()
+            }
+        }
+        val own = """, "card_mod": {"style": "ha-card { --slider-threshold: %s; }"}"""
+        assertFalse("10 px without one", waits(emptyMap()))
+        assertTrue("the theme's", waits(mapOf("mush-slider-threshold" to "40")))
+        assertFalse("not a number: 10 px", waits(mapOf("mush-slider-threshold" to "far")))
+        assertFalse("the bare name from outside", waits(mapOf("slider-threshold" to "40")))
+        assertTrue("the bare name on the card", waits(emptyMap(), own.format("40px")))
+        assertFalse("the card's over the theme's", waits(mapOf("mush-slider-threshold" to "40"), own.format("10")))
+    }
+
+    /** A second hand's finger was down before: the tap's time is its own (Hammer's `deltaTime`), not the gesture's. */
+    @Test fun aTapIsTimedFromItsOwnFinger() {
         val v = alone(all(mushroomLight()).filterIsInstance<HaHorizontalSliderView>().single())
-        ctx.cardVars = mapOf("slider-threshold" to "40")
-        try {
+        calls.clear()
+        for ((action, at) in listOf(MotionEvent.ACTION_DOWN to 2_000L, MotionEvent.ACTION_UP to 2_080L)) {
+            MotionEvent.obtain(1_000, at, action, 500f, 20f, 0).let { v.dispatchTouchEvent(it); it.recycle() }
+        }
+        idle()
+        assertEquals(listOf("""light.turn_on {"brightness_pct":51}"""), calls)
+    }
+
+    /** `ha-control-scrubber` counts from the value it has as the pan starts, or as the tap ends. */
+    @Test fun theHueCountsFromTheColorTheLightHasNow() {
+        fun hue(at: Int) = store.putLocal(EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("hs"), "color_mode" to "hs",
+            "hs_color" to listOf(at, 100), "rgb_color" to listOf(255, 128, 0)))).also { idle() }
+        fun sent(from: Int, to: Int, vararg points: Float): List<String> {
+            hue(from)
+            val tile = TileCardView(ctx, card("""{"type": "tile", "entity": "light.desk", "features": [{"type": "light-color"}]}"""))
+            activity.setContentView(tile)
+            idle()
+            val v = tile.findViewWithTag<ViewGroup>("tile-feature:light-color").getChildAt(0)
+            v.layout(0, 0, 1000, 42)
             calls.clear()
-            touch(v, Triple(300f, 20f, 0), Triple(330f, 20f, 20), Triple(330f, 20f, 40))
-            assertEquals("short of it: neither a slide nor a tap", emptyList<String>(), calls)
-            touch(v, Triple(300f, 20f, 0), Triple(345f, 20f, 20), Triple(500f, 20f, 40))
-            assertEquals(listOf("""light.turn_on {"brightness_pct":51}"""), calls)
-        } finally {
-            ctx.cardVars = emptyMap()
+            points.forEachIndexed { i, x ->
+                val action = when (i) { 0 -> MotionEvent.ACTION_DOWN; points.size - 1 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
+                MotionEvent.obtain(1_000, 1_000L + i * 20, action, x, 20f, 0).let { v.dispatchTouchEvent(it); it.recycle() }
+                if (i == 0) hue(to)
+            }
+            idle()
+            return calls.toList()
+        }
+        for (points in listOf(floatArrayOf(600f, 600f), floatArrayOf(600f, 560f, 500f, 500f))) {
+            assertEquals("${points.toList()}", sent(200, 200, *points), sent(20, 200, *points))
         }
     }
 
@@ -380,5 +431,50 @@ class SliderScrollTest {
         val card = MushroomFanCardView(ctx, card("""{"type": "custom:mushroom-fan-card", "entity": "fan.attic", "show_percentage_control": true}"""))
         idle(1_000)
         assertEquals(0.67f, all(card).filterIsInstance<HaHorizontalSliderView>().single().value, 1e-6f)
+    }
+
+    /** One speed at a time, both ways, with TalkBack and with the arrow keys: Mushroom's (#3647) and the tile's (#3684). */
+    @Test fun aFanWithFewSpeedsMovesBySpeedsWithoutAFinger() {
+        val third = 100.0 / 3
+        fun fan(percentage: Int, step: Double) = store.putLocal(EntityState("fan.attic", if (percentage == 0) "off" else "on",
+            mapOf("supported_features" to 1, "percentage" to percentage, "percentage_step" to step))).also { idle(1_000) }
+        val builds = listOf<Pair<String, () -> View>>(
+            "Mushroom" to { MushroomFanCardView(ctx, card("""{"type": "custom:mushroom-fan-card", "entity": "fan.attic", "show_percentage_control": true}""")) },
+            "tile" to { TileCardView(ctx, card("""{"type": "tile", "entity": "fan.attic", "features": [{"type": "fan-speed", "style": "slider"}]}""")) },
+        )
+        fun moves(what: String, build: () -> View, from: Int, step: Double, forward: Boolean): Double {
+            val sent = listOf(true, false).map { talkBack ->
+                fan(from, step)
+                val v = alone(all(build()).filterIsInstance<HaHorizontalSliderView>().first { it.visibility == View.VISIBLE })
+                idle(1_000)
+                calls.clear()
+                if (talkBack) {
+                    v.performAccessibilityAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null)
+                } else {
+                    val key = if (forward) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                    for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) v.dispatchKeyEvent(KeyEvent(a, key))
+                }
+                idle()
+                assertTrue("$what from $from: $calls", calls.single().startsWith("fan.set_percentage "))
+                JSONObject(calls.single().substringAfter(' ')).getDouble("percentage")
+            }
+            assertEquals("$what from $from: TalkBack and keys agree", sent[0], sent[1], 0.0)
+            return sent[0]
+        }
+        for ((what, build) in builds) {
+            // Mushroom's slider is there for any fan; the tile draws one for three speeds up when asked (`style: slider`).
+            assertEquals(what, third, moves(what, build, 0, third, true), 1e-6)
+            assertEquals(what, third * 2, moves(what, build, 33, third, true), 1e-6)
+            assertEquals(what, 100.0, moves(what, build, 67, third, true), 1e-6)
+            assertEquals(what, third * 2, moves(what, build, 100, third, false), 1e-6)
+            assertEquals(what, third, moves(what, build, 67, third, false), 1e-6)
+            assertEquals(what, 0.0, moves(what, build, 33, third, false), 0.0)
+            assertEquals(what, 60.0, moves(what, build, 50, 10.0, true), 0.0)
+            // `round-value`: read as a whole number.
+            fan(33, third)
+            val v = all(build()).filterIsInstance<HaHorizontalSliderView>().first { it.visibility == View.VISIBLE }
+            val info = AccessibilityNodeInfo.obtain().also { v.onInitializeAccessibilityNodeInfo(it) }
+            assertEquals(what, "33%", info.stateDescription?.toString())
+        }
     }
 }

@@ -128,12 +128,12 @@ class TileNativeOptionsTest {
     fun theFanSliderSetsAPercentageOnTheFansStep() {
         val view = tile("""{"type": "tile", "entity": "fan.ceiling", "features": [{"type": "fan-speed"}]}""", fan(10.0, 20))
         val slider = view.all().first { it.isShown && it.javaClass.simpleName == "HaHorizontalSliderView" }
-        val args = Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 43f) }
+        val args = Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 4f) }
         assertTrue(slider.performAccessibilityAction(android.R.id.accessibilityActionSetProgress, args))
-        // Snapped to the 10 % step, and HA's set_percentage even at 0 (no turn_off).
+        // Its range counts the fan's 10 % speeds (#3684): the fourth. HA's set_percentage even at 0 (no turn_off).
         assertEquals("fan.set_percentage", calls.last().let { "${it.domain}.${it.service}" })
         assertEquals(40L, calls.last().data.getLong("percentage"))
-        val zero = Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 2f) }
+        val zero = Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 0f) }
         slider.performAccessibilityAction(android.R.id.accessibilityActionSetProgress, zero)
         assertEquals("fan.set_percentage", calls.last().let { "${it.domain}.${it.service}" })
         assertEquals(0L, calls.last().data.getLong("percentage"))
@@ -149,10 +149,11 @@ class TileNativeOptionsTest {
         view.layout(0, 0, 800, view.measuredHeight)
         ShadowLooper.idleMainLooper()
         val slider = view.all().first { it.isShown && it.javaClass.simpleName == "HaHorizontalSliderView" }
+        // In the fan's steps of 10 %.
         fun shown(): Float {
             val info = android.view.accessibility.AccessibilityNodeInfo.obtain()
             slider.onInitializeAccessibilityNodeInfo(info)
-            return info.rangeInfo.current
+            return info.rangeInfo.current * 10
         }
         val t = android.os.SystemClock.uptimeMillis()
         val y = slider.height / 2f
