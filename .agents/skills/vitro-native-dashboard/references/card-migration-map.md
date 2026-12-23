@@ -415,6 +415,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |
 | `defs.stateEntity.why` | a domain whose state HA may show differently |
 | `defs.bubbleText.why` | Bubble renders templates (Jinja or its JavaScript) itself |
+| `defs.bubbleName.why` | Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself |
 | `defs.bubbleIcon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.bubbleLayout.why` | Vitro draws a pop-up's header in Bubble's normal and large layouts |
 | `defs.bubbleRows.why` | a row size Vitro doesn't lay out |

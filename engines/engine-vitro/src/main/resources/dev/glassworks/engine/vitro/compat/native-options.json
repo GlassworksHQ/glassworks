@@ -1187,6 +1187,11 @@
       "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[))[\\s\\S]*$",
       "why": "Bubble renders templates (Jinja or its JavaScript) itself"
     },
+    "bubbleName": {
+      "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[|<[a-zA-Z/!]|&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)))[\\s\\S]*$",
+      "why": "Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself",
+      "note": "What counts as HTML is ButtonCardCompat.isHtml's; the card draws the characters these references stand for. A name or a state from Home Assistant stays plain text"
+    },
     "bubbleIcon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
     "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws a pop-up's header in Bubble's normal and large layouts"},
     "bubbleLayouts": {"values": ["normal", "large", "large-2-rows", "large-sub-buttons-grid"]},
@@ -1237,7 +1242,7 @@
           ],
           "why": "Bubble makes a select entity's sub-button a menu"
         },
-        "name": "@bubbleText",
+        "name": "@bubbleName",
         "icon": "@bubbleIcon",
         "force_icon": "@bool",
         "show_name": "@bool",
@@ -1336,7 +1341,7 @@
         "card_type": "any",
         "button_type": "any",
         "entity": "@bubbleEntity",
-        "name": "@bubbleText",
+        "name": "@bubbleName",
         "icon": "@bubbleIcon",
         "force_icon": "@bool",
         "show_name": "@bool",
@@ -1417,7 +1422,7 @@
         "card_type": "any",
         "button_type": "any",
         "entity": "@bubbleEntity",
-        "name": "@bubbleText",
+        "name": "@bubbleName",
         "icon": "@bubbleIcon",
         "force_icon": "@bool",
         "show_name": "@bool",
@@ -3004,7 +3009,7 @@
           "keys": {
             "card_type": "any",
             "entity": {"entity": ["media_player"]},
-            "name": "@bubbleText",
+            "name": "@bubbleName",
             "icon": "@bubbleIcon",
             "force_icon": "@bool",
             "show_name": "@bool",
@@ -3046,7 +3051,7 @@
               ]
             },
             "entity": "@bubbleEntity",
-            "name": "@bubbleText",
+            "name": "@bubbleName",
             "icon": "@bubbleIcon",
             "force_icon": "@bool",
             "show_name": "@bool",

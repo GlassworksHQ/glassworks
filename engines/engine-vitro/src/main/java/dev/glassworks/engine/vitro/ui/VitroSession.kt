@@ -41,7 +41,8 @@ class VitroSession(
     val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit,
     /**
      * [callService] that reports whether Home Assistant accepted the call (false too when it never reached HA).
-     * Without one (tests) it calls [callService] and reports nothing.
+     * Without one (tests) it calls [callService] and reports nothing. The answer comes on the socket's thread: a card
+     * asks through [VitroCardContext.callServiceThen], which passes it on to the main one.
      */
     val callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit =
         { domain, service, data, target, _ -> callService(domain, service, data, target) },

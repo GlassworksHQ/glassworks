@@ -1,0 +1,84 @@
+{
+ "title": "Bubble Card: a name and a state that wrap instead of scrolling (#3792)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "sensor.long",
+    "button_type": "state",
+    "scrolling_effect": false,
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "sensor.long",
+    "button_type": "state",
+    "scrolling_effect": false,
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     }
+    ],
+    "card_layout": "normal"
+   },
+   {
+    "type": "grid",
+    "columns": 2,
+    "square": false,
+    "cards": [
+     {
+      "type": "custom:bubble-card",
+      "card_type": "button",
+      "entity": "sensor.long",
+      "button_type": "state",
+      "scrolling_effect": false
+     },
+     {
+      "type": "custom:bubble-card",
+      "card_type": "button",
+      "entity": "sensor.long",
+      "button_type": "state",
+      "scrolling_effect": false,
+      "sub_button": {
+       "main": [],
+       "bottom": [
+        {
+         "entity": "switch.fan",
+         "show_name": true
+        }
+       ]
+      },
+      "rows": 2
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "sensor.long": {
+    "state": "Waiting for the washing machine to finish its last rinse",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Philips Hue white and color ambiance downlight in the upstairs hallway"
+    }
+   }
+  }
+ }
+}
