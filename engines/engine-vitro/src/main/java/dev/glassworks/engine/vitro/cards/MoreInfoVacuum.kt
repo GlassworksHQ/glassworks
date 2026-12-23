@@ -19,6 +19,8 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -240,7 +242,8 @@ internal class MoreInfoVacuumView(
             batteryText.visibility = GONE
         } else {
             batteryText.visibility = VISIBLE
-            batteryText.text = "${percent?.roundToInt()}%"
+            // `Number(state).toFixed()`, then the language's `blankBeforePercent`.
+            batteryText.text = "${percent?.roundToInt()}${HaFormat.blankBeforePercent(HaLocale.current)}%"
         }
         batteryIcon.setIcon(batteryIconName(level.state, charging?.state == "on"), ctx.theme.secondaryTextColor)
     }
