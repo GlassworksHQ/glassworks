@@ -133,6 +133,7 @@
   "settings.screen.saverHidden": "Bildschirmschoner erscheint nicht",
   "settings.screen.saverHiddenHint": "Der Bildschirm geht vorher aus. Starte den Bildschirmschoner früher oder schalte den Bildschirm später aus.",
   "settings.saverView.title": "Dashboard über dem Bildschirmschoner",
+  "settings.saverView.dashboard": "Dashboard",
   "settings.saverView.default": "Standard von Home Assistant",
   "settings.saverView.view": "Ansicht",
   "settings.saverView.viewHint": "Der letzte Teil der Adresse, zum Beispiel kitchen. Leer lassen für die erste Ansicht.",

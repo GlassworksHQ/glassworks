@@ -23,18 +23,21 @@ internal class SaverViewRows(
     private val dashboards: () -> List<Dashboard>,
     private val drawing: () -> Drawing?,
 ) {
-    fun items(): List<SettingsItem> {
-        if (drawing() == null) return emptyList()
+    /** One card of their own, under a name that says what the rows are about: "Position" alone wouldn't, between the screen's other rows. */
+    fun items(): List<SettingsItem> =
+        if (drawing() == null) emptyList() else listOf(SettingsItem.Group(settingsText("settings.saverView.title"), rows()).keyed("screensaver_view"))
+
+    private fun rows(): List<SettingsItem> {
         if (prefs.saverDashboard.isEmpty()) return listOf(dashboard())
         return listOfNotNull(
             dashboard(), problem(), view(),
-            choice("screensaver_view_at", settingsText("settings.saverView.at"), { prefs.saverViewAt.id }, SaverView.At.entries.map { it.id to at(it) }) { prefs.saverViewAt = SaverView.At.of(it) },
+            choice("at", settingsText("settings.saverView.at"), { prefs.saverViewAt.id }, SaverView.At.entries.map { it.id to at(it) }) { prefs.saverViewAt = SaverView.At.of(it) },
             if (prefs.saverViewAt == SaverView.At.FULL) null
-            else choice("screensaver_view_width", settingsText("settings.saverView.width"), { prefs.saverViewWidth.id }, SaverView.Width.entries.map { it.id to width(it) }) { prefs.saverViewWidth = SaverView.Width.of(it) },
+            else choice("width", settingsText("settings.saverView.width"), { prefs.saverViewWidth.id }, SaverView.Width.entries.map { it.id to width(it) }) { prefs.saverViewWidth = SaverView.Width.of(it) },
             SettingsItem.Switch(settingsText("settings.saverView.clear"), settingsText("settings.saverView.clearHint"), { prefs.saverViewClear }) { on, done ->
                 prefs.saverViewClear = on
                 done(null)
-            }.keyed("screensaver_view_clear"),
+            }.keyed("clear"),
         )
     }
 
@@ -47,13 +50,13 @@ internal class SaverViewRows(
             if ((fixed + listed).any { it.first == saved }) emptyList() else listOf(saved to saved)
     }
 
-    private fun dashboard() = SettingsItem.Choice(settingsText("settings.saverView.title"), value = { prefs.saverDashboard }, options = ::options) { id, done ->
+    private fun dashboard() = SettingsItem.Choice(settingsText("settings.saverView.dashboard"), value = { prefs.saverDashboard }, options = ::options) { id, done ->
         if (options().none { it.first == id }) return@Choice done(SettingsChange.PICK)
         if (id != prefs.saverDashboard) prefs.saverView = "" // the other dashboard's
         SaverView.problem = null
         prefs.saverDashboard = id
         done(null)
-    }.keyed("screensaver_dashboard")
+    }.keyed("dashboard")
 
     private fun view() = SettingsItem.Text(
         settingsText("settings.saverView.view"), settingsText("settings.saverView.viewHint"), SettingsItem.TextKind.PLAIN, value = { prefs.saverView },
@@ -62,7 +65,7 @@ internal class SaverViewRows(
         SaverView.problem = null
         prefs.saverView = path
         done(null)
-    }.keyed("screensaver_view")
+    }.keyed("view")
 
     private fun problem(): SettingsItem? {
         val why = when (SaverView.problem) {

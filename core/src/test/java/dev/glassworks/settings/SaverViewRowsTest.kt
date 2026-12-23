@@ -34,59 +34,62 @@ class SaverViewRowsTest {
     private var drawing: Drawing? = Drawing(null)
     private val rows = SaverViewRows(prefs, { listOf(Dashboard("wall-idle", "Idle"), Dashboard("wall-home", "Home")) }, { drawing })
     private val requests = SettingsRequests { listOf(SettingsSection("screen", "Screen", rows.items())) }
-    private fun post(key: String, value: String) = requests.post("screen", key, value).status
+    private fun group() = rows.items().single() as SettingsItem.Group
+    private fun post(key: String, value: String) = requests.post("screen", "screensaver_view/$key", value).status
     private fun keys(): Set<String> {
         val rows = JSONObject(requests.get().body.decodeToString()).getJSONArray("sections").getJSONObject(0).getJSONArray("items")
-        return (0 until rows.length()).map { rows.getJSONObject(it).getString("key") }.toSet()
+        return (0 until rows.length()).map { rows.getJSONObject(it).getString("key").removePrefix("screensaver_view/") }.toSet()
     }
 
     @After fun reset() { SaverView.problem = null; Language.reset() }
 
     @Test fun `off by default, and only with Vitro`() {
-        assertEquals(setOf("screensaver_dashboard"), keys())
+        assertEquals(setOf("dashboard"), keys())
+        Language.setProfile("en")
+        assertEquals("in a card that says what it's for", "Dashboard over the screensaver", group().title)
         drawing = null
         assertTrue(rows.items().isEmpty())
     }
 
     @Test fun `a dashboard brings the rest, and full screen has no width`() {
-        assertEquals(200, post("screensaver_dashboard", "wall-idle"))
-        assertEquals(setOf("screensaver_dashboard", "screensaver_view", "screensaver_view_at", "screensaver_view_width", "screensaver_view_clear"), keys())
-        assertEquals(200, post("screensaver_view_at", "full"))
-        assertFalse("screensaver_view_width" in keys())
+        assertEquals(200, post("dashboard", "wall-idle"))
+        assertEquals(setOf("dashboard", "view", "at", "width", "clear"), keys())
+        assertEquals(200, post("at", "full"))
+        assertFalse("width" in keys())
         assertEquals(SaverView.At.FULL, prefs.saverViewAt)
-        assertEquals(422, post("screensaver_view_at", "middle"))
-        assertEquals(422, post("screensaver_dashboard", "unknown"))
+        assertEquals(422, post("at", "middle"))
+        assertEquals(422, post("dashboard", "unknown"))
         assertEquals("wall-idle", prefs.saverDashboard)
     }
 
     @Test fun `a view is its path, its number or its whole address, and goes with its dashboard`() {
         prefs.saverDashboard = "wall-idle"
-        assertEquals(200, post("screensaver_view", "http://homeassistant.local:8123/wall-idle/evening?kiosk#x"))
+        assertEquals(200, post("view", "http://homeassistant.local:8123/wall-idle/evening?kiosk#x"))
         assertEquals("evening", prefs.saverView)
-        assertEquals(422, post("screensaver_view", "two words"))
+        assertEquals(422, post("view", "two words"))
         assertEquals("evening", prefs.saverView)
         assertEquals("2", SaverView.viewIn(" 2 "))
         assertEquals("", SaverView.viewIn(""))
         assertNull(SaverView.viewIn("a b"))
-        assertEquals(200, post("screensaver_dashboard", "wall-home"))
+        assertEquals(200, post("dashboard", "wall-home"))
         assertEquals("the other dashboard's", "", prefs.saverView)
     }
 
     @Test fun `it says why the view didn't show until something changes`() {
         Language.setProfile("en")
         prefs.saverDashboard = "wall-idle"
-        fun line() = rows.items().filterIsInstance<SettingsItem.Info>().singleOrNull()
+        fun line() = group().items.filterIsInstance<SettingsItem.Info>().singleOrNull()
         assertNull(line())
         SaverView.problem = ViewProblem.NEEDS_WEB
         assertTrue(line()!!.fixable())
         assertTrue(line()!!.detail().contains("Home Assistant's own page"))
-        post("screensaver_view", "evening")
+        post("view", "evening")
         assertNull(line())
     }
 
     @Test fun `a dashboard Home Assistant no longer lists stays picked`() {
         prefs.saverDashboard = "old-one"
-        val choice = rows.items().first() as SettingsItem.Choice
+        val choice = group().items.first() as SettingsItem.Choice
         assertEquals("old-one", choice.value())
         assertTrue(choice.options().any { it.first == "old-one" })
     }

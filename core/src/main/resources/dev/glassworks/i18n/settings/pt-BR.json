@@ -133,6 +133,7 @@
   "settings.screen.saverHidden": "O protetor de tela não vai aparecer",
   "settings.screen.saverHiddenHint": "A tela desliga antes de ele começar. Inicie o protetor de tela mais cedo ou desligue a tela mais tarde.",
   "settings.saverView.title": "Dashboard sobre o protetor de tela",
+  "settings.saverView.dashboard": "Dashboard",
   "settings.saverView.default": "O padrão do Home Assistant",
   "settings.saverView.view": "Visualização",
   "settings.saverView.viewHint": "A última parte do endereço, por exemplo kitchen. Deixe em branco para a primeira visualização.",

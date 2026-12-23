@@ -133,6 +133,7 @@
   "settings.screen.saverHidden": "Il salvaschermo non apparirà",
   "settings.screen.saverHiddenHint": "Lo schermo si spegne prima che parta. Avvia il salvaschermo prima, o spegni lo schermo più tardi.",
   "settings.saverView.title": "Plancia sopra il salvaschermo",
+  "settings.saverView.dashboard": "Plancia",
   "settings.saverView.default": "Quella predefinita di Home Assistant",
   "settings.saverView.view": "Vista",
   "settings.saverView.viewHint": "L’ultima parte del suo indirizzo, ad esempio kitchen. Lascia vuoto per la prima vista.",

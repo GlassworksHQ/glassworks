@@ -133,6 +133,7 @@
   "settings.screen.saverHidden": "El salvapantallas no se mostrará",
   "settings.screen.saverHiddenHint": "La pantalla se apaga antes de que empiece. Inicia el salvapantallas antes o apaga la pantalla más tarde.",
   "settings.saverView.title": "Panel de control sobre el salvapantallas",
+  "settings.saverView.dashboard": "Panel de control",
   "settings.saverView.default": "El predeterminado de Home Assistant",
   "settings.saverView.view": "Vista",
   "settings.saverView.viewHint": "La última parte de su dirección, por ejemplo kitchen. Déjalo en blanco para la primera vista.",

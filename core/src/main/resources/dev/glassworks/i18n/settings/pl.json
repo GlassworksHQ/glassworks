@@ -133,6 +133,7 @@
   "settings.screen.saverHidden": "Wygaszacz się nie pojawi",
   "settings.screen.saverHiddenHint": "Ekran wyłączy się wcześniej. Uruchom wygaszacz szybciej albo wyłączaj ekran później.",
   "settings.saverView.title": "Dashboard na wygaszaczu ekranu",
+  "settings.saverView.dashboard": "Dashboard",
   "settings.saverView.default": "Domyślny w Home Assistant",
   "settings.saverView.view": "Widok",
   "settings.saverView.viewHint": "Ostatnia część jego adresu, na przykład kitchen. Zostaw puste, aby użyć pierwszego widoku.",

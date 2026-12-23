@@ -133,6 +133,7 @@
   "settings.screen.saverHidden": "Skärmsläckaren visas inte",
   "settings.screen.saverHiddenHint": "Skärmen stängs av innan den startar. Starta skärmsläckaren tidigare eller stäng av skärmen senare.",
   "settings.saverView.title": "Instrumentpanel över skärmsläckaren",
+  "settings.saverView.dashboard": "Instrumentpanel",
   "settings.saverView.default": "Home Assistants standard",
   "settings.saverView.view": "Vy",
   "settings.saverView.viewHint": "Den sista delen av adressen, till exempel kitchen. Lämna tomt för den första vyn.",

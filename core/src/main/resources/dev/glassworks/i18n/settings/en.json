@@ -133,6 +133,7 @@
   "settings.screen.saverHidden": "Screensaver won't show",
   "settings.screen.saverHiddenHint": "The screen turns off before it starts. Start the screensaver sooner, or turn the screen off later.",
   "settings.saverView.title": "Dashboard over the screensaver",
+  "settings.saverView.dashboard": "Dashboard",
   "settings.saverView.default": "Home Assistant's default",
   "settings.saverView.view": "View",
   "settings.saverView.viewHint": "The last part of its address, such as kitchen. Leave blank for the first view.",

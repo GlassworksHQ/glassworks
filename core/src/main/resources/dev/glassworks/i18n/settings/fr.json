@@ -133,6 +133,7 @@
   "settings.screen.saverHidden": "L’écran de veille ne s’affichera pas",
   "settings.screen.saverHiddenHint": "L’écran s’éteint avant qu’il ne démarre. Lance l’écran de veille plus tôt, ou éteins l’écran plus tard.",
   "settings.saverView.title": "Tableau de bord sur l’écran de veille",
+  "settings.saverView.dashboard": "Tableau de bord",
   "settings.saverView.default": "Celui par défaut de Home Assistant",
   "settings.saverView.view": "Vue",
   "settings.saverView.viewHint": "La dernière partie de son adresse, par exemple kitchen. Laissez vide pour la première vue.",

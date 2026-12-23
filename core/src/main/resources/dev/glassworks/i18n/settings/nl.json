@@ -133,6 +133,7 @@
   "settings.screen.saverHidden": "Schermbeveiliging verschijnt niet",
   "settings.screen.saverHiddenHint": "Het scherm gaat eerder uit. Start de schermbeveiliging eerder, of zet het scherm later uit.",
   "settings.saverView.title": "Dashboard over de screensaver",
+  "settings.saverView.dashboard": "Dashboard",
   "settings.saverView.default": "Standaard van Home Assistant",
   "settings.saverView.view": "Weergave",
   "settings.saverView.viewHint": "Het laatste deel van het adres, bijvoorbeeld kitchen. Laat leeg voor de eerste weergave.",
