@@ -798,9 +798,19 @@ adb_write() { # file: replaces $ADB_KEYS with it, keeping owner, mode and label
   chown "${own_:-1000:2000}" "$1" && chmod "${mode_:-640}" "$1" && mv -f "$1" "$ADB_KEYS" || { rm -f "$1"; return 1; }
   restorecon "$ADB_KEYS" 2>/dev/null; return 0
 }
+adb_repair_dir() { # the ADB key folder: owner system:shell (else 1000:2000), mode 2750, label; fails if owner or mode can't be set
+  d_=${ADB_KEYS%/*}
+  mkdir -p "$d_" 2>/dev/null || return 1
+  chown system:shell "$d_" 2>/dev/null || chown 1000:2000 "$d_" 2>/dev/null || return 1
+  chmod 2750 "$d_" 2>/dev/null || return 1
+  restorecon "$d_" 2>/dev/null || chcon u:object_r:adb_keys_file:s0 "$d_" 2>/dev/null || true
+}
 adb_build() { # fingerprint-to-leave-out|"" extra-lines|"": $ADB_KEYS.gw.tmp
   n_=0; b_=0
+  # Panels set up before 1.1.5 never ran firstboot's folder setup: repair the folder here too. Best effort: a folder
+  # that can't be repaired mustn't keep a removed key in the list. adb_allow, which adds one, insists on it.
   mkdir -p "${ADB_KEYS%/*}" || return 1
+  adb_repair_dir || say "adb: couldn't repair the key folder"
   { if [ -f "$ADB_KEYS" ]; then
       while IFS= read -r bk_ || [ -n "$bk_" ]; do
         [ -n "$1" ] && [ "$(adb_fp "$bk_")" = "$1" ] && continue
@@ -818,6 +828,8 @@ adb_revoke() { # fingerprint add|drop: the record of installer keys removed on M
     chmod 600 "$ADB_REVOKED.tmp" && mv -f "$ADB_REVOKED.tmp" "$ADB_REVOKED" || { rm -f "$ADB_REVOKED.tmp"; return 1; }
 }
 adb_restore() { # once per start: boot image keys missing from $ADB_KEYS go back, unless removed on Manage
+  # First the key folder, whatever keys are missing: a frame bundle doesn't update the boot image's loader, which repairs it too.
+  adb_repair_dir || say "adb: couldn't repair the key folder"
   [ -s "$BOOT/glassworks_adb_keys" ] || return 0
   rs_=""
   while IFS= read -r bk_ || [ -n "$bk_" ]; do
@@ -960,6 +972,7 @@ adb_allow() { # id fingerprint [once] (IAdbManager tx 1 on Android 10+; IUsbMana
   timeout 10 service call "$ADB_SVC" "$ADB_ALLOW_TX" i32 1 s16 "$ak_" >/dev/null 2>&1 || say "adb: Android's allowDebugging call failed"
   sleep ${GWA_ADB_SETTLE:-2}
   if ! adb_has "$2"; then
+    adb_repair_dir || { adb_answer "$1" error "couldn't repair the adb key folder"; return 0; }
     adb_build "" "$ak_" && adb_write "$ADB_KEYS.gw.tmp" ||
       { adb_answer "$1" error "couldn't write the adb key list"; return 0; }
   fi
