@@ -6,39 +6,44 @@ package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.energy.CompareMode
-import dev.glassworks.engine.vitro.energy.EnergyConsumptionData
-import dev.glassworks.engine.vitro.energy.EnergyDistribution
-import dev.glassworks.engine.vitro.energy.EnergyInfo
-import dev.glassworks.engine.vitro.energy.EnergyPeriod
-import dev.glassworks.engine.vitro.energy.EnergyRange
-import dev.glassworks.engine.vitro.energy.EnergyRanges
-import dev.glassworks.engine.vitro.energy.EnergyPrefs
-import dev.glassworks.engine.vitro.energy.EnergyStatIds
-import dev.glassworks.engine.vitro.energy.EnergySumData
-import dev.glassworks.engine.vitro.energy.EnergySums
-import dev.glassworks.engine.vitro.energy.EnergyZones
 import dev.glassworks.engine.vitro.energy.EnergyCap
 import dev.glassworks.engine.vitro.energy.EnergyColor
+import dev.glassworks.engine.vitro.energy.EnergyConsumptionData
 import dev.glassworks.engine.vitro.energy.EnergyData
 import dev.glassworks.engine.vitro.energy.EnergyDeviceGraphs
+import dev.glassworks.engine.vitro.energy.EnergyDistribution
 import dev.glassworks.engine.vitro.energy.EnergyGraph
 import dev.glassworks.engine.vitro.energy.EnergyGraphInput
+import dev.glassworks.engine.vitro.energy.EnergyInfo
 import dev.glassworks.engine.vitro.energy.EnergyMeter
 import dev.glassworks.engine.vitro.energy.EnergyMeterGraph
 import dev.glassworks.engine.vitro.energy.EnergyNames
+import dev.glassworks.engine.vitro.energy.EnergyPeriod
 import dev.glassworks.engine.vitro.energy.EnergyPowerGraph
+import dev.glassworks.engine.vitro.energy.EnergyPrefs
+import dev.glassworks.engine.vitro.energy.EnergyRange
+import dev.glassworks.engine.vitro.energy.EnergyRanges
+import dev.glassworks.engine.vitro.energy.EnergySankey
 import dev.glassworks.engine.vitro.energy.EnergySeries
+import dev.glassworks.engine.vitro.energy.EnergyStatIds
+import dev.glassworks.engine.vitro.energy.EnergySumData
+import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.energy.EnergyUsageGraph
+import dev.glassworks.engine.vitro.energy.EnergyZones
+import dev.glassworks.engine.vitro.energy.Sankey
+import dev.glassworks.engine.vitro.energy.SankeyInput
+import dev.glassworks.engine.vitro.energy.SankeyLayout
+import dev.glassworks.engine.vitro.energy.SankeyPlace
 import dev.glassworks.engine.vitro.energy.StatisticValue
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 /**
  * Vitro's energy model (`dev.glassworks.engine.vitro.energy`) against HA's own: each fixture under `energy/` holds
@@ -49,7 +54,8 @@ import java.time.ZoneId
  *    the statistics' growth and the energy distribution card's home ring;
  *  - `format-*`: `formatConsumptionShort`;
  *  - `period-*`: the energy collection's day period, `getSuggestedPeriod` and `shiftToServerTimeZone`;
- *  - `graph-*`: what each of HA's energy charts draws ([dev.glassworks.engine.vitro.energy.EnergyGraph]).
+ *  - `graph-*`: what each of HA's energy charts draws ([dev.glassworks.engine.vitro.energy.EnergyGraph]);
+ *  - `sankey-*`: the energy and power flow cards' nodes and links, and where HA's layout puts them.
  */
 class EnergyOracleTest {
     private val dir = File("src/test/resources/dev/glassworks/engine/vitro/energy")
@@ -278,6 +284,57 @@ class EnergyOracleTest {
         )
     }
 
+    /** HA's flow cards' nodes and links, and where its layout puts them, as the oracle writes them down. */
+    private fun sankey(fx: JSONObject): Any {
+        val states = fx.getJSONObject("states")
+        val rooms = fx.getJSONObject("registries")
+        val theme = fx.getJSONObject("theme")
+        fun has(id: String, key: String) = (states.optJSONObject(id)?.opt(key) as? String)
+        val names = object : EnergyNames {
+            override fun label(id: String) = has(id, "name") ?: (fx.getJSONObject("metadata").optJSONObject(id)?.opt("name") as? String)?.ifEmpty { null } ?: id
+            override fun device(id: String) = has(id, "device")
+        }
+        val place = place@{ id: String ->
+            val entity = rooms.getJSONObject("entities").optJSONObject(id)?.takeIf { states.has(id) } ?: return@place null
+            val area = (entity.opt("area_id") as? String) ?: (entity.opt("device_id") as? String)?.let { rooms.getJSONObject("devices").getJSONObject(it).opt("area_id") as? String } ?: return@place null
+            val room = rooms.getJSONObject("areas").getJSONObject(area)
+            val floor = (room.opt("floor_id") as? String)?.let { rooms.getJSONObject("floors").getJSONObject(it) }
+            SankeyPlace(area, room.getString("name"), floor?.getString("floor_id"), floor?.getString("name"), floor?.opt("level") as? Int)
+        }
+        val say = { key: String, args: Map<String, Any?> -> key + if (args.isEmpty()) "" else args.entries.joinToString(",", "{", "}") { (k, v) -> JSONObject.quote(k) + ":" + JSONObject.quote(v.toString()) } }
+        val prefs = EnergyPrefs.parse(fx.getJSONObject("prefs"))
+        val stats = stats(fx.getJSONObject("stats"))!!
+        val data = EnergyData(0L, 86_400_000L, prefs, EnergyInfo(JSONObject()), stats, emptyMap())
+        fun boxes(sankey: Sankey, vertical: Boolean): Any {
+            val box = fx.getJSONArray("boxes").getJSONArray(if (vertical) 1 else 0)
+            val layout = SankeyLayout(sankey, vertical, box.getDouble(0), box.getDouble(1))
+            fun at(across: Double, along: Double) = if (vertical) listOf(across, along) else listOf(along, across)
+            return mapOf(
+                "boxes" to layout.boxes.sortedBy { it.node.id }.map { listOf(it.node.id) + at(it.at, it.along) + at(it.size, SankeyLayout.DEEP) },
+                "bands" to layout.bands.sortedBy { "${it.from.id} > ${it.to.id}" }.map { b ->
+                    listOf("${b.from.id} > ${b.to.id}", b.size) + at(b.points[0].at, b.points[0].along) + b.points.drop(1).flatMap { at(it.at, it.along) + if (it.bend) 1 else 0 }
+                },
+            )
+        }
+        fun drawn(sankey: Sankey) = if (!sankey.flows) null else mapOf(
+            "nodes" to sankey.nodes.map { n ->
+                val color = "#%06x".format(n.color.of(fx.getBoolean("dark")) { (theme.opt(it) as? String)?.let { hex -> hex.removePrefix("#").toInt(16) } })
+                mapOf("id" to n.id, "label" to n.label, "value" to n.value, "color" to color, "index" to n.index, "opens" to n.opens, "group" to n.group)
+            },
+            "links" to sankey.links.map { listOf(it.source, it.target, it.value) }, "wide" to boxes(sankey, false), "tall" to boxes(sankey, true),
+        )
+        return fx.getJSONArray("configs").let { a -> List(a.length()) { a.getJSONObject(it) } }.map { config ->
+            val input = SankeyInput(
+                prefs, say, names, place, states::has, { states.optJSONObject(it)?.getJSONObject("attributes")?.getString("friendly_name") }, "Home",
+                config.optBoolean("combine_sources", true), config.optBoolean("group_by_floor", true), config.optBoolean("group_by_area", true), config.optDouble("max_devices", EnergySankey.MOST_DEVICES.toDouble()),
+            )
+            mapOf(
+                "energy" to drawn(EnergySankey(input).energy(data)),
+                "power" to drawn(EnergySankey(input).power { id -> states.optJSONObject(id)?.let { EnergyPowerGraph.watts(it.getString("state"), it.getJSONObject("attributes").getString("unit_of_measurement")) } }),
+            )
+        }
+    }
+
     /** Where [expected] and [actual] first differ, by its path. */
     private fun difference(expected: Any?, actual: Any?, at: String = ""): String? = when {
         expected is Map<*, *> && actual is Map<*, *> ->
@@ -303,7 +360,8 @@ class EnergyOracleTest {
                 "period" -> period(fx)
                 "ranges" -> ranges(fx)
                 "graph" -> graph(fx)
-                else -> error("${f.name}: a fixture's name starts with sums-, format-, period-, ranges- or graph-")
+                "sankey" -> sankey(fx)
+                else -> error("${f.name}: a fixture's name starts with sums-, format-, period-, ranges-, graph- or sankey-")
             }
             difference(canon(fx.get("expected")), canon(actual))?.let { throw AssertionError("${f.name}$it") }
             assertEquals(f.name, canon(fx.get("expected")), canon(actual))

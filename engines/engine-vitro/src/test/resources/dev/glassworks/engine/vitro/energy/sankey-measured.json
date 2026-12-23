@@ -1,0 +1,1016 @@
+{
+ "about": "Batteries measured by direction beside one with totals, and a meter of the home's own use.",
+ "local_time_zone": "UTC",
+ "locale": {"language":"en","number_format":"language","time_format":"language","date_format":"language","first_weekday":"language","time_zone":"local"},
+ "dark": false,
+ "theme": {"--energy-solar-color":"#ff9800","--energy-grid-consumption-color":"#488fc2","--energy-grid-consumption-color-1":"#123456","--energy-grid-return-color":"#8353d1","--energy-battery-in-color":"#f06292","--energy-battery-out-color":"#4db6ac","--primary-color":"#009ac7","--state-unavailable-color":"#6f6f6f","--color-1":"#4269d0","--color-2":"#f4bd4a","--color-3":"#ff725c","--color-4":"#6cc5b0","--color-5":"#a463f2","--color-6":"#ff8ab7","--color-7":"#9c6b4e","--color-8":"#97bbf5","--color-9":"#20e728","--color-10":"#24e44d","--color-11":"#28e172","--color-12":"#2cde97","--color-13":"#30dbbc","--color-14":"#34d8e1","--color-15":"#38d506","--color-16":"#3cd22b","--color-17":"#40cf50","--color-18":"#44cc75","--color-19":"#48c99a","--color-20":"#4cc6bf","--color-21":"#50c3e4","--color-22":"#54c009","--color-23":"#58bd2e","--color-24":"#5cba53","--color-25":"#60b778","--color-26":"#64b49d","--color-27":"#68b1c2","--color-28":"#6caee7","--color-29":"#70ab0c","--color-30":"#74a831","--color-31":"#78a556","--color-32":"#7ca27b","--color-33":"#809fa0","--color-34":"#849cc5","--color-35":"#8899ea","--color-36":"#8c960f","--color-37":"#909334","--color-38":"#949059","--color-39":"#988d7e","--color-40":"#9c8aa3","--color-41":"#a087c8","--color-42":"#a484ed","--color-43":"#a88112","--color-44":"#ac7e37","--color-45":"#b07b5c","--color-46":"#b47881","--color-47":"#b875a6","--color-48":"#bc72cb","--color-49":"#c06ff0","--color-50":"#c46c15","--color-51":"#c8693a","--color-52":"#cc665f","--color-53":"#d06384","--color-54":"#d460a9"},
+ "prefs": {
+  "energy_sources": [
+   {"type":"battery","stat_energy_from":"sensor.bat_1_out","stat_energy_to":"sensor.bat_1_in","stat_rate":"sensor.bat_1_power","name":"Wall"},
+   {
+    "type": "battery",
+    "stat_energy_from": "",
+    "stat_energy_to": "",
+    "power_config": {"stat_rate_from_grid":"sensor.bat_0_from_grid_power","stat_rate_from_solar":"sensor.bat_0_from_solar_power","stat_rate_to_home":"sensor.bat_0_to_home_power","stat_rate_to_grid":"sensor.bat_0_to_grid_power"},
+    "stat_energy_from_solar": "sensor.bat_0_from_solar",
+    "stat_energy_to_home": "sensor.bat_0_to_home",
+    "stat_rate": "sensor.bat_0_power",
+    "name": "Wall"
+   },
+   {"type":"solar","stat_energy_from":"sensor.roof_0","config_entry_solar_forecast":null,"stat_rate":"sensor.roof_0_power"},
+   {"type":"grid","stat_energy_from":"sensor.grid_1","stat_energy_to":"sensor.export_1","stat_cost":null,"stat_rate":"sensor.grid_1_power","name":""},
+   {"type":"home","stat_energy_to":"sensor.home","name":"","stat_rate":"sensor.home_power"},
+   {"type":"grid","stat_energy_from":"sensor.grid_0","stat_energy_to":"sensor.export_0","stat_cost":null,"stat_rate":"sensor.grid_0_power"},
+   {"type":"solar","stat_energy_from":"sensor.roof_1","config_entry_solar_forecast":null,"stat_rate":"sensor.roof_1_power","name":"South"},
+   {"type":"battery","stat_energy_from":"sensor.bat_2_out","stat_energy_to":"sensor.bat_2_in","stat_rate":"sensor.bat_2_power"}
+  ],
+  "device_consumption": [
+   {"stat_consumption":"sensor.dev_1","stat_rate":"sensor.dev_1_power","included_in_stat":"sensor.dev_0"},
+   {"stat_consumption":"sensor.dev_7","stat_rate":"sensor.dev_7_power"},
+   {"stat_consumption":"sensor.dev_4","stat_rate":"sensor.dev_4_power","included_in_stat":"sensor.dev_2"},
+   {"stat_consumption":"sensor.dev_5","stat_rate":"sensor.dev_5_power","included_in_stat":"sensor.gone"},
+   {"stat_consumption":"sensor.dev_6","stat_rate":"sensor.dev_6_power","included_in_stat":"ext:dev_3","name":"Oven"},
+   {"stat_consumption":"sensor.dev_2","stat_rate":"sensor.dev_2_power","name":"Oven"},
+   {"stat_consumption":"ext:dev_3","stat_rate":"sensor.dev_3_power","included_in_stat":"sensor.dev_1"},
+   {"stat_consumption":"sensor.dev_0","stat_rate":"sensor.dev_0_power"}
+  ],
+  "device_consumption_water": [],
+  "device_consumption_gas": []
+ },
+ "metadata": {
+  "ext:dev_3": {"statistic_id":"ext:dev_3","name":"Imported"}
+ },
+ "states": {
+  "sensor.bat_1_out": {
+   "entity_id": "sensor.bat_1_out",
+   "state": "1",
+   "name": "Bat 1 out",
+   "device": "Bat",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Bat 1 Out"}
+  },
+  "sensor.bat_0_from_grid_power": {
+   "entity_id": "sensor.bat_0_from_grid_power",
+   "state": "0",
+   "name": "Bat 0 from grid power",
+   "device": "Bat",
+   "attributes": {"unit_of_measurement":"W","friendly_name":"Bat 0 From Grid Power"}
+  },
+  "sensor.bat_0_from_solar_power": {
+   "entity_id": "sensor.bat_0_from_solar_power",
+   "state": "-0.522",
+   "name": "Bat 0 from solar power",
+   "device": "Bat",
+   "attributes": {"unit_of_measurement":"kW","friendly_name":"Bat 0 From Solar Power"}
+  },
+  "sensor.bat_0_to_home_power": {
+   "entity_id": "sensor.bat_0_to_home_power",
+   "state": "1972.8",
+   "name": "Bat 0 to home power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W","friendly_name":"Bat 0 To Home Power"}
+  },
+  "sensor.bat_0_to_grid_power": {
+   "entity_id": "sensor.bat_0_to_grid_power",
+   "state": "1.6",
+   "name": "Bat 0 to grid power",
+   "device": "",
+   "attributes": {"unit_of_measurement":"W","friendly_name":"Bat 0 To Grid Power"}
+  },
+  "sensor.bat_0_from_solar": {
+   "entity_id": "sensor.bat_0_from_solar",
+   "state": "1",
+   "name": "Bat 0 from solar",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":""}
+  },
+  "sensor.bat_0_to_home": {
+   "entity_id": "sensor.bat_0_to_home",
+   "state": "1",
+   "name": "Bat 0 to home",
+   "device": "",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":""}
+  },
+  "sensor.bat_0_power": {
+   "entity_id": "sensor.bat_0_power",
+   "state": "41.3",
+   "name": "Bat 0 power",
+   "device": "Bat",
+   "attributes": {"unit_of_measurement":"W","friendly_name":"Bat 0 Power"}
+  },
+  "sensor.roof_0_power": {
+   "entity_id": "sensor.roof_0_power",
+   "state": "823.5",
+   "name": "Roof 0 power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W","friendly_name":""}
+  },
+  "sensor.grid_1": {
+   "entity_id": "sensor.grid_1",
+   "state": "1",
+   "name": "Grid 1",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Grid 1"}
+  },
+  "sensor.export_1": {
+   "entity_id": "sensor.export_1",
+   "state": "1",
+   "name": "Export 1",
+   "device": "",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Export 1"}
+  },
+  "sensor.grid_1_power": {
+   "entity_id": "sensor.grid_1_power",
+   "state": "888.1",
+   "name": "Grid 1 power",
+   "device": "",
+   "attributes": {"unit_of_measurement":"W","friendly_name":""}
+  },
+  "sensor.home": {
+   "entity_id": "sensor.home",
+   "state": "1",
+   "name": "Home",
+   "device": "Home",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Home"}
+  },
+  "sensor.home_power": {
+   "entity_id": "sensor.home_power",
+   "state": "2290.4",
+   "name": "Home power",
+   "device": "",
+   "attributes": {"unit_of_measurement":"W","friendly_name":"Home Power"}
+  },
+  "sensor.grid_0": {
+   "entity_id": "sensor.grid_0",
+   "state": "1",
+   "name": "Grid 0",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":""}
+  },
+  "sensor.export_0": {
+   "entity_id": "sensor.export_0",
+   "state": "1",
+   "name": "Export 0",
+   "device": "Export",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Export 0"}
+  },
+  "sensor.grid_0_power": {
+   "entity_id": "sensor.grid_0_power",
+   "state": "0.4",
+   "name": "Grid 0 power",
+   "device": "Grid",
+   "attributes": {"unit_of_measurement":"W","friendly_name":"Grid 0 Power"}
+  },
+  "sensor.roof_1": {
+   "entity_id": "sensor.roof_1",
+   "state": "1",
+   "name": "Roof 1",
+   "device": "",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Roof 1"}
+  },
+  "sensor.roof_1_power": {
+   "entity_id": "sensor.roof_1_power",
+   "state": "0.002",
+   "name": "Roof 1 power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kW","friendly_name":""}
+  },
+  "sensor.bat_2_out": {
+   "entity_id": "sensor.bat_2_out",
+   "state": "1",
+   "name": "Bat 2 out",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":""}
+  },
+  "sensor.bat_2_in": {
+   "entity_id": "sensor.bat_2_in",
+   "state": "1",
+   "name": "Bat 2 in",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Bat 2 In"}
+  },
+  "sensor.bat_2_power": {
+   "entity_id": "sensor.bat_2_power",
+   "state": "668.7",
+   "name": "Bat 2 power",
+   "device": "",
+   "attributes": {"unit_of_measurement":"W","friendly_name":"Bat 2 Power"}
+  },
+  "sensor.dev_1": {
+   "entity_id": "sensor.dev_1",
+   "state": "1",
+   "name": "Dev 1",
+   "device": "Dev",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Dev 1"}
+  },
+  "sensor.dev_1_power": {
+   "entity_id": "sensor.dev_1_power",
+   "state": "0.002",
+   "name": "Dev 1 power",
+   "device": "Dev",
+   "attributes": {"unit_of_measurement":"kW","friendly_name":""}
+  },
+  "sensor.dev_0": {
+   "entity_id": "sensor.dev_0",
+   "state": "1",
+   "name": "Dev 0",
+   "device": "",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":""}
+  },
+  "sensor.dev_7": {
+   "entity_id": "sensor.dev_7",
+   "state": "1",
+   "name": "Dev 7",
+   "device": "",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Dev 7"}
+  },
+  "sensor.dev_4": {
+   "entity_id": "sensor.dev_4",
+   "state": "1",
+   "name": "Dev 4",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Dev 4"}
+  },
+  "sensor.dev_4_power": {
+   "entity_id": "sensor.dev_4_power",
+   "state": "0.0",
+   "name": "Dev 4 power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kW","friendly_name":""}
+  },
+  "sensor.dev_5": {
+   "entity_id": "sensor.dev_5",
+   "state": "1",
+   "name": "Dev 5",
+   "device": "Dev",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Dev 5"}
+  },
+  "sensor.dev_5_power": {
+   "entity_id": "sensor.dev_5_power",
+   "state": "unavailable",
+   "name": "Dev 5 power",
+   "device": "Dev",
+   "attributes": {"unit_of_measurement":"W","friendly_name":""}
+  },
+  "sensor.gone": {
+   "entity_id": "sensor.gone",
+   "state": "1",
+   "name": "Gone",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":""}
+  },
+  "sensor.dev_6": {
+   "entity_id": "sensor.dev_6",
+   "state": "1",
+   "name": "Dev 6",
+   "device": "",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Dev 6"}
+  },
+  "sensor.dev_6_power": {
+   "entity_id": "sensor.dev_6_power",
+   "state": "1.567",
+   "name": "Dev 6 power",
+   "device": "Dev",
+   "attributes": {"unit_of_measurement":"kW","friendly_name":""}
+  },
+  "sensor.dev_2_power": {
+   "entity_id": "sensor.dev_2_power",
+   "state": "169.1",
+   "name": "Dev 2 power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W","friendly_name":"Dev 2 Power"}
+  },
+  "sensor.dev_3_power": {
+   "entity_id": "sensor.dev_3_power",
+   "state": "0",
+   "name": "Dev 3 power",
+   "device": "",
+   "attributes": {"unit_of_measurement":"W","friendly_name":"Dev 3 Power"}
+  },
+  "sensor.dev_0_power": {
+   "entity_id": "sensor.dev_0_power",
+   "state": "0.665",
+   "name": "Dev 0 power",
+   "device": "",
+   "attributes": {"unit_of_measurement":"kW","friendly_name":"Dev 0 Power"}
+  }
+ },
+ "registries": {
+  "entities": {
+   "sensor.bat_1_out": {"entity_id":"sensor.bat_1_out","area_id":"garden","device_id":null},
+   "sensor.bat_0_from_grid_power": {"entity_id":"sensor.bat_0_from_grid_power","area_id":"garden","device_id":null},
+   "sensor.bat_0_from_solar_power": {"entity_id":"sensor.bat_0_from_solar_power","area_id":null,"device_id":null},
+   "sensor.bat_0_to_home_power": {"entity_id":"sensor.bat_0_to_home_power","area_id":null,"device_id":"dev3"},
+   "sensor.bat_0_to_grid_power": {"entity_id":"sensor.bat_0_to_grid_power","area_id":"kitchen","device_id":null},
+   "sensor.bat_0_to_home": {"entity_id":"sensor.bat_0_to_home","area_id":"garage","device_id":null},
+   "sensor.bat_0_power": {"entity_id":"sensor.bat_0_power","area_id":null,"device_id":null},
+   "sensor.roof_0_power": {"entity_id":"sensor.roof_0_power","area_id":"garage","device_id":null},
+   "sensor.grid_1": {"entity_id":"sensor.grid_1","area_id":null,"device_id":"dev5"},
+   "sensor.export_1": {"entity_id":"sensor.export_1","area_id":null,"device_id":null},
+   "sensor.grid_1_power": {"entity_id":"sensor.grid_1_power","area_id":"garage","device_id":null},
+   "sensor.home": {"entity_id":"sensor.home","area_id":null,"device_id":"dev4"},
+   "sensor.grid_0": {"entity_id":"sensor.grid_0","area_id":"shed","device_id":null},
+   "sensor.export_0": {"entity_id":"sensor.export_0","area_id":"attic","device_id":null},
+   "sensor.grid_0_power": {"entity_id":"sensor.grid_0_power","area_id":"kitchen","device_id":null},
+   "sensor.roof_1": {"entity_id":"sensor.roof_1","area_id":null,"device_id":"dev4"},
+   "sensor.roof_1_power": {"entity_id":"sensor.roof_1_power","area_id":"bedroom","device_id":null},
+   "sensor.bat_2_out": {"entity_id":"sensor.bat_2_out","area_id":"attic","device_id":null},
+   "sensor.bat_2_in": {"entity_id":"sensor.bat_2_in","area_id":null,"device_id":"dev1"},
+   "sensor.dev_1": {"entity_id":"sensor.dev_1","area_id":"kitchen","device_id":null},
+   "sensor.dev_1_power": {"entity_id":"sensor.dev_1_power","area_id":null,"device_id":"dev5"},
+   "sensor.dev_7": {"entity_id":"sensor.dev_7","area_id":null,"device_id":"dev0"},
+   "sensor.dev_4_power": {"entity_id":"sensor.dev_4_power","area_id":null,"device_id":"dev3"},
+   "sensor.dev_5": {"entity_id":"sensor.dev_5","area_id":"kitchen","device_id":null},
+   "sensor.dev_5_power": {"entity_id":"sensor.dev_5_power","area_id":"kitchen","device_id":null},
+   "sensor.gone": {"entity_id":"sensor.gone","area_id":"attic","device_id":null},
+   "sensor.dev_6": {"entity_id":"sensor.dev_6","area_id":null,"device_id":"dev1"},
+   "sensor.dev_6_power": {"entity_id":"sensor.dev_6_power","area_id":null,"device_id":"dev0"},
+   "sensor.dev_2_power": {"entity_id":"sensor.dev_2_power","area_id":null,"device_id":null},
+   "sensor.dev_3_power": {"entity_id":"sensor.dev_3_power","area_id":"garden","device_id":null},
+   "sensor.dev_0_power": {"entity_id":"sensor.dev_0_power","area_id":"garden","device_id":null}
+  },
+  "devices": {
+   "dev3": {"id":"dev3","area_id":"bedroom","parent_device_id":null},
+   "dev5": {"id":"dev5","area_id":"garage","parent_device_id":null},
+   "dev4": {"id":"dev4","area_id":null,"parent_device_id":null},
+   "dev1": {"id":"dev1","area_id":null,"parent_device_id":null},
+   "dev0": {"id":"dev0","area_id":"garden","parent_device_id":null}
+  },
+  "areas": {
+   "kitchen": {"area_id":"kitchen","name":"Kitchen","floor_id":"ground"},
+   "garage": {"area_id":"garage","name":"Garage","floor_id":"ground"},
+   "bedroom": {"area_id":"bedroom","name":"Bedroom","floor_id":"first"},
+   "attic": {"area_id":"attic","name":"Attic","floor_id":"top"},
+   "garden": {"area_id":"garden","name":"Garden","floor_id":null},
+   "shed": {"area_id":"shed","name":"Shed","floor_id":null}
+  },
+  "floors": {
+   "ground": {"floor_id":"ground","name":"Ground floor","level":0},
+   "first": {"floor_id":"first","name":"First floor","level":1},
+   "top": {"floor_id":"top","name":"Top floor","level":null}
+  }
+ },
+ "boxes": [
+  [900,120],
+  [428,400]
+ ],
+ "configs": [
+  {},
+  {"combine_sources":false}
+ ],
+ "stats": {
+  "sensor.bat_1_out": [
+   {"start":1794400000000,"end":1794403600000,"change":1.139},
+   {"start":1794403600000,"end":1794407200000,"change":0.6},
+   {"start":1794407200000,"end":1794410800000,"change":1.372},
+   {"start":1794410800000,"end":1794414400000,"change":0.55},
+   {"start":1794414400000,"end":1794418000000,"change":2.289},
+   {"start":1794418000000,"end":1794421600000,"change":1.987}
+  ],
+  "sensor.bat_1_in": [
+   {"start":1794400000000,"end":1794403600000,"change":1.711},
+   {"start":1794403600000,"end":1794407200000,"change":1.122},
+   {"start":1794407200000,"end":1794410800000,"change":null},
+   {"start":1794410800000,"end":1794414400000,"change":1.601},
+   {"start":1794414400000,"end":1794418000000,"change":1.835},
+   {"start":1794418000000,"end":1794421600000,"change":null}
+  ],
+  "sensor.bat_0_from_solar": [
+   {"start":1794400000000,"end":1794403600000,"change":1.696},
+   {"start":1794403600000,"end":1794407200000,"change":0.439},
+   {"start":1794407200000,"end":1794410800000,"change":1.213},
+   {"start":1794414400000,"end":1794418000000,"change":2.211}
+  ],
+  "sensor.bat_0_to_home": [
+   {"start":1794400000000,"end":1794403600000,"change":1.252},
+   {"start":1794403600000,"end":1794407200000,"change":1.964},
+   {"start":1794410800000,"end":1794414400000,"change":1.747},
+   {"start":1794414400000,"end":1794418000000,"change":1.1}
+  ],
+  "sensor.roof_0": [
+   {"start":1794400000000,"end":1794403600000,"change":2.107},
+   {"start":1794403600000,"end":1794407200000,"change":1.031},
+   {"start":1794407200000,"end":1794410800000,"change":1.017},
+   {"start":1794410800000,"end":1794414400000,"change":0.999},
+   {"start":1794414400000,"end":1794418000000,"change":0.513},
+   {"start":1794418000000,"end":1794421600000,"change":1.307}
+  ],
+  "sensor.grid_1": [
+   {"start":1794400000000,"end":1794403600000,"change":2.317},
+   {"start":1794403600000,"end":1794407200000,"change":1.365},
+   {"start":1794410800000,"end":1794414400000,"change":1.246},
+   {"start":1794414400000,"end":1794418000000,"change":0.016},
+   {"start":1794418000000,"end":1794421600000,"change":1.216}
+  ],
+  "sensor.export_1": [
+   {"start":1794400000000,"end":1794403600000,"change":1.885},
+   {"start":1794403600000,"end":1794407200000,"change":0.156},
+   {"start":1794407200000,"end":1794410800000,"change":0.141},
+   {"start":1794414400000,"end":1794418000000,"change":1.713},
+   {"start":1794418000000,"end":1794421600000,"change":2.401}
+  ],
+  "sensor.home": [
+   {"start":1794400000000,"end":1794403600000,"change":2.065},
+   {"start":1794403600000,"end":1794407200000,"change":0.954},
+   {"start":1794407200000,"end":1794410800000,"change":1.212},
+   {"start":1794410800000,"end":1794414400000,"change":1.34},
+   {"start":1794414400000,"end":1794418000000,"change":0.963},
+   {"start":1794418000000,"end":1794421600000,"change":1.352}
+  ],
+  "sensor.grid_0": [
+   {"start":1794400000000,"end":1794403600000,"change":0.355},
+   {"start":1794403600000,"end":1794407200000,"change":1.606},
+   {"start":1794410800000,"end":1794414400000,"change":2.087},
+   {"start":1794414400000,"end":1794418000000,"change":0.409},
+   {"start":1794418000000,"end":1794421600000,"change":0.777}
+  ],
+  "sensor.export_0": [
+   {"start":1794400000000,"end":1794403600000,"change":0.979},
+   {"start":1794403600000,"end":1794407200000,"change":1.788},
+   {"start":1794407200000,"end":1794410800000,"change":1.315},
+   {"start":1794410800000,"end":1794414400000,"change":1.656},
+   {"start":1794414400000,"end":1794418000000,"change":0.888},
+   {"start":1794418000000,"end":1794421600000,"change":null}
+  ],
+  "sensor.roof_1": [
+   {"start":1794400000000,"end":1794403600000,"change":2.151},
+   {"start":1794403600000,"end":1794407200000,"change":1.321},
+   {"start":1794407200000,"end":1794410800000,"change":2.277},
+   {"start":1794410800000,"end":1794414400000,"change":1.978},
+   {"start":1794414400000,"end":1794418000000,"change":2.266},
+   {"start":1794418000000,"end":1794421600000,"change":0.463}
+  ],
+  "sensor.bat_2_out": [
+   {"start":1794400000000,"end":1794403600000,"change":1.867},
+   {"start":1794403600000,"end":1794407200000,"change":1.693},
+   {"start":1794407200000,"end":1794410800000,"change":0.908},
+   {"start":1794410800000,"end":1794414400000,"change":0.308},
+   {"start":1794418000000,"end":1794421600000,"change":1.507}
+  ],
+  "sensor.bat_2_in": [
+   {"start":1794400000000,"end":1794403600000,"change":1.877},
+   {"start":1794403600000,"end":1794407200000,"change":1.084},
+   {"start":1794407200000,"end":1794410800000,"change":null},
+   {"start":1794410800000,"end":1794414400000,"change":0.235},
+   {"start":1794414400000,"end":1794418000000,"change":0.813},
+   {"start":1794418000000,"end":1794421600000,"change":1.324}
+  ],
+  "sensor.dev_1": [
+   {"start":1794400000000,"end":1794403600000,"change":0.001},
+   {"start":1794403600000,"end":1794407200000,"change":0.003},
+   {"start":1794407200000,"end":1794410800000,"change":0.003},
+   {"start":1794410800000,"end":1794414400000,"change":0.001},
+   {"start":1794414400000,"end":1794418000000,"change":0.002},
+   {"start":1794418000000,"end":1794421600000,"change":0.001}
+  ],
+  "sensor.dev_0": [
+   {"start":1794400000000,"end":1794403600000,"change":0.466},
+   {"start":1794403600000,"end":1794407200000,"change":1.779},
+   {"start":1794407200000,"end":1794410800000,"change":1.877},
+   {"start":1794410800000,"end":1794414400000,"change":1.113},
+   {"start":1794414400000,"end":1794418000000,"change":0.991},
+   {"start":1794418000000,"end":1794421600000,"change":0.55}
+  ],
+  "sensor.dev_7": [
+   {"start":1794400000000,"end":1794403600000,"change":0.52},
+   {"start":1794403600000,"end":1794407200000,"change":0.768},
+   {"start":1794407200000,"end":1794410800000,"change":0.672},
+   {"start":1794414400000,"end":1794418000000,"change":0.403},
+   {"start":1794418000000,"end":1794421600000,"change":0.651}
+  ],
+  "sensor.dev_4": [
+   {"start":1794400000000,"end":1794403600000,"change":0.036},
+   {"start":1794403600000,"end":1794407200000,"change":0.179},
+   {"start":1794407200000,"end":1794410800000,"change":0.131},
+   {"start":1794410800000,"end":1794414400000,"change":0.285},
+   {"start":1794414400000,"end":1794418000000,"change":0.032},
+   {"start":1794418000000,"end":1794421600000,"change":0.266}
+  ],
+  "sensor.dev_2": [
+   {"start":1794400000000,"end":1794403600000,"change":null},
+   {"start":1794403600000,"end":1794407200000,"change":1.121},
+   {"start":1794407200000,"end":1794410800000,"change":1.844},
+   {"start":1794410800000,"end":1794414400000,"change":0.158},
+   {"start":1794414400000,"end":1794418000000,"change":0.637},
+   {"start":1794418000000,"end":1794421600000,"change":0.676}
+  ],
+  "sensor.dev_5": [
+   {"start":1794400000000,"end":1794403600000,"change":0.007},
+   {"start":1794403600000,"end":1794407200000,"change":0.049},
+   {"start":1794407200000,"end":1794410800000,"change":0.011},
+   {"start":1794410800000,"end":1794414400000,"change":0.034},
+   {"start":1794414400000,"end":1794418000000,"change":0.04},
+   {"start":1794418000000,"end":1794421600000,"change":0.011}
+  ],
+  "sensor.gone": [
+   {"start":1794400000000,"end":1794403600000,"change":1.037},
+   {"start":1794407200000,"end":1794410800000,"change":null},
+   {"start":1794410800000,"end":1794414400000,"change":2.462},
+   {"start":1794418000000,"end":1794421600000,"change":1.945}
+  ],
+  "sensor.dev_6": [
+   {"start":1794400000000,"end":1794403600000,"change":0.243},
+   {"start":1794403600000,"end":1794407200000,"change":0.234},
+   {"start":1794407200000,"end":1794410800000,"change":0.248},
+   {"start":1794414400000,"end":1794418000000,"change":0.194},
+   {"start":1794418000000,"end":1794421600000,"change":0.209}
+  ],
+  "ext:dev_3": [
+   {"start":1794400000000,"end":1794403600000,"change":0.004},
+   {"start":1794407200000,"end":1794410800000,"change":0.002},
+   {"start":1794410800000,"end":1794414400000,"change":null},
+   {"start":1794414400000,"end":1794418000000,"change":0.002},
+   {"start":1794418000000,"end":1794421600000,"change":0.004}
+  ]
+ },
+ "expected": [
+  {
+   "energy": {
+    "nodes": [
+     {"id":"home","label":"Home","value":7.886,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"battery","label":"energy_distribution.battery","value":20.283000000000005,"color":"#4db6ac","index":0,"opens":null,"group":null},
+     {"id":"battery_in","label":"energy_distribution.battery","value":17.161,"color":"#f06292","index":1,"opens":null,"group":null},
+     {"id":"grid","label":"energy_distribution.grid","value":11.394,"color":"#488fc2","index":0,"opens":null,"group":null},
+     {"id":"solar","label":"energy_distribution.solar","value":17.43,"color":"#ff9800","index":0,"opens":null,"group":null},
+     {"id":"grid_return","label":"energy_distribution.grid","value":12.921999999999999,"color":"#8353d1","index":1,"opens":null,"group":null},
+     {"id":"floor_ground","label":"Ground floor","value":0.15200000000000002,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":0.15200000000000002,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_garden","label":"Garden","value":3.0140000000000002,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.dev_2","label":"Oven","value":4.436,"color":"#ff8ab7","index":4,"opens":"sensor.dev_2","group":null},
+     {"id":"sensor.dev_0","label":"Dev 0","value":6.775999999999999,"color":"#97bbf5","index":4,"opens":"sensor.dev_0","group":null},
+     {"id":"sensor.dev_1","label":"Dev 1","value":0.011,"color":"#4269d0","index":5,"opens":"sensor.dev_1","group":null},
+     {"id":"ext:dev_3","label":"Imported","value":0.012,"color":"#9c6b4e","index":6,"opens":null,"group":null},
+     {"id":"sensor.dev_7","label":"Dev 7","value":3.0140000000000002,"color":"#f4bd4a","index":7,"opens":"sensor.dev_7","group":null},
+     {"id":"sensor.dev_4","label":"Dev 4","value":0.929,"color":"#ff725c","index":7,"opens":"sensor.dev_4","group":null},
+     {"id":"sensor.dev_5","label":"Dev 5","value":0.15200000000000002,"color":"#6cc5b0","index":7,"opens":"sensor.dev_5","group":null},
+     {"id":"sensor.dev_6","label":"Oven","value":1.1280000000000001,"color":"#a463f2","index":7,"opens":"sensor.dev_6","group":null},
+     {"id":"untracked_sensor.dev_0","label":"energy_devices_detail_graph.untracked_consumption","value":6.764999999999999,"color":"#6f6f6f","index":7,"opens":null,"group":null},
+     {"id":"untracked_sensor.dev_2","label":"energy_devices_detail_graph.untracked_consumption","value":3.5069999999999997,"color":"#6f6f6f","index":7,"opens":null,"group":null}
+    ],
+    "links": [
+     ["battery","home",10.716000000000001],
+     ["grid","battery_in",1.7440000000000002],
+     ["solar","battery_in",13.761999999999999],
+     ["grid","home",9.649999999999997],
+     ["solar","home",0.625],
+     ["battery","grid_return",9.567],
+     ["solar","grid_return",3.043],
+     ["sensor.dev_0","sensor.dev_1",null],
+     ["sensor.dev_2","sensor.dev_4",null],
+     ["ext:dev_3","sensor.dev_6",null],
+     ["sensor.dev_1","ext:dev_3",null],
+     ["sensor.dev_0","untracked_sensor.dev_0",6.764999999999999],
+     ["sensor.dev_2","untracked_sensor.dev_2",3.5069999999999997],
+     ["home","floor_ground",null],
+     ["floor_ground","area_kitchen",0.15200000000000002],
+     ["area_kitchen","sensor.dev_5",0.15200000000000002],
+     ["home","area_garden",3.0140000000000002],
+     ["area_garden","sensor.dev_7",3.0140000000000002],
+     ["home","sensor.dev_2",4.436],
+     ["home","sensor.dev_0",6.775999999999999]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_garden",337.5,38.6,15,5],
+      ["area_kitchen",337.5,18.8,15,1],
+      ["battery",0,6.5,15,34],
+      ["battery_in",112.5,68,15,29],
+      ["ext:dev_3",675,95,15,1],
+      ["floor_ground",225,18.8,15,1],
+      ["grid",0,47,15,19],
+      ["grid_return",112.5,35,15,22],
+      ["home",112.5,11,15,13],
+      ["sensor.dev_0",450,80.2,15,11],
+      ["sensor.dev_1",562.5,95,15,1],
+      ["sensor.dev_2",450,56.400000000000006,15,7],
+      ["sensor.dev_4",787.5,42,15,1],
+      ["sensor.dev_5",787.5,12,15,1],
+      ["sensor.dev_6",787.5,95,15,1],
+      ["sensor.dev_7",787.5,25,15,5],
+      ["solar",0,72.5,15,29],
+      ["untracked_sensor.dev_0",787.5,72,15,11],
+      ["untracked_sensor.dev_2",787.5,55,15,5]
+     ],
+     "bands": [
+      ["area_garden > sensor.dev_7",5,352.5,38.6,450,34.6,1,465,34.6,0,562.5,25,1,577.5,25,0,675,25,1,690,25,0,787.5,25,1],
+      ["area_kitchen > sensor.dev_5",1,352.5,18.8,450,16.8,1,465,16.8,0,562.5,12,1,577.5,12,0,675,12,1,690,12,0,787.5,12,1],
+      ["battery > grid_return",16.036976778583046,15,19.71914904106887,112.5,35,1],
+      ["battery > home",13.21914904106887,15,6.5,112.5,11,1],
+      ["ext:dev_3 > sensor.dev_6",1,690,95,787.5,95,1],
+      ["floor_ground > area_kitchen",1,240,18.8,337.5,18.8,1],
+      ["grid > battery_in",2.9081972968228897,15,47,112.5,68,1],
+      ["home > area_garden",4.9685518640628965,127.5,11.250570631498858,225,38.6,1,240,38.6,0,337.5,38.6,1],
+      ["home > floor_ground",0.2505706314988588,127.5,11,225,18.8,1],
+      ["home > sensor.dev_0",0.46817144306365677,127.5,23.531828556936343,225,88.2,1,240,88.2,0,337.5,88.2,1,352.5,88.2,0,450,80.2,1],
+      ["home > sensor.dev_2",7.312706061374588,127.5,16.219122495561756,225,62.400000000000006,1,240,62.400000000000006,0,337.5,62.400000000000006,1,352.5,62.400000000000006,0,450,56.400000000000006,1],
+      ["sensor.dev_0 > sensor.dev_1",0.01785714285714286,465,91.18214285714286,562.5,95,1],
+      ["sensor.dev_0 > untracked_sensor.dev_0",10.982142857142858,465,80.2,562.5,72,1,577.5,72,0,675,72,1,690,72,0,787.5,72,1],
+      ["sensor.dev_1 > ext:dev_3",1,577.5,95,675,95,1],
+      ["sensor.dev_2 > sensor.dev_4",1.465960324616772,465,56.400000000000006,562.5,42,1,577.5,42,0,675,42,1,690,42,0,787.5,42,1],
+      ["sensor.dev_2 > untracked_sensor.dev_2",5.5340396753832275,465,57.86596032461678,562.5,55,1,577.5,55,0,675,55,1,690,55,0,787.5,55,1],
+      ["solar > battery_in",22.89718875502008,15,77.56293746414228,112.5,70.90819729682289,1],
+      ["solar > grid_return",5.0629374641422835,15,72.5,112.5,51.036976778583046,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_garden",142.6,150,24,15],
+      ["area_kitchen",70.8,150,1,15],
+      ["battery",6.5,0,161,15],
+      ["battery_in",251.25,50,136,15],
+      ["ext:dev_3",371.8571428571429,300,1,15],
+      ["floor_ground",70.8,100,1,15],
+      ["grid",174,0,90,15],
+      ["grid_return",119.5,50,103,15],
+      ["home",28.75,50,62,15],
+      ["sensor.dev_0",301.6,200,54,15],
+      ["sensor.dev_1",371.8571428571429,250,1,15],
+      ["sensor.dev_2",206.2,200,35,15],
+      ["sensor.dev_4",151,350,7,15],
+      ["sensor.dev_5",42,350,1,15],
+      ["sensor.dev_6",365,350,9,15],
+      ["sensor.dev_7",85,350,24,15],
+      ["solar",270.5,0,139,15],
+      ["untracked_sensor.dev_0",269,350,54,15],
+      ["untracked_sensor.dev_2",200,350,27,15]
+     ],
+     "bands": [
+      ["area_garden > sensor.dev_7",24,142.6,165,121.8,200,1,121.8,215,0,87.28571428571429,250,1,87.28571428571429,265,0,87.28571428571429,300,1,87.28571428571429,315,0,85,350,1],
+      ["area_kitchen > sensor.dev_5",1,70.8,165,60.4,200,1,60.4,215,0,43.142857142857146,250,1,43.142857142857146,265,0,43.142857142857146,300,1,43.142857142857146,315,0,42,350,1],
+      ["battery > grid_return",75.93980180446678,69.09655869447319,15,119.5,50,1],
+      ["battery > home",62.59655869447319,6.5,15,28.75,50,1],
+      ["ext:dev_3 > sensor.dev_6",1,371.8571428571429,315,365,350,1],
+      ["floor_ground > area_kitchen",1,70.8,115,70.8,150,1],
+      ["grid > battery_in",13.775671406003163,174,15,251.25,50,1],
+      ["home > area_garden",23.69617042860766,29.94502916560994,65,142.6,100,1,142.6,115,0,142.6,150,1],
+      ["home > floor_ground",1.1950291656099417,28.75,65,70.8,100,1],
+      ["home > sensor.dev_0",2.2328176515343627,88.51718234846564,65,343.2,100,1,343.2,115,0,343.2,150,1,343.2,165,0,301.6,200,1],
+      ["home > sensor.dev_2",34.87598275424803,53.6411995942176,65,237.39999999999998,100,1,237.39999999999998,115,0,237.39999999999998,150,1,237.39999999999998,165,0,206.2,200,1],
+      ["sensor.dev_0 > sensor.dev_1",0.08766233766233766,355.5123376623377,215,371.8571428571429,250,1],
+      ["sensor.dev_0 > untracked_sensor.dev_0",53.91233766233766,301.6,215,274.7142857142857,250,1,274.7142857142857,265,0,274.7142857142857,300,1,274.7142857142857,315,0,269,350,1],
+      ["sensor.dev_1 > ext:dev_3",1,371.8571428571429,265,371.8571428571429,300,1],
+      ["sensor.dev_2 > sensor.dev_4",7.32980162308386,206.2,215,154.42857142857144,250,1,154.42857142857144,265,0,154.42857142857144,300,1,154.42857142857144,315,0,151,350,1],
+      ["sensor.dev_2 > untracked_sensor.dev_2",27.670198376916137,213.52980162308384,215,204.57142857142858,250,1,204.57142857142858,265,0,204.57142857142858,300,1,204.57142857142858,315,0,200,350,1],
+      ["solar > battery_in",109.74859437751003,294.76718301778544,15,265.02567140600314,50,1],
+      ["solar > grid_return",24.267183017785428,270.5,15,195.43980180446678,50,1]
+     ]
+    }
+   },
+   "power": {
+    "nodes": [
+     {"id":"home","label":"Home","value":2290.4,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"battery","label":"energy_distribution.battery","value":2643.1,"color":"#4db6ac","index":0,"opens":null,"group":null},
+     {"id":"grid","label":"energy_distribution.grid","value":888.5,"color":"#488fc2","index":0,"opens":null,"group":null},
+     {"id":"solar","label":"energy_distribution.solar","value":825.5,"color":"#ff9800","index":0,"opens":null,"group":null},
+     {"id":"area_garden","label":"Garden","value":665,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.dev_0_power","label":"Dev 0 power","value":665,"color":"#97bbf5","index":4,"opens":"sensor.dev_0_power","group":null},
+     {"id":"sensor.dev_6_power","label":"Oven","value":1567,"color":"#a463f2","index":5,"opens":"sensor.dev_6_power","group":null},
+     {"id":"sensor.dev_2_power","label":"Oven","value":169.1,"color":"#ff8ab7","index":5,"opens":"sensor.dev_2_power","group":null},
+     {"id":"sensor.dev_1_power","label":"Dev 1 power","value":2,"color":"#4269d0","index":5,"opens":"sensor.dev_1_power","group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":1456.3000000000002,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["battery","home",1972.8],
+     ["grid","home",0],
+     ["solar","home",317.60000000000014],
+     ["sensor.dev_0_power","sensor.dev_6_power",null],
+     ["sensor.dev_0_power","sensor.dev_1_power",null],
+     ["home","area_garden",665],
+     ["area_garden","sensor.dev_0_power",665],
+     ["home","sensor.dev_2_power",169.1],
+     ["home","untracked",1456.3000000000002]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_garden",360,16.25,15,12],
+      ["battery",0,6.5,15,50],
+      ["grid",0,63,15,17],
+      ["home",180,32,15,44],
+      ["sensor.dev_0_power",540,16.25,15,12],
+      ["sensor.dev_1_power",720,48.400000000000006,15,1],
+      ["sensor.dev_2_power",720,58.60000000000001,15,3],
+      ["sensor.dev_6_power",720,9.2,15,30],
+      ["solar",0,86.5,15,15],
+      ["untracked",720,70.80000000000001,15,28]
+     ],
+     "bands": [
+      ["area_garden > sensor.dev_0_power",12,375,16.25,540,16.25,1],
+      ["battery > home",37.319813854943064,15,6.5,180,32,1],
+      ["home > area_garden",12.775061124694377,195,32,360,16.25,1],
+      ["home > sensor.dev_2_power",3.24851554313657,195,44.775061124694375,360,44.5,1,375,44.5,0,540,44.5,1,555,44.5,0,720,58.60000000000001,1],
+      ["home > untracked",27.97642333216906,195,48.02357666783095,360,63.75,1,375,63.75,0,540,63.75,1,555,63.75,0,720,70.80000000000001,1],
+      ["sensor.dev_0_power > sensor.dev_6_power",12,555,16.25,720,9.2,1],
+      ["solar > home",5.77104784978801,15,86.5,180,69.31981385494306,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_garden",52.75,160,59,15],
+      ["battery",6.5,0,237,15],
+      ["grid",250,0,79,15],
+      ["home",105,80,206,15],
+      ["sensor.dev_0_power",52.75,240,59,15],
+      ["sensor.dev_1_power",191.60000000000002,320,1,15],
+      ["sensor.dev_2_power",218.40000000000003,320,15,15],
+      ["sensor.dev_6_power",25.8,320,140,15],
+      ["solar",335.5,0,74,15],
+      ["untracked",259.20000000000005,320,131,15]
+     ],
+     "bands": [
+      ["area_garden > sensor.dev_0_power",59,52.75,175,52.75,240,1],
+      ["battery > home",176.89591767243013,6.5,15,105,80,1],
+      ["home > area_garden",59.81051344743276,105,95,52.75,160,1],
+      ["home > sensor.dev_2_power",15.20895913377576,164.81051344743275,95,164.5,160,1,164.5,175,0,164.5,240,1,164.5,255,0,218.40000000000003,320,1],
+      ["home > untracked",130.9805274187915,180.0194725812085,95,232.25,160,1,232.25,175,0,232.25,240,1,232.25,255,0,259.20000000000005,320,1],
+      ["sensor.dev_0_power > sensor.dev_6_power",59,52.75,255,25.8,320,1],
+      ["solar > home",28.47050272562085,335.5,15,281.89591767243013,80,1]
+     ]
+    }
+   }
+  },
+  {
+   "energy": {
+    "nodes": [
+     {"id":"home","label":"Home","value":7.886,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"battery:sensor.bat_1_out","label":"energy_sources_table.named_battery_discharged{\"name\":\"Wall\"}","value":7.936999999999999,"color":"#4db6ac","index":0,"opens":"sensor.bat_1_out","group":"battery"},
+     {"id":"battery:sensor.bat_0_to_home","label":"energy_sources_table.named_battery_discharged{\"name\":\"Wall\"}","value":6.063000000000001,"color":"#00867d","index":0,"opens":"sensor.bat_0_to_home","group":"battery"},
+     {"id":"battery:sensor.bat_2_out","label":"Bat 2 out","value":6.2829999999999995,"color":"#005851","index":0,"opens":"sensor.bat_2_out","group":"battery"},
+     {"id":"battery_in:sensor.bat_1_in","label":"energy_sources_table.named_battery_charged{\"name\":\"Wall\"}","value":6.269,"color":"#f06292","index":1,"opens":null,"group":"battery_in"},
+     {"id":"battery_in:sensor.bat_0_from_solar","label":"energy_sources_table.named_battery_charged{\"name\":\"Wall\"}","value":5.558999999999999,"color":"#ba2d65","index":1,"opens":"sensor.bat_0_from_solar","group":"battery_in"},
+     {"id":"battery_in:sensor.bat_2_in","label":"Bat 2 in","value":5.333,"color":"#85003b","index":1,"opens":"sensor.bat_2_in","group":"battery_in"},
+     {"id":"grid:sensor.grid_1","label":"Grid 1","value":6.160000000000001,"color":"#488fc2","index":0,"opens":"sensor.grid_1","group":"grid"},
+     {"id":"grid:sensor.grid_0","label":"Grid 0","value":5.234,"color":"#123456","index":0,"opens":"sensor.grid_0","group":"grid"},
+     {"id":"solar:sensor.roof_0","label":"sensor.roof_0","value":6.973999999999998,"color":"#ff9800","index":0,"opens":null,"group":"solar"},
+     {"id":"solar:sensor.roof_1","label":"South","value":10.455999999999998,"color":"#c66900","index":0,"opens":"sensor.roof_1","group":"solar"},
+     {"id":"grid_return:sensor.export_1","label":"Export 1","value":6.295999999999999,"color":"#8353d1","index":1,"opens":"sensor.export_1","group":"grid_return"},
+     {"id":"grid_return:sensor.export_0","label":"Export 0","value":6.6259999999999994,"color":"#50269f","index":1,"opens":"sensor.export_0","group":"grid_return"},
+     {"id":"floor_ground","label":"Ground floor","value":0.15200000000000002,"color":"#009ac7","index":2,"opens":null,"group":null},
+     {"id":"area_kitchen","label":"Kitchen","value":0.15200000000000002,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"area_garden","label":"Garden","value":3.0140000000000002,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.dev_2","label":"Oven","value":4.436,"color":"#ff8ab7","index":4,"opens":"sensor.dev_2","group":null},
+     {"id":"sensor.dev_0","label":"Dev 0","value":6.775999999999999,"color":"#97bbf5","index":4,"opens":"sensor.dev_0","group":null},
+     {"id":"sensor.dev_1","label":"Dev 1","value":0.011,"color":"#4269d0","index":5,"opens":"sensor.dev_1","group":null},
+     {"id":"ext:dev_3","label":"Imported","value":0.012,"color":"#9c6b4e","index":6,"opens":null,"group":null},
+     {"id":"sensor.dev_7","label":"Dev 7","value":3.0140000000000002,"color":"#f4bd4a","index":7,"opens":"sensor.dev_7","group":null},
+     {"id":"sensor.dev_4","label":"Dev 4","value":0.929,"color":"#ff725c","index":7,"opens":"sensor.dev_4","group":null},
+     {"id":"sensor.dev_5","label":"Dev 5","value":0.15200000000000002,"color":"#6cc5b0","index":7,"opens":"sensor.dev_5","group":null},
+     {"id":"sensor.dev_6","label":"Oven","value":1.1280000000000001,"color":"#a463f2","index":7,"opens":"sensor.dev_6","group":null},
+     {"id":"untracked_sensor.dev_0","label":"energy_devices_detail_graph.untracked_consumption","value":6.764999999999999,"color":"#6f6f6f","index":7,"opens":null,"group":null},
+     {"id":"untracked_sensor.dev_2","label":"energy_devices_detail_graph.untracked_consumption","value":3.5069999999999997,"color":"#6f6f6f","index":7,"opens":null,"group":null}
+    ],
+    "links": [
+     ["battery:sensor.bat_0_to_home","home",6.063000000000001],
+     ["battery:sensor.bat_1_out","home",2.6122109146790145],
+     ["battery:sensor.bat_2_out","home",2.040789085320987],
+     ["grid:sensor.grid_1","battery_in:sensor.bat_1_in",0.5038175640508108],
+     ["grid:sensor.grid_1","battery_in:sensor.bat_2_in",0.5364851040058729],
+     ["grid:sensor.grid_0","battery_in:sensor.bat_1_in",0.42898662240964747],
+     ["grid:sensor.grid_0","battery_in:sensor.bat_2_in",0.27471070953366905],
+     ["solar:sensor.roof_0","battery_in:sensor.bat_0_from_solar",1.8143263592904797],
+     ["solar:sensor.roof_1","battery_in:sensor.bat_0_from_solar",3.74467364070952],
+     ["solar:sensor.roof_0","battery_in:sensor.bat_1_in",1.6409711225187786],
+     ["solar:sensor.roof_0","battery_in:sensor.bat_2_in",2.1639850410608874],
+     ["solar:sensor.roof_1","battery_in:sensor.bat_1_in",2.5483496910207637],
+     ["solar:sensor.roof_1","battery_in:sensor.bat_2_in",1.849694145399571],
+     ["grid:sensor.grid_1","home",5.119697331943314],
+     ["grid:sensor.grid_0","home",4.530302668056684],
+     ["solar:sensor.roof_0","home",0.1929644808743169],
+     ["solar:sensor.roof_1","home",0.4320355191256831],
+     ["battery:sensor.bat_1_out","grid_return:sensor.export_1",3.374369447801765],
+     ["battery:sensor.bat_1_out","grid_return:sensor.export_0",1.9504196375192215],
+     ["battery:sensor.bat_2_out","grid_return:sensor.export_1",2.1291495833401037],
+     ["battery:sensor.bat_2_out","grid_return:sensor.export_0",2.11306133133891],
+     ["solar:sensor.roof_0","grid_return:sensor.export_1",0.37286725016208194],
+     ["solar:sensor.roof_0","grid_return:sensor.export_0",0.788885746093456],
+     ["solar:sensor.roof_1","grid_return:sensor.export_1",0.2141327498379179],
+     ["solar:sensor.roof_1","grid_return:sensor.export_0",1.667114253906544],
+     ["sensor.dev_0","sensor.dev_1",null],
+     ["sensor.dev_2","sensor.dev_4",null],
+     ["ext:dev_3","sensor.dev_6",null],
+     ["sensor.dev_1","ext:dev_3",null],
+     ["sensor.dev_0","untracked_sensor.dev_0",6.764999999999999],
+     ["sensor.dev_2","untracked_sensor.dev_2",3.5069999999999997],
+     ["home","floor_ground",null],
+     ["floor_ground","area_kitchen",0.15200000000000002],
+     ["area_kitchen","sensor.dev_5",0.15200000000000002],
+     ["home","area_garden",3.0140000000000002],
+     ["area_garden","sensor.dev_7",3.0140000000000002],
+     ["home","sensor.dev_2",4.436],
+     ["home","sensor.dev_0",6.775999999999999]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_garden",337.5,40.2,15,3],
+      ["area_kitchen",337.5,19.6,15,1],
+      ["battery:sensor.bat_0_to_home",0,22,15,7],
+      ["battery:sensor.bat_1_out",0,6.5,15,9],
+      ["battery:sensor.bat_2_out",0,35.5,15,7],
+      ["battery_in:sensor.bat_0_from_solar",112.5,92.71428571428571,15,6],
+      ["battery_in:sensor.bat_1_in",112.5,61.14285714285714,15,7],
+      ["battery_in:sensor.bat_2_in",112.5,77.42857142857142,15,6],
+      ["ext:dev_3",675,94.14285714285715,15,1],
+      ["floor_ground",225,19.6,15,1],
+      ["grid:sensor.grid_0",0,62.5,15,6],
+      ["grid:sensor.grid_1",0,49,15,7],
+      ["grid_return:sensor.export_0",112.5,43.857142857142854,15,8],
+      ["grid_return:sensor.export_1",112.5,27.57142857142857,15,7],
+      ["home",112.5,9.285714285714286,15,9],
+      ["sensor.dev_0",450,81.8,15,8],
+      ["sensor.dev_1",562.5,94.14285714285715,15,1],
+      ["sensor.dev_2",450,58.599999999999994,15,5],
+      ["sensor.dev_4",787.5,42.57142857142857,15,1],
+      ["sensor.dev_5",787.5,12.857142857142858,15,1],
+      ["sensor.dev_6",787.5,94.14285714285715,15,1],
+      ["sensor.dev_7",787.5,26.714285714285715,15,3],
+      ["solar:sensor.roof_0",0,75,15,8],
+      ["solar:sensor.roof_1",0,89.5,15,12],
+      ["untracked_sensor.dev_0",787.5,73.28571428571429,15,8],
+      ["untracked_sensor.dev_2",787.5,56.42857142857143,15,4]
+     ],
+     "bands": [
+      ["area_garden > sensor.dev_7",3,352.5,40.2,450,37.4,1,465,37.4,0,562.5,26.714285714285715,1,577.5,26.714285714285715,0,675,26.714285714285715,1,690,26.714285714285715,0,787.5,26.714285714285715,1],
+      ["area_kitchen > sensor.dev_5",1,352.5,19.6,450,18.2,1,465,18.2,0,562.5,12.857142857142858,1,577.5,12.857142857142858,0,675,12.857142857142858,1,690,12.857142857142858,0,787.5,12.857142857142858,1],
+      ["battery:sensor.bat_0_to_home > home",7,15,22,112.5,11.352868122176424,1],
+      ["battery:sensor.bat_1_out > grid_return:sensor.export_0",2.211638747344462,15,12.393451559810494,112.5,43.857142857142854,1],
+      ["battery:sensor.bat_1_out > grid_return:sensor.export_1",3.8262977233483544,15,8.56715383646214,112.5,27.57142857142857,1],
+      ["battery:sensor.bat_1_out > home",2.067153836462139,15,6.5,112.5,9.285714285714286,1],
+      ["battery:sensor.bat_2_out > grid_return:sensor.export_0",2.354198522898675,15,37.87212272535106,112.5,46.06878160448731,1],
+      ["battery:sensor.bat_2_out > grid_return:sensor.export_1",2.372122725351063,15,35.5,112.5,31.397726294776923,1],
+      ["ext:dev_3 > sensor.dev_6",1,690,94.14285714285715,787.5,94.14285714285715,1],
+      ["floor_ground > area_kitchen",1,240,19.6,337.5,19.6,1],
+      ["grid:sensor.grid_0 > battery_in:sensor.bat_1_in",0.49176915064155224,15,62.5,112.5,61.71537710200579,1],
+      ["grid:sensor.grid_0 > battery_in:sensor.bat_2_in",0.31491483706572687,15,62.99176915064155,112.5,78.03821359221445,1],
+      ["grid:sensor.grid_1 > battery_in:sensor.bat_1_in",0.5725199591486485,15,49,112.5,61.14285714285714,1],
+      ["grid:sensor.grid_1 > battery_in:sensor.bat_2_in",0.6096421636430372,15,49.57251995914865,112.5,77.42857142857142,1],
+      ["home > area_garden",3.4397666751204667,127.5,9.459186261367343,225,40.2,1,240,40.2,0,337.5,40.2,1],
+      ["home > floor_ground",0.17347197565305605,127.5,9.285714285714286,225,19.6,1],
+      ["home > sensor.dev_0",0.32411869135176236,127.5,17.96159559436252,225,87.4,1,240,87.4,0,337.5,87.4,1,352.5,87.4,0,450,81.8,1],
+      ["home > sensor.dev_2",5.062642657874714,127.5,12.89895293648781,225,62.800000000000004,1,240,62.800000000000004,0,337.5,62.800000000000004,1,352.5,62.800000000000004,0,450,58.599999999999994,1],
+      ["sensor.dev_0 > sensor.dev_1",0.012987012987012988,465,89.78701298701299,562.5,94.14285714285715,1],
+      ["sensor.dev_0 > untracked_sensor.dev_0",7.987012987012987,465,81.8,562.5,73.28571428571429,1,577.5,73.28571428571429,0,675,73.28571428571429,1,690,73.28571428571429,0,787.5,73.28571428571429,1],
+      ["sensor.dev_1 > ext:dev_3",1,577.5,94.14285714285715,675,94.14285714285715,1],
+      ["sensor.dev_2 > sensor.dev_4",1.0471145175834087,465,58.599999999999994,562.5,42.57142857142857,1,577.5,42.57142857142857,0,675,42.57142857142857,1,690,42.57142857142857,0,787.5,42.57142857142857,1],
+      ["sensor.dev_2 > untracked_sensor.dev_2",3.952885482416591,465,59.647114517583404,562.5,56.42857142857143,1,577.5,56.42857142857143,0,675,56.42857142857143,1,690,56.42857142857143,0,787.5,56.42857142857143,1],
+      ["solar:sensor.roof_0 > battery_in:sensor.bat_0_from_solar",2.081246182151397,15,80.69740081426464,112.5,92.71428571428571,1],
+      ["solar:sensor.roof_0 > battery_in:sensor.bat_1_in",1.8823872928233771,15,76.33266761830288,112.5,62.20714625264734,1],
+      ["solar:sensor.roof_0 > battery_in:sensor.bat_2_in",2.482345903138386,15,78.21505491112626,112.5,78.35312842928018,1],
+      ["solar:sensor.roof_0 > grid_return:sensor.export_0",0.9049449338611484,15,75.42772268444173,112.5,48.42298012738599,1],
+      ["solar:sensor.roof_0 > grid_return:sensor.export_1",0.42772268444173445,15,75,112.5,33.769849020127985,1],
+      ["solar:sensor.roof_1 > battery_in:sensor.bat_0_from_solar",4.297636159957369,15,96.70653118611109,112.5,94.79553189643711,1],
+      ["solar:sensor.roof_1 > battery_in:sensor.bat_1_in",2.9246553454714204,15,91.6590439981765,112.5,64.08953354547072,1],
+      ["solar:sensor.roof_1 > battery_in:sensor.bat_2_in",2.122831842463165,15,94.58369934364792,112.5,80.83547433241857,1],
+      ["solar:sensor.roof_1 > grid_return:sensor.export_0",1.9132910335576256,15,89.74575296461889,112.5,49.32792506124714,1],
+      ["solar:sensor.roof_1 > grid_return:sensor.export_1",0.24575296461888058,15,89.5,112.5,34.197571704569725,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_garden",144.2,150,22,15],
+      ["area_kitchen",71.6,150,1,15],
+      ["battery:sensor.bat_0_to_home",71.5,0,45,15],
+      ["battery:sensor.bat_1_out",6.25,0,59,15],
+      ["battery:sensor.bat_2_out",122.75,0,47,15],
+      ["battery_in:sensor.bat_0_from_solar",355.71428571428567,50,41,15],
+      ["battery_in:sensor.bat_1_in",232.1428571428571,50,46,15],
+      ["battery_in:sensor.bat_2_in",297.4285714285714,50,39,15],
+      ["ext:dev_3",370.71428571428567,300,1,15],
+      ["floor_ground",71.6,100,1,15],
+      ["grid:sensor.grid_0",228.25,0,39,15],
+      ["grid:sensor.grid_1",176,0,46,15],
+      ["grid_return:sensor.export_0",163.85714285714283,50,49,15],
+      ["grid_return:sensor.export_1",97.57142857142856,50,47,15],
+      ["home",19.285714285714285,50,59,15],
+      ["sensor.dev_0",304,200,50,15],
+      ["sensor.dev_1",370.71428571428567,250,1,15],
+      ["sensor.dev_2",209,200,33,15],
+      ["sensor.dev_4",152.85714285714283,350,6,15],
+      ["sensor.dev_5",43.285714285714285,350,1,15],
+      ["sensor.dev_6",364.71428571428567,350,8,15],
+      ["sensor.dev_7",87.57142857142857,350,22,15],
+      ["solar:sensor.roof_0",273.5,0,52,15],
+      ["solar:sensor.roof_1",331.75,0,78,15],
+      ["untracked_sensor.dev_0",271.4285714285714,350,50,15],
+      ["untracked_sensor.dev_2",202.1428571428571,350,26,15]
+     ],
+     "bands": [
+      ["area_garden > sensor.dev_7",22,144.2,165,125,200,1,125,215,0,89.57142857142857,250,1,89.57142857142857,265,0,89.57142857142857,300,1,89.57142857142857,315,0,87.57142857142857,350,1],
+      ["area_kitchen > sensor.dev_5",1,71.6,165,62,200,1,62,215,0,44.285714285714285,250,1,44.285714285714285,265,0,44.285714285714285,300,1,44.285714285714285,315,0,43.285714285714285,350,1],
+      ["battery:sensor.bat_0_to_home > home",45,71.5,15,32.83705610252164,50,1],
+      ["battery:sensor.bat_1_out > grid_return:sensor.export_0",14.498520677035918,44.88484911431323,15,163.85714285714283,50,1],
+      ["battery:sensor.bat_1_out > grid_return:sensor.export_1",25.08350729750588,19.801341816807355,15,97.57142857142856,50,1],
+      ["battery:sensor.bat_1_out > home",13.551341816807355,6.25,15,19.285714285714285,50,1],
+      ["battery:sensor.bat_2_out > grid_return:sensor.export_0",15.806761510891102,138.67710972735713,15,178.35566353417875,50,1],
+      ["battery:sensor.bat_2_out > grid_return:sensor.export_1",15.927109727357136,122.75,15,122.65493586893443,50,1],
+      ["ext:dev_3 > sensor.dev_6",1,370.71428571428567,315,364.71428571428567,350,1],
+      ["floor_ground > area_kitchen",1,71.6,115,71.6,150,1],
+      ["grid:sensor.grid_0 > battery_in:sensor.bat_1_in",3.1964994791700896,228.25,15,235.90513116011965,50,1],
+      ["grid:sensor.grid_0 > battery_in:sensor.bat_2_in",2.0469464409272247,231.4464994791701,15,301.4347913610828,50,1],
+      ["grid:sensor.grid_1 > battery_in:sensor.bat_1_in",3.7622740172625475,176,15,232.1428571428571,50,1],
+      ["grid:sensor.grid_1 > battery_in:sensor.bat_2_in",4.006219932511388,179.76227401726254,15,297.4285714285714,50,1],
+      ["home > area_garden",22.54958153690084,20.422919459439875,65,144.2,100,1,144.2,115,0,144.2,150,1],
+      ["home > floor_ground",1.1372051737255897,19.285714285714285,65,71.6,100,1],
+      ["home > sensor.dev_0",2.124778087750442,76.16093619796385,65,342.4,100,1,342.4,115,0,342.4,150,1,342.4,165,0,304,200,1],
+      ["home > sensor.dev_2",33.18843520162313,42.97250099634071,65,237.79999999999998,100,1,237.79999999999998,115,0,237.79999999999998,150,1,237.79999999999998,165,0,209,200,1],
+      ["sensor.dev_0 > sensor.dev_1",0.08116883116883117,353.91883116883116,215,370.71428571428567,250,1],
+      ["sensor.dev_0 > untracked_sensor.dev_0",49.91883116883117,304,215,276.4285714285714,250,1,276.4285714285714,265,0,276.4285714285714,300,1,276.4285714285714,315,0,271.4285714285714,350,1],
+      ["sensor.dev_1 > ext:dev_3",1,370.71428571428567,265,370.71428571428567,300,1],
+      ["sensor.dev_2 > sensor.dev_4",6.910955816050497,209,215,155.85714285714283,250,1,155.85714285714283,265,0,155.85714285714283,300,1,155.85714285714283,315,0,152.85714285714283,350,1],
+      ["sensor.dev_2 > untracked_sensor.dev_2",26.0890441839495,215.9109558160505,215,206.1428571428571,250,1,206.1428571428571,265,0,206.1428571428571,300,1,206.1428571428571,315,0,202.1428571428571,350,1],
+      ["solar:sensor.roof_0 > battery_in:sensor.bat_0_from_solar",13.52810018398408,310.5331052927202,15,355.71428571428567,50,1],
+      ["solar:sensor.roof_0 > battery_in:sensor.bat_1_in",12.23551740335195,282.16233951896874,15,239.10163063928974,50,1],
+      ["solar:sensor.roof_0 > battery_in:sensor.bat_2_in",16.13524837039951,294.39785692232067,15,303.48173780201,50,1],
+      ["solar:sensor.roof_0 > grid_return:sensor.export_0",5.882142070097465,276.28019744887126,15,194.16242504506985,50,1],
+      ["solar:sensor.roof_0 > grid_return:sensor.export_1",2.7801974488712737,273.5,15,138.58204559629158,50,1],
+      ["solar:sensor.roof_1 > battery_in:sensor.bat_0_from_solar",27.934635039722895,378.5924527097221,15,369.24238589826973,50,1],
+      ["solar:sensor.roof_1 > battery_in:sensor.bat_1_in",19.010259745564234,345.7837859881473,15,251.3371480426417,50,1],
+      ["solar:sensor.roof_1 > battery_in:sensor.bat_2_in",13.798406976010574,364.7940457337115,15,319.6169861724095,50,1],
+      ["solar:sensor.roof_1 > grid_return:sensor.export_0",12.436391718124566,333.34739427002273,15,200.04456711516733,50,1],
+      ["solar:sensor.roof_1 > grid_return:sensor.export_1",1.597394270022724,331.75,15,141.36224304516284,50,1]
+     ]
+    }
+   },
+   "power": {
+    "nodes": [
+     {"id":"home","label":"Home","value":2290.4,"color":"#009ac7","index":1,"opens":null,"group":null},
+     {"id":"battery:sensor.bat_0_to_home_power","label":"energy_sources_table.named_battery_discharged{\"name\":\"Wall\"}","value":1974.3999999999999,"color":"#00867d","index":0,"opens":null,"group":"battery"},
+     {"id":"battery:sensor.bat_2_power","label":"Bat 2 power","value":668.7,"color":"#005851","index":0,"opens":"sensor.bat_2_power","group":"battery"},
+     {"id":"grid:sensor.grid_1_power","label":"Grid 1 power","value":888.1,"color":"#488fc2","index":0,"opens":"sensor.grid_1_power","group":"grid"},
+     {"id":"grid:sensor.grid_0_power","label":"Grid 0 power","value":0.4,"color":"#123456","index":0,"opens":"sensor.grid_0_power","group":"grid"},
+     {"id":"solar:sensor.roof_0_power","label":"Roof 0 power","value":823.5,"color":"#ff9800","index":0,"opens":"sensor.roof_0_power","group":"solar"},
+     {"id":"solar:sensor.roof_1_power","label":"South","value":2,"color":"#c66900","index":0,"opens":"sensor.roof_1_power","group":"solar"},
+     {"id":"area_garden","label":"Garden","value":665,"color":"#009ac7","index":3,"opens":null,"group":null},
+     {"id":"sensor.dev_0_power","label":"Dev 0 power","value":665,"color":"#97bbf5","index":4,"opens":"sensor.dev_0_power","group":null},
+     {"id":"sensor.dev_6_power","label":"Oven","value":1567,"color":"#a463f2","index":5,"opens":"sensor.dev_6_power","group":null},
+     {"id":"sensor.dev_2_power","label":"Oven","value":169.1,"color":"#ff8ab7","index":5,"opens":"sensor.dev_2_power","group":null},
+     {"id":"sensor.dev_1_power","label":"Dev 1 power","value":2,"color":"#4269d0","index":5,"opens":"sensor.dev_1_power","group":null},
+     {"id":"untracked","label":"energy_devices_detail_graph.untracked_consumption","value":1456.3000000000002,"color":"#6f6f6f","index":5,"opens":null,"group":null}
+    ],
+    "links": [
+     ["battery:sensor.bat_0_to_home_power","home",1972.8],
+     ["solar:sensor.roof_0_power","home",316.83052695336175],
+     ["solar:sensor.roof_1_power","home",0.7694730466384013],
+     ["sensor.dev_0_power","sensor.dev_6_power",null],
+     ["sensor.dev_0_power","sensor.dev_1_power",null],
+     ["home","area_garden",665],
+     ["area_garden","sensor.dev_0_power",665],
+     ["home","sensor.dev_2_power",169.1],
+     ["home","untracked",1456.3000000000002]
+    ],
+    "wide": {
+     "boxes": [
+      ["area_garden",360,19,15,9],
+      ["battery:sensor.bat_0_to_home_power",0,6.142857142857143,15,29],
+      ["battery:sensor.bat_2_power",0,41.28571428571429,15,9],
+      ["grid:sensor.grid_0_power",0,75.57142857142857,15,1],
+      ["grid:sensor.grid_1_power",0,56.42857142857143,15,13],
+      ["home",180,37.5,15,33],
+      ["sensor.dev_0_power",540,19,15,9],
+      ["sensor.dev_1_power",720,47.400000000000006,15,1],
+      ["sensor.dev_2_power",720,60.60000000000001,15,2],
+      ["sensor.dev_6_power",720,12.2,15,23],
+      ["solar:sensor.roof_0_power",0,82.71428571428571,15,12],
+      ["solar:sensor.roof_1_power",0,100.85714285714285,15,1],
+      ["untracked",720,74.80000000000001,15,21]
+     ],
+     "bands": [
+      ["area_garden > sensor.dev_0_power",9,375,19,540,19,1],
+      ["battery:sensor.bat_0_to_home_power > home",28.97649918962723,15,6.142857142857143,180,37.5,1],
+      ["home > area_garden",9.581295843520783,195,37.5,360,19,1],
+      ["home > sensor.dev_2_power",2.4363866573524273,195,47.081295843520785,360,47,1,375,47,0,540,47,1,555,47,0,720,60.60000000000001,1],
+      ["home > untracked",20.982317499126793,195,49.51768250087321,360,68,1,375,68,0,540,68,1,555,68,0,720,74.80000000000001,1],
+      ["sensor.dev_0_power > sensor.dev_6_power",9,555,19,720,12.2,1],
+      ["solar:sensor.roof_0_power > home",4.616838279830408,15,82.71428571428571,180,66.47649918962723,1],
+      ["solar:sensor.roof_1_power > home",0.384736523319134,15,100.85714285714285,180,71.09333746945764,1]
+     ]
+    },
+    "tall": {
+     "boxes": [
+      ["area_garden",55.5,160,56,15],
+      ["battery:sensor.bat_0_to_home_power",6.285714285714286,0,168,15],
+      ["battery:sensor.bat_2_power",180.57142857142856,0,57,15],
+      ["grid:sensor.grid_0_power",325.1428571428571,0,1,15],
+      ["grid:sensor.grid_1_power",243.85714285714283,0,75,15],
+      ["home",110.5,80,195,15],
+      ["sensor.dev_0_power",55.5,240,56,15],
+      ["sensor.dev_1_power",190.60000000000002,320,1,15],
+      ["sensor.dev_2_power",220.40000000000003,320,14,15],
+      ["sensor.dev_6_power",28.8,320,133,15],
+      ["solar:sensor.roof_0_power",332.4285714285714,0,70,15],
+      ["solar:sensor.roof_1_power",408.71428571428567,0,1,15],
+      ["untracked",263.20000000000005,320,124,15]
+     ],
+     "bands": [
+      ["area_garden > sensor.dev_0_power",56,55.5,175,55.5,240,1],
+      ["battery:sensor.bat_0_to_home_power > home",167.8638573743922,6.285714285714286,15,110.5,80,1],
+      ["home > area_garden",56.616748166259164,110.5,95,55.5,160,1],
+      ["home > sensor.dev_2_power",14.396830247991618,167.11674816625916,95,167,160,1,167,175,0,167,240,1,167,255,0,220.40000000000003,320,1],
+      ["home > untracked",123.98642158574924,181.5135784142508,95,236.5,160,1,236.5,175,0,236.5,240,1,236.5,255,0,263.20000000000005,320,1],
+      ["sensor.dev_0_power > sensor.dev_6_power",56,55.5,255,28.8,320,1],
+      ["solar:sensor.roof_0_power > home",26.931556632344048,332.4285714285714,15,278.3638573743922,80,1],
+      ["solar:sensor.roof_1_power > home",0.384736523319134,408.71428571428567,15,305.2954140067362,80,1]
+     ]
+    }
+   }
+  }
+ ],
+ "frontend": "20261125.5"
+}

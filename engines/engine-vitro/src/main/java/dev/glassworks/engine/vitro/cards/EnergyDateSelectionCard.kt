@@ -42,7 +42,7 @@ import dev.glassworks.ui.Inter
  * 275 px the arrows do too. Empty until the collection has its first data, as HA's is.
  */
 class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, config: CardConfig) : EnergyCardView(ctx, config) {
-    private val presets = EnergyPresets(ctx)
+    private val presets = EnergyChoices(ctx)
     private val key = EnergyFeed.key(ctx, config)
     private val offersCombining = truthy(config.raw.opt("show_combine_sources"))
     private val canCompare = !truthy(config.raw.opt("disable_compare"))
@@ -148,7 +148,7 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
         val first = collection?.calendar()?.second ?: return
         pick { r, zones -> EnergyRanges.current(r, ctx.now(), zones, first) }
         // The one preset that never has today in it: remembered, the card would start in the past again.
-        if (presets.get(key) == EnergyRanges.Preset.YESTERDAY.key) presets.put(key, EnergyRanges.Preset.TODAY)
+        if (presets.period(key) == EnergyRanges.Preset.YESTERDAY.key) presets.setPeriod(key, EnergyRanges.Preset.TODAY)
     }
 
     private fun compare() {
@@ -160,7 +160,7 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
     }
 
     private fun combine(on: Boolean) {
-        presets.putCombine(key, on)
+        presets.setCombine(key, on)
         collection?.setCombineSources(on)
     }
 
@@ -175,7 +175,7 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
             ctx, row.icon, placement, all.map { HaText.ui("ui.components.date-range-picker.ranges." + it.key) }, days,
             onPreset = { i ->
                 pick { _, z -> EnergyRanges.wholeDays(EnergyRanges.preset(all[i], ctx.now(), z, first), z) }
-                presets.put(key, all[i])
+                presets.setPeriod(key, all[i])
             },
             onRange = { from, to -> pick { _, z -> EnergyRanges.of(from, to, z) } },
             onClosed = { picker = null },

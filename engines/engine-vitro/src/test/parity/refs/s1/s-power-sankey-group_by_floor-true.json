@@ -1,0 +1,818 @@
+{
+ "case": "s-power-sankey-group_by_floor-true",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "e770a51b485f39bb4ff3669f5fd35d4596c19b918fe14db4801c293b649da09d",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 392
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 376,
+   "type": "hui-power-sankey-card"
+  }
+ ],
+ "texts": [],
+ "states": {
+  "sensor.battery_in": {
+   "s": "642.40",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Battery charge"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.battery_out": {
+   "s": "589.60",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Battery discharge"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.battery_w": {
+   "s": "-600",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Battery power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.car_charger": {
+   "s": "3304.10",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Car charger energy"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.car_charger_w": {
+   "s": "0",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Car charger power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.fridge": {
+   "s": "377.49",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Fridge energy"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.fridge_w": {
+   "s": "85",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Fridge power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.gas_pump": {
+   "s": "77.10",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Gas pump energy"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.gas_pump_w": {
+   "s": "3",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Gas pump power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.grid_cost": {
+   "s": "301.67",
+   "a": {
+    "state_class": "total",
+    "unit_of_measurement": "USD",
+    "device_class": "monetary",
+    "friendly_name": "Grid cost"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.grid_export": {
+   "s": "312.70",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid export"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.grid_low": {
+   "s": "1205.95",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid low tariff"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.grid_w": {
+   "s": "-740",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Grid power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.heat_pump": {
+   "s": "5122.35",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Heat pump energy"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.heat_pump_w": {
+   "s": "410",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Heat pump power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.kitchen": {
+   "s": "904.32",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Kitchen circuit"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.kitchen_w": {
+   "s": "620",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Kitchen circuit"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.lights": {
+   "s": "45.38",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Lights energy"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.lights_w": {
+   "s": "140",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Lights power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.roof": {
+   "s": "2218.50",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Roof solar"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.roof_w": {
+   "s": "2900",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Roof power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.car_charger_w",
+    "pl": "esphome",
+    "ai": "garage"
+   },
+   {
+    "ei": "sensor.fridge_w",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.gas_pump_w",
+    "pl": "esphome"
+   },
+   {
+    "ei": "sensor.heat_pump_w",
+    "pl": "esphome"
+   },
+   {
+    "ei": "sensor.kitchen_w",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.lights_w",
+    "pl": "esphome",
+    "ai": "bedroom"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "garage",
+    "name": "Garage",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": "first"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0
+   },
+   {
+    "floor_id": "first",
+    "name": "First floor",
+    "level": 1
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "energy": {
+      "default": "mdi:lightning-bolt"
+     },
+     "monetary": {
+      "default": "mdi:cash"
+     },
+     "power": {
+      "default": "mdi:flash"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.energy.name": "Energy",
+    "component.sensor.entity_component.monetary.name": "Monetary balance",
+    "component.sensor.entity_component.power.name": "Power"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/get_prefs"
+   },
+   "events": [],
+   "result": {
+    "energy_sources": [
+     {
+      "type": "grid",
+      "stat_energy_from": "sensor.grid_low",
+      "stat_energy_to": "sensor.grid_export",
+      "stat_cost": "sensor.grid_cost",
+      "entity_energy_price": null,
+      "number_energy_price": null,
+      "stat_compensation": null,
+      "entity_energy_price_export": null,
+      "number_energy_price_export": null,
+      "name": "Low tariff",
+      "stat_rate": "sensor.grid_w"
+     },
+     {
+      "type": "solar",
+      "stat_energy_from": "sensor.roof",
+      "config_entry_solar_forecast": null,
+      "stat_rate": "sensor.roof_w"
+     },
+     {
+      "type": "battery",
+      "stat_energy_from": "sensor.battery_out",
+      "stat_energy_to": "sensor.battery_in",
+      "stat_rate": "sensor.battery_w"
+     }
+    ],
+    "device_consumption": [
+     {
+      "stat_consumption": "sensor.kitchen",
+      "stat_rate": "sensor.kitchen_w"
+     },
+     {
+      "stat_consumption": "sensor.fridge",
+      "included_in_stat": "sensor.kitchen",
+      "name": "Fridge",
+      "stat_rate": "sensor.fridge_w"
+     },
+     {
+      "stat_consumption": "sensor.heat_pump",
+      "stat_rate": "sensor.heat_pump_w"
+     },
+     {
+      "stat_consumption": "sensor.car_charger",
+      "name": "Car charger",
+      "stat_rate": "sensor.car_charger_w"
+     },
+     {
+      "stat_consumption": "sensor.gas_pump",
+      "stat_rate": "sensor.gas_pump_w"
+     },
+     {
+      "stat_consumption": "sensor.lights",
+      "name": "Lights and everything else upstairs",
+      "stat_rate": "sensor.lights_w"
+     }
+    ],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/info"
+   },
+   "events": [],
+   "result": {
+    "cost_sensors": {},
+    "solar_forecast_domains": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.grid_low",
+     "sensor.grid_cost",
+     "sensor.grid_export",
+     "sensor.roof",
+     "sensor.battery_out",
+     "sensor.battery_in",
+     "sensor.kitchen",
+     "sensor.fridge",
+     "sensor.heat_pump",
+     "sensor.car_charger",
+     "sensor.gas_pump",
+     "sensor.lights",
+     "sensor.grid_w",
+     "sensor.roof_w",
+     "sensor.battery_w",
+     "sensor.kitchen_w",
+     "sensor.fridge_w",
+     "sensor.heat_pump_w",
+     "sensor.car_charger_w",
+     "sensor.gas_pump_w",
+     "sensor.lights_w"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.grid_low",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.grid_cost",
+     "display_unit_of_measurement": "USD",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "USD",
+     "unit_class": null
+    },
+    {
+     "statistic_id": "sensor.grid_export",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.roof",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.battery_out",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.battery_in",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.kitchen",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.fridge",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.heat_pump",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.car_charger",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.gas_pump",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.lights",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.grid_w",
+     "display_unit_of_measurement": "W",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "W",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.roof_w",
+     "display_unit_of_measurement": "W",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "W",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.battery_w",
+     "display_unit_of_measurement": "W",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "W",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.kitchen_w",
+     "display_unit_of_measurement": "W",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "W",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.fridge_w",
+     "display_unit_of_measurement": "W",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "W",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.heat_pump_w",
+     "display_unit_of_measurement": "W",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "W",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.car_charger_w",
+     "display_unit_of_measurement": "W",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "W",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.gas_pump_w",
+     "display_unit_of_measurement": "W",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "W",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.lights_w",
+     "display_unit_of_measurement": "W",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "W",
+     "unit_class": "power"
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.grid_low",
+     "sensor.grid_cost",
+     "sensor.grid_export",
+     "sensor.roof",
+     "sensor.battery_out",
+     "sensor.battery_in",
+     "sensor.kitchen",
+     "sensor.fridge",
+     "sensor.heat_pump",
+     "sensor.car_charger",
+     "sensor.gas_pump",
+     "sensor.lights"
+    ],
+    "period": "hour",
+    "units": {
+     "energy": "kWh",
+     "volume": "m³"
+    },
+    "types": [
+     "change"
+    ]
+   },
+   "events": [],
+   "result": {}
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.grid_w",
+     "sensor.roof_w",
+     "sensor.battery_w",
+     "sensor.kitchen_w",
+     "sensor.fridge_w",
+     "sensor.heat_pump_w",
+     "sensor.car_charger_w",
+     "sensor.gas_pump_w",
+     "sensor.lights_w"
+    ],
+    "period": "5minute",
+    "units": {
+     "power": "kW"
+    },
+    "types": [
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {}
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.grid_w",
+     "sensor.roof_w",
+     "sensor.battery_w",
+     "sensor.kitchen_w",
+     "sensor.fridge_w",
+     "sensor.heat_pump_w",
+     "sensor.car_charger_w",
+     "sensor.gas_pump_w",
+     "sensor.lights_w"
+    ],
+    "period": "hour",
+    "units": {
+     "power": "kW"
+    },
+    "types": [
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {}
+  }
+ ]
+}
