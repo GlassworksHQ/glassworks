@@ -753,6 +753,7 @@ class VitroEngine(
             },
             callServiceWithOutcome = ::callService,
             callServiceWithError = ::callServiceWithError,
+            followWhile = { ids -> client?.followWhile(ids) ?: { } },
             callWs = { msg, done ->
                 val c = client
                 if (c != null) c.callWs(msg, done) else done(false, null, null)

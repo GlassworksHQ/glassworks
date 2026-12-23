@@ -184,13 +184,39 @@ internal class MoreInfoMembersView(private val ctx: VitroCardContext, private va
         }
     }
 
-    /** Follows [ids]' states (the store calls from any thread): each change binds the section again on the main thread. */
+    /** Home Assistant is asked for the members the dashboard doesn't follow, all at once, until [release] (#3701). */
+    private var ending: (() -> Unit)? = null
+    private var asked: Set<String> = emptySet()
+
+    /** A bind is on its way: a large group's states come together, and draw once. */
+    private var binding = false
+
+    /**
+     * Follows [ids]' states (the store calls from any thread): each change binds the section again on the main thread. A
+     * member that is a group is a tile like any other; its own members wait until it's opened.
+     */
     private fun follow(ids: List<String>) {
         val wanted = ids.toSet()
+        if (wanted != asked) {
+            // The new ones first, so that a member in both lists stays.
+            val before = ending
+            asked = wanted
+            ending = if (wanted.isEmpty()) null else ctx.session.followWhile(wanted)
+            before?.invoke()
+        }
         subs.keys.filter { it !in wanted }.forEach { subs.remove(it)?.invoke() }
         for (id in wanted) {
             if (id in subs) continue
-            subs[id] = ctx.store.subscribe(id) { _ -> ctx.main.post { if (subs.containsKey(id)) bind(ctx.store[entityId]) } }
+            subs[id] = ctx.store.subscribe(id) { _ -> ctx.main.post(::changed) }
+        }
+    }
+
+    private fun changed() {
+        if (binding || subs.isEmpty()) return
+        binding = true
+        ctx.main.post {
+            binding = false
+            if (subs.isNotEmpty()) bind(ctx.store[entityId])
         }
     }
 
@@ -198,6 +224,9 @@ internal class MoreInfoMembersView(private val ctx: VitroCardContext, private va
     fun release() {
         subs.values.forEach { it() }
         subs.clear()
+        asked = emptySet()
+        ending?.invoke()
+        ending = null
     }
 
     override fun onDetachedFromWindow() {

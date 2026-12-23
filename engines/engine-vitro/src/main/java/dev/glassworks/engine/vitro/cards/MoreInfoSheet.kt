@@ -138,6 +138,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var stateGeneration = 0L
     /** Stops following the signed-in user ([VitroCardContext.watchToken]), which the breadcrumb's weight reads. */
     private var unwatchUser: (() -> Unit)? = null
+    private var unfollow: (() -> Unit)? = null
     private var updater: ((EntityState?) -> Unit)? = null
     private val releasers = ArrayList<() -> Unit>()
     private var showingHistory = false
@@ -294,10 +295,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
         }
         // HA's frontend holds every state and every domain's state words; Vitro follows the dashboard's entities. One
-        // outside them (a markdown's tap, a logbook entry, a view of a big dashboard) is followed from now on, which
+        // outside them (a markdown's tap, a logbook entry, a view of a big dashboard) is followed while this is open, which
         // also loads its domain's words and icons: an update's "Update available", not "On"; a tracker's "Away", not
         // "Not home" (device parity run, `more-info-update-*`, `more-info-activity-device-tracker`).
-        ctx.watchEntity(entityId)
+        unfollow = ctx.session.followWhile(setOf(entityId))
         clockTick.schedule(TIME_REFRESH_MS)
 
         playEnter()
@@ -550,6 +551,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         unsub = null
         unwatchUser?.invoke()
         unwatchUser = null
+        unfollow?.invoke()
+        unfollow = null
         releaseBody()
     }
 
