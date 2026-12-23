@@ -243,4 +243,186 @@ class SwipeCardTest {
         assertEquals(0, lefts(again)[0])
         assertFalse(again.autoplayPosted)
     }
+
+    /** One event for each of [steps]: an action, x, y, and ms after the finger came down. */
+    private fun touch(v: View, vararg steps: Any) {
+        for (k in steps.indices step 4) {
+            val at = 1_000L + (steps[k + 3] as Int)
+            val e = MotionEvent.obtain(1_000, at, steps[k] as Int, (steps[k + 1] as Int).toFloat(), (steps[k + 2] as Int).toFloat(), 0)
+            try { v.dispatchTouchEvent(e) } finally { e.recycle() }
+        }
+    }
+
+    /** The same with two fingers down. */
+    private fun two(v: View, action: Int, x1: Int, x2: Int, ms: Int) {
+        val props = Array(2) { MotionEvent.PointerProperties().apply { id = it } }
+        val at = Array(2) { k -> MotionEvent.PointerCoords().apply { x = (if (k == 0) x1 else x2).toFloat(); y = 50f; pressure = 1f; size = 1f } }
+        val e = MotionEvent.obtain(1_000, 1_000L + ms, action, 2, props, at, 0, 0, 1f, 1f, 0, 0, 0, 0)
+        try { v.dispatchTouchEvent(e) } finally { e.recycle() }
+    }
+
+    private fun hebrew(run: () -> Unit) {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        try { run() } finally { HaLocale.set(FrontendLocale(), notify = false) }
+    }
+
+    /** A fast finger can cross the slop and lift with one move between: the move a card's touch is taken with counts. */
+    @Test fun aSwipeOfOneMoveTurnsThePageBothWays() {
+        fun check(way: Int) {
+            for (button in listOf(true, false)) {
+                val v = pager(3, button = button)
+                fun swipe(by: Int) = touch(v, DOWN, 150, 50, 0, MOVE, 150 + by, 50, 40, UP, 150 + by, 50, 80)
+                swipe(-50 * way)
+                assertEquals("$way, a button: $button, forward", 1, page(v))
+                swipe(50 * way)
+                assertEquals("$way, a button: $button, back", 0, page(v))
+            }
+        }
+        check(1)
+        hebrew { check(-1) }
+    }
+
+    /** `touchAngle: 45`: a finger that goes more down than across is the page's until it lifts. */
+    @Test fun aSwipeDownThePageTurnsNothing() {
+        for (button in listOf(true, false)) {
+            val v = pager(3, """{"autoplay":{"delay":60000}}""", button = button)
+            touch(v, DOWN, 200, 20, 0, MOVE, 195, 50, 100, MOVE, 190, 80, 200, UP, 190, 80, 200)
+            assertEquals("a button: $button", 0, page(v))
+            assertTrue("a button: $button, autoplay goes on", v.autoplayPosted)
+            touch(v, DOWN, 200, 20, 0, MOVE, 195, 50, 50, MOVE, 60, 60, 150, UP, 60, 60, 200)
+            assertEquals("a button: $button, across later on", 0, page(v))
+        }
+    }
+
+    /** Once it's the pager's swipe, a page that scrolls can't take it over as the finger curves. */
+    @Test fun aPageThatScrollsLeavesASwipeAlone() {
+        for (button in listOf(true, false)) {
+            val v = pager(3, button = button)
+            (v.parent as ViewGroup).removeView(v)
+            val scroll = android.widget.ScrollView(activity)
+            val column = android.widget.LinearLayout(activity).apply { orientation = android.widget.LinearLayout.VERTICAL }
+            column.addView(v, 300, 100)
+            column.addView(View(activity), 300, 2_000)
+            scroll.addView(column)
+            activity.setContentView(scroll, ViewGroup.LayoutParams(300, 300))
+            idle(32)
+            touch(scroll, DOWN, 250, 90, 0, MOVE, 225, 88, 50, MOVE, 205, 50, 100, MOVE, 195, 10, 150, UP, 195, 10, 150)
+            assertEquals("a button: $button", 0, scroll.scrollY)
+            assertEquals("a button: $button", 1, page(v))
+        }
+    }
+
+    /** `.swiper-pagination` lies over the cards, across the whole pager. */
+    @Test fun aTapOnThePaginationNeverReachesTheCard() {
+        var taps = 0
+        fun tapped(v: SwipeCardView): SwipeCardView = v.also { taps = 0; for (i in 0 until it.childCount) it.getChildAt(i).setOnClickListener { taps++ } }
+        val y = 80
+        for (type in listOf("bullets", "fraction")) for (clickable in listOf(true, false)) {
+            val what = "$type, clickable $clickable"
+            val v = tapped(pager(3, """{"pagination":{"type":"$type","clickable":$clickable}}""", button = true))
+            touch(v, DOWN, 166, y, 0, UP, 166, y, 50)
+            assertEquals(what, if (clickable && type == "bullets") 2 else 0, page(v))
+            touch(v, DOWN, 20, y, 0, UP, 20, y, 50)
+            idle(100)
+            assertEquals(what, 0, taps)
+            touch(v, DOWN, 20, 30, 0, UP, 20, 30, 50)
+            idle(100)
+            assertEquals("$what: above it, the card", 1, taps)
+        }
+        val v = tapped(pager(3, """{"pagination":{"clickable":true}}""", button = true))
+        touch(v, DOWN, 166, y, 0, UP, 150, y, 50)
+        assertEquals("lifted on another dot", 0, page(v))
+        touch(v, DOWN, 166, y, 0, MOVE, 100, y, 50, UP, 100, y, 80)
+        assertEquals("a swipe from the dots", 1, page(v))
+        val none = tapped(pager(3, button = true))
+        touch(none, DOWN, 166, y, 0, UP, 166, y, 50)
+        idle(100)
+        assertEquals("no pagination", 1, taps)
+    }
+
+    /** `targetTouches.length > 1` moves nothing, and the first finger to lift ends the swipe. */
+    @Test fun aSecondFingerMovesNothing() {
+        for (button in listOf(true, false)) {
+            val v = pager(3, button = button)
+            touch(v, DOWN, 200, 50, 0, MOVE, 180, 50, 400)
+            assertEquals(-20, lefts(v)[0])
+            two(v, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 180, 280, 420)
+            two(v, MotionEvent.ACTION_MOVE, 100, 290, 440)
+            assertEquals("a button: $button", -20, lefts(v)[0])
+            two(v, MotionEvent.ACTION_POINTER_UP, 100, 290, 460)
+            touch(v, MOVE, 290, 50, 480, MOVE, 60, 50, 500, UP, 60, 50, 520)
+            assertEquals("a button: $button, sprung back", 0, page(v))
+        }
+    }
+
+    @Test fun aPagerThatLeavesInMidTurnComesBackOnItsPage() {
+        val v = pager(3)
+        val root = v.parent as ViewGroup
+        fun away() { root.removeView(v); idle(32); root.addView(v, ViewGroup.LayoutParams(300, 100)); idle(32) }
+        drag(v, 250f, 200f, 100)
+        idle(80)
+        assertTrue("on its way", lefts(v)[1] > 0)
+        away()
+        assertEquals(listOf(-300, 0, 300), lefts(v))
+        drag(v, 250f, 200f, 100, up = false)
+        away()
+        assertEquals("under a finger", listOf(-300, 0, 300), lefts(v))
+    }
+
+    @Test fun withLoopOneCardStaysAndTwoShareTheWayRound() {
+        val one = pager(1, """{"loop":true,"autoplay":{"delay":1000}}""")
+        for (k in 0 until 20) { idle(100); assertEquals(0, lefts(one)[0]) }
+        val v = pager(2, """{"loop":true,"slidesPerView":2,"speed":1000,"autoplay":{"delay":1000}}""")
+        v.getChildAt(0).setBackgroundColor(android.graphics.Color.RED)
+        v.getChildAt(1).setBackgroundColor(android.graphics.Color.BLUE)
+        assertEquals(listOf(0, 150), lefts(v))
+        idle(1_000 + 300)
+        val at = lefts(v)[0]
+        assertTrue("$at", at in -149..-1)
+        val b = android.graphics.Bitmap.createBitmap(300, 100, android.graphics.Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(b))
+        assertEquals("the first card comes in on the right as it leaves", android.graphics.Color.RED, b.getPixel(298, 50))
+        assertEquals(android.graphics.Color.RED, b.getPixel(0, 50))
+        idle(2_000 - 300)
+        assertEquals(listOf(150, 0), lefts(v))
+    }
+
+    @Test fun autoplaysOptions() {
+        fun after(options: String, ms: Long, cards: Int = 3, more: String = "", start: Int = 1): SwipeCardView =
+            pager(cards, """{"autoplay":{$options}$more}""", extra = ""","start_card":$start""").also { idle(ms) }
+        assertEquals("a delay as text", 1, page(after(""""delay":"1000"""", 500)))
+        assertFalse("off", after(""""delay":1000,"enabled":false""", 1_400).autoplayPosted)
+        assertEquals("backward, from the first to the last", 2, lefts(after(""""delay":1000,"reverseDirection":true""", 1_400)).indexOf(0))
+        assertEquals("backward", 1, lefts(after(""""delay":1000,"reverseDirection":true""", 1_400, start = 3)).indexOf(0))
+        assertEquals("backward in a loop", 2, lefts(after(""""delay":1000,"reverseDirection":true""", 1_400, more = ""","loop":true""")).indexOf(0))
+        val ends = after(""""delay":1000,"stopOnLastSlide":true""", 6_000)
+        assertEquals("stays on the last", 2, lefts(ends).indexOf(0))
+        assertFalse(ends.autoplayPosted)
+        val quick = after(""""delay":1000,"waitForTransition":false""", 2_100, more = ""","speed":600""")
+        assertTrue("the second wait began with the first turn: ${lefts(quick)}", lefts(quick)[1] < 0)
+    }
+
+    /** `disableOnInteraction: false`: autoplay waits out the swipe, and its own delay after it. */
+    @Test fun autoplayGoesOnAfterASwipeWhenAsked() {
+        val v = pager(5, """{"autoplay":{"delay":1000,"disableOnInteraction":false}}""")
+        drag(v, 250f, 200f, 100, up = false)
+        idle(3_000)
+        assertEquals("held under the finger", -50, lefts(v)[0])
+        touch(v, UP, 200, 50, 3_100)
+        idle(300 + 900)
+        assertEquals("sprung back", 0, lefts(v)[0])
+        idle(500)
+        assertEquals(1, lefts(v).indexOf(0))
+    }
+
+    @Test fun theSpaceCanBeAShareOfThePager() {
+        val v = pager(3, """{"spaceBetween":"10%"}""")
+        assertEquals(listOf(0, 330, 660), lefts(v))
+    }
+
+    private companion object {
+        const val DOWN = MotionEvent.ACTION_DOWN
+        const val MOVE = MotionEvent.ACTION_MOVE
+        const val UP = MotionEvent.ACTION_UP
+    }
 }

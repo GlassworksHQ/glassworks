@@ -15,7 +15,9 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.jsTruthy
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -23,6 +25,7 @@ import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -45,9 +48,13 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     private val params: JSONObject = config.raw.optJSONObject("parameters") ?: JSONObject()
     private val slides: List<View> = config.childCards.map(build)
     private val perView: Float = (params.opt("slidesPerView") as? Number)?.toFloat()?.takeIf { it > 0f } ?: 1f
+    /** `spaceBetween`: CSS px, or a share of the pager's width (`"10%"`). */
     private val space: Float = (params.opt("spaceBetween") as? Number)?.toFloat() ?: 0f
+    private val spaceShare: Float? = spaceShare(params.opt("spaceBetween"))
+    private var gap = 0f
     private val centered = params.optBoolean("centeredSlides", false)
-    private val loop = params.optBoolean("loop", false)
+    // One card alone has no other to go round to: it stays where it is.
+    private val loop = params.optBoolean("loop", false) && slides.size > 1
     private val speedMs = (params.opt("speed") as? Number)?.toLong() ?: 300L
     private val pagination: String? = if (params.has("pagination")) {
         (params.opt("pagination") as? JSONObject)?.optString("type", "bullets")?.ifEmpty { "bullets" } ?: "bullets"
@@ -55,11 +62,25 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     private val clickable = (params.opt("pagination") as? JSONObject)?.optBoolean("clickable", false) == true
     private val initial: Int = (config.raw.opt("start_card") as? Number)?.toInt()?.minus(1)
         ?: (params.opt("initialSlide") as? Number)?.toInt() ?: 0
-    private val autoplayMs: Long? = when (val a = params.opt("autoplay")) {
-        is JSONObject -> (a.opt("delay") as? Number)?.toLong() ?: 3000L
-        true -> 3000L
+    private val autoplayOptions: JSONObject? = when (val a = params.opt("autoplay")) {
+        true -> JSONObject()
+        is JSONObject -> a.takeIf { !it.has("enabled") || jsTruthy(it.opt("enabled")) }
         else -> null
     }
+    /** The wait between two turns, as `setTimeout` reads it: a number as text too, and 0 for what isn't one. */
+    private val autoplayMs: Long? = autoplayOptions?.let {
+        when (val d = it.opt("delay")) {
+            null -> 3000L
+            is Number -> d.toLong()
+            is String -> HaFormat.jsNumber(d)?.toLong() ?: 0L
+            else -> 0L
+        }.coerceAtLeast(0)
+    }
+    private fun autoplayOption(key: String, default: Boolean) = autoplayOptions?.let { if (it.has(key)) jsTruthy(it.opt(key)) else default } ?: default
+    private val stopsOnInteraction = autoplayOption("disableOnInteraction", true)
+    private val stopsAtTheEnd = autoplayOption("stopOnLastSlide", false)
+    private val backward = autoplayOption("reverseDirection", false)
+    private val turnMs: Long = if (autoplayOption("waitForTransition", true)) speedMs else 0L
     // A zero delay disables reset, including a number entered as text.
     private val resetAfterMs = when (val seconds = config.raw.opt("reset_after")) {
         is Number -> seconds.toDouble()
@@ -74,9 +95,16 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     private var anim: ValueAnimator? = null
     private var slideW = 0f
     private val touchSlop = ViewConfiguration.get(ctx.context).scaledTouchSlop
+    /** Where the finger that can move the pager came down, when, and where it is. */
     private var downX = 0f
     private var downY = 0f
+    private var downAt = 0L
+    private var atX = 0f
     private var dragging = false
+    /** The rest of this touch isn't the pager's: it scrolls the page, or a finger was lifted. */
+    private var givenUp = false
+    /** The bullet the finger came down on. */
+    private var pressed: Int? = null
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ctx.theme.primaryTextColor
@@ -89,9 +117,9 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     /** The pagination's text line, 1.6 of its font's size, ends 10 px above the bottom; the bullets stand on its baseline. */
     private val baseline: Float get() = height - 10f * ctx.dp - 1.6f * textPaint.textSize / 2f - counterCenter
     private val autoplay = guardedRunnable("tick") { turn() }
-    private val reset = guardedRunnable("tick") { if (index != clampIndex(initial)) stopAutoplay(); goTo(clampIndex(initial), true) }
+    private val reset = guardedRunnable("tick") { turnByUser(clampIndex(initial)) }
 
-    /** A swipe, a bullet or a reset stopped autoplay (until the card is attached again). */
+    /** Autoplay has ended (until the card is attached again). */
     private var autoplayStopped = false
 
     init {
@@ -130,7 +158,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        val gap = space * ctx.dp
+        gap = spaceShare?.let { it * w } ?: (space * ctx.dp)
         slideW = (w - gap * (perView - 1)) / perView
         var h = 0
         for (s in slides) {
@@ -143,7 +171,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place()
 
-    private fun step(): Float = slideW + space * ctx.dp
+    private fun step(): Float = slideW + gap
 
     private fun place() {
         val n = slides.size
@@ -173,50 +201,96 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downX = ev.x; downY = ev.y; dragging = false; removeCallbacks(reset) }
-            MotionEvent.ACTION_MOVE -> if (!dragging && abs(ev.x - downX) > touchSlop && abs(ev.x - downX) > abs(ev.y - downY)) {
-                startDrag()
-                parent?.requestDisallowInterceptTouchEvent(true)
-            }
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            removeCallbacks(reset)
+            begin(ev)
+            // The pagination lies over the cards: what's touched there never reaches them.
+            return pressed != null || onPagination(ev.y)
         }
+        follow(ev)
         return dragging
     }
 
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downX = ev.x; downY = ev.y; return true }
-            MotionEvent.ACTION_MOVE -> {
-                if (!dragging && abs(ev.x - downX) > touchSlop) startDrag()
-                if (dragging) {
-                    drag = resisted(moved(ev))
-                    place()
-                }
-            }
+            MotionEvent.ACTION_DOWN -> begin(ev)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (dragging) {
-                    val target = pageAfter(moved(ev), ev.eventTime - ev.downTime)
-                    animated += drag
-                    drag = 0f
-                    goTo(target, true)
-                } else if (ev.actionMasked == MotionEvent.ACTION_UP && clickable && pagination == "bullets") {
-                    bulletAt(ev.x, ev.y)?.let { if (it != index) stopAutoplay(); goTo(it, true) }
-                }
-                dragging = false
+                if (dragging) letGo(ev.eventTime)
+                else if (ev.actionMasked == MotionEvent.ACTION_UP && !givenUp) pressed?.takeIf { it == bulletAt(ev.x, ev.y) }?.let(::turnByUser)
             }
+            else -> follow(ev)
         }
         return true
     }
 
+    /** Swiper's `onTouchStart`: a finger came down, or a second one before the first had moved. */
+    private fun begin(ev: MotionEvent) {
+        downX = ev.x
+        downY = ev.y
+        downAt = ev.eventTime
+        atX = ev.x
+        dragging = false
+        givenUp = false
+        pressed = if (clickable && pagination == "bullets" && ev.pointerCount == 1) bulletAt(ev.x, ev.y) else null
+    }
+
+    /**
+     * Swiper's `onTouchMove`, whether a card has the touch or the pager. The finger's way past the slop decides once: up to
+     * 45 degrees it's the pager's until it lifts, steeper it's the page's. Two fingers move nothing, and the first of
+     * them to lift ends the swipe (`onTouchEnd`).
+     */
+    private fun follow(ev: MotionEvent) {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN -> if (!dragging) begin(ev)
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (dragging) letGo(ev.eventTime)
+                givenUp = true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (givenUp || ev.pointerCount > 1) return
+                if (!dragging) {
+                    val dx = abs(ev.x - downX)
+                    val dy = abs(ev.y - downY)
+                    if (hypot(dx, dy) <= touchSlop) return
+                    if (dy > dx) { givenUp = true; return }
+                    startDrag()
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                atX = ev.x
+                drag = resisted(moved())
+                place()
+            }
+        }
+    }
+
+    /** The swipe ends: the page it turns to slides in from where the finger left it. */
+    private fun letGo(at: Long) {
+        val target = pageAfter(moved(), at - downAt)
+        animated += drag
+        drag = 0f
+        dragging = false
+        givenUp = true
+        goTo(target, true)
+        resumeAutoplay()
+    }
+
     /** How far the finger went toward the cards before this one: right, or left where the page runs from the right (`dir="rtl"`). */
-    private fun moved(ev: MotionEvent): Float = if (pageRtl(this)) downX - ev.x else ev.x - downX
+    private fun moved(): Float = if (pageRtl(this)) downX - atX else atX - downX
 
     /** The finger starts to slide the pager, from where it is, also on its way to a page (Swiper's `sliderFirstMove`). */
     private fun startDrag() {
         dragging = true
         anim?.cancel()
-        stopAutoplay()
+        interruptAutoplay()
+    }
+
+    /** A bullet's or the reset's turn. */
+    private fun turnByUser(target: Int) {
+        if (target == index) return goTo(target, true)
+        interruptAutoplay()
+        goTo(target, true)
+        resumeAutoplay()
     }
 
     /** [d] px of a finger's way, held back past the first and the last page (`resistanceRatio: 0.85`, on CSS px). */
@@ -256,13 +330,27 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         }
     }
 
-    /** Autoplay's turn, and the wait for the next one from its end (`waitForTransition`). */
+    /** Autoplay's turn, and the wait for the next one from its end (or from its start without `waitForTransition`). */
     private fun turn() {
-        goTo(if (loop || index < pages() - 1) index + 1 else 0, true)
-        scheduleAutoplay(speedMs)
+        val way = if (backward) -1 else 1
+        val last = pages() - 1
+        val atEnd = !loop && (if (backward) index == 0 else index >= last)
+        if (atEnd && stopsAtTheEnd) return stopAutoplay()
+        goTo(if (!atEnd) index + way else if (backward) last else 0, true)
+        scheduleAutoplay(turnMs)
     }
 
-    /** Swiper's autoplay stops on interaction by default (`disableOnInteraction: true`): a swipe, not a tap. */
+    /** A swipe, a bullet or a reset (not a tap) ends autoplay, or with `disableOnInteraction: false` holds it until its page is there. */
+    private fun interruptAutoplay() {
+        if (stopsOnInteraction) return stopAutoplay()
+        removeCallbacks(autoplay)
+        autoplayPosted = false
+    }
+
+    private fun resumeAutoplay() {
+        if (autoplayMs != null && !autoplayStopped && isAttachedToWindow) scheduleAutoplay(turnMs)
+    }
+
     private fun stopAutoplay() {
         removeCallbacks(autoplay)
         autoplayPosted = false
@@ -282,7 +370,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         autoplayPosted = false
         if (!isShown) return
         autoplayMs?.let {
-            postDelayed(autoplay, it + turning)
+            postDelayed(autoplay, (it + turning).coerceAtLeast(16))
             autoplayPosted = true
         }
     }
@@ -312,6 +400,12 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         autoplayPosted = false
         removeCallbacks(reset)
         anim?.cancel()
+        // Back on the screen, it stands on its page, not on the way there.
+        animated = 0f
+        drag = 0f
+        dragging = false
+        givenUp = true
+        place()
     }
 
     /** Swiper's bullets: 8 px dots 8 px apart, centered; the current one in the theme color. */
@@ -323,14 +417,35 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         return if (pageRtl(this)) width - x else x
     }
 
+    /** Whether [y] is in the pagination's line, which goes across the whole pager. */
+    private fun onPagination(y: Float): Boolean {
+        val bottom = height - 10f * ctx.dp
+        return pagination in DRAWN_PAGINATION && y <= bottom && y >= bottom - 1.6f * textPaint.textSize
+    }
+
     private fun bulletAt(x: Float, y: Float): Int? {
         val count = pages()
         if (count == 1 || abs(y - (baseline - 4f * ctx.dp)) > 12f * ctx.dp) return null
         return (0 until count).minByOrNull { abs(bulletX(it, count) - x) }?.takeIf { abs(bulletX(it, count) - x) <= 8f * ctx.dp }
     }
 
+    /** On its way round, a `loop` with no card to spare shows one at both ends: it leaves on one side as it comes in on the other. */
+    private fun drawTheOtherEnd(canvas: Canvas) {
+        if (!loop || drag + animated == 0f || slides.size < perView) return
+        val round = slides.size * step()
+        val rtl = pageRtl(this)
+        for (s in slides) {
+            if (if (rtl) s.right - round <= 0f else s.left + round >= width) continue
+            val saved = canvas.save()
+            canvas.translate(if (rtl) -round else round, 0f)
+            drawChild(canvas, s, drawingTime)
+            canvas.restoreToCount(saved)
+        }
+    }
+
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
+        drawTheOtherEnd(canvas)
         val count = pages()
         if (count == 0) return
         when (pagination) {
@@ -350,6 +465,14 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
             }
         }
     }
+
+    internal companion object {
+        val DRAWN_PAGINATION = setOf("bullets", "fraction")
+        private val SHARE = Regex("""\s*(\d+(?:\.\d+)?)%\s*""")
+
+        /** `"10%"` as 0.1; null for anything else. */
+        fun spaceShare(v: Any?): Float? = (v as? String)?.let(SHARE::matchEntire)?.let { it.groupValues[1].toFloat() / 100f }
+    }
 }
 
 internal object SwipeCardSpec : CardSpec(
@@ -363,12 +486,18 @@ internal object SwipeCardSpec : CardSpec(
         }
         params.opt("pagination")?.let { p ->
             val type = (p as? JSONObject)?.optString("type", "bullets")?.ifEmpty { "bullets" } ?: "bullets"
-            if (type !in setOf("bullets", "fraction")) reasons += "swipe-card `pagination.type` isn't one Vitro draws natively"
+            if (type !in SwipeCardView.DRAWN_PAGINATION) reasons += "swipe-card `pagination.type` isn't one Vitro draws natively"
             if ((p as? JSONObject)?.optBoolean("dynamicBullets") == true) reasons += "swipe-card `dynamicBullets` isn't drawn natively"
+            if (jsTruthy((p as? JSONObject)?.opt("hideOnClick"))) reasons += "swipe-card `hideOnClick` isn't run natively"
         }
         params.opt("slidesPerView")?.let { v ->
             if (v != "auto" && (v as? Number)?.toDouble()?.takeIf { it > 0 } == null) reasons += "swipe-card `slidesPerView` isn't a value Vitro draws natively"
         }
+        params.opt("spaceBetween")?.let { v ->
+            // Swiper glues any other text to the cards' places (300 px and "10" are "30010").
+            if (v is String && SwipeCardView.spaceShare(v) == null) reasons += "swipe-card `spaceBetween` isn't a value Vitro draws natively"
+        }
+        if (jsTruthy((params.opt("autoplay") as? JSONObject)?.opt("pauseOnMouseEnter"))) reasons += "swipe-card `pauseOnMouseEnter` isn't run natively"
         if (raw.has("card_width")) reasons += "swipe-card `card_width` isn't drawn natively"
     },
 )

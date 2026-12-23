@@ -555,7 +555,8 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     // A pinned card (card-mod `position: fixed`) goes to the overlay first: it takes no column and no weight.
     val placed = cards.withIndex().filter { (_, card) -> !pinIfFixed(card, ctx) }
     val docked = sidebar.docked
-    val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, CardStates(store, ::stateForBuild), docked) { shownNow(it, ctx) }
+    val states = CardStates(store, ::stateForBuild)
+    val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, states, docked) { shownNow(it, ctx) }
     val row = MasonryColumnsLayout(context, px(if (widthDp < 600) 600f else 500f)).apply { applyViewPadding(this, ctx) }
     val columns = (0 until count).map { cardColumn(ctx) }
     columns.forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT)) }
@@ -595,7 +596,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     placed.forEachIndexed { k, (configIndex, card) ->
         val column = columns[placement[k]]
         val top = tops[placement[k]]
-        if (shownNow(card, ctx)) tops[placement[k]] += HaCardSize.of(card, { shownNow(it, ctx) }, ::stateForBuild) * 50.0 + margin[0] + margin[2]
+        if (shownNow(card, ctx)) tops[placement[k]] += HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
         // A live camera below the first screen is made and attached now all the same, in its place: its stream
         // starts with the view, as in a build in one go.
         if (deferred == null || top < firstScreenDp || playsLiveVideo(card)) {

@@ -1049,11 +1049,14 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
         const t = isObj(p) && typeof p.type === "string" && p.type ? p.type : "bullets";
         if (t !== "bullets" && t !== "fraction") reasons.add("swipe-card `pagination.type` isn't one Vitro draws natively");
         if (isObj(p) && p.dynamicBullets === true) reasons.add("swipe-card `dynamicBullets` isn't drawn natively");
+        if (isObj(p) && p.hideOnClick) reasons.add("swipe-card `hideOnClick` isn't run natively");
       }
       if ("slidesPerView" in params) {
         const v = params.slidesPerView;
         if (v !== "auto" && !(typeof v === "number" && v > 0)) reasons.add("swipe-card `slidesPerView` isn't a value Vitro draws natively");
       }
+      if (typeof params.spaceBetween === "string" && !/^\s*\d+(?:\.\d+)?%\s*$/.test(params.spaceBetween)) reasons.add("swipe-card `spaceBetween` isn't a value Vitro draws natively");
+      if (isObj(params.autoplay) && params.autoplay.pauseOnMouseEnter) reasons.add("swipe-card `pauseOnMouseEnter` isn't run natively");
       if ("card_width" in card) reasons.add("swipe-card `card_width` isn't drawn natively");
       break;
     }

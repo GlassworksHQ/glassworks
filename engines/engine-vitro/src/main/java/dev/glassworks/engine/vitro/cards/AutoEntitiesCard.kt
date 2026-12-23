@@ -9,6 +9,8 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.model.jsTruthy
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -432,14 +434,31 @@ object AutoEntitiesFilter {
     fun sort(list: List<Match>, sort: JSONObject, lookup: (String) -> EntityState?): List<Match> =
         paginate(sortOnly(list, sort, lookup), sort)
 
-    /** Pagination (`first` / `count`): `if (sort.count || sort.first)` (`main.ts:352,386`), so `count: 0` with no `first` is ignored. */
+    /** Whether [sort] takes only some of its matches: `if (sort.count || sort.first)`, where the text "0" counts too. */
+    internal fun takesSome(sort: JSONObject): Boolean = jsTruthy(sort.opt("count")) || jsTruthy(sort.opt("first"))
+
+    /**
+     * Pagination (`main.ts:352,386`): `slice(first ?? 0, first + (count ?? Infinity))`. With a text among the two, JavaScript's
+     * `+` joins them: `first: 1, count: "2"` ends at 12.
+     */
     internal fun paginate(list: List<Match>, sort: JSONObject): List<Match> {
-        val first = sort.optInt("first", 0).coerceAtLeast(0)
-        val hasCount = sort.has("count") && !sort.isNull("count")
-        val count = if (hasCount) sort.optInt("count", 0) else 0
-        if (count == 0 && first == 0) return list
-        val from = list.drop(first)
-        return if (hasCount) from.take(count.coerceAtLeast(0)) else from
+        if (!takesSome(sort)) return list
+        val first = sort.opt("first").takeUnless { it == null || it == JSONObject.NULL } ?: 0
+        val count = sort.opt("count").takeUnless { it == null || it == JSONObject.NULL }
+        fun number(v: Any): Double = when (v) {
+            is Number -> v.toDouble()
+            is String -> HaFormat.jsNumber(v) ?: 0.0
+            else -> if (v == true) 1.0 else 0.0
+        }
+        val end = when {
+            count == null -> Double.POSITIVE_INFINITY
+            first is String || count is String -> number("$first$count")
+            else -> number(first) + number(count)
+        }
+        /** A place as `slice` reads it: from the end when negative. */
+        fun place(v: Double): Int = v.coerceIn(-1e9, 1e9).toInt().let { if (it < 0) it + list.size else it }.coerceIn(0, list.size)
+        val from = place(number(first))
+        return list.subList(from, place(end).coerceAtLeast(from))
     }
 
     /**

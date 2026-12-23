@@ -1010,10 +1010,17 @@ def swipe_card_reason(card: dict) -> str | None:
             return f"pagination type {ptype}"
         if isinstance(p, dict) and p.get("dynamicBullets") is True:
             return "dynamicBullets"
+        if isinstance(p, dict) and js_truthy(p.get("hideOnClick")):
+            return "hideOnClick"
     if "slidesPerView" in params:
         v = params["slidesPerView"]
         if v != "auto" and not (isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0):
             return f"slidesPerView {v}"
+    space = params.get("spaceBetween")
+    if isinstance(space, str) and not re.fullmatch(r"\s*\d+(?:\.\d+)?%\s*", space):
+        return f"spaceBetween {space}"
+    if isinstance(params.get("autoplay"), dict) and js_truthy(params["autoplay"].get("pauseOnMouseEnter")):
+        return "pauseOnMouseEnter"
     if "card_width" in card:
         return "card_width"
     return None

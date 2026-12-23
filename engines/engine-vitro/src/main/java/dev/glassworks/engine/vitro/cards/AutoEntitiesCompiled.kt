@@ -345,7 +345,7 @@ internal sealed class CompiledInclude {
         val sort: JSONObject?,
     ) : CompiledInclude() {
         /** It takes only some of its matches (`sort`'s `first` or `count`), which it picks before `exclude` runs (main.ts `update_entities`). */
-        val counts: Boolean = sort != null && (sort.optInt("first", 0) != 0 || sort.optInt("count", 0) != 0)
+        val counts: Boolean = sort != null && AutoEntitiesFilter.takesSome(sort)
     }
 }
 

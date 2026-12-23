@@ -164,12 +164,12 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
     }
 
     private fun themeColor(name: String): Int? = ctx.theme.vars[name]?.let { ButtonCardCss.color(it, ctx.theme.vars) }
+    private val track = themeColor("clock-weather-card-bar-track-color") ?: withAlpha(ctx.theme.secondaryTextColor, 0.1f)
+    private val dotColor = themeColor("card-background-color") ?: ctx.theme.cardBackgroundColor
 
     private fun drawBars(canvas: Canvas) {
         // `--cwc-list-bar-thickness`: 60 % of the 28 px row height (the configured one, not the grown row).
         val thickness = max(8f * ctx.dp, iconCol * 0.6f)
-        val track = themeColor("clock-weather-card-bar-track-color") ?: withAlpha(ctx.theme.secondaryTextColor, 0.1f)
-        val dotColor = themeColor("card-background-color") ?: ctx.theme.cardBackgroundColor
         val rows = bars?.size ?: model.listCount
         for (i in 0 until rows) {
             val cy = shiftY + i * rowH + rowH / 2f
