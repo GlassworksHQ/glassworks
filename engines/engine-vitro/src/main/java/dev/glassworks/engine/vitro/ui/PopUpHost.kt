@@ -70,6 +70,7 @@ internal class PopUpHost(private val owner: VitroView) {
     fun reason(view: ViewConfig, popUp: BubblePopUp): String? {
         val scripts = IslandScripts.of(owner.resourcesList)
         BubbleFallback.popUpReason(popUp, scripts, BubblePopUps.hashes(view))?.let { return it }
+        bubblePopUpReason(themeOf(view))?.let { return it }
         // The view's own web cards stay open under the pop-up: both count.
         val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp.content, view.theme, scripts)).also { themedIn[popUp] = it }).second
         return owner.webCardReason(

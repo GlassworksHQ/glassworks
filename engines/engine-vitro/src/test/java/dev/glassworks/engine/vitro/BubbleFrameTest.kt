@@ -1,0 +1,173 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.LayerDrawable
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.BubbleCardView
+import dev.glassworks.engine.vitro.cards.BubbleFrame
+import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.BubblePopUps
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+
+/** The border and shadow a theme gives Bubble's cards (#3858). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
+class BubbleFrameTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore().apply {
+        putLocal(EntityState("switch.fan", "off", mapOf("friendly_name" to "Fan")))
+        putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den")))
+    }
+
+    private fun themes(vars: Map<String, String>) = ThemeCatalog("mine", themes = mapOf("mine" to ThemeCatalog.ThemeDefinition(vars)))
+    private fun theme(vararg vars: Pair<String, String>) = ThemeResolver.resolve(themes(vars.toMap()), true, "mine")
+    private fun frame(type: String, vararg vars: Pair<String, String>) = BubbleFrame.of(type, theme(*vars))
+    private fun border(css: String) = frame("button", "bubble-border" to css).border?.let { it.width to it.color }
+
+    private fun context(vararg vars: Pair<String, String>) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme(*vars), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    private val button = """{"type": "custom:bubble-card", "card_type": "button", "entity": "switch.fan"}"""
+    private val separator = """{"type": "custom:bubble-card", "card_type": "separator", "name": "Den"}"""
+    private val player = """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.den"}"""
+
+    /** The card with 20 px around it, as drawn. */
+    private fun draw(json: String, vararg vars: Pair<String, String>): Pair<BubbleCardView, Bitmap> {
+        val card = BubbleCardView(context(*vars), LovelaceParser.parseCard(JSONObject(json)))
+        val page = FrameLayout(activity).apply { setPadding(20, 20, 20, 20); clipChildren = false; clipToPadding = false; addView(card) }
+        ShadowLooper.idleMainLooper()
+        page.measure(View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        page.layout(0, 0, page.measuredWidth, page.measuredHeight)
+        return card to Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888).also { page.draw(Canvas(it)) }
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
+
+    @Test fun aBorderIsReadInAnyOrder() {
+        for (css in listOf("2px solid #f00", "solid 2px #f00", "#f00 solid 2px")) assertEquals(css, 2f to Color.RED, border(css))
+        assertEquals("a width by name", 1f to Color.RED, border("thin solid red"))
+        assertEquals("no width is medium", 3f to Color.RED, border("solid red"))
+        assertEquals("no color is the text's", theme().primaryTextColor, border("1px solid")?.second)
+        for (css in listOf("none", "0", "2px red", "0 solid red", "2px none red")) {
+            assertNull(css, border(css)); assertFalse(css, frame("button", "bubble-border" to css).unreadable)
+        }
+    }
+
+    @Test fun whatVitroDoesntDrawIsUnreadable() {
+        for (css in listOf("2px dashed red", "1em solid red", "2px solid color-mix(in srgb, red, blue)", "2px solid red blue")) {
+            assertTrue(css, frame("button", "bubble-border" to css).unreadable)
+        }
+        for (css in listOf("inset 0 0 4px red", "0 0 4px red, inset 0 0 4px red", "0 0 1em red", "0 0 4px color-mix(in srgb, red, blue)")) {
+            assertTrue(css, frame("button", "bubble-box-shadow" to css).unreadable)
+        }
+    }
+
+    @Test fun aTypesOwnComesFirst() {
+        val vars = arrayOf("bubble-border" to "2px dashed red", "bubble-button-border" to "none", "bubble-media-player-border" to "1px solid red")
+        assertFalse(frame("button", *vars).unreadable)
+        assertNull(frame("button", *vars).border)
+        assertEquals(1f, frame("media-player", *vars).border?.width)
+        assertFalse("a separator has none", frame("separator", *vars).unreadable)
+        assertTrue(frame("pop-up", *vars).unreadable)
+        assertEquals("the cards around it come before the theme", 5f, BubbleFrame.of("button", theme(*vars), mapOf("bubble-button-border" to "5px solid red")).border?.width)
+    }
+
+    @Test fun aButtonAndAPlayerHaveTheBorderAndTheShadow() {
+        for (card in listOf(button, player)) {
+            val (_, plain) = draw(card)
+            val (view, drawn) = draw(card, "bubble-border" to "3px solid #f00", "bubble-box-shadow" to "0 6px 0 2px #0f0")
+            assertEquals("$card takes the same room", plain.height, drawn.height)
+            val x = drawn.width / 2
+            assertEquals(card, listOf(Color.RED, Color.RED), listOf(drawn.getPixel(x, 20), drawn.getPixel(x, 22)))
+            assertFalse("3 px, no more", drawn.getPixel(x, 23) == Color.RED)
+            val end = 20 + view.height
+            assertEquals("the shadow is 8 px under it", listOf(Color.GREEN, Color.GREEN, 0), listOf(end, end + 7, end + 8).map { drawn.getPixel(x, it) })
+            assertEquals("and hidden over it", 0, drawn.getPixel(x, 19))
+            assertTrue("no row or layer cuts it", view.contentSpills)
+            assertFalse(draw(card).first.contentSpills)
+        }
+    }
+
+    @Test fun aSeparatorHasOnlyTheShadow() {
+        val (view, drawn) = draw(separator, "bubble-border" to "3px solid #f00", "bubble-box-shadow" to "0 6px 0 2px #0f0")
+        val x = drawn.width / 2
+        assertEquals("nothing of it inside", 0, drawn.getPixel(x, 20))
+        assertEquals(Color.GREEN, drawn.getPixel(x, 20 + view.height + 7))
+    }
+
+    @Test fun theCardsOwnBorderBeatsTheThemes() {
+        fun top(css: String) = draw(button.dropLast(1) + """, "styles": ".bubble-button-card-container { border: $css }"}""", "bubble-border" to "3px solid #f00").second.run { getPixel(width / 2, 20) }
+        assertEquals(Color.BLUE, top("1px solid #00f"))
+        assertFalse("none is none", top("none") == Color.RED)
+    }
+
+    @Test fun aPopUpHasItsOwnBorderAndItsCloseButtonToo() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#den", "name": "Den", "cards": [$button]}]}"""))
+        val popUp = BubblePopUps.of(view).values.first()
+        fun sheet(vararg vars: Pair<String, String>) = BubblePopUpSheet(context(*vars), popUp, View(activity), onClose = {}, onClosed = {})
+        fun stroked(v: View) = v.background is LayerDrawable
+        for ((vars, has) in listOf(
+            emptyArray<Pair<String, String>>() to (false to false),
+            arrayOf("bubble-border" to "1px solid red") to (true to true),
+            arrayOf("bubble-border" to "1px solid red", "bubble-pop-up-border" to "none") to (false to false),
+            arrayOf("bubble-pop-up-border" to "none", "bubble-pop-up-close-button-border" to "1px solid red") to (false to true),
+        )) assertEquals(vars.joinToString(), has, sheet(*vars).let { stroked(it.shell) to stroked(it.closeButton) })
+        assertNotNull("its header's shadow is the sheet's to draw", sheet("bubble-box-shadow" to "0 0 4px red").header?.castShadow)
+    }
+
+    @Test fun aBorderVitroDoesntDrawMakesItAWebCardAndItsPopUpTheFrontends() {
+        val popUp = """{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#den", "name": "Den", "cards": [$separator]}"""
+        val host = VitroView(activity, store, Color.BLACK)
+        host.holdFirstBuildForStatesMs = 0
+        host.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        host.resourcesList = listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module"))
+        host.setThemes(themes(mapOf("bubble-border" to "1px solid red")))
+        host.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"cards": [$button, $separator, $popUp]}]}""")), null)
+        fun cards(): Triple<Int, Int, Boolean> {
+            ShadowLooper.idleMainLooper()
+            val shown = all(host)
+            return Triple(shown.count { it is BubbleCardView }, shown.count { it is WebIslandCardView }, host.popUps.draws(host.dashboard!!.views[0], "https://ha.example/lovelace/0#den"))
+        }
+        assertEquals(Triple(2, 0, true), cards())
+        host.setThemes(themes(mapOf("bubble-border" to "1px dashed red")))
+        assertEquals("the separator has no border", Triple(1, 1, false), cards())
+        assertEquals("counted", 1, host.lastMetrics.webIslandCards)
+        host.setThemes(themes(emptyMap()))
+        assertEquals(Triple(2, 0, true), cards())
+    }
+}

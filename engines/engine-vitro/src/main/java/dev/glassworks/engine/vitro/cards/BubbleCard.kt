@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -88,8 +89,20 @@ class BubbleCardView internal constructor(
             return insets + blockCss * ctx.dp
         }
 
-    /** Adds [v], the card's block, [css] px tall. */
-    private fun addBlock(v: View, css: Float) {
+    private val frame = BubbleFrame.of(ctx, bubbleType(config))
+
+    /** Draws the theme's shadow round [block]. A pop-up's header leaves it to the sheet, past the header's own edges. */
+    internal var castShadow: ((Canvas) -> Unit)? = null
+        private set
+
+    override fun dispatchDraw(canvas: Canvas) {
+        if (!inPopUp) castShadow?.invoke(canvas)
+        super.dispatchDraw(canvas)
+    }
+
+    /** Adds [v], the card's block, [css] px tall, its corners [corner] px. */
+    private fun addBlock(v: View, css: Float, corner: Float) {
+        castShadow = frame.shadowOf(v, corner, ctx.dp)?.also { contentSpills = true }
         block = v
         blockCss = css
         addView(v, LayoutParams(MATCH_PARENT, (css * ctx.dp).roundToInt()))
@@ -273,9 +286,10 @@ class BubbleCardView internal constructor(
             alpha = look.number(BubbleStyles.LINE, "opacity") ?: 0.6f
         }
         row.addView(line, LinearLayout.LayoutParams(0, dpx(look.number(BubbleStyles.LINE, "height") ?: 6f), 1f).apply { if (pinned) topMargin = dpx(15f) })
-        if (subs == null) return addBlock(row, height)
+        val corner = BubbleColors(ctx, look.vars, "separator").buttonRadius(rowHeightVar ?: 56f) * ctx.dp
+        if (subs == null) return addBlock(row, height, corner)
         // The sub-buttons 8 px from the end (`inset-inline-end`), 14 px from the line.
-        addBlock(withSubButtons(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs, subTop = if (pinned) 0f else null, ownEnd = end, subEnd = end, least = (if (iconName.isEmpty()) 16f else 30f + iconSize) + (if (name.isEmpty()) 0f else 30f) + if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 20f else 14f), height)
+        addBlock(withSubButtons(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs, subTop = if (pinned) 0f else null, ownEnd = end, subEnd = end, least = (if (iconName.isEmpty()) 16f else 30f + iconSize) + (if (name.isEmpty()) 0f else 30f) + if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 20f else 14f), height, corner)
         followSubButtons { null }
     }
 
@@ -300,10 +314,9 @@ class BubbleCardView internal constructor(
         val player = if (isMedia && eid != null) BubbleMediaPlayer(ctx, raw, eid, palette, large, pinned, showIcon, rowHeightVar ?: 56f) else null
         media = player
         // The two selectors for a button's container and its layer name nothing on another card.
-        val framed = if (isMedia) bubbleBox(container, radius, palette.mainBackground(), null, ctx.dp) else {
-            val corner = look.number(BubbleStyles.CONTAINER, "border-radius", inline = large)?.times(ctx.dp) ?: radius
-            bubbleBox(container, corner, look.background(BubbleStyles.CONTAINER) ?: palette.mainBackground(), look.border(), ctx.dp)
-        }
+        val corner = if (isMedia) radius else look.number(BubbleStyles.CONTAINER, "border-radius", inline = large)?.times(ctx.dp) ?: radius
+        val framed = if (isMedia) bubbleBox(container, radius, palette.mainBackground(), frame.border, ctx.dp)
+        else bubbleBox(container, corner, look.background(BubbleStyles.CONTAINER) ?: palette.mainBackground(), look.border(frame.border), ctx.dp)
         // `.bubble-background`: the switch's on color, at the opacity `changeButton` gives it.
         val backgroundLayer = View(ctx.context)
         container.addView(backgroundLayer, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -379,7 +392,7 @@ class BubbleCardView internal constructor(
             player.cover = BubbleMediaCover(ctx, this, raw.optBoolean("force_icon", false), player.iconCover, player.background, iconSize).apply { pictureOf = ::bubbleImage }
         } else if (subs == null) put(row, rowParams)
         else put(withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = bubbleRowLeast(pinned, showIcon, large) - 8f).also { row.clipToPadding = pinned }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        addBlock(framed, height)
+        addBlock(framed, height, corner)
 
         // Actions (`createStructure`): the icon runs the card's own tap/hold, the background `button_action`, each
         // with the button type's defaults.
@@ -619,6 +632,9 @@ internal const val BUBBLE_SEPARATOR_ROWS = 0.8f
 /** How long a Bubble picture that failed to load waits before an update asks for it again. */
 internal const val PICTURE_RETRY_MS = 30_000L
 
+/** The card type in the names of a theme's variables: a pop-up's header is a button. */
+internal fun bubbleType(card: CardConfig): String = card.raw.text("card_type")?.takeIf { it == "separator" || it == "media-player" } ?: "button"
+
 internal object BubbleCardSpec : CardSpec(
     type = "custom:bubble-card",
     // `getGridOptions`: as many rows as the card's own `rows` say; a separator's 0.8, and with its own its height's.
@@ -627,8 +643,8 @@ internal object BubbleCardSpec : CardSpec(
         val asked = if (raw.opt("card_type") == "separator") if (rows == null) 0.8 else null else rows
         HaGridSize(12, asked?.toInt()?.coerceAtLeast(1), asked)
     },
-    // A theme can hold a gradient where the card's `styles` name a color: a web card then.
-    build = { BubbleLook.of(ctx, card).let { if (it.unreadable) island() else BubbleCardView(ctx, card, it) } },
+    // A theme can hold a gradient where the card's `styles` name a color, or a border Vitro doesn't draw: a web card then.
+    build = { BubbleLook.of(ctx, card).let { if (it.unreadable || BubbleFrame.of(ctx, bubbleType(card)).unreadable) island() else BubbleCardView(ctx, card, it) } },
     optionCheck = { listOfNotNull(BubbleSubButtons.menuReason(raw), BubbleSubButtons.shortReason(raw)).forEach { reasons += it } },
     // Bubble Card 3.4.3 (its messages are translated; these are its English ones).
     configError = {

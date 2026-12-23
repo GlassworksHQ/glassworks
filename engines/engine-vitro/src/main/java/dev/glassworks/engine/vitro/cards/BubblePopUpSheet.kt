@@ -8,6 +8,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -60,12 +61,23 @@ internal class BubblePopUpSheet(
     }
 
     /** The sheet itself: what slides, and what a screenshot compares with HA's pop-up. */
-    internal val shell = FrameLayout(ctx.context).apply {
-        background = GradientDrawable().apply {
-            val r = (px("bubble-pop-up-border-radius") ?: px("bubble-border-radius") ?: 42f) * ctx.dp
-            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            setColor(color("bubble-pop-up-main-background-color") ?: surface())
+    internal val shell = object : FrameLayout(ctx.context) {
+        /** The header's shadow shows past the header, under what the sheet draws after it. */
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+            if (child === header) header?.castShadow?.let { cast ->
+                val saved = canvas.save()
+                canvas.translate(child.left.toFloat(), child.top.toFloat())
+                cast(canvas)
+                canvas.restoreToCount(saved)
+            }
+            return super.drawChild(canvas, child, drawingTime)
         }
+    }.apply {
+        val r = (px("bubble-pop-up-border-radius") ?: px("bubble-border-radius") ?: 42f) * ctx.dp
+        val round: GradientDrawable.() -> Unit = { cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+        val fill = GradientDrawable().apply { round(); setColor(color("bubble-pop-up-main-background-color") ?: surface()) }
+        // Over the sheet's background and under its content, which keeps its place.
+        background = BubbleFrame.of(ctx, "pop-up").border?.over(fill, ctx.dp, round) ?: fill
         clipToOutline = true
         isClickable = true // a tap on it isn't one outside
         VitroAccess.notAControl(this)
@@ -123,13 +135,15 @@ internal class BubblePopUpSheet(
     }
 
     private fun closeButton(): View = FrameLayout(ctx.context).apply {
-        background = GradientDrawable().apply {
-            cornerRadius = (px("bubble-pop-up-border-radius") ?: px("bubble-border-radius") ?: 42f) * ctx.dp
+        val round: GradientDrawable.() -> Unit = { cornerRadius = (px("bubble-pop-up-border-radius") ?: px("bubble-border-radius") ?: 42f) * ctx.dp }
+        val fill = GradientDrawable().apply {
+            round()
             setColor(
                 color("bubble-pop-up-main-background-color") ?: color("bubble-secondary-background-color") ?: color("background-color")
                     ?: ctx.theme.secondaryBackgroundColor,
             )
         }
+        background = BubbleFrame.ofCloseButton(ctx.theme, ctx.cardVars).border?.over(fill, ctx.dp, round) ?: fill
         clipToOutline = true
         addView(MdiIconView(ctx.context).apply { setIcon("mdi:close", ctx.theme.primaryTextColor) }, LayoutParams(dpx(24f), dpx(24f), Gravity.CENTER))
         contentDescription = HaText.ui("ui.common.close")
