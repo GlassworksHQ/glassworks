@@ -232,11 +232,12 @@ class HaConfirmDialogTest {
         assertEquals(listOf("switch.turn_on switch.kettle", "switch.turn_off switch.kettle"), calls)
     }
 
-    /** One touch on [v] that begins now. */
-    private fun touch(v: View) {
+    /** One touch on [v] that begins now, and lasts [held] ms. */
+    private fun touch(v: View, held: Long = 0) {
         val t = android.os.SystemClock.uptimeMillis()
         for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
-            val e = android.view.MotionEvent.obtain(t, t, action, v.width / 2f, v.height / 2f, 0)
+            if (action == android.view.MotionEvent.ACTION_UP) shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(held))
+            val e = android.view.MotionEvent.obtain(t, t + if (action == android.view.MotionEvent.ACTION_UP) held else 0, action, v.width / 2f, v.height / 2f, 0)
             v.dispatchTouchEvent(e)
             e.recycle()
         }
@@ -248,8 +249,10 @@ class HaConfirmDialogTest {
         act("""{"action": "toggle", "confirmation": true}""")
         touch(shown().confirmButton)
         assertTrue("too soon to be an answer", HaConfirmDialog.lastShown!!.isShowing)
+        // Held past the 250 ms, it still sends nothing. (That holds for `downTime` and `eventTime` alike: the press is swallowed, so its release is no click.)
+        touch(shown().confirmButton, held = 300)
+        assertTrue("held past the 250 ms", HaConfirmDialog.lastShown!!.isShowing)
         assertTrue(calls.isEmpty())
-        idle(250)
         touch(shown().confirmButton)
         assertEquals("a tap of its own answers", listOf("switch.turn_on switch.kettle"), calls)
         idle(400)

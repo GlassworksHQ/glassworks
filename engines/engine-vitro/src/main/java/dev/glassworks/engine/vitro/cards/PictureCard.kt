@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.defaultOn
+import dev.glassworks.engine.vitro.model.stateImages
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -92,8 +93,10 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         "picture-glance" -> config.raw.text("camera_image")
         else -> null
     }
+    /** A picture for each state of the card's `entity`, in place of `image`; a camera shows before it (#3932). */
+    private val stateImages: JSONObject? = config.raw.optJSONObject("state_image").takeIf { config.type != "picture" }
     /** The card's `image.*` entity: hui-image draws its own picture in place of the card's `image` (#3637). */
-    private val ownImageEntity: String? = config.entity?.takeIf { config.type != "picture" && cameraImage == null && it.startsWith("image.") }
+    private val ownImageEntity: String? = config.entity?.takeIf { config.type != "picture" && cameraImage == null && stateImages == null && it.startsWith("image.") }
     private val stream = cameraImage != null && config.raw.optString("camera_view") == "live"
     private val isLive = cameraImage != null
     private var latestPicture: String? = null
@@ -184,12 +187,12 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     /**
      * hui-image's filter: the card's `state_filter` for the state of its `entity` ("unavailable" without one), else
-     * `grayscale(100%)` while that entity is missing or closed / locked / off.
+     * `grayscale(100%)` while that entity is missing or closed / locked / off, unless `state_image` has a say.
      */
     private fun applyStateFilter(s: EntityState?) {
         val state = s?.state ?: "unavailable"
         val css = stateFilters?.text(state)
-            ?: if (config.entity != null && (s == null || state in STATES_OFF)) "grayscale(100%)" else null
+            ?: if (config.entity != null && (s == null || state in STATES_OFF) && (stateImages == null || !isLive && !stateImage(stateImages, s, null).listed)) "grayscale(100%)" else null
         filtered.steps = CssFilter.steps(css)
         // hui-image filters its whole container, the live video included: its players draw in the window (a
         // TextureView, or MJPEG's image), so the stream host's layer carries the filter to them.
@@ -280,7 +283,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val staticImage = MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
         // hui-picture-card's `image_entity` (frontend 20261125.1): the picture comes from the entity instead.
         val imageEntity = if (config.type == "picture") config.raw.text("image_entity") else null
-        if (staticImage != null && imageEntity == null && cameraImage == null && ownImageEntity == null) {
+        if (staticImage != null && imageEntity == null && cameraImage == null && ownImageEntity == null && stateImages == null) {
             val mediaImageEntity = MediaSourceResolver.imageEntityId(staticImage)
             if (mediaImageEntity != null) {
                 var mediaGen = 0
@@ -338,6 +341,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             ctx.loadImage(pic, this) { bmp -> if (bmp != null && generation == pictureGeneration) showBitmap(bmp) }
         }
         if (config.type == "picture") bindImageEntity(imageEntity, staticImage, ::showPicture)
+        val byState = stateImages?.takeIf { cameraImage == null }?.let { map -> StateImageLoader(ctx, this, map, { ownCardImage(config.type, it, staticImage) }) { if (it != null) showBitmap(it) else filtered.show(null) } }
+        if (byState != null) config.raw.stateImages().mapNotNull { MediaSourceResolver.imageEntityId(MediaSourceResolver.extractImageUrl(it)) }.forEach { id -> observe(id) { byState.update(ctx.store[config.entity.orEmpty()]) } }
         if (cameraImage != null && cameraImage != eid) observe(cameraImage) { s -> showPicture(s?.entityPicture) }
         if (config.entity == null) applyStateFilter(null)
         if (eid != null) {
@@ -370,6 +375,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 }
                 when {
                     cameraImage != null -> if (cameraImage == eid) showPicture(s?.entityPicture)
+                    byState != null -> if (s != null || ctx.store.isMissing(eid)) byState.update(s)
                     // hui-image: the entity's picture while HA has the entity, else the card's `image`.
                     ownImageEntity != null -> showPicture(
                         if (s == null && ctx.store.isMissing(ownImageEntity)) staticImage else imageEntityProxyUrl(ownImageEntity, s),

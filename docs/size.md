@@ -50,7 +50,8 @@ Classes a pane alone uses outside its own package are listed with it, so its tot
 Assist's, and `frame/TimeZoneKeeper` (used only by `TimeZonePane`) is the time zone pane's. A class nothing matches is the core's, so a pane that moves code out of its package
 without saying so here looks smaller than it is.
 
-A new pane needs an entry in `parts.json` (a test checks every pane in the code has one), and a new
+A new pane needs an entry in `parts.json` (a test checks every pane in the code has one), with its `frames` when not
+every frame's app ships it: a report notes a pane it finds no code for only on the frames meant to have it. A new
 dependency is the core's until `parts.json` says otherwise.
 
 ## The assets lint

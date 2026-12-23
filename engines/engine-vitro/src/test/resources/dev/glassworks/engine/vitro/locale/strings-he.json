@@ -625,6 +625,7 @@
  "ui.panel.lovelace.editor.features.types.valve-position-favorite.label": "מיקומים מועדפים של שסתום",
  "ui.panel.lovelace.editor.menu.open": "פתיחת תפריט לוח המחוונים",
  "ui.panel.lovelace.editor.section.default_section_title": "מקטע חדש",
+ "ui.panel.lovelace.editor.view.panel_mode.warning_multiple_cards": "תצוגה זו מכילה יותר מכרטיס אחד, אך בתצוגת פאנל ניתן להציג כרטיס אחד בלבד.",
  "ui.panel.lovelace.menu.add": "הוספה אל Home Assistant",
  "ui.panel.lovelace.menu.add_device_or_integration": "הוספת מכשיר או שילוב",
  "ui.panel.lovelace.menu.add_person": "הוספת אדם",

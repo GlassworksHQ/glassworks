@@ -156,8 +156,8 @@ internal class EnergyChart(
             for (z in drawn.map { it.series.z }.distinct().sorted()) {
                 val here = drawn.filter { it.series.z == z }
                 here.filter { it.series.line == null }.forEach { bars(s, t, it) }
-                val paths = here.filter { it.series.line != null }.map { it to line(it) }
-                for ((d, line) in paths) if (d.series.line == EnergySeries.Line.POWER) area(s, t, d, line)
+                val paths = here.filter { it.series.line != null }.map { it to line(it, ctx.dp) }
+                for ((d, _) in paths) if (d.series.line == EnergySeries.Line.POWER) area(s, t, d, ctx.dp)
                 for ((d, line) in paths) stroke(s, t, d, line)
             }
             for ((i, v) in (if (empty) emptyList() else scale.ticks).withIndex()) s.text(ChartScene.Text(labels[i], grid.left - LABEL_GAP, y(v), Paint.Align.RIGHT, t.primaryTextColor, false))
@@ -211,13 +211,16 @@ internal class EnergyChart(
         private fun smooth(line: EnergySeries.Line?) = if (line == EnergySeries.Line.POWER || line == EnergySeries.Line.USAGE) 0.4 else 0.0
         private fun xs(d: Stacked) = DoubleArray(d.points.size) { x(d.points[it].x).toDouble() }
 
-        private fun line(d: Stacked) = Path().also { ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.to[i]).toDouble() }, smooth(d.series.line), it, 1f) }
+        private fun line(d: Stacked, dpr: Float): Path = pen(d, dpr).apply { finish() }.path
+
+        private fun pen(d: Stacked, dpr: Float) = ChartPen(Path(), dpr).also { ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.to[i]).toDouble() }, smooth(d.series.line), it) }
 
         /** The area between a line and the one it's stacked on, fading toward the axis. */
-        private fun area(s: ChartScene, t: ResolvedTheme, d: Stacked, line: Path) {
-            val path = Path(line)
-            ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.from[i]).toDouble() }, smooth(d.series.line), path, 1f, reverse = true, continuePath = true)
-            path.close()
+        private fun area(s: ChartScene, t: ResolvedTheme, d: Stacked, dpr: Float) {
+            val pen = pen(d, dpr)
+            ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.from[i]).toDouble() }, smooth(d.series.line), pen, reverse = true, continuePath = true)
+            pen.close()
+            val path = pen.path
             val box = RectF().also { @Suppress("DEPRECATION") path.computeBounds(it, true) }
             val color = d.series.color?.of(t) ?: return
             val (outer, inner) = if (d.series.stack == "positive") box.top to box.bottom else box.bottom to box.top

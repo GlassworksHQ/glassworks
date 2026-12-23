@@ -80,7 +80,7 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
      * of the dashboard that moves its views doesn't hand one view's tab to another.
      */
     fun viewKey(view: dev.glassworks.engine.vitro.model.ViewConfig): String =
-        view.path?.takeIf { it.isNotEmpty() } ?: "${view.title.orEmpty()}#${view.index}"
+        view.path?.takeIf { it.isNotEmpty() } ?: "${view.title}#${view.index}"
 
     /** Another dashboard or server: its views start on the content's tab, at the top (a new page's history entry). */
     fun forgetViewState() {
