@@ -27,7 +27,10 @@ internal class LogbookTargets(private val ctx: VitroCardContext, private val tar
     private var unsubscribe: (() -> Unit)? = null
     private var read: HaTarget.Registries? = null
 
-    /** `list_composite_splits`: asked for once, when a device is missing; empty where Home Assistant has no such list. */
+    /**
+     * `list_composite_splits`: asked for once, when a device is missing; empty where Home Assistant has no such list. Null
+     * while it isn't known, after a call the connection lost too: that one is made again once the registries come.
+     */
     private var splits: JSONObject? = null
     private var asking = false
     private val again = Runnable { find() }
@@ -76,11 +79,11 @@ internal class LogbookTargets(private val ctx: VitroCardContext, private val tar
         if (asking) return
         asking = true
         val gen = generation
-        ctx.callWs(JSONObject().put("type", "config/device_registry/list_composite_splits")) { ok, result, _ ->
+        ctx.callWs(JSONObject().put("type", "config/device_registry/list_composite_splits")) { ok, result, error ->
             ctx.main.post {
                 if (gen != generation) return@post
                 asking = false
-                splits = (result as? JSONObject).takeIf { ok } ?: JSONObject()
+                splits = HaTarget.splitsAnswer(ok, result, error) ?: return@post
                 find()
             }
         }
@@ -88,7 +91,7 @@ internal class LogbookTargets(private val ctx: VitroCardContext, private val tar
 
     private companion object {
         const val SETTLE_MS = 500L
-        val NONE = HaTarget.Registries(emptyMap(), emptySet(), emptyMap(), emptyMap(), emptyMap(), emptyMap())
+        val NONE = HaTarget.Registries(emptyMap(), HaDisplay.Devices.NONE, emptyMap())
     }
 }
 

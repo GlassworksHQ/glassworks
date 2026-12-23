@@ -36,7 +36,7 @@ class HaTargetTest {
     @Test fun everyTargetStandsForTheEntitiesHomeAssistantGives() {
         val r = load()
         val cases = home.getJSONArray("cases")
-        assertEquals(13, cases.length())
+        assertEquals(15, cases.length())
         for (i in 0 until cases.length()) {
             val c = cases.getJSONObject(i)
             val want = c.getJSONArray("expected").let { a -> (0 until a.length()).map(a::getString) }

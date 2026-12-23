@@ -41,7 +41,9 @@
    "name": "Hub",
    "area_id": "office",
    "parent_device_id": null,
-   "labels": []
+   "labels": [
+    "bridge"
+   ]
   },
   {
    "id": "strip",
@@ -97,6 +99,16 @@
    "ei": "sensor.lamp_power",
    "di": "lamp",
    "ai": "office"
+  },
+  {
+   "ei": "sensor.lamp_hidden",
+   "di": "lamp",
+   "hb": true
+  },
+  {
+   "ei": "sensor.lamp_signal",
+   "di": "lamp",
+   "ec": 1
   },
   {
    "ei": "switch.hub",
@@ -171,6 +183,8 @@
    "expected": [
     "light.kitchen_alone",
     "light.lamp",
+    "sensor.lamp_hidden",
+    "sensor.lamp_signal",
     "switch.plug"
    ]
   },
@@ -229,7 +243,9 @@
    "expected": [
     "light.kitchen_alone",
     "light.lamp",
+    "sensor.lamp_hidden",
     "sensor.lamp_power",
+    "sensor.lamp_signal",
     "switch.plug"
    ]
   },
@@ -243,6 +259,8 @@
     "binary_sensor.plug_door",
     "light.kitchen_alone",
     "light.lamp",
+    "sensor.lamp_hidden",
+    "sensor.lamp_signal",
     "switch.plug"
    ]
   },
@@ -255,6 +273,8 @@
     "light.kitchen_alone",
     "light.lamp",
     "scene.cozy",
+    "sensor.lamp_hidden",
+    "sensor.lamp_signal",
     "switch.plug"
    ]
   },
@@ -291,7 +311,9 @@
     "light.strip",
     "scene.cozy",
     "sensor.fan_part",
+    "sensor.lamp_hidden",
     "sensor.lamp_power",
+    "sensor.lamp_signal",
     "sensor.stray",
     "switch.hub",
     "switch.plug"
@@ -306,6 +328,30 @@
     "label_id": "gone"
    },
    "expected": []
+  },
+  {
+   "what": "a labeled parent device: a child in a targeted area comes through the area only",
+   "target": {
+    "label_id": "bridge",
+    "area_id": "kitchen"
+   },
+   "expected": [
+    "light.kitchen_alone",
+    "light.lamp",
+    "sensor.lamp_hidden",
+    "sensor.lamp_signal",
+    "switch.hub",
+    "switch.plug"
+   ]
+  },
+  {
+   "what": "a labeled parent device alone: its children don't have the label",
+   "target": {
+    "label_id": "bridge"
+   },
+   "expected": [
+    "switch.hub"
+   ]
   },
   {
    "what": "a floor without areas, and an area without anything",

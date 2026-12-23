@@ -10,8 +10,10 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.AutoNameDetail
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HaAlert
+import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.logbookStateFilter
@@ -42,13 +44,14 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h800dp-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LogbookTargetCardTest {
-    private class Sub(val ids: List<String>, val event: (JSONObject) -> Unit) { var closed = false }
+    private class Sub(val ids: List<String>, val message: () -> JSONObject, val event: (JSONObject) -> Unit) { var closed = false }
 
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val now = 1_794_499_680_000L
     private val subs = ArrayList<Sub>()
     private val calls = ArrayList<String>()
     private var splits: JSONObject? = null
+    private var lost = false
     private val store = EntityStore()
     private val open get() = subs.filter { !it.closed }
 
@@ -71,10 +74,10 @@ class LogbookTargetCardTest {
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = testTheme(), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            callWs = { msg, done -> calls += msg.getString("type"); done(splits != null, splits, null) },
+            callWs = { msg, done -> calls += msg.getString("type"); if (lost) done(false, null, JSONObject().put("code", "disconnected")) else done(splits != null, splits, null) },
             subscribeWsFresh = { msg, event, _ ->
                 val ids = msg().getJSONArray("entity_ids")
-                val sub = Sub((0 until ids.length()).map(ids::getString)) { event(it, false) }
+                val sub = Sub((0 until ids.length()).map(ids::getString), msg) { event(it, false) }
                 subs += sub
                 val close: () -> Unit = { sub.closed = true }
                 close
@@ -133,6 +136,77 @@ class LogbookTargetCardTest {
         // Without entity ids Home Assistant would send the whole home's.
         assertEquals(0, subs.size)
         assertTrue(HaText.ui("ui.components.logbook.entries_not_found") in texts(c))
+    }
+
+    @Test fun aStreamSentAgainAsksForItsOwnEntitiesNeverForTheHomes() {
+        home()
+        shown(""""target": {"area_id": "kitchen"}""")
+        val first = open.single()
+        // The kitchen's lights move out, and the connection comes back before the card has closed the old stream.
+        registry(listOf(entity("light.a", "hall"), entity("light.b", "hall")))
+        store.renotifyAll()
+        later()
+        assertTrue(first.closed)
+        assertEquals("nothing asked for", 1, subs.size)
+        val again = first.message().getJSONArray("entity_ids")
+        assertEquals(setOf("light.a", "light.b"), (0 until again.length()).map(again::getString).toSet())
+        assertTrue(runCatching { LogbookCardView.streamRequest(emptyList(), 24, now) }.isFailure)
+    }
+
+    @Test fun howMuchOfANameThereIsIsWorkedOutOnceUntilARegistryChanges() {
+        home()
+        val auto = AutoNameDetail()
+        val ids = listOf("light.a", "light.c")
+        repeat(50) { assertEquals(HaLogbook.NameDetail.AREA, auto.of(ids)) }
+        assertEquals(1, auto.reads)
+        // Only an area changes, and then only a device's: the same entities, named another way.
+        registry(listOf(entity("light.a", "hall"), entity("light.c", "hall"), entity("switch.d", device = "plug")))
+        assertEquals(HaLogbook.NameDetail.DEVICE, auto.of(ids))
+        val withPlug = listOf("light.c", "switch.d")
+        assertEquals(HaLogbook.NameDetail.DEVICE, auto.of(withPlug))
+        HaDisplay.applyDevices(JSONArray("""[{"id": "plug", "name": "Plug", "area_id": "kitchen"}]"""))
+        assertEquals(HaLogbook.NameDetail.AREA, auto.of(withPlug))
+        assertEquals(4, auto.reads)
+    }
+
+    @Test fun aSplitDeviceAskedForDuringAnOutageIsAskedForAgain() {
+        home()
+        lost = true
+        val c = shown(""""target": {"device_id": "old"}""")
+        assertEquals(0, subs.size)
+        assertFalse("not said to be gone", all(c).filterIsInstance<HaAlert>().single().isShown)
+        lost = false
+        splits = JSONObject("""{"old": {"split_ids": ["plug"]}}""")
+        // The connection is back, and its registries with it.
+        home()
+        store.renotifyAll()
+        later()
+        assertEquals(listOf("switch.d"), open.single().ids)
+        assertFalse(all(c).filterIsInstance<HaAlert>().single().isShown)
+    }
+
+    @Test fun noDeviceIsSaidToBeGoneWithoutTheListOfThem() {
+        registry(listOf(entity("light.a", "kitchen")))
+        HaDisplay.applyAreas(JSONArray("""[{"area_id": "kitchen", "name": "Kitchen"}]"""))
+        splits = JSONObject()
+        // Home Assistant refused the device list: the rest is drawn all the same.
+        store.renotifyAll()
+        val c = shown(""""target": {"area_id": "kitchen", "device_id": "plug"}""")
+        assertEquals(listOf("light.a"), open.single().ids)
+        assertFalse(all(c).filterIsInstance<HaAlert>().single().isShown)
+        home()
+        store.renotifyAll()
+        later()
+        assertEquals(setOf("light.a", "light.b", "switch.d"), open.single().ids.toSet())
+    }
+
+    @Test fun anEmptyDeviceIdNamesNone() {
+        home()
+        splits = JSONObject()
+        val c = shown(""""target": {"area_id": "kitchen", "device_id": ""}""")
+        assertEquals(setOf("light.a", "light.b"), open.single().ids.toSet())
+        assertFalse(all(c).filterIsInstance<HaAlert>().single().isShown)
+        assertTrue("nothing to look for: $calls", calls.none { "composite" in it })
     }
 
     @Test fun aBurstOfRegistryChangesIsReadOnceAndTheSameEntitiesKeepTheirStream() {

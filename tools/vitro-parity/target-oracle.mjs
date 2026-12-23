@@ -51,7 +51,8 @@ const REL = "targets/home.json";
 const fx = readFixture(REL);
 /** `hass`'s registries from the lists Home Assistant sends, which the fixture holds and Vitro reads. */
 const keyed = (list, key) => Object.fromEntries(list.map((o) => [o[key], o]));
-const entities = keyed(fx.entities.map((e) => ({ entity_id: e.ei, device_id: e.di, area_id: e.ai, labels: e.lb ?? [] })), "entity_id");
+const entities = keyed(fx.entities.map((e) => ({ entity_id: e.ei, device_id: e.di, area_id: e.ai, labels: e.lb ?? [], hidden: e.hb,
+  entity_category: { 0: "config", 1: "diagnostic" }[e.ec] })), "entity_id");
 const devices = keyed(fx.devices, "id");
 const areas = keyed(fx.areas, "area_id");
 const states = Object.fromEntries(Object.keys(entities).map((id) => [id, { entity_id: id, state: "on", attributes: {} }]));

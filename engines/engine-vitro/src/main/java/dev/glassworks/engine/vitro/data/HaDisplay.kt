@@ -52,40 +52,49 @@ object HaDisplay {
         val labels: List<String> = emptyList(),
     )
 
-    /** Device id to its name (`name_by_user`, else `name`), from `config/device_registry/list`. */
-    @Volatile var devices: Map<String, String> = emptyMap()
+    /** `config/device_registry/list`, read whole: published at once, so nobody sees its ids without their areas. */
+    internal class Devices(
+        val names: Map<String, String>,
+        val areas: Map<String, String>,
+        val parents: Map<String, String>,
+        val namingParent: Set<String>,
+        /** Every device's id, the ones without a name too. */
+        val ids: Set<String>,
+        /** Device id to its labels' ids, for the devices that have some. */
+        val labels: Map<String, List<String>>,
+    ) {
+        companion object {
+            /** Before Home Assistant sent the list, or when it refused to. */
+            val NONE = Devices(emptyMap(), emptyMap(), emptyMap(), emptySet(), emptySet(), emptyMap())
+        }
+    }
+
+    @Volatile internal var deviceRegistry: Devices = Devices.NONE
         private set
 
-    /** Every device's id, the ones without a name too; empty before the device registry is in. */
-    @Volatile private var deviceIds: Set<String> = emptySet()
+    /** Device id to its name (`name_by_user`, else `name`), from `config/device_registry/list`. */
+    val devices: Map<String, String> get() = deviceRegistry.names
 
-    /** Device id to its labels' ids, for the devices that have some. */
-    @Volatile private var deviceLabels: Map<String, List<String>> = emptyMap()
+    /** Device id to its area id, from `config/device_registry/list`. */
+    val deviceAreas: Map<String, String> get() = deviceRegistry.areas
+
+    /** Device id to its parent device's id (`parent_device_id`), from `config/device_registry/list`. */
+    val deviceParents: Map<String, String> get() = deviceRegistry.parents
+
+    /** Devices whose name includes their parent (`next_name_part` is `parent_device`). */
+    val devicesNamingParent: Set<String> get() = deviceRegistry.namingParent
 
     /** The registries a `target` is resolved with; null until Home Assistant sent all three. */
     internal fun targetRegistries(): HaTarget.Registries? =
-        if (registry.isEmpty() || !devicesIn || !areasIn) null else registriesNow()
+        registriesNow().takeIf { it.entities.isNotEmpty() && it.devicesKnown && areasIn }
 
     /** [targetRegistries] as far as they're in: Home Assistant may have refused one. */
-    internal fun registriesNow() = HaTarget.Registries(registry, deviceIds, deviceAreas, deviceParents, deviceLabels, areas)
+    internal fun registriesNow() = HaTarget.Registries(registry, deviceRegistry, areas)
 
-    @Volatile private var devicesIn = false
     @Volatile private var areasIn = false
 
     private fun labels(a: org.json.JSONArray?): List<String> =
         if (a == null || a.length() == 0) emptyList() else (0 until a.length()).map { a.optString(it) }
-
-    /** Device id to its area id, from `config/device_registry/list`. */
-    @Volatile var deviceAreas: Map<String, String> = emptyMap()
-        private set
-
-    /** Device id to its parent device's id (`parent_device_id`), from `config/device_registry/list`. */
-    @Volatile var deviceParents: Map<String, String> = emptyMap()
-        private set
-
-    /** Devices whose name includes their parent (`next_name_part` is `parent_device`). */
-    @Volatile var devicesNamingParent: Set<String> = emptySet()
-        private set
 
     /** Area id to the area, from `config/area_registry/list`. */
     @Volatile var areas: Map<String, Area> = emptyMap()
@@ -141,14 +150,8 @@ object HaDisplay {
     fun reset() = connectionLock.locked {
         origin = null
         registry = emptyMap()
-        devices = emptyMap()
-        devicesIn = false
+        deviceRegistry = Devices.NONE
         areasIn = false
-        deviceIds = emptySet()
-        deviceLabels = emptyMap()
-        deviceAreas = emptyMap()
-        deviceParents = emptyMap()
-        devicesNamingParent = emptySet()
         areas = emptyMap()
         floors = emptyMap()
         floorEntries = emptyMap()
@@ -224,13 +227,7 @@ object HaDisplay {
                 ?: d.optString("name").takeIf { it.isNotEmpty() && !d.isNull("name") } ?: continue
             out[d.optString("id")] = name
         }
-        devices = out
-        deviceIds = ids
-        deviceLabels = labeled
-        devicesIn = true
-        deviceAreas = inArea
-        deviceParents = parents
-        devicesNamingParent = namingParent
+        deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled)
     }
 
     /** Reads `config/area_registry/list`'s result, in its order (`hass.areas`', which a vacuum's areas follow). */

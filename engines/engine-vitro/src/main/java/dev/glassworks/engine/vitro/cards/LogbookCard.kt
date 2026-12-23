@@ -14,6 +14,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -103,6 +104,29 @@ internal fun logbookEntityIds(config: CardConfig): List<String> {
     return (0 until list.length()).mapNotNull { EntityRowConfig.parse(list.opt(it))?.takeIf { r -> r.isEntity }?.entity }
 }
 
+/**
+ * [HaLogbook.autoNameDetail], kept until the entities or a registry it's read from change (`_getAutoNameDetail`'s
+ * `memoizeOne`): every row drawn asks for it, and a target can stand for thousands of entities. Main thread.
+ */
+internal class AutoNameDetail {
+    private var ids: List<String>? = null
+    private var registries: HaTarget.Registries? = null
+    private var kept = HaLogbook.NameDetail.NONE
+
+    /** How many times it was worked out (tests). */
+    internal var reads = 0
+        private set
+
+    fun of(ids: List<String>): HaLogbook.NameDetail {
+        val now = HaDisplay.registriesNow()
+        if (ids === this.ids && now.same(registries)) return kept
+        this.ids = ids
+        registries = now
+        reads++
+        return HaLogbook.autoNameDetail(ids).also { kept = it }
+    }
+}
+
 class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val targets = LogbookTargets(ctx, target(config)) { found() }
     private val ids: List<String> get() = targets.found?.ids.orEmpty()
@@ -112,7 +136,9 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val nameDetail = HaLogbook.NameDetail.entries.find { it.name.lowercase(Locale.ROOT) == config.raw.opt("name_detail") }
 
     /** `_getNameDetail`: the card's own, else as much as its entities need. */
-    private fun detail() = nameDetail ?: HaLogbook.autoNameDetail(ids)
+    private fun detail(): HaLogbook.NameDetail = nameDetail ?: autoDetail.of(ids)
+
+    private val autoDetail = AutoNameDetail()
 
     /** Rows without a name are inline ones. */
     private var inline = detail() == HaLogbook.NameDetail.NONE
@@ -283,9 +309,11 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (ids.isEmpty()) return message(HaText.ui("ui.components.logbook.entries_not_found"))
         if (timeline.parent == null) render()
         val gen = generation
+        // This stream's, whatever the target stands for by the time a new connection sends it again.
+        val asked = ids
         // The first rows can come before Home Assistant's names and words, which say what they read ("Detected", not "On").
         usersFeed.start { timeline.refresh() }
-        unsub = ctx.subscribeWsFresh({ streamRequest(ids, hours, ctx.now()) }, { ev, first ->
+        unsub = ctx.subscribeWsFresh({ streamRequest(asked, hours, ctx.now()) }, { ev, first ->
             val chunk = window.read(ev.optJSONArray("events"))
             ctx.main.post {
                 if (gen != generation) return@post
@@ -354,12 +382,18 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
         private const val REFRESH_MS = 60_000L
 
-        /** HA's `subscribeLogbook` request: its times as JavaScript's `toISOString()` writes them. */
-        fun streamRequest(ids: List<String>, hours: Number, nowMs: Long): JSONObject = JSONObject()
-            .put("type", "logbook/event_stream")
-            .put("start_time", isoMillis(nowMs - (hours.toDouble() * 3_600_000).toLong()))
-            .put("end_time", isoMillis(nowMs + 86_400_000L * 365))
-            .put("entity_ids", JSONArray(ids))
+        /**
+         * HA's `subscribeLogbook` request: its times as JavaScript's `toISOString()` writes them. Never without entities:
+         * core reads an empty list as no filter, and sends the whole home's.
+         */
+        fun streamRequest(ids: List<String>, hours: Number, nowMs: Long): JSONObject {
+            require(ids.isNotEmpty())
+            return JSONObject()
+                .put("type", "logbook/event_stream")
+                .put("start_time", isoMillis(nowMs - (hours.toDouble() * 3_600_000).toLong()))
+                .put("end_time", isoMillis(nowMs + 86_400_000L * 365))
+                .put("entity_ids", JSONArray(ids))
+        }
 
         /** `Date.toISOString()`: UTC with milliseconds. */
         fun isoMillis(ms: Long): String = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT)
