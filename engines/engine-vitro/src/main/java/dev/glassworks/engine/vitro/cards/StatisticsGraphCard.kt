@@ -24,7 +24,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -185,8 +184,8 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     private fun fetchStatistics(gen: Int, metadata: Map<String, JSONObject>) {
         val now = ctx.now()
-        val cal = Calendar.getInstance().apply { timeInMillis = now }
-        cal.add(Calendar.HOUR_OF_DAY, -(24 * days + 1).toInt())
+        // `subHours` takes parts of an hour too: `days_to_show: 0.1` is 3.4 hours back.
+        val from = (now - (24 * days + 1) * HaGraph.HOUR_MS).toLong()
         // The card's `unit` picks the statistic whose display unit it is; else the first statistic's unit class.
         fun classOf(m: JSONObject?) = m?.optString("unit_class")?.takeIf { it.isNotEmpty() && it != "null" }
         val cfgUnit = config.raw.truthyText("unit")
@@ -203,7 +202,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         }
         val msg = JSONObject()
             .put("type", "recorder/statistics_during_period")
-            .put("start_time", HaGraph.isoString(picked?.start ?: cal.timeInMillis))
+            .put("start_time", HaGraph.isoString(picked?.start ?: from))
         picked?.let { msg.put("end_time", HaGraph.isoString(it.end)) }
         msg.put("statistic_ids", JSONArray(ids))
             .put("period", period)
@@ -309,7 +308,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             period = period as? String,
             picked = picked,
             typeNames = statTypes.associateWith { t -> TYPE_NAMES[t]?.let { HaText.ui(it) }.orEmpty().ifEmpty { t } },
-            bars = config.raw.optString("chart_type") == "bar",
+            bars = config.raw.truthyText("chart_type") == "bar",
         )
         preparedWidth = Float.NaN
         prepare()
