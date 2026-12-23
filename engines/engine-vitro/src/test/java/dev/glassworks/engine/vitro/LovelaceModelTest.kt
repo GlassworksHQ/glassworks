@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.CardTier
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.visibilityOf
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -1181,7 +1182,7 @@ class LovelaceModelTest {
             assertTrue(raw, shown(raw, "light.a" to "on"))
             assertFalse(raw, shown(raw, "light.a" to "off"))
         }
-        val view = LovelaceParser.parse(JSONObject("""{"views": [{"type": "sections", "badges": [{"type": "entity", "entity": "light.a", "visibility": {"state": "on"}}],
+        val view = LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "sections", "badges": [{"type": "entity", "entity": "light.a", "visibility": {"state": "on"}}],
             "sidebar": {"visibility": $on, "sections": []}, "sections": [{"type": "grid", "visibility": $on, "cards": []}]}]}""")).views.single()
         val read = listOf(VisibilityCondition.State("light.a", "on", null))
         assertEquals(listOf(read, read, read), listOf(view.badges.single().visibility, view.sidebar!!.visibility, view.sections.single().visibility))
