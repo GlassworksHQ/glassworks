@@ -6,6 +6,8 @@
 // keys HA's code reads for each built-in card and a view, and a top-level key a spec doesn't list and HA doesn't read
 // isn't checked.
 
+import { cssPaint } from "./vitroCssPaint";
+import { cssSheet } from "./vitroCssSheet";
 import { dataImageProblem, isDataUri } from "./vitroDataImages";
 
 type Spec = unknown;
@@ -47,7 +49,7 @@ const join = (path: string, value: string | null) => (value === null ? path : pa
 /** JSON equality for the scalars a `values` list holds. */
 const same = (a: unknown, b: unknown) => a === b;
 
-class Walk {
+export class Walk {
   readonly reasons = new Set<string>();
   constructor(
     private readonly schema: NativeOptionsSchema,
@@ -84,6 +86,27 @@ class Walk {
     this.checkObject(value, spec, path, extra);
   }
 
+  /** The first thing in a flat CSS text that `lists` doesn't hold, in the text's order (NativeOptions.Walk.sheetProblem). */
+  private sheetProblem(value: unknown, lists: Obj): string | null {
+    if (typeof value !== "string") return "not text";
+    const rules = cssSheet(value);
+    if (typeof rules === "string") return rules;
+    const named = (what: string, text: string) => (/^[.:]?[A-Za-z0-9_-]{1,64}$/.test(text) ? `the ${what} \`${text}\`` : `a ${what} Vitro doesn't list`);
+    for (const { selectors, declarations } of rules) {
+      for (const selector of selectors) {
+        if (!has(lists, selector)) return named("selector", selector);
+        const properties = (this.resolve(lists[selector]) as Obj).keys as Obj;
+        for (const [name, given] of declarations) {
+          if (!has(properties, name)) return named("property", name);
+          const walk = new Walk(this.schema, this.subject, null);
+          walk.check(given, properties[name], "", null);
+          if (walk.reasons.size) return `a value of ${named("property", name)}`;
+        }
+      }
+    }
+    return null;
+  }
+
   private checkObject(value: unknown, spec: Obj, path: string, extra: Obj | null) {
     const why = typeof spec.why === "string" && spec.why ? spec.why : null;
     if (has(spec, "gap")) {
@@ -98,6 +121,12 @@ class Walk {
       } else {
         this.check(value, image.otherwise, path, extra);
       }
+    } else if (has(spec, "paint")) {
+      const names = new Set((this.resolve("@cssNamedOpaque") as { values: string[] }).values);
+      if (typeof value !== "string" || !cssPaint(value, String(spec.paint), names)) this.fail(path, null, why);
+    } else if (has(spec, "sheet")) {
+      const problem = this.sheetProblem(value, spec.sheet as Obj);
+      if (problem !== null) this.fail(path, problem, why);
     } else if (has(spec, "pattern")) {
       if (typeof value !== "string" || !new RegExp(String(spec.pattern)).test(value)) this.fail(path, null, why);
     } else if (has(spec, "range")) {

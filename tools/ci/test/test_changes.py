@@ -1,8 +1,11 @@
 """tools/ci/changes.py: which of pr.yml's jobs a change runs, and that pr.yml and docs/ci.md follow its table."""
 import importlib.util
 import json
+import os
 import re
 import subprocess
+import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -536,9 +539,34 @@ class PrYmlSpeedUps(unittest.TestCase):
 
     def test_the_release_build_and_update_check_run_beside_the_tests(self):
         apk = self.jobs['app-apk']
-        self.assertIn('        run: ./gradlew :kiosk:assembleRelease\n', apk)
+        self.assertIn('        run: ./gradlew --stacktrace :kiosk:assembleRelease\n', apk)
         self.assertIn('tools/release/check-update-compat.sh frames/aqara-s1-plus/android/build/outputs/apk/release/'
                       'kiosk-release-unsigned.apk\n', apk)
+
+    def test_a_failed_app_build_says_why(self):
+        """#3623: `:kiosk:packageRelease` failed twice with no cause in the log. Every job that packages the app prints
+        the stack trace, and the machine's disk and memory after a failure."""
+        packages = re.compile(r':(?:kiosk|generic-android|engine-vitro):(?:assemble|bundle)')
+        jobs = {name for name, job in self.jobs.items() if packages.search(job)}
+        self.assertEqual(jobs, {'app-apk', 'size', 'size-generic', 'vitro-parity-apk'})
+        for name in jobs:
+            for call in re.findall(r'\./gradlew [^\n]*', self.jobs[name]):
+                if packages.search(call):
+                    self.assertIn(' --stacktrace ', call, name)
+            self.assertIn('        if: failure()\n        run: tools/ci/gradle-failure-facts.sh\n', self.jobs[name], name)
+
+    def test_the_failure_facts_never_fail_a_step_and_keep_the_daemons_environment_out(self):
+        with tempfile.TemporaryDirectory() as home:
+            daemon = Path(home) / 'daemon/9.8.1'
+            daemon.mkdir(parents=True)
+            (daemon / 'daemon-1.out.log').write_text(
+                'Configuring env variables: [TOKEN=hidden]\nCaused by: java.lang.OutOfMemoryError: Java heap space\n')
+            for gradle_home, says in ((home, 'java.lang.OutOfMemoryError: Java heap space'), (f'{home}/none', 'nothing')):
+                done = subprocess.run(['bash', str(ROOT / 'tools/ci/gradle-failure-facts.sh')], capture_output=True, text=True,
+                                      env={**os.environ, 'GRADLE_USER_HOME': gradle_home}, timeout=60)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn(says, done.stdout.split("daemons' logs\n", 1)[1])
+                self.assertNotIn('hidden', done.stdout + done.stderr)
 
     def test_app_passes_only_when_every_shard_did(self):
         """`app` is the required check: a failed or cancelled shard must fail it, whatever ran around it."""
@@ -616,6 +644,32 @@ class PrYmlSpeedUps(unittest.TestCase):
         for f in ('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py'):
             self.assertIn(f"'{f}'", loc_key, f)
 
+    def test_three_jobs_save_gradles_home_and_the_others_name_whose_they_read(self):
+        """A home takes 0.6 to 2 GB of the repository's 10. A merge once gave every job its own again, and GitHub then
+        refused every new cache (docs/ci.md, Caches)."""
+        on_main = "${{ github.event_name == 'pull_request' }}"
+        savers = {'app-tests-others': on_main, 'size-generic': on_main,
+                  'app-tests-vitro': "${{ matrix.shard != 'engine-vitro-0' || github.event_name == 'pull_request' }}"}
+        checked = set()
+        for name, job in self.jobs.items():
+            for step in re.split(r'^      - ', job, flags=re.M)[1:]:
+                if 'uses: gradle/actions/setup-gradle@' not in step:
+                    continue
+                checked.add(name)
+                read_only = re.findall(r'^          cache-read-only: (.*)$', step, re.M)
+                self.assertEqual(read_only, [savers.get(name, 'true')], name)
+                self.assertNotIn('cache-write-only', step, name)
+                reads = re.findall(r'^          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: (.*)$', step, re.M)
+                if name in savers:
+                    self.assertEqual(reads, [], name)
+                else:
+                    self.assertEqual(len(reads), 1, name)
+                    self.assertIn(reads[0], savers, name)
+            self.assertNotIn('cache: gradle', job, name)
+        # Every use of the action was read above.
+        self.assertEqual(checked, {name for name, job in self.jobs.items() if 'setup-gradle@' in job})
+        self.assertTrue(set(savers) < checked)
+
     def test_ffmpeg_comes_from_the_cached_apt_packages(self):
         self.assertNotIn('apt-get -qq install -y --no-install-recommends ffmpeg', self.yml)
         for job in ('scripts', 'perf-webrtc'):
@@ -675,6 +729,129 @@ class Cli(unittest.TestCase):
     def test_all_prints_every_key_true(self):
         out = subprocess.run(['python3', str(ROOT / 'tools/ci/changes.py'), '--all'], check=True, capture_output=True, text=True).stdout
         self.assertEqual(out.split(), [f'{k}=true' for k in changes.RULES])
+
+
+APT_INSTALL = ROOT / '.github/actions/apt-install'
+spec = importlib.util.spec_from_file_location('rerun_flakes', ROOT / 'tools/ci/rerun_flakes.py')
+rf = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rf)
+
+# Each fake writes its call to $LOG. FAKE_<command><n> says what the nth call does: "hang", an exit code, or nothing (it works).
+APT_FAKES = {
+    # Runs `timeout` for real; leaves the machine's own files alone.
+    'sudo': 'case "$1" in rm | chown) exit 0 ;; esac\nexec "$@"\n',
+    'apt-get': '''
+case " $* " in
+  *" update "*) what=update ;;
+  *" --download-only "*) what=download ;;
+  *" --no-download "*) what=install ;;
+  *) what=unexpected ;;
+esac
+echo "$what $*" >> "$LOG"
+n=$(grep -c "^$what " "$LOG")
+do="FAKE_$what$n"
+case "${!do:-}" in
+  hang) sleep 30 ;;
+  '') [ "$what" != download ] || touch "$HOME/.cache/apt-archives/ffmpeg_7_amd64.deb" ;;
+  *) exit "${!do}" ;;
+esac
+''',
+    'dpkg': 'echo "dpkg $*" >> "$LOG"\n',
+    'dpkg-deb': 'case "$3" in Package) echo ffmpeg ;; Version) echo 7 ;; esac\n',
+    'dpkg-query': 'printf 7\n',
+}
+
+
+class AptInstall(unittest.TestCase):
+    """.github/actions/apt-install/install.sh with a fake apt-get: its order, its time limits and what it says (#3673)."""
+
+    def install(self, cached=False, **fakes):
+        """Runs install.sh. Returns (exit code, output, the commands that ran in order, how long it took)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / 'bin').mkdir()
+            for name, body in APT_FAKES.items():
+                (tmp / 'bin' / name).write_text('#!/usr/bin/env bash\n' + body)
+                (tmp / 'bin' / name).chmod(0o755)
+            archives = tmp / '.cache/apt-archives'
+            archives.mkdir(parents=True)
+            if cached:
+                (archives / 'ffmpeg_7_amd64.deb').touch()
+            log = tmp / 'log'
+            log.touch()
+            env = {**os.environ, 'PATH': f"{tmp / 'bin'}:{os.environ['PATH']}", 'HOME': str(tmp), 'LOG': str(log),
+                   'PACKAGES': 'ffmpeg ninja-build', 'APT_DOWNLOAD_LIMIT': '1', 'APT_UPDATE_LIMIT': '1',
+                   'APT_SECOND_DOWNLOAD_LIMIT': '1', 'APT_INSTALL_LIMIT': '1',
+                   **{f'FAKE_{k}': v for k, v in fakes.items()}}
+            start = time.monotonic()
+            done = subprocess.run(['bash', str(APT_INSTALL / 'install.sh')], env=env, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True, timeout=25)
+            self.calls = log.read_text().splitlines()
+            return done.returncode, done.stdout, [c.split()[0] for c in self.calls], time.monotonic() - start
+
+    def rerun_reason(self, output):
+        """What rerun_flakes.py says of the job, whose log shows `::error::` as `##[error]`."""
+        return rf.download_failure('##[group]Run bash install.sh\n##[endgroup]\n' + output.replace('::error::', '##[error]')
+                                   + '##[error]Process completed with exit code 1.\n')
+
+    def test_a_complete_cache_needs_no_network(self):
+        code, out, calls, _ = self.install(cached=True)
+        self.assertEqual((code, calls), (0, ['install']), out)
+        self.assertIn('ffmpeg_7_amd64.deb', self.calls[0])
+        self.assertIn('installed from the cached files; 1 .deb files restored, 1 kept', out)
+
+    def test_an_incomplete_cache_falls_back_to_a_download(self):
+        code, out, calls, _ = self.install(cached=True, install1='100')
+        self.assertEqual((code, calls), (0, ['install', 'download', 'install']), out)
+
+    def test_without_a_cache_it_downloads_then_installs_offline(self):
+        code, out, calls, _ = self.install()
+        self.assertEqual((code, calls), (0, ['download', 'install']), out)
+        self.assertTrue(self.calls[0].endswith(' --download-only ffmpeg ninja-build'), self.calls[0])
+        self.assertNotIn('updating them', out)
+
+    def test_a_hung_download_is_stopped_and_tried_once_more_with_new_lists(self):
+        code, out, calls, took = self.install(download1='hang')
+        self.assertEqual((code, calls), (0, ['download', 'update', 'download', 'install']), out)
+        self.assertIn('apt-install: downloading ffmpeg ninja-build timed out after 1 s', out)
+        self.assertIn('installed from updated package lists', out)
+        self.assertLess(took, 15)
+
+    def test_a_hung_update_still_leaves_the_second_download(self):
+        code, out, calls, _ = self.install(download1='100', update1='hang')
+        self.assertEqual((code, calls), (0, ['download', 'update', 'download', 'install']), out)
+
+    def test_a_mirror_that_hangs_every_time_fails_soon_as_a_download(self):
+        code, out, calls, took = self.install(download1='hang', update1='hang', download2='hang')
+        self.assertEqual((code, calls), (1, ['download', 'update', 'download']), out)
+        self.assertIn('::error::apt-install: the download timed out after 1 s', out)
+        self.assertLess(took, 20)
+        self.assertTrue(self.rerun_reason(out).startswith('apt: a download timed out: '))
+
+    def test_a_failed_install_fails_and_is_no_download(self):
+        code, out, _, _ = self.install(install1='100', install2='100')
+        self.assertEqual(code, 1, out)
+        self.assertIn('::error::apt-install: the install failed with exit code 100', out)
+        self.assertIsNone(self.rerun_reason(out))
+
+    def test_dpkg_finishes_a_stopped_install_before_the_next(self):
+        code, out, calls, _ = self.install(install1='hang')
+        self.assertEqual((code, calls), (0, ['download', 'install', 'dpkg', 'update', 'download', 'install']), out)
+
+    def test_each_command_says_it_starts_before_it_runs(self):
+        _, out, _, _ = self.install(download1='100')
+        self.assertEqual(re.findall(r'^apt-install: (.*) \(at most \d+ s\)$', out, re.M), [
+            'downloading ffmpeg ninja-build', 'updating the package lists', 'downloading ffmpeg ninja-build',
+            'installing ffmpeg ninja-build from updated package lists'])
+
+    def test_a_slow_mirror_holds_a_job_for_less_than_five_minutes(self):
+        script = (APT_INSTALL / 'install.sh').read_text()
+        limits = [int(re.search(rf'\$\{{APT_{name}_LIMIT:-(\d+)\}}', script).group(1))
+                  for name in ('DOWNLOAD', 'UPDATE', 'SECOND_DOWNLOAD')]
+        self.assertLess(sum(limits) + 10 * len(limits), 301)
+
+    def test_the_action_runs_this_script(self):
+        self.assertIn('run: bash "$GITHUB_ACTION_PATH/install.sh"\n', (APT_INSTALL / 'action.yml').read_text())
 
 
 if __name__ == '__main__':

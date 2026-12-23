@@ -13,6 +13,9 @@ class ChartScene {
     /** What TalkBack reads of the chart, null for its texts. */
     var said: String? = null
 
+    /** Its labels are drawn as they are on a canvas GeckoView stretches: within half a px of theirs, for a scene drawn often. */
+    var straight = false
+
     /** A line, [dash]ed (on, off), or a shape's border with sharp corners ([miter]). */
     class Stroke(val path: Path, val color: Int, val width: Float, val clip: RectF?, val dash: FloatArray? = null, val miter: Boolean = false) {
         internal val effect = dash?.let { android.graphics.DashPathEffect(it, 0f) }

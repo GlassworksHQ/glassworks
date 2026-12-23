@@ -1718,4 +1718,4 @@ internal class MdLinkSpan(val href: String, private val navigate: (String) -> Un
 }
 
 /** The language HA's page is in (`<html lang>`), for CSS case rules. */
-private fun pageLocale(): Locale = Locale.forLanguageTag(dev.glassworks.engine.vitro.data.HaLocale.current.language)
+internal fun pageLocale(): Locale = Locale.forLanguageTag(dev.glassworks.engine.vitro.data.HaLocale.current.language)

@@ -1,0 +1,59 @@
+{
+ "title": "Power flow without any sensor of it: HA's words",
+ "card": {
+  "type": "power-sankey"
+ },
+ "fixture": {
+  "states": {
+   "sensor.grid_low": {
+    "state": "1205.95",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid low tariff"
+    }
+   },
+   "sensor.grid_export": {
+    "state": "312.70",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid export"
+    }
+   },
+   "sensor.grid_cost": {
+    "state": "301.67",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total",
+     "unit_of_measurement": "USD",
+     "device_class": "monetary",
+     "friendly_name": "Grid cost"
+    }
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_low",
+     "stat_energy_to": "sensor.grid_export",
+     "stat_cost": "sensor.grid_cost",
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null,
+     "name": "Low tariff"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

@@ -251,6 +251,9 @@ class BubbleSubButtonTest {
         fun label(v: View) = v.createAccessibilityNodeInfo().let { it.contentDescription ?: it.text }?.toString()
         assertEquals("Setup", label(named))
         assertEquals("Fan", label(silent))
+        // On a separator there's no entity to name it after: what a tap does, as the card's own buttons say.
+        val icon = show("""[{"icon": "mdi:sofa", "tap_action": {"action": "navigate", "navigation_path": "/den"}}]""", type = "separator").subs().single()
+        assertEquals("Navigate", label(icon))
     }
 
     @Test fun theViewSubscribesWhatTheyShowAndCheck() {

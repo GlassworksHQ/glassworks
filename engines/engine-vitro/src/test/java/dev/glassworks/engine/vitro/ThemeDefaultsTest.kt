@@ -213,6 +213,7 @@ class ThemeDefaultsTest {
             Regex("""^\s*[A-Z_]+\("[^"]*",\s*"mdi:[^"]*",\s*"([a-z0-9_-]+-color)"""", RegexOption.MULTILINE),
             Regex("""\bEnergyColor\("--([a-z0-9_-]+)""""),
             Regex("""\b[A-Z_]+\("[a-z_]+",\s*"--([a-z0-9_-]+)""""),
+            Regex(""""[a-z_]+" to "--([a-z0-9_-]+)""""),
             Regex("""^\s*[A-Z_]+\("mdi:[^"]*",\s*"([a-z0-9_-]+-color)"\)""", RegexOption.MULTILINE),
         )
         // A bare `color("…")` is the theme's only where these files define it so (BubbleCard's reads the card's own).

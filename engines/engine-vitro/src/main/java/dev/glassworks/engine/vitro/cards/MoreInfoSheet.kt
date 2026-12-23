@@ -940,6 +940,18 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             })
         }
 
+        // `ha-state-control-cover-buttons` before 2026.12: each button `disabled` while the cover can't do that (#3651).
+        fun bindButtons(s: EntityState?) = actions.forEachIndexed { i, (icon, service) ->
+            val enabled = s != null && when (service) {
+                "open_cover" -> CoverState.canOpen(s, modern = false)
+                "close_cover" -> CoverState.canClose(s)
+                else -> CoverLogic.canStop(s)
+            }
+            val button = buttons.getChildAt(i) as FrameLayout
+            button.isEnabled = enabled
+            (button.getChildAt(0) as MdiIconView).setIcon(icon, if (enabled) theme.primaryTextColor else theme.disabledTextColor)
+        }
+
         if (!hasPosition) {
             // No position: HA shows the open / stop / close buttons alone, side by side.
             buttons.orientation = LinearLayout.HORIZONTAL
@@ -952,6 +964,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             addCentered(buttons, topDp = 24f)
             controlsGap()
             return { s ->
+                bindButtons(s)
                 stateLabel.text = s?.formattedState() ?: HaText.ui("state.default.unknown")
                 timeLabel.text = relativeTime(s)
             }
@@ -959,6 +972,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         val center = FrameLayout(ctx.context)
         val slider = VerticalCoverSliderView(ctx.context).apply {
+            bubble = SliderBubble(ctx, this)
             // Named for TalkBack, as HA names the slider (the attribute it sets).
             contentDescription = HaText.ui("ui.card.cover.position")
             onChange = { pct -> stateLabel.text = VerticalCoverSliderView.stateText(pct) }
@@ -1032,7 +1046,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             visibility = GONE
             onApply = ::setPosition
             onHold = {
-                if (ctx.haUser().optBoolean("is_admin", false)) inFrontend?.invoke(id, "info", "a cover's favorite positions (edit mode)")
+                if (ctx.haUser().optBoolean("is_admin", false)) inFrontend?.invoke(id, "info", EDITS_FAVORITES)
                 else null
             }
         }
@@ -1052,6 +1066,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
 
         return { s ->
+            bindButtons(s)
+            slider.isEnabled = s?.state != "unavailable"
             bindFavorites(s, presets.values)
             val pos = CoverLogic.number(s, "current_position")
             if (!slider.adjusting) {

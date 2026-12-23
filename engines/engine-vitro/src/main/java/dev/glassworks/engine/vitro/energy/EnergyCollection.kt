@@ -108,7 +108,8 @@ class EnergyCollection(
     private fun publish(data: EnergyData) {
         data.combineSources = combineSources.takeIf { data.combinable }
         state = data
-        for (s in subscribers.toList()) s.onData(data)
+        // A card that asked for more than this has waits for its own fetch, as a new one does.
+        for (s in subscribers.toList()) if (data.parts.containsAll(s.parts)) s.onData(data)
     }
 
     /** True while the period follows today (HA's `followLiveDay`), rather than a date set by hand or another preset. */
