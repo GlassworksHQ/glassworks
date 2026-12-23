@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.jsDateMs
+import java.util.Locale
 
 /**
  * modern-circular-gauge 0.15.0's countdowns (files under its `src/`): the seconds until a timestamp sensor's time, a button's
@@ -42,7 +43,7 @@ internal object McgCountdown {
 
     /** `processEntityState` for a countdown (l. 197-216): HA's words for an idle timer, and behind a paused one's time. */
     fun text(s: EntityState, seconds: Double, showSeconds: Boolean, format: String): String {
-        fun word(state: String) = HaDisplay.stateLabel(s.copy(state = state)) ?: state
+        fun word(state: String) = HaDisplay.stateLabel(s.copy(state = state)) ?: state.replaceFirstChar { it.titlecase(Locale.ROOT) }
         if (s.domain == "timer" && s.state == "idle") return word("idle")
         val left = format(seconds, showSeconds, format)
         return if (s.state == "paused") "$left (${word("paused")})" else left
