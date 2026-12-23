@@ -456,11 +456,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     /** A camera still owns its request and decoded bitmap, even when another card asks for the same URL. */
-    internal fun loadSnapshot(rawUrl: String, request: SnapshotFetch, done: (Bitmap?) -> Unit) =
-        fetchImage(rawUrl, public = false, fullColor = false, done = done, snapshot = request)
+    internal fun loadSnapshot(rawUrl: String, request: SnapshotFetch, maxDim: Int = MAX_IMAGE_DIM, done: (Bitmap?) -> Unit) =
+        fetchImage(rawUrl, public = false, fullColor = false, done = done, snapshot = request, maxDim = maxDim)
 
     private fun fetchImage(
-        rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit, snapshot: SnapshotFetch? = null,
+        rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit, snapshot: SnapshotFetch? = null, maxDim: Int = MAX_IMAGE_DIM,
     ) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
@@ -528,7 +528,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             var svg: (() -> Bitmap?)? = null
             var requeued = false
             try {
-                bmp = fetchBitmap(fullUrl, public, fullColor, snapshot) { svg = it }
+                bmp = fetchBitmap(fullUrl, public, fullColor, snapshot, maxDim) { svg = it }
             } catch (_: ImageBody.SpoolBusy) {
                 // Another picture past the cap is spooling: this one gives its thread back and asks again in its turn,
                 // its waiters waiting on for that load, or gives up at its deadline (#1826).

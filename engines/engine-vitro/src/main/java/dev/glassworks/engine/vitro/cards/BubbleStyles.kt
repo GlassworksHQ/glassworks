@@ -279,11 +279,13 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
 /** Which parts a Bubble button or separator has: a color for another says nothing about it. */
 internal class BubbleUses(private val raw: org.json.JSONObject, private val entity: String?) {
     private val separator = raw.text("card_type") == "separator"
+    private val media = raw.text("card_type") == "media-player"
     private val button = raw.text("button_type") ?: if (entity != null) "switch" else "name"
 
     fun has(selector: String): Boolean = when (selector) {
         BubbleStyles.ICON, BubbleStyles.NAME -> true
         BubbleStyles.LINE -> separator
+        BubbleStyles.CONTAINER, BubbleStyles.BACKGROUND -> !separator && !media
         else -> !separator
     }
 
@@ -295,13 +297,16 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
         if (separator) {
             if (!given(BubbleStyles.LINE)) add(listOf("bubble-line-background-color"))
         } else {
-            if (!given(BubbleStyles.CONTAINER)) add(listOf("bubble-button-main-background-color", "bubble-main-background-color"))
-            if (raw.optBoolean("show_icon", true) && !given(BubbleStyles.CIRCLE)) add(CIRCLE)
+            val type = if (media) "media-player" else "button"
+            if (media || !given(BubbleStyles.CONTAINER)) add(listOf("bubble-$type-main-background-color", "bubble-main-background-color"))
+            if (raw.optBoolean("show_icon", true) && !given(BubbleStyles.CIRCLE)) add(listOf("bubble-$type-icon-background-color") + CIRCLE)
+            // Its volume slider lies on the same color.
+            if (media) add(CIRCLE)
         }
         val subs = raw.opt("sub_button").let { it is org.json.JSONArray && it.length() > 0 || it is org.json.JSONObject }
-        val own = !separator && entity != null && button != "name"
-        if (subs) add(listOf("bubble-sub-button-background-color") + CIRCLE.drop(1))
-        if (own && button != "state") add(listOf("bubble-button-accent-color") + ACCENT)
+        val own = !separator && entity != null && (media || button != "name")
+        if (subs) add(listOf("bubble-sub-button-background-color") + CIRCLE)
+        if (own && button != "state" && !media) add(listOf("bubble-button-accent-color") + ACCENT)
         if (own || subs) { add(listOf("bubble-icon-color")); add(ACCENT); add(listOf("bubble-light-color", "bubble-light-white-color")) }
     }
 
@@ -309,7 +314,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
         /** The declarations that hold a color. */
         val COLORS = listOf(BubbleStyles.ICON, BubbleStyles.NAME, BubbleStyles.STATE).map { it to "color" } +
             listOf(BubbleStyles.LINE, BubbleStyles.CONTAINER, BubbleStyles.CIRCLE, BubbleStyles.BACKGROUND).map { it to "background" } + (BubbleStyles.CONTAINER to "border")
-        private val CIRCLE = listOf("bubble-button-icon-background-color", "bubble-icon-background-color", "bubble-secondary-background-color")
+        private val CIRCLE = listOf("bubble-icon-background-color", "bubble-secondary-background-color")
         private val ACCENT = listOf("bubble-accent-color")
     }
 }

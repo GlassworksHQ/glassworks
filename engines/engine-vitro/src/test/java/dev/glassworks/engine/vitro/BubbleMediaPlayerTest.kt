@@ -1,0 +1,281 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.BubbleCardView
+import dev.glassworks.engine.vitro.cards.BubbleMediaCover
+import dev.glassworks.engine.vitro.cards.BubbleMediaPlayer
+import dev.glassworks.engine.vitro.cards.BubbleTextLine
+import dev.glassworks.engine.vitro.cards.CoverFade
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.BubbleMedia
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.Attention
+import dev.glassworks.engine.vitro.ui.SnapshotFetch
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import java.time.Duration
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** Bubble Card 3.4.3's media player as a card (#3362): what each part does, and what a new track costs. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h600dp-mdpi")
+class BubbleMediaPlayerTest {
+    private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val store = EntityStore()
+    private val did = ArrayList<String>()
+    private var answer: ((Boolean) -> Unit)? = null
+    private val all = 1 + 4 + 8 + 16 + 32 + 128 + 256 + 4096 + 16384
+
+    private fun put(state: String, vararg attrs: Pair<String, Any?>) =
+        store.putLocal(EntityState("media_player.tv", state, mapOf("friendly_name" to "TV", "supported_features" to all, "volume_level" to 0.4) + attrs))
+
+    private val ctx = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN },
+        callService = { d, s, data, _ -> did += "$d.$s ${data!!.keys().asSequence().sorted().joinToString { "$it=${data.get(it)}" }}" },
+        callServiceThen = { d, s, data, _, done -> did += "$d.$s ${data!!.keys().asSequence().sorted().joinToString { "$it=${data.get(it)}" }}"; answer = done },
+        navigate = { did += "to $it" }, openMoreInfo = { did += "info $it" }, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    private fun build(more: String = "", width: Int = 400): BubbleCardView {
+        val v = BubbleCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.tv" $more}""")))
+        val page = object : FrameLayout(activity) {
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean { if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.here(); return super.dispatchTouchEvent(ev) }
+        }
+        activity.setContentView(page)
+        page.addView(v, FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT))
+        lay(v)
+        return v
+    }
+
+    private fun lay(v: View) {
+        val page = v.parent as View
+        page.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        page.layout(0, 0, 960, 600)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun BubbleCardView.shows() = media!!.buttons.filter { it.value.visibility == View.VISIBLE }.keys.joinToString(" ")
+    private fun BubbleCardView.press(name: String) { media!!.buttons.getValue(name).performClick() }
+    private fun took(): List<String> = did.toList().also { did.clear() }
+
+    /** A finger down at ([x], [y]) on the page, along [to], and up. */
+    private fun touch(v: View, x: Float, y: Float, vararg to: Pair<Float, Float>, up: Boolean = true) {
+        val page = v.parent as View
+        fun send(a: Int, px: Float, py: Float) = MotionEvent.obtain(0, android.os.SystemClock.uptimeMillis(), a, px, py, 0).let { page.dispatchTouchEvent(it); it.recycle() }
+        send(MotionEvent.ACTION_DOWN, x, y)
+        for ((px, py) in to) send(MotionEvent.ACTION_MOVE, px, py)
+        val (ex, ey) = to.lastOrNull() ?: (x to y)
+        if (up) send(MotionEvent.ACTION_UP, ex, ey)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun at(v: View, inside: View): Pair<Float, Float> {
+        val r = android.graphics.Rect(0, 0, inside.width, inside.height)
+        (v.parent as ViewGroup).offsetDescendantRectToMyCoords(inside, r)
+        return r.exactCenterX() to r.exactCenterY()
+    }
+
+    @Test fun eachButtonSendsItsCall() {
+        val id = "entity_id=media_player.tv"
+        put("playing")
+        val v = build()
+        assertEquals("power previous next volume play", v.shows())
+        for (name in listOf("power", "previous", "next", "play")) v.press(name)
+        assertEquals(listOf("turn_off", "media_previous_track", "media_next_track", "media_pause").map { "media_player.$it $id" }, took())
+        put("paused"); lay(v)
+        v.press("play")
+        assertEquals(listOf("media_player.media_play $id"), took())
+        put("off"); lay(v)
+        assertEquals("power", v.shows())
+        v.press("power")
+        assertEquals(listOf("media_player.turn_on $id"), took())
+        put("unavailable"); lay(v)
+        assertEquals("", v.shows())
+        assertEquals(0.5f, v.alpha, 0f)
+    }
+
+    @Test fun theIconOpensMoreInfoAndTheCardDoesNothing() {
+        put("playing")
+        val v = build()
+        assertNull("no action of its own", v.buttonTarget)
+        assertFalse("and no hold", v.iconTarget!!.isLongClickable)
+        touch(v, at(v, v.iconTarget!!).first, at(v, v.iconTarget!!).second)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        assertEquals(listOf("info media_player.tv"), took())
+        val set = build(""", "button_action": {"tap_action": {"action": "navigate", "navigation_path": "/tv"}}""")
+        set.buttonTarget!!.performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        assertEquals(listOf("to /tv"), took())
+    }
+
+    @Test fun theVolumeGoesOutOnceWhenTheFingerLifts() {
+        put("playing")
+        val v = build()
+        v.press("volume"); lay(v)
+        val slider = v.media!!.slider
+        assertTrue(slider.isOpen)
+        assertEquals("the rest is see-through", 0f, v.media!!.buttons.getValue("play").alpha, 0f)
+        assertEquals("40 %", slider.track.number.text.replace("%", " %").replace("  ", " "))
+        // From 8 + 36 + 8 to 400 - 52: 296 px.
+        val (_, y) = at(v, slider.track)
+        touch(v, 52f + 148, y, 52f + 200 to y, 52f + 222 to y)
+        assertEquals(listOf("media_player.volume_set entity_id=media_player.tv, volume_level=0.75"), took())
+        assertTrue("a touch on it keeps it open", slider.isOpen)
+        assertEquals(75.0, slider.track.percentage, 0.5)
+        answer!!(false)
+        assertEquals("refused: what Home Assistant has", 40.0, slider.track.percentage, 0.5)
+        touch(v, 52f + 148, y)
+        took()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(BubbleMediaPlayer.ANSWER_MS - 100))
+        assertEquals(50.0, slider.track.percentage, 0.5)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        assertEquals("no answer: the same", 40.0, slider.track.percentage, 0.5)
+        // The card's `min_volume` and `max_volume` bound it.
+        val bounded = build(""", "min_volume": 20, "max_volume": 60""")
+        bounded.press("volume"); lay(bounded)
+        touch(bounded, 52f + 148, y)
+        assertEquals(listOf("media_player.volume_set entity_id=media_player.tv, volume_level=0.4"), took())
+    }
+
+    @Test fun muteWaitsForTheTap() {
+        put("playing")
+        val v = build()
+        v.press("volume"); lay(v)
+        val mute = v.media!!.slider.getChildAt(0)
+        val (x, y) = at(v, mute)
+        touch(v, x, y, up = false)
+        assertEquals("nothing as the finger comes down", emptyList<String>(), took())
+        touch(v, x, y, x to y + 60)
+        assertEquals("nor for a scroll", emptyList<String>(), took())
+        mute.performClick()
+        assertEquals(listOf("media_player.volume_mute entity_id=media_player.tv, is_volume_muted=true"), took())
+        put("playing", "is_volume_muted" to true); lay(v)
+        mute.performClick()
+        assertEquals(listOf("media_player.volume_mute entity_id=media_player.tv, is_volume_muted=false"), took())
+    }
+
+    @Test fun theSliderClosesOnItsCrossAndOnATouchElsewhere() {
+        put("playing")
+        val v = build()
+        val slider = v.media!!.slider
+        for (close in listOf<() -> Unit>({ slider.getChildAt(2).performClick() }, { touch(v, 800f, 500f) }, { touch(v, 3f, 3f) }, { put("off"); lay(v) })) {
+            put("playing"); lay(v)
+            v.press("volume"); lay(v)
+            assertTrue(slider.isOpen)
+            close()
+            assertFalse(slider.isOpen)
+            assertEquals(1f, v.media!!.buttons.getValue("play").alpha, 0f)
+        }
+        assertEquals("closing sends nothing", emptyList<String>(), took())
+    }
+
+    @Test fun aNewTrackIsOnlyDrawnAgain() {
+        put("playing", "media_title" to "Feeling Good", "media_artist" to "Nina Simone")
+        val v = build()
+        fun lines() = v.media!!.info.let { i -> (0 until i.childCount).map { i.getChildAt(it) as BubbleTextLine } }
+        assertEquals(listOf("Feeling Good", "Nina Simone"), lines().map { it.line })
+        assertEquals("in the name's place", View.VISIBLE, v.media!!.info.visibility)
+        assertEquals("two lines of 14 px, 2 px round each", 36, lines().let { it[1].bottom - it[0].top } + 4)
+        assertFalse(v.isLayoutRequested)
+        put("playing", "media_title" to "My Baby Just Cares for Me", "media_artist" to "Nina")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("My Baby Just Cares for Me", lines()[0].line)
+        assertFalse("no layout for another title", v.isLayoutRequested)
+        put("idle", "media_title" to "My Baby Just Cares for Me"); lay(v)
+        assertEquals("idle: the name", View.GONE, v.media!!.info.visibility)
+    }
+
+    // ---- the cover
+
+    private class Loads { val asked = ArrayList<Triple<String, SnapshotFetch, (Bitmap?) -> Unit>>(); var side = 0 }
+
+    private fun art(color: Int, w: Int = 40, h: Int = 40) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+
+    private fun cover(loads: Loads, icon: CoverFade, card: FrameLayout): BubbleMediaCover {
+        card.addView(icon, FrameLayout.LayoutParams(40, 40))
+        activity.setContentView(card)
+        return BubbleMediaCover(ctx, card, forceIcon = false, icon, behind = null, iconCss = 42f, fetchPicture = { url, request, side, done -> loads.side = side; loads.asked += Triple(url, request, done) })
+            .apply { pictureOf = { it.attributes["entity_picture"] as String? } }
+    }
+
+    private fun BubbleMediaCover.play(url: String?, title: String, state: String = "playing") {
+        val s = EntityState("media_player.tv", state, mapOf("entity_picture" to url, "media_title" to title))
+        render(s, BubbleMedia(JSONObject(), s))
+    }
+
+    @Test fun aCoverIsNeverAnotherTracks() {
+        val loads = Loads(); val icon = CoverFade(activity, 1f); val c = cover(loads, icon, FrameLayout(activity))
+        c.play("/a", "A")
+        assertEquals("small from the start", 84, loads.side)
+        val red = art(Color.RED); loads.asked[0].third(red)
+        assertSame(red, icon.cover)
+        // B is asked for, then C before B arrives: B's picture is for nobody.
+        c.play("/b", "B"); c.play("/c", "C")
+        assertTrue("B's request is given up", loads.asked[1].second.cancelled)
+        loads.asked[1].third(art(Color.GREEN))
+        assertSame("still A's, for a moment", red, icon.cover)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(BubbleMediaCover.STALE_MS + 50))
+        assertNull("but not for longer", icon.cover)
+        val blue = art(Color.BLUE); loads.asked[2].third(blue)
+        assertSame(blue, icon.cover)
+        // D's fails: C's goes.
+        c.play("/d", "D"); loads.asked[3].third(null)
+        assertNull(icon.cover)
+        assertEquals("not asked for again at once", 4, loads.asked.size.also { c.play("/d", "D") })
+        // The same track names its picture another way: what shows is right.
+        c.play("/e", "E"); val e = art(Color.YELLOW); loads.asked[4].third(e)
+        c.play("/e-large", "E")
+        assertEquals(5, loads.asked.size); assertSame(e, icon.cover)
+        c.play(null, "E", "off")
+        assertNull(icon.cover)
+    }
+
+    @Test fun aCardOutOfItsWindowLoadsNothing() {
+        val loads = Loads(); val icon = CoverFade(activity, 1f); val card = FrameLayout(activity); val c = cover(loads, icon, card)
+        c.play("/a", "A")
+        activity.setContentView(FrameLayout(activity))
+        assertTrue(loads.asked[0].second.cancelled)
+        c.play("/b", "B")
+        assertEquals("nothing while it's away", 1, loads.asked.size)
+        activity.setContentView(card)
+        assertEquals("the one there is now, when it's back", "/b", loads.asked.last().first)
+        assertEquals(2, loads.asked.size)
+    }
+
+    @Test fun theBlurredCoverIsAFewPixelsAndFaintAtItsEdges() {
+        val b = BubbleMediaCover.blurred(art(Color.RED), 400f, 56f)
+        assertEquals(50 to 7, b.width to b.height)
+        fun alpha(x: Int, y: Int) = Color.alpha(b.getPixel(x, y)) / 255f
+        // A 56 px box under a blur of 50 px: erf(28 / 50√2) of it is left in the middle, half of erf(56 / 50√2) at its edge.
+        assertEquals(0.42f, alpha(25, 3), 0.03f)
+        assertEquals(0.38f, alpha(25, 0), 0.03f)
+        assertTrue("fainter towards the sides", alpha(0, 3) < alpha(25, 3) * 0.6f)
+        assertEquals("its color stays", 255 to 0, Color.red(b.getPixel(25, 3)) to Color.blue(b.getPixel(25, 3)))
+    }
+}

@@ -94,7 +94,8 @@ class BubbleCardView internal constructor(
     }
     override val contentInsideBorder: Boolean get() = false
     private val raw = config.raw
-    private val palette = BubbleColors(ctx, look.vars)
+    private val isMedia = raw.opt("card_type") == "media-player"
+    private val palette = BubbleColors(ctx, look.vars, if (isMedia) "media-player" else "button")
 
     /** `setLayout`: `card_layout`, else `large` in every view but a masonry one (and outside a view, `normal`). */
     private val subGrid: BubbleSubButtons.Grid? = raw.text("card_layout").let { l -> BubbleSubButtons.Grid.entries.firstOrNull { it.layout == l } }
@@ -129,7 +130,7 @@ class BubbleCardView internal constructor(
 
     /** It's a pop-up's header. */
     private val inPopUp = raw.opt("card_type") == "pop-up"
-    private val buttonType: String = raw.optString("button_type").ifEmpty { if (config.entity != null) "switch" else "name" }
+    private val buttonType: String = if (isMedia) "media-player" else raw.optString("button_type").ifEmpty { if (config.entity != null) "switch" else "name" }
     private val showName = raw.optBoolean("show_name", true)
     private val showIcon = raw.optBoolean("show_icon", true)
 
@@ -154,6 +155,10 @@ class BubbleCardView internal constructor(
 
     private val subs = BubbleSubButtons.of(raw)
     internal var subLayer: BubbleSubButtonLayer? = null
+        private set
+
+    /** A media player's own parts. */
+    internal var media: BubbleMediaPlayer? = null
         private set
 
     /**
@@ -293,12 +298,18 @@ class BubbleCardView internal constructor(
         val slider = if (buttonType == "slider" && eid != null) BubbleSlider(raw, eid, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C") else null
         val sliderFrame = slider?.let { BubbleSliderFrame(ctx, raw, it, palette, radius, label = { cardLabel?.invoke() }) { c -> ctx.callService(c.domain, c.service, c.data.put("entity_id", eid), null) } }
         // Its own corners: the layers in it keep theirs. The large layout's rule for them is Bubble's stronger one.
-        val corner = look.number(BubbleStyles.CONTAINER, "border-radius", inline = large)?.times(ctx.dp) ?: radius
         val container = sliderFrame ?: FrameLayout(ctx.context)
-        val framed = bubbleBox(container, corner, look.background(BubbleStyles.CONTAINER) ?: palette.mainBackground(), look.border(), ctx.dp)
+        val player = if (isMedia && eid != null) BubbleMediaPlayer(ctx, raw, eid, palette, large, pinned, showIcon, rowHeightVar ?: 56f) else null
+        media = player
+        // The two selectors for a button's container and its layer name nothing on another card.
+        val framed = if (isMedia) bubbleBox(container, radius, palette.mainBackground(), null, ctx.dp) else {
+            val corner = look.number(BubbleStyles.CONTAINER, "border-radius", inline = large)?.times(ctx.dp) ?: radius
+            bubbleBox(container, corner, look.background(BubbleStyles.CONTAINER) ?: palette.mainBackground(), look.border(), ctx.dp)
+        }
         // `.bubble-background`: the switch's on color, at the opacity `changeButton` gives it.
         val backgroundLayer = View(ctx.context)
         container.addView(backgroundLayer, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        player?.background?.let { container.addView(it, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
 
         val row = BubbleRow(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -325,6 +336,7 @@ class BubbleCardView internal constructor(
             visibility = GONE
         }
         iconContainer.addView(picture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        player?.iconCover?.let { iconContainer.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
         this.picture = picture
         iconView = icon
         row.iconBox = iconContainer
@@ -354,10 +366,16 @@ class BubbleCardView internal constructor(
             marginStart = dpx(if (showIcon) 4f else 16f)
             marginEnd = dpx(16f)
         })
+        player?.info?.let { row.addView(it, LinearLayout.LayoutParams(nameColumn.layoutParams as LinearLayout.LayoutParams)) }
         // `.fixed-top`: the icon and the text centered in 54 px, 1 px down, the sub-buttons at the end 10 px down.
         val rowParams = if (pinned) FrameLayout.LayoutParams(MATCH_PARENT, (56f * ctx.dp).roundToInt() - 2 * dpx(1f)).apply { topMargin = dpx(1f) } else FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         fun put(v: View, lp: FrameLayout.LayoutParams) = if (sliderFrame != null) sliderFrame.setContent(v, lp) else container.addView(v, lp)
-        if (subs == null) put(row, rowParams)
+        if (player != null) {
+            val inner = if (subs != null) withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = (if (!showIcon) 16f else if (large) 60f else 54f) + 8f)
+            else FrameLayout(ctx.context).apply { addView(row, rowParams) }
+            put(player.around(inner), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            player.cover = BubbleMediaCover(ctx, this, raw.optBoolean("force_icon", false), player.iconCover, player.background, iconSize).apply { pictureOf = ::bubbleImage }
+        } else if (subs == null) put(row, rowParams)
         else put(withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = (if (!showIcon) 16f else if (large) 60f else 54f) + 8f), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addBlock(framed, height)
 
@@ -431,13 +449,14 @@ class BubbleCardView internal constructor(
             val missing = s == null && eid != null && ctx.store.isMissing(eid)
             val blank = missing && configIcon == null
             if (!blank) icon.setIcon(MdiIcons.resolveIconName(configIcon, s), iconColor)
-            showPicture(s?.let { bubbleImage(it) })
+            if (player == null) showPicture(s?.let { bubbleImage(it) })
+            player?.render(s, nameColumn)
             if (blank) icon.visibility = View.INVISIBLE
             // `.is-off .bubble-main-icon { opacity: .6 }`: the class is set only for a known state without a degree unit.
             val classed = s != null && s.unit?.contains('°') != true
             icon.alpha = look.number(BubbleStyles.ICON, "opacity", inline = classed) ?: if (classed && !on) 0.6f else 1f
             sliderFrame?.render(s)
-            val layerColor = look.background(BubbleStyles.BACKGROUND)
+            val layerColor = if (isMedia) null else look.background(BubbleStyles.BACKGROUND)
             if (buttonType != "name" || layerColor != null) {
                 val (color, opacity) = palette.buttonBackground(buttonType, s, raw)
                 backgroundLayer.background = GradientDrawable().apply {

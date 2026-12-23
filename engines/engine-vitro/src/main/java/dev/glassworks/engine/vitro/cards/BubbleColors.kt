@@ -20,12 +20,16 @@ import org.json.JSONObject
  * Bubble's colors and radii, from the theme's variables (or a card's own) and Bubble's defaults. [own]: the `--bubble-*`
  * the card's `styles` set on itself ([BubbleLook.vars]).
  */
-internal class BubbleColors(private val ctx: VitroCardContext, private val own: Map<String, String> = emptyMap()) {
+internal class BubbleColors(
+    private val ctx: VitroCardContext, private val own: Map<String, String> = emptyMap(),
+    /** The card type in its stylesheet's own names (`--bubble-button-border-radius`). */
+    private val type: String = "button",
+) {
     /**
      * The same without the card's own: Bubble's scripts read a color to compare or mix with from the page's `<body>`
      * (`resolveCssVariable`, tools/utils.js), where its stylesheets read it on the card.
      */
-    private val page: BubbleColors = if (own.isEmpty()) this else BubbleColors(ctx)
+    private val page: BubbleColors = if (own.isEmpty()) this else BubbleColors(ctx, type = type)
 
     private fun v(name: String): String? = (own[name] ?: ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
     private fun color(name: String): Int? = ThemeResolver.parseColor(v(name))
@@ -36,22 +40,39 @@ internal class BubbleColors(private val ctx: VitroCardContext, private val own: 
     private val textLight: Boolean get() = luminance(primaryText) > 0.5
 
     /** `--bubble-button-main-background-color`, `--bubble-main-background-color`, `--background-color-2`, `--secondary-background-color`. */
-    fun mainBackground(): Int = firstColor("bubble-button-main-background-color", "bubble-main-background-color", "background-color-2")
+    fun mainBackground(): Int = firstColor("bubble-$type-main-background-color", "bubble-main-background-color", "background-color-2")
         ?: ctx.theme.secondaryBackgroundColor
 
     /** `--bubble-button-icon-background-color` … `--card-background-color`, `--ha-card-background`. */
     fun iconBackground(): Int = firstColor(
-        "bubble-button-icon-background-color", "bubble-icon-background-color", "bubble-secondary-background-color",
+        "bubble-$type-icon-background-color", "bubble-icon-background-color", "bubble-secondary-background-color",
         "card-background-color", "ha-card-background",
     ) ?: ctx.theme.cardBackgroundColor
+
+    // ---- a media player's (cards/media-player/styles.css)
+
+    /** Its buttons' corners, and its own (the slider's too). */
+    fun mediaButtonRadius(rowHeight: Float): Float = px("bubble-media-player-buttons-border-radius") ?: px("bubble-border-radius") ?: rowHeight / 2f
+    fun mediaRadius(rowHeight: Float): Float = buttonRadius(rowHeight)
+    fun mediaButtonBackground(): Int = color("bubble-media-player-button-background-color") ?: 0
+    fun mediaSliderBackground(): Int = color("bubble-media-player-slider-background-color") ?: firstColor(
+        "bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color", "ha-card-background",
+    ) ?: ctx.theme.cardBackgroundColor
+    fun mediaPlayIcon(): Int = firstColor("bubble-media-player-play-pause-icon-color", "bubble-button-active-icon-color", "primary-background-color") ?: ctx.theme.backgroundColor
+
+    /** `var(--bubble-accent-color, var(--bubble-default-color))`. */
+    fun accentColor(): Int = accent(false)
+
+    /** Home Assistant's `--accent-color`, which its power icon has while on. */
+    fun themeAccent(): Int = color("accent-color") ?: ctx.theme.color("accent-color")
 
     /** The separator's line: `--bubble-line-background-color`, `--ha-card-background-color`, `--secondary-background-color`. */
     fun lineColor(): Int = firstColor("bubble-line-background-color", "ha-card-background-color") ?: ctx.theme.secondaryBackgroundColor
 
-    fun buttonRadius(rowHeight: Float): Float = px("bubble-button-border-radius") ?: px("bubble-border-radius") ?: rowHeight / 2f
+    fun buttonRadius(rowHeight: Float): Float = px("bubble-$type-border-radius") ?: px("bubble-border-radius") ?: rowHeight / 2f
 
     /** The icon container's corners in px, or null for Bubble's default 50% (a circle). */
-    fun iconRadius(): Float? = px("bubble-button-icon-border-radius") ?: px("bubble-icon-border-radius") ?: px("bubble-border-radius")
+    fun iconRadius(): Float? = px("bubble-$type-icon-border-radius") ?: px("bubble-icon-border-radius") ?: px("bubble-border-radius")
 
     /** `var(--bubble-accent-color, var(--bubble-default-color))` (with the button's own first on its background). */
     private fun accent(button: Boolean): Int =
