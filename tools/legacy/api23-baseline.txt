@@ -98,12 +98,6 @@ dev/glassworks/KioskService.kt|android.app.NotificationChannel#setShowBadge
 dev/glassworks/KioskService.kt|android.app.NotificationChannel()
 dev/glassworks/KioskService.kt|android.app.NotificationManager#createNotificationChannel
 dev/glassworks/KioskService.kt|android.content.Context#startForegroundService
-dev/glassworks/MainActivity.kt|android.view.Window#getInsetsController
-dev/glassworks/MainActivity.kt|android.view.Window#setDecorFitsSystemWindows
-dev/glassworks/MainActivity.kt|android.view.WindowInsets.Type#navigationBars
-dev/glassworks/MainActivity.kt|android.view.WindowInsets.Type#statusBars
-dev/glassworks/MainActivity.kt|android.view.WindowInsetsController#hide
-dev/glassworks/MainActivity.kt|android.view.WindowInsetsController#setSystemBarsBehavior
 dev/glassworks/MainActivity.kt|android.view.WindowManager.LayoutParams#layoutInDisplayCutoutMode
 dev/glassworks/SystemLocale.kt|android.content.res.Configuration#getLocales
 dev/glassworks/SystemLocale.kt|android.content.res.Configuration#setLocales
