@@ -41,6 +41,9 @@ Two cases need extra care.
 | `cover-tilt` | — | — |
 | `cover-tilt-favorite` | — | — |
 | `cover-tilt-position` | — | — |
+| `fan-direction` | — | — |
+| `fan-oscillate` | — | — |
+| `fan-preset-modes` | `dropdown`, `icons` | `preset_modes` |
 | `fan-speed` | `buttons`, `slider` | — |
 | `humidifier-modes` | `dropdown`, `icons` | `modes` |
 | `humidifier-toggle` | — | — |
@@ -64,7 +67,7 @@ Two cases need extra care.
 
 ## Entities rows and picture elements
 
-**Plain row domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `climate`, `counter`, `cover`, `date`, `datetime`, `device_tracker`, `event`, `fan`, `group`, `humidifier`, `input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `light`, `lock`, `media_player`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `time`, `timer`, `todo`, `update`, `vacuum`, `valve`, `water_heater`, `zone`
+**Plain row domains** — `ai_task`, `air_quality`, `alarm_control_panel`, `alert`, `assist_satellite`, `automation`, `binary_sensor`, `button`, `calendar`, `camera`, `climate`, `conversation`, `counter`, `cover`, `date`, `datetime`, `device_tracker`, `event`, `fan`, `geo_location`, `group`, `humidifier`, `image`, `infrared`, `input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `notify`, `number`, `persistent_notification`, `person`, `plant`, `proximity`, `radio_frequency`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `stt`, `sun`, `switch`, `tag`, `text`, `time`, `timer`, `todo`, `tts`, `update`, `vacuum`, `valve`, `wake_word`, `water_heater`, `zone`
 
 **Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `conditional`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`
 
@@ -270,7 +273,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `custom:mushroom-template-card` — `area`, `badge_color`, `badge_icon`, `badge_text`, `color`, `double_tap_action`, `entity`, `entity_id`, `features`, `features_position: bottom | inline`, `fill_container: true | false`, `hold_action`, `icon`, `icon_color`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `layout`, `multiline_secondary: true | false`, `picture`, `primary`, `secondary`, `tap_action`, `vertical: true | false`
 - `custom:mushroom-title-card` — `alignment: start | end | center | justify`, `subtitle`, `subtitle_tap_action`, `title`, `title_tap_action`
 - `custom:mushroom-vacuum-card` — `commands`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: false`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `tap_action`
-- `custom:stack-in-card` — `cards`, `keep`, `mode: vertical | horizontal`
+- `custom:stack-in-card` — `cards`, `keep`, `mode: vertical | horizontal`, `title`
 - `custom:swipe-card` — `cards`, `parameters`, `reset_after`, `start_card`
 - `custom:vertical-stack-in-card` when `horizontal: false` — `cards`, `title`
 - `custom:vertical-stack-in-card` when `horizontal: true` — `cards`, `title` (falls back)
@@ -315,8 +318,8 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `media-control` — `entity`, `name`
 - `picture` — `alt_text`, `double_tap_action`, `hold_action`, `image`, `image_entity`, `tap_action`
 - `picture-elements` — `aspect_ratio`, `elements`, `image`
-- `picture-entity` when `camera_view: auto | live` — `aspect_ratio`, `camera_image`, `double_tap_action`, `entity`, `fit_mode: cover | contain | fill`, `hold_action`, `image`, `name`, `show_entity_picture: false`, `show_name: true | false | "true" | "" | 0`, `show_state: true | false | "true" | "" | 0`, `state_filter`, `tap_action`
-- `picture-glance` when `camera_view: auto | live` — `aspect_ratio`, `camera_image`, `double_tap_action`, `entities`, `entity`, `fit_mode: cover | contain | fill`, `force_dialog: true | false | "true" | "" | 0`, `hold_action`, `image`, `show_state: true | false`, `state_filter`, `tap_action`, `title`
+- `picture-entity` when `camera_view: auto | live` — `aspect_ratio`, `camera_image`, `double_tap_action`, `entity`, `fit_mode: cover | contain | fill`, `hold_action`, `image`, `name`, `show_entity_picture: false`, `show_name: true | false | "true" | "" | 0`, `show_state: true | false | "true" | "" | 0`, `state_filter`, `state_image`, `tap_action`
+- `picture-glance` when `camera_view: auto | live` — `aspect_ratio`, `camera_image`, `double_tap_action`, `entities`, `entity`, `fit_mode: cover | contain | fill`, `force_dialog: true | false | "true" | "" | 0`, `hold_action`, `image`, `show_state: true | false`, `state_filter`, `state_image`, `tap_action`, `title`
 - `plant-status` — `entity`, `name`
 - `power-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
 - `power-sources-graph` — `collection_key`, `combine_sources: true | false`, `expand_legend: true | false`, `show_legend: true | false`, `title`
@@ -386,6 +389,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.thermostatFeature.cases.climate-swing-horizontal-modes.keys.swing_horizontal_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.thermostatFeature.cases.water-heater-operation-modes.keys.operation_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.why` | a tile feature Vitro doesn't draw as HA does |
+| `defs.tileFeature.cases.fan-preset-modes.keys.preset_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.climate-hvac-modes.keys.hvac_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.climate-fan-modes.keys.fan_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.climate-preset-modes.keys.preset_modes.why` | HA's filterModes throws on modes that aren't a list |

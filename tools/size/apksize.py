@@ -283,6 +283,11 @@ def checked_breakdown(path, abi, classes, parts):
     return b
 
 
+def ships(pane, frame):
+    """Whether [frame]'s app is meant to have [pane] (a parts.json entry): every frame's, unless it lists some."""
+    return frame in pane.get("frames", [frame])
+
+
 def build_report(frame, apks, base_apks, parts, budgets, base_budgets, analyzer=None, classes_of=None, base_missing=None,
                  base_report=None):
     """base_missing: {abi: a BASE_MISSING code} for the ABIs whose base APK there isn't.
@@ -296,7 +301,8 @@ def build_report(frame, apks, base_apks, parts, budgets, base_budgets, analyzer=
     out = {"schema": SCHEMA, "frame": frame, "abis": {}}
     for abi, path in sorted(apks.items()):
         b = checked_breakdown(path, abi, classes_of(path), parts)
-        entry = {"bytes": b["bytes"], "rows": rows(b, parts), "lint": b["lint"], "panes_without_code": b["panes_without_code"]}
+        entry = {"bytes": b["bytes"], "rows": rows(b, parts), "lint": b["lint"],
+                 "panes_without_code": [p for p in b["panes_without_code"] if ships(parts["panes"][p], frame)]}
         if abi in base_apks:
             bb = checked_breakdown(base_apks[abi], abi, classes_of(base_apks[abi]), parts)
             entry["base_bytes"] = bb["bytes"]

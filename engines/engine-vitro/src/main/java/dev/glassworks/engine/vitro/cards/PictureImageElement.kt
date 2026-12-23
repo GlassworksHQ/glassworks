@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.stateImages
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -134,12 +135,7 @@ internal class PictureImageElement(
         val mediaEntities = LinkedHashSet<String>()
         MediaSourceResolver.imageEntityId(staticImage)?.let { mediaEntities += it }
         MediaSourceResolver.imageEntityId(darkModeImage)?.let { mediaEntities += it }
-        stateImage?.let { map ->
-            val keys = map.keys()
-            while (keys.hasNext()) {
-                MediaSourceResolver.imageEntityId(MediaSourceResolver.extractImageUrl(map.opt(keys.next())))?.let { mediaEntities += it }
-            }
-        }
+        for (image in raw.stateImages()) MediaSourceResolver.imageEntityId(MediaSourceResolver.extractImageUrl(image))?.let { mediaEntities += it }
         mediaEntities.remove(entity)
         mediaEntities.remove(imageEntity)
         for (eid in mediaEntities) observe(eid) { updateVisuals() }
@@ -173,16 +169,7 @@ internal class PictureImageElement(
         var imageFallback = stateImage == null
         val source: String? = when {
             cameraImage != null -> null
-            stateImage != null -> {
-                val matched = MediaSourceResolver.extractImageUrl(stateImage.opt(entityState))
-                if (matched != null) {
-                    imageFallback = false
-                    matched
-                } else {
-                    imageFallback = true
-                    resolvedImage
-                }
-            }
+            stateImage != null -> stateImage(stateImage, stateObj, resolvedImage).also { imageFallback = !it.listed }.url
             darkModeImage != null && ctx.theme.dark -> darkModeImage
             stateObj != null && stateObj.domain == "image" -> imageEntityUrl(stateObj.entityId, stateObj)
             else -> resolvedImage

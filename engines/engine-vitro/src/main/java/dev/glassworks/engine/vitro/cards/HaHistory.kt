@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import org.json.JSONArray
 import org.json.JSONObject
@@ -151,7 +152,7 @@ object HaHistory {
             if (n > 1 && equalState(p, out[n - 1]) && equalState(p, out[n - 2])) continue
             out += p
         }
-        return LineEntity(id, chartName(id, current), out)
+        return LineEntity(id, chartName(id, current, states), out)
     }
 
     /** `equalState`: the same state and, when both have them, the same kept attributes. */
@@ -178,24 +179,46 @@ object HaHistory {
             val label = current?.copy(state = s.s)?.plainState() ?: s.s
             data += TimelineState(s.s, label, (s.lc.takeIf { !it.isNaN() && it != 0.0 } ?: s.lu) * 1000)
         }
-        return TimelineRow(id, chartName(id, current), data)
+        return TimelineRow(id, chartName(id, current, states), data)
     }
 
-    /** history.ts explicitly requests DEFAULT_ENTITY_NAME, including the parent even when the name links stop. */
-    private fun chartName(id: String, current: EntityState?): String =
-        if (current == null) id else HaEntityName.formatDefault(id, current.friendlyName, HaDisplay.contextSeparator).ifEmpty { id }
+    /**
+     * history.ts explicitly requests DEFAULT_ENTITY_NAME, including the parent even when the name links stop. Without a
+     * state it's `computeStateNameFromEntityAttributes`: the name the history came with, else the id's words.
+     */
+    private fun chartName(id: String, current: EntityState?, states: List<HistoryState>): String {
+        if (current != null) return HaEntityName.formatDefault(id, current.friendlyName, HaDisplay.contextSeparator).ifEmpty { id }
+        val a = states.firstOrNull()?.a
+        return if (a != null && a.has("friendly_name")) a.text("friendly_name").orEmpty() else id.substringAfter('.').replace('_', ' ')
+    }
 
-    /** `convertStatisticsToHistory`: hourly means (or states) as the statistics part of line charts. */
-    fun statisticsToHistory(store: (String) -> EntityState?, statistics: JSONObject, statisticIds: List<String>, splitDeviceClasses: Boolean = false): HistoryResult {
+    /** `isExternalStatistic`: a statistic no entity has (`energy:solar`). `history/stream` refuses a request that names one. */
+    fun isExternal(id: String): Boolean = ':' in id
+
+    /** `statisticAttributes`: the name and unit [metadata] gives an external statistic, as an entity's attributes. */
+    private fun statisticAttributes(metadata: JSONObject?): JSONObject = JSONObject().apply {
+        metadata?.text("name")?.let { put("friendly_name", it) }
+        metadata?.text("statistics_unit_of_measurement")?.let { put("unit_of_measurement", it) }
+    }
+
+    /**
+     * `convertStatisticsToHistory`: hourly means (or states) as the statistics part of line charts. [metadata]: what
+     * `recorder/get_statistics_metadata` says of the external ones, by id.
+     */
+    fun statisticsToHistory(
+        store: (String) -> EntityState?, statistics: JSONObject, statisticIds: List<String>, splitDeviceClasses: Boolean = false,
+        metadata: Map<String, JSONObject> = emptyMap(),
+    ): HistoryResult {
         val hist = LinkedHashMap<String, List<HistoryState>>()
         for (id in statisticIds) {
             val rows = statistics.optJSONArray(id) ?: continue
             val list = ArrayList<HistoryState>(rows.length())
+            val attributes = if (isExternal(id)) statisticAttributes(metadata[id]) else JSONObject()
             for (i in 0 until rows.length()) {
                 val r = rows.optJSONObject(i) ?: continue
                 val v = if (r.has("mean") && !r.isNull("mean")) r.opt("mean") else r.opt("state")
                 val end = r.optDouble("end") / 1000.0
-                list += HistoryState(jsString(v), end, JSONObject()).also { it.lc = end }
+                list += HistoryState(jsString(v), end, attributes).also { it.lc = end }
             }
             hist[id] = list
         }

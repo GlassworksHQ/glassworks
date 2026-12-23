@@ -10,7 +10,6 @@
    "arm": "off-local-vitro-harness-fixtures-images-"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "picture-entity",
   "entity": "light.bedroom_accent",

@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 
 /** card-mod 4.2.1's `panel` variable for a dashboard's view (`_current_panel_state`, helpers/panel.ts). */
@@ -14,8 +13,7 @@ internal object CardModPanel {
     fun of(path: String, panel: JSONObject?, view: ViewConfig?, index: Int, narrow: Boolean): JSONObject {
         fun text(key: String) = (panel?.opt(key) as? String).orEmpty()
         val title = HaText.ui(if (path == "lovelace") "panel.states" else "panel.${text("title")}").ifEmpty { text("title") }
-        // The config's own: [ViewConfig.title] numbers a view without one.
-        val viewTitle = view?.raw?.text("title").orEmpty()
+        val viewTitle = view?.title.orEmpty()
         val viewPath = view?.path?.takeIf { it.isNotEmpty() } ?: "$index"
         return JSONObject()
             .put("title", listOf(title, viewTitle).filter { it.isNotEmpty() }.joinToString(" - "))
