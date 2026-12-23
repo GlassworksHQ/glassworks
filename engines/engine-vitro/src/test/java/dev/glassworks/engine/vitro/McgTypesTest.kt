@@ -124,6 +124,8 @@ class McgTypesTest {
         assertEquals(0.5f, c.dial.shownArc.end, 0.01f)
         answer("60", "soon")
         assertEquals("not a number: 100", 100.0, c.maxVal, 0.0)
+        val t = gauge(", max: '{{ 600 }}'", timer("paused", "remaining" to "0:01:00"))
+        assertEquals("a timer's too, not its duration", 0.6f, t.dial.shownArc.end, 0.01f)
     }
 
     /** `hasHold: hasAction(hold_action)`: only a card that sets one has a long press. */

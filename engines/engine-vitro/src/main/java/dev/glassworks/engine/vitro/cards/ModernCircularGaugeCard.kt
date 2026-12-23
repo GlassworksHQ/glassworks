@@ -69,12 +69,16 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
     /** What the templates in `name`, `min` and `max` gave ([renderTemplates]), by key. */
     private val rendered = HashMap<String, String>()
 
-    /** `parseNumericValue(...) ?? DEFAULT_MIN/MAX` (l. 316-317); without a `max`, a timer goes to its duration. */
+    /** `parseNumericValue(...) ?? DEFAULT_MIN/MAX` (l. 316-317): a template that gives no number has the default. */
     internal val minVal: Double get() = limit("min", 0.0)
     internal val maxVal: Double get() = limit("max", 100.0)
-    private fun limit(key: String, fallback: Double): Double =
-        if (isTemplate(config.raw.optString(key))) rendered[key]?.let(HaFormat::jsNumber)?.takeIf { !it.isNaN() } ?: fallback
-        else configNumber(config.raw, key, fallback)
+    private fun limit(key: String, default: Double, absent: Double = default): Double =
+        if (isTemplate(config.raw.optString(key))) rendered[key]?.let(HaFormat::jsNumber)?.takeIf { !it.isNaN() } ?: default
+        else configNumber(config.raw, key, absent)
+
+    /** The gauge's end: without a `max`, a timer goes to its duration (`calculatedMax`). */
+    private fun end(s: EntityState): Double = limit("max", 100.0, McgCountdown.duration(s)?.takeIf { !it.isNaN() } ?: 100.0)
+
     internal val segments: List<Pair<Double, Int>> = parseSegments(config.raw.optJSONArray("segments"))
 
     // Declared before the init block: its observe() binds the first state at once (CardSurface.observe), and a field
@@ -235,7 +239,7 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         // The icon in the middle without the state (`iconCenter`, l. 320), else under it (position 2, no secondary).
         val icon = if (showIcon) MdiIcons.resolveIconName(config.icon, s) else null
         dial.show(
-            fraction = McgDialView.Arc.of(value, minVal, limit("max", McgCountdown.duration(s)?.takeIf { !it.isNaN() } ?: 100.0), startFromZero, shape),
+            fraction = McgDialView.Arc.of(value, minVal, end(s), startFromZero, shape),
             color = color,
             text = if (showState) text else null,
             unit = if (showState && showUnit) unit else "",
