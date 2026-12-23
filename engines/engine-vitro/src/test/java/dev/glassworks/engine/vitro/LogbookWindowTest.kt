@@ -15,7 +15,7 @@ import org.junit.Test
 
 /** The rows a logbook card keeps: [LogbookWindow] with an hour and room for four, at whole seconds. */
 class LogbookWindowTest {
-    private val window = LogbookWindow(1, limit = 4)
+    private val window = LogbookWindow(1.0, limit = 4)
 
     private fun events(vararg at: Int) = JSONArray(at.map { JSONObject().put("when", it).put("message", "$it") })
     private fun take(vararg at: Int, now: Int) = window.take(window.read(events(*at)), now.toDouble())
@@ -67,6 +67,11 @@ class LogbookWindowTest {
         assertTrue(window.live(true, 100.0))
         assertEquals(listOf(50, 49, 48, 47), shown)
         assertTrue(window.cut)
+        window.live(false, 100.0)
+        take(48, 52, now = 100)
+        take(51, now = 100)
+        window.live(true, 100.0)
+        assertEquals("by their time, whichever message they came in", listOf(52, 51, 50, 49), shown)
         assertFalse("nothing waited", window.live(true, 100.0))
     }
 }

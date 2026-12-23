@@ -12,7 +12,7 @@ import org.json.JSONArray
  * scrolled down ([live] false) they wait. Home Assistant keeps every row; here it's the newest [limit], [cut] saying that
  * there are older ones. Main thread, but for [read].
  */
-internal class LogbookWindow(private val hours: Int, private val limit: Int = LIMIT) {
+internal class LogbookWindow(private val hours: Double, private val limit: Int = LIMIT) {
     /** The rows, newest first; null until the first message ("loading"). */
     var rows: List<LogbookEntry>? = null
         private set
@@ -55,7 +55,9 @@ internal class LogbookWindow(private val hours: Int, private val limit: Int = LI
     fun live(on: Boolean, nowSec: Double): Boolean {
         live = on
         if (!on || waiting.isEmpty()) return false
-        waiting.forEach { add(it, nowSec) }
+        // One merge for all of them: each makes a copy of the rows. In the order of their time, as one message has them.
+        val all = waiting.flatMap { it.rows }
+        add(Chunk(all.sortedBy { it.whenSec }, waiting.any { it.cut }), nowSec)
         waiting.clear()
         return true
     }

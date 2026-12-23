@@ -236,6 +236,17 @@ internal object HaLogbook {
         return historic.formattedState()
     }
 
+    /** The entities a row names besides its own: what caused it, what set off its run, and those its message has by id. */
+    fun namedIn(e: LogbookEntry): List<String> {
+        val message = e.message?.takeIf { e.state.isNullOrEmpty() && '.' in it }
+        if (e.contextEntityId == null && e.source == null && message == null) return emptyList()
+        val inSource = e.source?.substringAfterLast(' ')?.takeIf { ENTITY_ID.matches(it) }
+        val inMessage = message?.split(" ")?.filter { it in HaDisplay.registry }.orEmpty()
+        return (listOfNotNull(e.contextEntityId, inSource) + inMessage).distinct()
+    }
+
+    private val ENTITY_ID = Regex("^[a-z_]+\\.[a-z0-9_]+$")
+
     private fun isRunMessage(domain: String, message: String?): Boolean =
         message == null || if (domain == "script") message == "started" else message == "triggered" || message.startsWith("triggered by ")
 
@@ -383,7 +394,7 @@ internal object HaLogbook {
             if (match != null) {
                 val platform = match.second
                 val rest = source.substring(match.first.length).trim()
-                val entityId = rest.takeIf { Regex("^[a-z_]+\\.[a-z0-9_]+$").matches(it) }
+                val entityId = rest.takeIf { ENTITY_ID.matches(it) }
                 when (platform) {
                     "state", "numeric_state" -> {
                         val name = if (entityId != null) primary(entityId) ?: entityId

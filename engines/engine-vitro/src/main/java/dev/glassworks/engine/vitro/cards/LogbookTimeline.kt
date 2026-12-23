@@ -19,7 +19,9 @@ import android.widget.ListView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
@@ -47,7 +49,9 @@ internal class LogbookTimeline(
     private var more: (() -> Unit)? = null
     private val adapter = Entries()
     private var snapshot: (() -> Unit)? = null
-    private var top = true
+    /** Whether the newest row is in view. */
+    var top = true
+        private set
 
     /** The next rows start at the top: a ListView without rows can't be sent there, and would stay where the old ones were. */
     private var toTop = false
@@ -103,10 +107,15 @@ internal class LogbookTimeline(
         updateDate()
     }
 
-    /** Empty, and at the top for the rows of a new start. */
-    fun clear() {
+    /** Follows nothing more: the card or the panel stops showing. The rows stay as they are. */
+    fun stop() {
         snapshot?.invoke()
         snapshot = null
+    }
+
+    /** Empty, and at the top for the rows of a new start. */
+    fun clear() {
+        stop()
         top = true
         toTop = true
         show(emptyList())
@@ -156,7 +165,7 @@ internal class LogbookTimeline(
         return f
     }
 
-    /** Asks for the state of a row's entity Home Assistant hasn't told about yet, and draws the rows in view again once it has. */
+    /** Asks for the state of an entity a row shows or names that Home Assistant hasn't told about yet, and draws the rows in view again once it has. */
     private fun follow(entityId: String) {
         if (ctx.store.isAnswered(entityId)) return
         if (snapshot == null) snapshot = ctx.store.subscribeSnapshot {
@@ -184,6 +193,7 @@ internal class LogbookTimeline(
             val first = position == 0 || !LogbookCardView.sameDay(e, entries[position - 1], tz)
             val last = position == entries.lastIndex || !LogbookCardView.sameDay(e, entries[position + 1], tz)
             e.entityId?.let(::follow)
+            HaLogbook.namedIn(e).forEach(::follow)
             // A row's trailing block may run past its end padding: only the list clips it.
             val box = convertView as? LogbookItem ?: LogbookItem(context).apply { clipChildren = false }
             box.removeAllViews()
@@ -202,6 +212,7 @@ internal class LogbookTimeline(
 
     /** Home Assistant's own "Show more", in its links' color, on a line a finger can hit. */
     private fun moreView(): TextView = extLabel(ctx, 14f, ctx.theme.primaryColor, Inter.MEDIUM).apply {
+        VitroAccess.role(this, A11yRole.BUTTON)
         text = HaText.ui("ui.dialogs.more_info_control.show_more")
         gravity = Gravity.CENTER
         minimumHeight = ctx.px(48f)

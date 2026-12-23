@@ -86,8 +86,9 @@ internal class LogbookRows(
             // `_renderNode` reads the glyph HA made with the entity's state object when it processed the entry: for an
             // entity HA doesn't have, there is none, and no dot is drawn (the rail keeps its gap). Like HA, the rows
             // keep the dots they were drawn with when the entity appears or goes later (t-logbook-removed-to-added):
-            // HA's renderer draws its rows again only for new rows, its users or its locale, never for a state.
-            missing -> Color.TRANSPARENT
+            // HA's renderer draws its rows again only for new rows, its users or its locale, never for a state. That's an
+            // inline state's: a listed one has the secondary color then, and a run its own.
+            missing && layout == Layout.INLINE && !e.state.isNullOrEmpty() -> Color.TRANSPARENT
             e.entityId != null && e.state != null -> stateDot(e.entityId, e.state) ?: ctx.theme.secondaryTextColor
             category(e) == "automation" -> ctx.theme.color("light-blue-color")
             else -> ctx.theme.color("teal-color")
@@ -262,7 +263,7 @@ internal class LogbookRows(
     private fun stateDot(entityId: String, state: String): Int? {
         val now = ctx.store[entityId] ?: return null
         val listed = now.domain == "select" || now.domain == "input_select" || (now.domain == "sensor" && now.deviceClass == "enum")
-        return if (layout == Layout.INLINE && !listed) HaTimelineChart.stateColor(ctx, entityId, state).takeIf { it != Color.TRANSPARENT }
+        return if (layout == Layout.INLINE && !listed && state.isNotEmpty()) HaTimelineChart.stateColor(ctx, entityId, state).takeIf { it != Color.TRANSPARENT }
         else HaStateColor.of(ctx, HaLogbook.historicState(now, state))
     }
 

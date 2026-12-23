@@ -21,12 +21,16 @@ import dev.glassworks.engine.vitro.cards.LogbookRow
 import dev.glassworks.engine.vitro.cards.logbookPath
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.time.Duration
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -44,12 +48,13 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h800dp-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LogbookCardFeedTest {
-    private class Sub(val event: (JSONObject, Boolean) -> Unit, val error: (JSONObject?) -> Unit)
+    private class Sub(val msg: JSONObject, val event: (JSONObject, Boolean) -> Unit, val error: (JSONObject?) -> Unit)
 
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private var now = 1_794_499_680_000L
     private val subs = ArrayList<Sub>()
     private val opened = ArrayList<String>()
+    private val watched = LinkedHashSet<String>()
     private val store = EntityStore().apply {
         putLocal(EntityState("light.accent", "on", mapOf("friendly_name" to "Accent")))
         putLocal(EntityState("lock.front", "locked", mapOf("friendly_name" to "Front door")))
@@ -62,8 +67,9 @@ class LogbookCardFeedTest {
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = testTheme(), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = { opened += it }, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            subscribeWs = { _, event, error -> subs += Sub({ e, _ -> event(e) }, error); {} },
-            subscribeWsFresh = { _, event, error -> subs += Sub(event, error); {} },
+            subscribeWs = { msg, event, error -> subs += Sub(msg, { e, _ -> event(e) }, error); {} },
+            subscribeWsFresh = { msg, event, error -> subs += Sub(msg(), event, error); {} },
+            watchEntity = { watched += it },
             now = { now },
         )
         return LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "logbook", "entities": $entities$options}""")))
@@ -90,6 +96,8 @@ class LogbookCardFeedTest {
     }
     private val none get() = HaText.ui("ui.components.logbook.entries_not_found")
     private val more get() = HaText.ui("ui.dialogs.more_info_control.show_more")
+
+    @After fun forgetWords() = HaDisplay.reset()
 
     @Test fun aSpinnerTurnsUntilHomeAssistantAnswers() {
         val c = shown()
@@ -133,6 +141,7 @@ class LogbookCardFeedTest {
         list.setSelection(2000)
         idle()
         val line = all(c).filterIsInstance<TextView>().single { it.text.toString() == more }
+        assertEquals("a button to TalkBack", "android.widget.Button", line.createAccessibilityNodeInfo().className)
         assertTrue(line.performClick())
         assertEquals(listOf(logbookPath(listOf("light.accent"), now, now - 48 * 3_600_000L)), opened)
         assertTrue(opened.single(), "2026-11-10T16" in opened.single())
@@ -205,7 +214,111 @@ class LogbookCardFeedTest {
         assertEquals(385f * dp, list(c).height.toFloat(), 0.5f)
     }
 
+    @Test fun aCardNextToATallerOneKeepsItsListAt385Px() {
+        val c = card()
+        val row = HorizontalStackRow(activity, 0).apply {
+            // As the stack's builder adds them: as tall as the row.
+            addView(c, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            addView(View(activity).apply { minimumHeight = 1000 }, android.widget.LinearLayout.LayoutParams(0, 1000, 1f))
+        }
+        activity.setContentView(android.widget.ScrollView(activity).apply { addView(row) })
+        idle()
+        send((100 downTo 1).map { row(it * 60) }, first = true)
+        assertEquals("the card is as tall as the row", 1000, c.height)
+        assertEquals(385f * activity.resources.displayMetrics.density, list(c).height.toFloat(), 0.5f)
+    }
+
+    @Test fun openingAViewAsksForTheRowsOnce() {
+        shown()
+        assertEquals(1, subs.size)
+    }
+
+    @Test fun halfAnHourCounts() {
+        val c = shown(options = """, "hours_to_show": 1.5""")
+        assertEquals(LogbookCardView.isoMillis(now - 5_400_000), subs.last().msg.getString("start_time"))
+        send(row(4000, "off"), first = true)
+        now += 60_000
+        send(row(1))
+        assertEquals("68 minutes old", 2, list(c).count)
+    }
+
+    @Test fun aScrollFromBeforeANewStartDoesntHoldItsRows() {
+        val c = shown()
+        send((100 downTo 1).map { row(it * 60) }, first = true)
+        // The new connection's rows are on their way to the main thread when the list scrolls.
+        subs.last().event(JSONObject().put("events", JSONArray(listOf(row(60)))), true)
+        list(c).setSelection(40)
+        val list = list(c)
+        list.measure(View.MeasureSpec.makeMeasureSpec(list.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(list.height, View.MeasureSpec.EXACTLY))
+        list.layout(list.left, list.top, list.right, list.bottom)
+        assertEquals("the setup: it scrolled", 40, list.firstVisiblePosition)
+        idle()
+        send(row(1, "off"))
+        assertEquals("live", 2, list(c).count)
+    }
+
+    @Test fun aCardThatIsGoneListensToNothing() {
+        val c = shown()
+        send(row(60, id = "light.unknown"), first = true)
+        assertTrue("light.unknown" in watched)
+        assertEquals(1, store.snapshotListenerCount())
+        activity.setContentView(View(activity))
+        idle()
+        assertEquals(0, store.snapshotListenerCount())
+        assertFalse(c.isAttachedToWindow)
+    }
+
     // ---- What a row says, and its dot ----
+
+    @Test fun wordsThatComeAfterTheRowsAreReadThen() {
+        store.putLocal(EntityState("binary_sensor.motion", "on", mapOf("friendly_name" to "Motion", "device_class" to "motion")))
+        val c = shown("""["binary_sensor.motion"]""")
+        send(row(60, "on", "binary_sensor.motion"), first = true)
+        assertFalse("Spotted" in texts(c))
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject()
+            .put("component.binary_sensor.entity_component.motion.state.on", "Spotted")), true, listOf("binary_sensor"))
+        store.renotifyAll()
+        idle()
+        assertTrue(texts(c).toString(), "Spotted" in texts(c))
+    }
+
+    @Test fun theEntitiesARowNamesAreAskedForToo() {
+        HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "light.far", "en": "Far"}]}"""))
+        val c = shown("""["light.accent", "lock.front"]""")
+        send(
+            JSONObject().put("name", "Hub").put("domain", "hub").put("message", "turned off light.far at 10.30").put("when", now / 1000.0 - 90),
+            row(60).put("context_state", "on").put("context_entity_id", "binary_sensor.door"),
+            JSONObject().put("name", "Night").put("domain", "automation").put("entity_id", "automation.night").put("message", "triggered by state of sensor.sun")
+                .put("source", "state of sensor.sun").put("when", now / 1000.0 - 30), first = true)
+        assertEquals("in the rows only, and no word that's just like an id", setOf("light.far", "binary_sensor.door", "sensor.sun", "automation.night"), watched)
+        assertTrue(texts(c).toString(), "turned off light.far at 10.30" in texts(c))
+        val icons = all(c).filterIsInstance<MdiIconView>().size
+        // Home Assistant answers, once for all of them.
+        store.putLocal(EntityState("light.far", "off", mapOf("friendly_name" to "Far")))
+        store.putLocal(EntityState("binary_sensor.door", "on", mapOf("friendly_name" to "Door")))
+        store.markSnapshot(watched)
+        idle()
+        assertTrue(texts(c).toString(), "turned off Far at 10.30" in texts(c))
+        assertEquals("the light's cause has its badge", icons + 1, all(c).filterIsInstance<MdiIconView>().size)
+    }
+
+    @Test fun anEntityThatIsGoneHasADotInAListOnly() {
+        store.markSnapshot(emptySet())
+        val c = shown("""["light.gone", "automation.gone"]""")
+        send(row(60, "on", "light.gone"), JSONObject().put("name", "Gone").put("domain", "automation").put("entity_id", "automation.gone")
+            .put("message", "triggered").put("when", now / 1000.0 - 30), first = true)
+        assertEquals(listOf(ctx.theme.color("light-blue-color"), ctx.theme.secondaryTextColor), dots(c))
+        val alone = shown("""["light.gone"]""")
+        send(row(60, "on", "light.gone"), first = true)
+        assertEquals(listOf(Color.TRANSPARENT), dots(alone))
+    }
+
+    @Test fun aClearedTextIsItsEntitysRow() {
+        store.putLocal(EntityState("input_text.note", "", mapOf("friendly_name" to "Note")))
+        val c = shown("""["input_text.note", "light.accent"]""")
+        send(row(60, "", "input_text.note"), first = true)
+        assertEquals(listOf(ctx.theme.secondaryTextColor), dots(c))
+    }
 
     private fun run(domain: String, agoSec: Int = 60, vararg extra: Pair<String, String>) =
         JSONObject().put("entity_id", "$domain.night").put("name", "Good night").put("domain", domain).put("when", now / 1000.0 - agoSec)

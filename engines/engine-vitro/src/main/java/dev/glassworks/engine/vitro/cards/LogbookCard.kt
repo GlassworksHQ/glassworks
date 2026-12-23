@@ -22,7 +22,9 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import java.net.URLEncoder
@@ -101,7 +103,7 @@ internal fun logbookEntityIds(config: CardConfig): List<String> {
 
 class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val ids: List<String> = logbookEntityIds(config).ifEmpty { listOfNotNull(config.entity) }.distinct()
-    private val hours = config.raw.optInt("hours_to_show", 24).coerceIn(1, 24 * 30)
+    private val hours = hoursToShow(config.raw)
     /** HA's `_getAutoNameDetail`: one entity needs no name. */
     private val inline = ids.size <= 1
 
@@ -117,14 +119,19 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private var listOffset: () -> Float = { ExactOrigin.ofY(this) }
 
     /**
-     * `.content`: the list, or what stands in for it (a spinner, a message). As tall as a grid or a panel view makes the
-     * card, else `ha-logbook { height: 385px }`, its rows scrolling in that.
+     * `.content`: the list, or what stands in for it (a spinner, a message). As tall as a sections grid or a panel view
+     * makes the card, else `ha-logbook { height: 385px }`, its rows scrolling in that: in a stack's row too, whatever the
+     * height of the card next to it (a stack doesn't tell its cards their `layout`).
      */
     private val content = object : FrameLayout(ctx.context) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = super.onMeasure(widthMeasureSpec,
-            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) heightMeasureSpec
-            else MeasureSpec.makeMeasureSpec(this@LogbookCardView.ctx.px(385f), MeasureSpec.EXACTLY))
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val given = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+            if (given && !inStack) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(this@LogbookCardView.ctx.px(385f), MeasureSpec.EXACTLY))
+            if (given) setMeasuredDimension(measuredWidth, MeasureSpec.getSize(heightMeasureSpec))
+        }
     }
+    private var inStack = false
 
     private val loading = FrameLayout(ctx.context).apply {
         addView(HaSpinner(ctx, 48f), FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.CENTER))
@@ -139,7 +146,8 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val timeline: LogbookTimeline by lazy {
         LogbookTimeline(ctx, rowViewsOf, { HaLogbook.autoNameDetail(ids) }, origin = { listOffset() }, onTop = { top ->
             // Posted: the list is in the middle of its layout or its scrolling.
-            ctx.main.post { if (window.live(top, ctx.now() / 1000.0)) render() }
+            // The rows may have started over since, at the top.
+            ctx.main.post { if (timeline.top == top && window.live(top, ctx.now() / 1000.0)) render() }
         })
     }
 
@@ -168,7 +176,8 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        fetch()
+        inStack = generateSequence(parent) { it.parent }.any { it is HorizontalStackRow || it is GridCardLayout }
+        open()
     }
 
     override fun onDetachedFromWindow() {
@@ -176,7 +185,18 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         super.onDetachedFromWindow()
     }
 
+    /** Showing: its rows are asked for. Android tells a view it's visible right after it's attached, and once is enough. */
+    private var opened = false
+
+    private fun open() {
+        if (opened) return
+        opened = true
+        fetch()
+    }
+
     private fun stop() {
+        opened = false
+        timeline.stop()
         ctx.main.removeCallbacks(refresh)
         generation++
         unsub?.let { runCatching { it() } }
@@ -192,7 +212,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         if (!isAttachedToWindow) return
-        if (isShown) fetch() else stop()
+        if (isShown) open() else stop()
     }
 
     /**
@@ -201,14 +221,13 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * rows. A card that shows again keeps the rows it had until they come.
      */
     private fun fetch() {
-        stop()
         if (failure != null) return
         window.reset()
         if (ids.isEmpty()) return message(HaText.ui("ui.components.logbook.entries_not_found"))
         if (timeline.parent == null) render()
         val gen = generation
-        // The first logbook entries can precede the registry names and context used by list rows.
-        usersFeed.start { if (!inline) timeline.refresh() }
+        // The first rows can come before Home Assistant's names and words, which say what they read ("Detected", not "On").
+        usersFeed.start { timeline.refresh() }
         unsub = ctx.subscribeWsFresh({ streamRequest(ids, hours, ctx.now()) }, { ev, first ->
             val chunk = window.read(ev.optJSONArray("events"))
             ctx.main.post {
@@ -251,7 +270,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (rows.isEmpty()) return message(HaText.ui("ui.components.logbook.entries_not_found"))
         day = today()
         // The rows left out are in Activity, from where the card's hours begin.
-        timeline.show(rows, if (!window.cut) null else ({ ctx.navigate(logbookPath(ids, ctx.now(), ctx.now() - hours * 3_600_000L)) }))
+        timeline.show(rows, if (!window.cut) null else ({ ctx.navigate(logbookPath(ids, ctx.now(), ctx.now() - (hours * 3_600_000).toLong())) }))
         show(timeline)
     }
 
@@ -265,12 +284,15 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }, WRAP_CONTENT)
 
     companion object {
+        private fun hoursToShow(raw: JSONObject): Double =
+            raw.optDouble("hours_to_show", 24.0).let { if (it.isNaN()) 24.0 else it }.coerceIn(1.0, 24.0 * 30)
+
         private const val REFRESH_MS = 60_000L
 
         /** HA's `subscribeLogbook` request: its times as JavaScript's `toISOString()` writes them. */
-        fun streamRequest(ids: List<String>, hours: Int, nowMs: Long): JSONObject = JSONObject()
+        fun streamRequest(ids: List<String>, hours: Number, nowMs: Long): JSONObject = JSONObject()
             .put("type", "logbook/event_stream")
-            .put("start_time", isoMillis(nowMs - hours * 3_600_000L))
+            .put("start_time", isoMillis(nowMs - (hours.toDouble() * 3_600_000).toLong()))
             .put("end_time", isoMillis(nowMs + 86_400_000L * 365))
             .put("entity_ids", JSONArray(ids))
 
@@ -286,7 +308,9 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 val o = arr.optJSONObject(i) ?: continue
                 fun str(k: String) = if (o.has(k) && !o.isNull(k)) o.optString(k).ifEmpty { null } else null
                 out += LogbookEntry(
-                    entityId = str("entity_id"), name = str("name"), message = str("message"), state = str("state"),
+                    entityId = str("entity_id"), name = str("name"), message = str("message"),
+                    // An empty state is one too (a cleared text helper).
+                    state = if (o.has("state") && !o.isNull("state")) o.optString("state") else null,
                     whenSec = EntityStore.parseTimestamp(o.opt("when")), domain = str("domain"), source = str("source"),
                     contextEventType = str("context_event_type"), contextDomain = str("context_domain"),
                     contextEntityId = str("context_entity_id"), contextEntityIdName = str("context_entity_id_name"),
