@@ -141,6 +141,37 @@ class SliderBubbleTest {
         assertTrue("gone", !slider.bubble!!.visible)
     }
 
+    private fun VerticalSliderPillView.tapKey() {
+        isFocusableInTouchMode = true
+        requestFocus()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_DPAD_RIGHT))
+        ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+        assertTrue("up after the key", bubble!!.visible)
+    }
+
+    @Test fun hidingItTwiceStillHidesIt() {
+        val slider = open(light()).one<VerticalSliderPillView>()
+        // A tap within the half second after a key: its end hides what is already on its way out.
+        slider.tapKey()
+        slider.finger(MotionEvent.ACTION_DOWN, 0.5f)
+        slider.finger(MotionEvent.ACTION_UP, 0.5f)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertTrue("gone", !slider.bubble!!.visible)
+        slider.tapKey()
+        slider.bubble!!.hide(500)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertTrue("gone", !slider.bubble!!.visible)
+    }
+
+    @Test fun anotherModeTakesItAwayAtOnce() {
+        val sheet = open(light())
+        val slider = sheet.one<VerticalSliderPillView>()
+        slider.tapKey()
+        all(sheet).first { it.isShown && it is LightModeButton && it.contentDescription == HaText.ui("ui.dialogs.more_info_control.light.color_temp") }.performClick()
+        ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS)
+        assertTrue("gone before the half second is over", !slider.bubble!!.visible)
+    }
+
     @Test fun eachSliderSaysItsValueAsHasDoes() {
         val temp = open(light()).kelvins()
         temp.finger(MotionEvent.ACTION_DOWN, 1f)

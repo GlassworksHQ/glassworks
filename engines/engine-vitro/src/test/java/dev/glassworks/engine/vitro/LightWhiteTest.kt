@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaRowSlider
 import dev.glassworks.engine.vitro.cards.LightChannels
+import dev.glassworks.engine.vitro.cards.LightModeButton
 import dev.glassworks.engine.vitro.cards.LightTint
 import dev.glassworks.engine.vitro.cards.LightWhiteSliders
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -195,6 +196,60 @@ class LightWhiteTest {
         assertEquals(listOf(100, 0), s.values())
         s.slide(1, 20)
         assertEquals(sent("rgbw_color", 0, 255, 0, 51), calls.last())
+    }
+
+    @Test fun aColorChosenAgainWhileTheLightIsOffIsSentInFull() {
+        val s = open(light("on", "rgbw", "color_mode" to "rgbw", "rgbw_color" to listOf(102, 0, 0, 0)))
+        fun choose(mode: String) {
+            all(s).first { it.isShown && it is LightModeButton && it.contentDescription == mode }.performClick()
+            ShadowLooper.idleMainLooper()
+        }
+        choose("Brightness")
+        report(light("off", "rgbw"))
+        choose("Color")
+        assertEquals(listOf(0, 0), s.values())
+        s.pickBlue()
+        assertEquals(sent("rgbw_color", 0, 0, 255, 0), calls.last())
+        // Turned off while the picker shows, it keeps the brightness, as HA's does. (The light reports the pick first:
+        // until then an older color is a late report.)
+        report(light("on", "rgbw", "color_mode" to "rgbw", "rgbw_color" to listOf(0, 0, 255, 0)))
+        report(light("on", "rgbw", "color_mode" to "rgbw", "rgbw_color" to listOf(102, 0, 0, 0)))
+        report(light("off", "rgbw"))
+        s.pickBlue()
+        assertEquals(sent("rgbw_color", 0, 0, 102, 0), calls.last())
+    }
+
+    @Test fun aCanceledWheelDragLeavesTheColorItSentLast() {
+        val s = open(light("on", "rgbw", "color_mode" to "rgbw", "rgbw_color" to listOf(0, 255, 0, 0)))
+        s.pickBlue()
+        val before = store[ID]
+        val wheel = s.wheel()
+        val y = wheel.height / 2f
+        wheel.touch(MotionEvent.ACTION_DOWN, wheel.width / 2f, y)
+        wheel.touch(MotionEvent.ACTION_MOVE, wheel.width + 20f, y)
+        assertEquals(sent("rgbw_color", 255, 0, 0, 0), calls.last())
+        assertTrue("the store keeps what the pick wrote", store[ID] === before)
+        wheel.touch(MotionEvent.ACTION_CANCEL, wheel.width + 20f, y)
+        ShadowLooper.idleMainLooper()
+        assertEquals("the wheel is red, as the light is", 0f to 1f, s.wheel().hueSat)
+        // A late report of the blue doesn't bring it back, and the white goes with the red.
+        report(light("on", "rgbw", "color_mode" to "rgbw", "rgbw_color" to listOf(0, 0, 255, 0)))
+        assertEquals(0f to 1f, s.wheel().hueSat)
+        s.slide(1, 20)
+        assertEquals(sent("rgbw_color", 255, 0, 0, 51), calls.last())
+    }
+
+    @Test fun aRefusedPreviewGoesBackToTheLightsColor() {
+        val s = open(light("on", "rgbw", "color_mode" to "rgbw", "rgbw_color" to listOf(0, 255, 0, 0)))
+        val wheel = s.wheel()
+        val y = wheel.height / 2f
+        wheel.touch(MotionEvent.ACTION_DOWN, wheel.width / 2f, y)
+        wheel.touch(MotionEvent.ACTION_MOVE, wheel.width + 20f, y)
+        wheel.touch(MotionEvent.ACTION_CANCEL, wheel.width + 20f, y)
+        assertEquals(0f to 1f, wheel.hueSat)
+        replies.last()(false)
+        ShadowLooper.idleMainLooper()
+        assertEquals(120f to 1f, wheel.hueSat)
     }
 
     @Test fun aLightThatNeverReportsTheChangeOrRefusesItShowsItsOwnChannelsAgain() {

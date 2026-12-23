@@ -79,10 +79,10 @@ internal class SliderBubble(private val ctx: VitroCardContext, private val slide
         showing = value
     }
 
-    /** `_hideTooltip`: at once, or after [delayMs]. */
+    /** `_hideTooltip`: at once, or after [delayMs]. One already on its way out goes at once, or as it was going to. */
     fun hide(delayMs: Long = 0) {
+        if (showing == null && (delayMs > 0 || !visible)) return
         slider.removeCallbacks(fadeOut)
-        if (showing == null) return
         showing = null
         if (delayMs > 0) slider.postDelayed(fadeOut, delayMs) else fade(0f)
     }

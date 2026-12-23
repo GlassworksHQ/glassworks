@@ -97,7 +97,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     }
     private var whites: LightWhiteSliders? = null
 
-    /** `_colorBrightnessSliderValue`: kept while the light is off. */
+    /** `_colorBrightnessSliderValue`: kept while the light is off, for as long as the picker shows. */
     private var colorBrightness: Int? = null
 
     /**
@@ -334,7 +334,10 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         // The main control: brightness unless the toggles picked another the light has.
         if (mode == LightMode.COLOR && !caps.color || mode == LightMode.TEMP && !caps.colorTemp) mode = LightMode.BRIGHTNESS
         slider.visibility = if (mode == LightMode.BRIGHTNESS && caps.brightness) VISIBLE else GONE
-        if (mode != LightMode.BRIGHTNESS) slider.cancelDrag()
+        if (mode != LightMode.BRIGHTNESS) {
+            slider.cancelDrag()
+            slider.bubble?.hide()
+        }
         picker.visibility = if (mode == LightMode.COLOR) VISIBLE else GONE
         wheel.isEnabled = !unavailable
         eyedropper.isEnabled = !unavailable
@@ -343,7 +346,10 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             colorInput?.dismiss()
         }
         temp?.visibility = if (mode == LightMode.TEMP) VISIBLE else GONE
-        if (mode != LightMode.TEMP) temp?.cancelDrag()
+        if (mode != LightMode.TEMP) {
+            temp?.cancelDrag()
+            temp?.bubble?.hide()
+        }
         modeButtons.forEach { (k, b) ->
             b.chosen = k == mode
             b.isEnabled = !unavailable
@@ -373,7 +379,9 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     }
 
     private fun bindWhites(s: EntityState, channels: List<Int>?, unavailable: Boolean) {
+        // Off, a picker that shows keeps it; HA makes another each time Color is chosen, which starts without one.
         if (s.state == "on") colorBrightness = channels?.take(3)?.max()?.let(LightChannels::toPercent)
+        else if (mode != LightMode.COLOR) colorBrightness = null
         val colorMode = s.attributes["color_mode"]
         val white = channels?.getOrNull(3)?.takeIf { colorMode == "rgbw" }?.let(LightChannels::toPercent)
         val cold = channels?.getOrNull(3)?.takeIf { colorMode == "rgbww" }?.let(LightChannels::toPercent)
@@ -423,19 +431,27 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         sendChannels(s, mode, channels)
     }
 
-    private fun sendChannels(s: EntityState, mode: String, channels: List<Int>) {
+    /**
+     * Sends the light's [channels], which count from now on ([sent]). Under a moving finger ([preview]) the store keeps
+     * the light's own state.
+     */
+    private fun sendChannels(s: EntityState, mode: String, channels: List<Int>, preview: Boolean = false) {
         val next = s.copy(state = "on", attributes = s.attributes - "color_temp_kelvin" +
             mapOf("color_mode" to mode, "${mode}_color" to channels, "rgb_color" to channels.take(3)))
         forget()
         sent = next
         ctx.main.postDelayed(forgetSent, VitroCardContext.OPTIMISTIC_SETTLE_MS)
         val data = JSONObject().put("entity_id", entityId).put("${mode}_color", JSONArray(channels))
-        ctx.callOptimistic(next, "light", "turn_on", data) { ok ->
+        fun answered(ok: Boolean) {
             if (!ok && sent === next) {
                 ctx.main.removeCallbacks(forgetSent)
                 forgetSent.run()
             }
         }
+        if (preview) {
+            ctx.callServiceThen("light", "turn_on", data, null) { ok -> ctx.main.post { answered(ok) } }
+            bind(ctx.store[entityId])
+        } else ctx.callOptimistic(next, "light", "turn_on", data, answered = ::answered)
     }
 
     /** `showFavoriteColors`: an entry, a light that takes a color or a temperature, and favorites not emptied. */
@@ -502,8 +518,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                     val percent = colorBrightness?.takeIf { hs != null && it != 0 }
                     val value = if (percent != null) LightChannels.adjust(rgb, percent * 255 / 100.0) else rgb
                     val full = value + (3 until mode.length).map { (current?.getOrNull(it) as? Number)?.toInt() ?: 0 }
-                    if (!preview) return sendChannels(cur, mode, full)
-                    data.put(key, JSONArray(full))
+                    return sendChannels(cur, mode, full, preview)
                 }
                 "rgb" -> {
                     // _brightnessAdjusted moves a dim RGB peak into brightness, even during a pan.
