@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.windowWidthDp
 import kotlin.math.floor
 import kotlin.math.max
 import org.json.JSONObject
@@ -39,7 +40,7 @@ internal class BubbleMediaPlayer(
     private val large: Boolean,
     /** Sub-buttons along the bottom: the buttons and the slider start 7 px down (`.fixed-top`). */
     private val pinned: Boolean,
-    private val showIcon: Boolean, rowHeight: Float,
+    private val showIcon: Boolean, private val rowHeight: Float,
 ) {
     private val dp = ctx.dp
     private fun dpx(v: Float) = floor(v * dp + 0.5f).toInt()
@@ -48,7 +49,7 @@ internal class BubbleMediaPlayer(
     private val scrolls = raw.optBoolean("scrolling_effect", true)
     private val title = line(600)
     private val artist = line(400)
-    private fun line(weight: Int) = BubbleTextLine(ctx, BubbleLook.TextLook(12f, weight, 1f, ctx.theme.primaryTextColor, 0f, null), scrolls, lineHeight = 14f)
+    private fun line(weight: Int) = BubbleTextLine(ctx, BubbleLook.TextLook(12f, weight, 1f, ctx.theme.primaryTextColor, 0f, null), scrolls, lineHeight = 14f, spills = false)
     val info = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_VERTICAL
@@ -91,13 +92,17 @@ internal class BubbleMediaPlayer(
     /** In Bubble's order. */
     internal val buttons: Map<String, View> = linkedMapOf("power" to power, "previous" to previous, "next" to next, "volume" to volume, "play" to play)
 
-    /** The card's content with the buttons after it and the slider over both. */
-    private lateinit var content: View
-    internal val slider = VolumeSlider()
+    /** What an open slider hides beside the buttons: the icon and the name, and the sub-buttons at the end. */
+    private var rest: () -> List<View> = { emptyList() }
+    internal val slider: VolumeSlider = VolumeSlider()
 
-    /** Everything but the background: [inner] (the icon, the name and the sub-buttons) with the buttons at its end. */
-    fun around(inner: View): ViewGroup {
-        content = inner
+    /** The width the buttons take at the card's end, CSS px: 8 px between them and after them, 0 with none. */
+    fun taken(): Float = shown().let { b -> if (b.isEmpty()) 0f else b.sumOf { it.size.toDouble() }.toFloat() + 8f * b.size }
+    private fun shown() = buttons.values.filter { it.visibility != View.GONE }.map { it as Button }
+
+    /** Everything but the background: [inner] (the icon, the name and the sub-buttons, which leave [taken] free) with the buttons over its end. */
+    fun around(inner: View, rest: () -> List<View>): ViewGroup {
+        this.rest = rest
         return Row(inner)
     }
 
@@ -108,18 +113,11 @@ internal class BubbleMediaPlayer(
             addView(slider)
         }
 
-        private fun shown() = buttons.values.filter { it.visibility != GONE }.map { it as Button }
-
-        /** The buttons' width, 8 px between them and after them; 0 with none. */
-        private fun taken(): Float = shown().let { b -> if (b.isEmpty()) 0f else b.sumOf { it.size.toDouble() }.toFloat() + 8f * b.size }
-
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val h = MeasureSpec.getSize(heightMeasureSpec)
             setMeasuredDimension(w, h)
-            // The name gives way first; the icon and the margins stay, and the buttons run out of the card.
-            val room = max(w - dpx(taken()), dpx(if (showIcon) if (large) 76f else 70f else 32f))
-            inner.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            inner.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
             for (b in shown()) dpx(b.size).let { b.measure(MeasureSpec.makeMeasureSpec(it, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(it, MeasureSpec.EXACTLY)) }
             slider.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         }
@@ -128,7 +126,8 @@ internal class BubbleMediaPlayer(
             val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
             fun place(v: View, x: Int, y: Int) { val at = if (rtl) width - x - v.measuredWidth else x; v.layout(at, y, at + v.measuredWidth, y + v.measuredHeight) }
             place(inner, 0, 0)
-            var x = max(width / dp - taken(), inner.measuredWidth / dp)
+            // The name gives way first; the icon and the margins stay, and the buttons run out of the card.
+            var x = max(width / dp - taken(), if (showIcon) if (large) 76f else 70f else 32f)
             // `.fixed-top .bubble-buttons-container { margin-top: 7px; height: 42px }`, else in the middle.
             val top = if (pinned) 7f else (height / dp - 42f) / 2
             for (button in shown()) {
@@ -157,7 +156,8 @@ internal class BubbleMediaPlayer(
 
         /** Bubble gives this slider its own ways: a press moves it at once, and it sends when the finger lifts, whatever the card says. */
         private val options = JSONObject(raw.toString()).apply { put("tap_to_slide", true); remove("slider_live_update") }
-        internal val track = BubbleSliderFrame(ctx, options, BubbleSlider(options, entity, celsius = true), palette, palette.mediaRadius(rowHeight) * dp, label = { HaText.ui("ui.card.media_player.volume") }, steady = true) { call ->
+        private val giveUp: Runnable = guardedRunnable("volume") { track.giveUp() }
+        internal val track: BubbleSliderFrame = BubbleSliderFrame(ctx, options, BubbleSlider(options, entity, celsius = true), palette, palette.mediaRadius(rowHeight) * dp, label = { HaText.ui("ui.card.media_player.volume") }, steady = true) { call ->
             // Refused, or not answered in a while: back to what Home Assistant has.
             removeCallbacks(giveUp)
             postDelayed(giveUp, ANSWER_MS)
@@ -166,8 +166,6 @@ internal class BubbleMediaPlayer(
             background = GradientDrawable().apply { cornerRadius = palette.mediaRadius(rowHeight) * dp; setColor(palette.mediaSliderBackground()) }
             clipToOutline = true
         }
-        private val giveUp = guardedRunnable("volume") { track.giveUp() }
-
         init {
             addView(mute); addView(track); addView(close)
             visibility = GONE
@@ -190,7 +188,7 @@ internal class BubbleMediaPlayer(
         }
 
         private fun hideRest(hidden: Boolean) {
-            for (v in listOf(content) + buttons.values) {
+            for (v in rest() + buttons.values) {
                 v.alpha = if (hidden) 0f else 1f
                 v.importantForAccessibility = if (hidden) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
             }
@@ -201,7 +199,7 @@ internal class BubbleMediaPlayer(
         private var inside = false
 
         /** [Attention] tells of each finger that comes down on the dashboard, before the view under it gets it. */
-        private fun watchTouches() = Attention.onBack(this) {
+        private fun watchTouches(): Unit = Attention.onBack(this) {
             inside = false
             post { if (isOpen) if (inside) watchTouches() else close() }
         }
@@ -215,7 +213,7 @@ internal class BubbleMediaPlayer(
         private fun between(ev: MotionEvent) = ev.x.toInt() in minOf(mute.left, close.left) until maxOf(mute.right, close.right) && ev.y.toInt() in track.top until track.bottom
 
         @SuppressLint("ClickableViewAccessibility")
-        override fun onTouchEvent(event: MotionEvent): Boolean = true // what's under it is hidden, and gets no touch
+        override fun onTouchEvent(event: MotionEvent): Boolean = inside // the 8 px between its parts; past them it's the card's
 
         override fun onDetachedFromWindow() {
             removeCallbacks(giveUp)
@@ -265,12 +263,14 @@ internal class BubbleMediaPlayer(
             "volume" to (media.showsVolume && page > 160), "play" to media.showsPlay,
         )
         for ((id, v) in buttons) show(v, media.showsButtons && visible[id] == true)
+        // All in the text's color: Bubble gives power the accent color and play its own, but the row sets
+        // `--icon-primary-color`, which Home Assistant's icons take first (ha-svg-icon: `fill: var(--icon-primary-color, currentcolor)`).
         val text = ctx.theme.primaryTextColor
-        power.icon.setIcon("mdi:power", if (media.powered) palette.themeAccent() else text)
+        power.icon.setIcon("mdi:power", text)
         previous.icon.setIcon("mdi:skip-previous", text)
         next.icon.setIcon("mdi:skip-next", text)
         volume.icon.setIcon("mdi:volume-high", text)
-        play.icon.setIcon(media.play.icon, palette.mediaPlayIcon())
+        play.icon.setIcon(media.play.icon, text)
         slider.render(s)
         cover?.render(s, media)
     }

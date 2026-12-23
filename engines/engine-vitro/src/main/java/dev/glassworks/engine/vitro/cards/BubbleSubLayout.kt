@@ -42,10 +42,10 @@ internal class BubbleSubLayout(
     /** The width of what stands at the card's end, 0 with nothing there. */
     val mainWidth: Float get() = cells()?.width ?: shown(subs.main).map(::width).let { w -> if (w.isEmpty()) 0f else if (subs.mainRows) w.max() else w.sum() + GAP * (w.size - 1) }
 
-    /** Places everything on a card [width] by [height]. [top]: where `main` starts, centered when null. [from]: the least it may start at. */
-    fun place(width: Float, height: Float, top: Float?, from: Float) {
+    /** Places everything on a card [width] by [height]. [top]: where `main` starts, centered when null. [from]: the least it may start at. [after]: what a card has after it, its own buttons. */
+    fun place(width: Float, height: Float, top: Float?, from: Float, after: Float = 0f) {
         boxes.clear()
-        placeMain(maxOf(from, width - EDGE - mainWidth), height, top)
+        placeMain(maxOf(from, width - EDGE - after - mainWidth), height, top)
         placeBottom(width - 2 * EDGE, height - EDGE)
     }
 

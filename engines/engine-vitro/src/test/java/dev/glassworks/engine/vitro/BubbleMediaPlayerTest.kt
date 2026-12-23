@@ -40,6 +40,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Bubble Card 3.4.3's media player as a card (#3362): what each part does, and what a new track costs. */
 @RunWith(RobolectricTestRunner::class)
@@ -163,6 +164,24 @@ class BubbleMediaPlayerTest {
         assertEquals(listOf("media_player.volume_set entity_id=media_player.tv, volume_level=0.4"), took())
     }
 
+    /** Where Home Assistant's page has them (Chromium, frontend 20261125.5, 484 px wide), and what an open slider hides. */
+    @Test fun theOpenSliderStandsWhereBubblePutsIt() {
+        put("playing"); store.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+        fun boxes(v: BubbleCardView) = v.media!!.slider.let { s -> (0 until 3).map { i -> s.getChildAt(i).let { listOf(it.left, it.top, it.width, it.height) } } }
+        val rows = build(""", "card_layout": "large", "rows": 2, "sub_button": {"main": [{"entity": "switch.fan", "icon": "mdi:fan"}], "bottom": [{"entity": "switch.fan", "show_name": true}]}""", width = 484)
+        assertEquals(120, rows.height)
+        val layer = rows.subLayer!!
+        val (end, bottom) = layer.views.values.toList()
+        assertEquals("before the card's own buttons", listOf(214, 10, 36, 36), listOf(end.left, end.top, end.width, end.height))
+        assertEquals("from edge to edge", listOf(8, 76, 468, 36), listOf(bottom.left, bottom.top, bottom.width, bottom.height))
+        assertEquals(listOf(434, 7, 42, 42), rows.media!!.buttons.getValue("play").let { listOf(it.left, it.top, it.width, it.height) })
+        rows.press("volume"); lay(rows)
+        assertEquals(listOf(listOf(8, 7, 42, 42), listOf(58, 7, 368, 42), listOf(434, 7, 42, 42)), boxes(rows))
+        assertEquals("the one at the end is hidden, the bottom one isn't", 0f to 1f, end.alpha to bottom.alpha)
+        val one = build(""", "card_layout": "large"""", width = 484).also { it.press("volume"); lay(it) }
+        assertEquals(listOf(listOf(8, 7, 42, 42), listOf(58, 7, 368, 42), listOf(434, 7, 42, 42)), boxes(one))
+    }
+
     @Test fun muteWaitsForTheTap() {
         put("playing")
         val v = build()
@@ -268,7 +287,7 @@ class BubbleMediaPlayerTest {
         assertEquals(2, loads.asked.size)
     }
 
-    @Test fun theBlurredCoverIsAFewPixelsAndFaintAtItsEdges() {
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun theBlurredCoverIsAFewPixelsAndFaintAtItsEdges() {
         val b = BubbleMediaCover.blurred(art(Color.RED), 400f, 56f)
         assertEquals(50 to 7, b.width to b.height)
         fun alpha(x: Int, y: Int) = Color.alpha(b.getPixel(x, y)) / 255f

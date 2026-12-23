@@ -67,7 +67,6 @@ class BubbleMediaTest {
     @Test fun powerAndMuteSendTheOtherWay() {
         for ((state, service) in listOf("off" to "turn_on", "unknown" to "turn_on", "playing" to "turn_off", "idle" to "turn_off", "standby" to "turn_off")) {
             assertEquals(state, service, media(state).powerService)
-            assertEquals(state, service == "turn_off", media(state).powered)
         }
         fun mute(v: Any?) = media("playing", more = mapOf("is_volume_muted" to v)).let { it.muted to it.muteTo }
         assertEquals(true to false, mute(true))

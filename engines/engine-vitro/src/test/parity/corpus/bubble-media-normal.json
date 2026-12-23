@@ -1,0 +1,82 @@
+{
+ "title": "Bubble Card media player: the normal layout, and rows (#3362)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.kitchen",
+    "show_state": true,
+    "card_layout": "normal"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.idle",
+    "show_state": true,
+    "card_layout": "normal"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.kitchen",
+    "show_state": true,
+    "rows": 2
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.tv",
+    "show_state": true,
+    "rows": 1.5,
+    "show_icon": false
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.kitchen": {
+    "state": "playing",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_content_type": "music",
+     "media_title": "Feeling Good",
+     "media_artist": "Nina Simone"
+    }
+   },
+   "media_player.tv": {
+    "state": "paused",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Living room TV",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_content_type": "tvshow",
+     "media_title": "The Grey",
+     "media_series_title": "Severance",
+     "media_season": "2",
+     "media_episode": "5",
+     "app_name": "Apple TV"
+    }
+   },
+   "media_player.idle": {
+    "state": "idle",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Office speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_title": "Feeling Good",
+     "media_artist": "Nina Simone"
+    }
+   }
+  }
+ }
+}

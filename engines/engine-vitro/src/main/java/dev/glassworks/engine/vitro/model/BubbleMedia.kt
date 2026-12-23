@@ -46,8 +46,6 @@ internal class BubbleMedia(card: JSONObject, private val s: EntityState?) {
     val showsButtons = state != "unavailable" && !(!on && hidden("power_button")) &&
         (showsPower || showsPrevious || showsNext || showsVolume || showsPlay)
 
-    /** The power icon is in the accent color. */
-    val powered: Boolean get() = on
     val muted: Boolean = s?.attributes?.get("is_volume_muted").let { it == true || it == 1 || it == "1" }
 
     // ---- what they send

@@ -166,14 +166,14 @@ class BubbleCardView internal constructor(
      * [ownEnd] CSS px more (with any, [subEnd]). Those start [subTop] CSS px down, else they're centered, and [least] px from the
      * start at the nearest.
      */
-    private fun withSubButtons(row: View, rowParams: FrameLayout.LayoutParams, subs: BubbleSubButtons, subTop: Float?, ownEnd: Float, subEnd: Float, least: Float): FrameLayout {
-        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, subTop, least, spills = raw.opt("card_type") == "separator", wire, subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap).also { subLayer = it }
+    private fun withSubButtons(row: View, rowParams: FrameLayout.LayoutParams, subs: BubbleSubButtons, subTop: Float?, ownEnd: Float, subEnd: Float, least: Float, after: () -> Float = { 0f }): FrameLayout {
+        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, subTop, least, spills = raw.opt("card_type") == "separator", wire, subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap).also { subLayer = it; it.after = after }
         // On a card narrower than they are, that room reaches past its own icon, which stays (`flex-shrink` has nothing to take there).
         (row as ViewGroup).clipToPadding = false
         return object : FrameLayout(ctx.context) {
             override fun onMeasure(w: Int, h: Int) {
                 val end = layer.endWidth()
-                row.setPaddingRelative(row.paddingStart, row.paddingTop, ((if (end > 0f) end + subEnd else ownEnd) * ctx.dp).roundToInt(), row.paddingBottom)
+                row.setPaddingRelative(row.paddingStart, row.paddingTop, ((after() + if (end > 0f) end + subEnd else ownEnd) * ctx.dp).roundToInt(), row.paddingBottom)
                 super.onMeasure(w, h)
             }
         }.apply {
@@ -371,9 +371,14 @@ class BubbleCardView internal constructor(
         val rowParams = if (pinned) FrameLayout.LayoutParams(MATCH_PARENT, (56f * ctx.dp).roundToInt() - 2 * dpx(1f)).apply { topMargin = dpx(1f) } else FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         fun put(v: View, lp: FrameLayout.LayoutParams) = if (sliderFrame != null) sliderFrame.setContent(v, lp) else container.addView(v, lp)
         if (player != null) {
-            val inner = if (subs != null) withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = (if (!showIcon) 16f else if (large) 60f else 54f) + 8f)
-            else FrameLayout(ctx.context).apply { addView(row, rowParams) }
-            put(player.around(inner), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            val inner = if (subs != null) withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = (if (!showIcon) 16f else if (large) 60f else 54f) + 8f, after = player::taken)
+            else object : FrameLayout(ctx.context) {
+                override fun onMeasure(w: Int, h: Int) {
+                    row.setPaddingRelative(0, 0, (player.taken() * ctx.dp).roundToInt(), 0)
+                    super.onMeasure(w, h)
+                }
+            }.apply { row.clipToPadding = false; addView(row, rowParams) }
+            put(player.around(inner) { listOf<View>(row) + subLayer?.atEnd.orEmpty() }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             player.cover = BubbleMediaCover(ctx, this, raw.optBoolean("force_icon", false), player.iconCover, player.background, iconSize).apply { pictureOf = ::bubbleImage }
         } else if (subs == null) put(row, rowParams)
         else put(withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = (if (!showIcon) 16f else if (large) 60f else 54f) + 8f), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

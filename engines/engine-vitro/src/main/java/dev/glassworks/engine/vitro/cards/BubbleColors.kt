@@ -58,13 +58,9 @@ internal class BubbleColors(
     fun mediaSliderBackground(): Int = color("bubble-media-player-slider-background-color") ?: firstColor(
         "bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color", "ha-card-background",
     ) ?: ctx.theme.cardBackgroundColor
-    fun mediaPlayIcon(): Int = firstColor("bubble-media-player-play-pause-icon-color", "bubble-button-active-icon-color", "primary-background-color") ?: ctx.theme.backgroundColor
 
     /** `var(--bubble-accent-color, var(--bubble-default-color))`. */
     fun accentColor(): Int = accent(false)
-
-    /** Home Assistant's `--accent-color`, which its power icon has while on. */
-    fun themeAccent(): Int = color("accent-color") ?: ctx.theme.color("accent-color")
 
     /** The separator's line: `--bubble-line-background-color`, `--ha-card-background-color`, `--secondary-background-color`. */
     fun lineColor(): Int = firstColor("bubble-line-background-color", "ha-card-background-color") ?: ctx.theme.secondaryBackgroundColor

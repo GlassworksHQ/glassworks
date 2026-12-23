@@ -149,7 +149,7 @@ internal class BubbleMediaCover(
 
     fun render(s: EntityState?, media: BubbleMedia) {
         // `getImage`: with an icon of the card's own it shows that, and no picture anywhere.
-        last = s?.let(::pictureOf) to media
+        last = s?.let { pictureOf(it) } to media
         state = s?.state.orEmpty()
         decide()
     }
