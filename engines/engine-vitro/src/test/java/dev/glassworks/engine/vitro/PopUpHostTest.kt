@@ -197,6 +197,79 @@ class PopUpHostTest {
         assertTrue("scrolled away from its top", vv.popUps.sheet != null)
     }
 
+    /** `handleTouchMove`: only a touch that starts downward is the sheet's, whatever it does after. */
+    @Test fun aTouchThatStartsSidewaysOrUpNeverMovesIt() {
+        show(dashboard(new(tile("Inside"))))
+        follow("#kitchen")
+        val s = sheet().shell
+        val x = s.left + 60f; val y = s.top + 60f
+        fun draw(vararg to: Triple<Float, Float, Long>): Float {
+            fun send(action: Int, dx: Float, dy: Float, at: Long) = MotionEvent.obtain(1_000, 1_000 + at, action, x + dx, y + dy, 0).let { vv.dispatchTouchEvent(it); it.recycle() }
+            send(MotionEvent.ACTION_DOWN, 0f, 0f, 0)
+            for ((dx, dy, at) in to) send(MotionEvent.ACTION_MOVE, dx, dy, at)
+            val moved = s.translationY
+            val (dx, dy, at) = to.last()
+            send(MotionEvent.ACTION_UP, dx, dy, at + 5)
+            settle()
+            return moved
+        }
+        assertEquals("sideways, and down a little on the way", 0f, draw(Triple(60f, 5f, 30), Triple(150f, 15f, 60), Triple(260f, 52f, 95)))
+        assertEquals("sideways, then well down", 0f, draw(Triple(40f, 10f, 30), Triple(60f, 120f, 60), Triple(60f, 250f, 95)))
+        assertEquals("up, then down", 0f, draw(Triple(0f, -20f, 30), Triple(0f, 90f, 60), Triple(0f, 200f, 95)))
+        assertTrue("still open", vv.popUps.sheet != null)
+        // A finger that trembles as it lands hasn't started anywhere yet.
+        assertTrue("down, and a little sideways", draw(Triple(2f, 0f, 10), Triple(12f, 40f, 30), Triple(30f, 200f, 95)) > 0f)
+        assertNull(vv.popUps.sheet)
+    }
+
+    /** Bubble listens for a click, which a finger that drags doesn't make (measured on Home Assistant's page: 3 px still is one). */
+    @Test fun aDragOutsideItLeavesItOpen() {
+        show(dashboard(new(tile("Inside"))))
+        follow("#kitchen")
+        val x = sheet().shell.left - 40f
+        fun drag(vararg to: Pair<Float, Float>) {
+            fun send(action: Int, dx: Float, dy: Float, at: Long) = MotionEvent.obtain(1_000, 1_000 + at, action, x + dx, 200f + dy, 0).let { vv.dispatchTouchEvent(it); it.recycle() }
+            send(MotionEvent.ACTION_DOWN, 0f, 0f, 0)
+            to.forEachIndexed { i, (dx, dy) -> send(MotionEvent.ACTION_MOVE, dx, dy, 20L * (i + 1)) }
+            send(MotionEvent.ACTION_UP, to.last().first, to.last().second, 20L * (to.size + 1))
+            settle()
+        }
+        drag(0f to 60f, 0f to 140f, 0f to 220f)
+        assertTrue("down", vv.popUps.sheet != null)
+        drag(-15f to 0f, -30f to 4f)
+        assertTrue("sideways", vv.popUps.sheet != null)
+        drag(0f to 60f, 0f to 0f)
+        assertTrue("and back", vv.popUps.sheet != null)
+        drag(3f to 2f)
+        assertNull("a tap", vv.popUps.sheet)
+    }
+
+    /** `.large .bubble-header-action-button`: one row of the grid each way, whatever the header beside it is. */
+    @Test fun itsCloseButtonIsARowTall() {
+        fun close(popUp: String, type: String): Pair<Int, Int> {
+            show(dashboard(popUp, type)); if (vv.popUps.sheet == null) follow("#kitchen")
+            return sheet().closeButton.let { it.width to it.height }.also { follow("#kitchen") }
+        }
+        assertEquals(56 to 56, close(new(tile("Inside"), options = """"rows": 2,"""), "sections"))
+        assertEquals(56 to 56, close(new(tile("Inside")), "sections"))
+        val bare = """{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "cards": [${tile("Inside")}]}"""
+        assertEquals("without a header of its own", 56 to 56, close(bare, "sections"))
+        assertEquals(50 to 50, close(bare, "masonry"))
+        assertEquals(50 to 50, close(new(tile("Inside"), options = """"card_layout": "normal","""), "sections"))
+    }
+
+    /** `--bubble-pop-up-content-inline-start`: over the dashboard beside a sidebar that stays, which isn't dimmed. */
+    @Test fun besideASidebarItStandsOverTheDashboard() {
+        vv.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", false))
+        show(dashboard(new(tile("Inside"))))
+        assertEquals("the setup: a docked sidebar", 256, vv.sidebar.inset)
+        follow("#kitchen")
+        val r = android.graphics.Rect(0, 0, sheet().shell.width, sheet().shell.height).also { vv.offsetDescendantRectToMyCoords(sheet().shell, it) }
+        assertEquals("in the middle of the other 704 px", 256 + 82, r.left)
+        assertEquals(540, r.width())
+        assertEquals("the sidebar is left alone", 256, android.graphics.Rect(0, 0, 1, 1).also { vv.offsetDescendantRectToMyCoords(sheet(), it) }.left)
+    }
+
     @Test fun anotherViewClosesItAndComingBackDoesNotOpenIt() {
         show(dashboard(new(tile("Inside"))))
         follow("#kitchen")
@@ -361,6 +434,17 @@ class PopUpHostTest {
         vv.activityShown = true
         settle()
         assertEquals("and goes on with the screen", listOf(false), tiles().map(::waits))
+    }
+
+    @Test fun anOpenPopUpKeepsTheCardsGoingUnderTheScreensaver() {
+        show(dashboard(new(slow(0..2), tile("Late"))))
+        slowCards()
+        tapLink()
+        settle(1200)
+        vv.cover.set(true)
+        assertFalse("someone left it open", vv.cover.resting)
+        fun tiles() = ParityViews.all(sheet()).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().toList()
+        assertEquals(listOf(false), tiles().map { org.robolectric.util.ReflectionHelpers.getField<Boolean>(it, "viewHidden") })
     }
 
     @Test fun aLinkThatClosesItStopsTheRestToo() {

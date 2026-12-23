@@ -1,0 +1,73 @@
+{
+ "title": "Tile: valve open/close, assumed buttons, position slider and favorites",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "valve.garden_main",
+    "features": [
+     {
+      "type": "valve-open-close"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "valve.irrigation_assumed",
+    "features": [
+     {
+      "type": "valve-open-close"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "valve.garden_main",
+    "features": [
+     {
+      "type": "valve-position"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "valve.garden_main",
+    "features": [
+     {
+      "type": "valve-position-favorite"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "valve.garden_main": {
+    "state": "open",
+    "last_changed": "-15m",
+    "attributes": {
+     "is_closed": false,
+     "current_position": 75,
+     "device_class": "water",
+     "friendly_name": "Garden Main",
+     "supported_features": 15
+    }
+   },
+   "valve.irrigation_assumed": {
+    "state": "open",
+    "last_changed": "-15m",
+    "attributes": {
+     "is_closed": false,
+     "assumed_state": true,
+     "device_class": "water",
+     "friendly_name": "Irrigation",
+     "supported_features": 11
+    }
+   }
+  }
+ }
+}

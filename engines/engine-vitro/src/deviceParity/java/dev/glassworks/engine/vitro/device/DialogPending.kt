@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.device
 
+import android.view.View
+import dev.glassworks.engine.vitro.cards.CameraTalkRow
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 
 /**
@@ -13,5 +15,11 @@ import dev.glassworks.engine.vitro.cards.MoreInfoSheet
  * they came, where HA's dialog reads "Update available"). Apart so a unit test on the computer checks it too.
  */
 object DialogPending {
+    /**
+     * Whether [spinner] says the sheet is loading. The one in a camera's Talk button doesn't: it is what connecting looks
+     * like, and stays for as long as that lasts (#3967; lib/devicepage.mjs leaves HA's out the same way).
+     */
+    fun loading(spinner: View): Boolean = generateSequence(spinner.parent) { it.parent }.none { it is CameraTalkRow }
+
     fun count(spinners: Int, sheet: MoreInfoSheet?): Int = spinners + if (sheet?.wordsPending == true) 1 else 0
 }

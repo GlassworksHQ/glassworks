@@ -152,6 +152,7 @@ private fun TileCardView.buildMediaPlayerDropdownFeature(
             if (!isEnabled || currentOptions.isEmpty()) return@setGuardedClickListener
             popup.options(this, ctx.theme, currentOptions, currentValue) { v -> pick(v) }
         }
+        ActionGestures.guardTap(this)
     }
 
     renewingSubscription {

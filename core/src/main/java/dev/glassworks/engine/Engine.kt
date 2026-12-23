@@ -157,6 +157,14 @@ interface Page {
     fun setActive(active: Boolean) {}
 
     /**
+     * Something opaque of the panel's own, its screensaver, covers the whole page ([covered] true), or is about to go
+     * (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
+     * time the call with false returns. Unlike [setActive], the page stays in use: what makes a sound, a call and an
+     * open dialog go on. Does nothing by default, and after [close].
+     */
+    fun setCovered(covered: Boolean) {}
+
+    /**
      * Ends the page for good: its content (scripts, timers, sockets) stops and the engine frees what it held. Its
      * view lets go of the engine's session and the session closes, so an activity that is destroyed (a recreate for a
      * new locale or font scale) leaves no live session holding it. The [view] stays where it is, empty. Every call

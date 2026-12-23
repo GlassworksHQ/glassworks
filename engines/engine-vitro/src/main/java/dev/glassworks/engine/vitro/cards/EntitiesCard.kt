@@ -14,6 +14,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.compat.IgnoredKeys
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
@@ -43,6 +44,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.StateDraws
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 
 /**
@@ -85,7 +87,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
     private val nestedStale = ArrayList<() -> Unit>()
     internal val nestedStaleCount: Int get() = nestedStale.size
     /** Row visibility mask pushed by an enclosing [EntityFilterCardView] so match flips toggle rows without rebuilding. */
-    private var externalFilterMask: BooleanArray? = null
+    @Volatile private var externalFilterMask: BooleanArray? = null
     private var applyExternalFilterNow: (() -> Unit)? = null
 
     /** Updates row visibility in place when hosted inside [EntityFilterCardView], preserving touch and TalkBack focus (#3351). */
@@ -270,6 +272,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 st != null && aimed.getOrPut(id) { EntityFilterConfig.conditionsFor(filterConditions, id) }.all { it.evaluate({ ctx.store[it] }) } } }
             else -> null
         }
+        // Rows that a number may hide, this card's own filter's or an entity filter's around it, draw each one at once ([StateDraws]).
+        val numbersWait = { rowFilter == null && externalFilterMask == null && StateDraws.mayWait(config) }
         val rowViews = ArrayList<View>()
         // One paint for every row this card draws as one view ([EntityRowView]).
         val rowPaint by lazy(LazyThreadSafetyMode.NONE) { EntityRowView.paint(ctx) }
@@ -459,7 +463,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     syncNested?.invoke(null)
                 }
             }
-            observe(rowCfg.entity, bindState)
+            observe(rowCfg.entity, numbersWait, bindState)
             gapRows += row
             return row
         }
@@ -619,7 +623,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     syncNested?.invoke(null)
                 }
             }
-            observe(rowCfg.entity, onEntity)
+            observe(rowCfg.entity, numbersWait, onEntity)
             gapRows += shell
             return shell
         }
@@ -777,6 +781,7 @@ internal object EntitiesCardSpec : CardSpec(
     },
     fullHeight = true,
     heavy = { card -> (card.raw.optJSONArray("entities")?.length() ?: 0) >= HEAVY_ENTITY_ROWS },
+    optionCheck = { IgnoredKeys.confirmationNotes(raw, notes) },
     configError = configError@{
         val e = raw.opt("entities") as? JSONArray ?: return@configError "Entities must be specified"
         processConfigEntities(e)

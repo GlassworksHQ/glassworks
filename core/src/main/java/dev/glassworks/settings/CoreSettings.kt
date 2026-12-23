@@ -18,7 +18,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * The settings sections the app has itself, before and after the panes': Home Assistant & dashboard, Screen, Sound, Appearance, Log,
+ * The settings sections the app has itself, before and after the panes': Home Assistant & dashboard, Screen, Sound, Appearance,
  * Security, Vitro details and About (#63). Network has nothing yet. Durations are picked, the
  * presence range is a slider: nothing on the Screen page is typed (#63 round 2). Values are read when the menu opens; each change
  * applies on its own. The ones Gecko reads at start (the dashboard's address, zoom, secure hosts) ask
@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
 class CoreSettings(
     private val prefs: KioskPrefs,
     private val version: String,
-    /** The screen and sensor status line, on the Log page (diagnostics, not About's). */
+    /** What the screen and its sensors read now, under the Screen page's settings: why it is on, or this bright. */
     private val status: () -> String,
     /** The device's own settings app, when it has one (the frame's systemSettings). */
     private val deviceSettings: SettingsItem.Link?,
@@ -138,6 +138,7 @@ class CoreSettings(
             lock(),
         ) + idleScreens() + brightness() + listOfNotNull(
             rotation(),
+            SettingsItem.Info(title = { settingsText("settings.screen.now") }, detail = status),
             // Night is Home Assistant's to decide (#473): the blueprint turns the screen off sooner and dims it.
             screenBlueprints,
         )),
@@ -148,9 +149,6 @@ class CoreSettings(
             SettingsItem.Group(CUSTOM_DARK_TITLE, listOf(SettingsItem.Note { CUSTOM_NOTE }) + customColours(dark = true)),
             SettingsItem.Group(CUSTOM_LIGHT_TITLE, customColours(dark = false)),
             assistLook(),
-        )),
-        SettingsPlace.LOG to SettingsSection("log", settingsText("settings.log.title"), listOf(
-            SettingsItem.Info(title = { settingsText("settings.log.status") }, detail = status),
         )),
         // What needs someone at the panel (#33's drawing 07): the Manage page asks for the code the panel shows first.
         SettingsPlace.SECURITY to SettingsSection(SECURITY, settingsText("settings.security.title"), listOfNotNull(
@@ -194,7 +192,7 @@ class CoreSettings(
         is ScreenHardware.Presence.Sensor -> listOfNotNull(
             wake(
                 when {
-                    p.ranged -> sensorDetail()
+                    p.ranged -> "" // its range is the next row
                     p.pane?.on == true -> settingsText("settings.screen.paneProximity", "pane" to p.pane.title)
                     else -> settingsText("settings.screen.proximity")
                 },
@@ -298,7 +296,7 @@ class CoreSettings(
      * Brightness slider whenever auto brightness is off (or the device has no light sensor).
      */
     private fun brightness(): List<SettingsItem> = listOfNotNull(
-        if (hardware.light) switch(AUTO_BRIGHTNESS_TITLE, settingsText("settings.screen.autoHint"), { prefs.autoBrightness }) {
+        if (hardware.light) switch(AUTO_BRIGHTNESS_TITLE, "", { prefs.autoBrightness }) {
             prefs.autoBrightness = it
             live.brightness()
         } else null,
@@ -456,12 +454,6 @@ class CoreSettings(
         }
     }
 
-    private fun sensorDetail(): String {
-        val range = prefs.presenceRangeM
-        return if (range > 0f) settingsText("settings.screen.sensorRange", "distance" to distance(range))
-        else settingsText("settings.screen.sensor")
-    }
-
     private fun distance(metres: Float) = number(metres).replace('.',
         java.text.DecimalFormatSymbols.getInstance(Locale.forLanguageTag(settingsText.language())).decimalSeparator)
 
@@ -522,7 +514,7 @@ class CoreSettings(
      * The picked theme turns light or dark with Home Assistant (#691): the variant follows the dashboard's dark mode, as
      * the kiosk extension reads it. The picker then rings the variant shown now.
      */
-    private fun followHaDark() = switch(FOLLOW_HA_DARK, FOLLOW_HA_DARK_DETAIL, { prefs.followHaDark }) {
+    private fun followHaDark() = switch(FOLLOW_HA_DARK, "", { prefs.followHaDark }) {
         prefs.followHaDark = it
         live.theme()
     }
@@ -585,7 +577,6 @@ class CoreSettings(
         val FOLLOW_HA_DARK: String get() = settingsText("settings.appearance.follow")
         /** Under Home Assistant's theme card: where its colors come from. */
         val HA_THEME_NOTE: String get() = settingsText("settings.appearance.source")
-        val FOLLOW_HA_DARK_DETAIL: String get() = settingsText("settings.appearance.followHint")
         val CUSTOM_DARK_TITLE: String get() = settingsText("settings.appearance.dark")
         val CUSTOM_LIGHT_TITLE: String get() = settingsText("settings.appearance.light")
         val CUSTOM_NOTE: String get() = settingsText("settings.appearance.customHint")
@@ -630,7 +621,6 @@ class CoreSettings(
         /** What the panel says once, at the first start after VitroSentinel turned Vitro off. */
         val VITRO_OFF_NOTICE: String get() = settingsText("settings.labs.notice", "dashboard" to DASHBOARD_TITLE)
         val LICENCES_TITLE: String get() = settingsText("settings.about.licenses")
-        val LICENCES_DETAIL: String get() = settingsText("settings.about.licensesHint")
 
         /** About's ask for a star on GitHub: the same words as Kiln's and glassworks.dev's. */
         val STAR_TITLE: String get() = settingsText("settings.about.star")

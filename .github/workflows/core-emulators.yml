@@ -15,7 +15,7 @@
 #            GeckoView 144 and Vitro over it on Android 6's runtime. GeckoView's x86_64 build stands in for the frames'
 #            arm builds there (same version, same engine code)
 #   libs-api23  the libraries' androidTest checks on an API 23 emulator: esphome-api-android and improv run on
-#            Android 6 (#151). Their lint (NewApi at minSdk 23) stays on every PR, in pr.yml's libs-api23
+#            Android 6 (#151), and ha-webrtc's offer is libwebrtc's own (#3910). Their lint (NewApi at minSdk 23) stays on every PR, in pr.yml's libs-api23
 #   legacy-verify  the generic app's legacy APK (the Mirror's, R8 and all) installed on an API 23 emulator: it fails
 #            when Android 6's verifier rejects a Glassworks class (tools/legacy/verify-api23.sh). The conformance
 #            test's APK can't show this: R8 shapes the release's dex, and on the Mirror a class it built crashed the app
@@ -216,7 +216,7 @@ jobs:
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
       - name: Build the androidTest APKs
-        run: ./gradlew :esphome-api-android:assembleDebugAndroidTest :improv:assembleDebugAndroidTest
+        run: ./gradlew :esphome-api-android:assembleDebugAndroidTest :improv:assembleDebugAndroidTest :ha-webrtc:assembleDebugAndroidTest
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -229,7 +229,7 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: true
-          script: ./gradlew :esphome-api-android:connectedDebugAndroidTest :improv:connectedDebugAndroidTest
+          script: ./gradlew :esphome-api-android:connectedDebugAndroidTest :improv:connectedDebugAndroidTest :ha-webrtc:connectedDebugAndroidTest
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -301,7 +301,7 @@ jobs:
         include:
           # Android 6, the Mirror's: every transport. libwebrtc offers H.264 there (OMX.google.h264.decoder).
           - api: 23
-            transports: webrtc,hls,mjpeg
+            transports: webrtc,doorbell,hls,mjpeg
           # libwebrtc offers no H.264 on this image (the SDP has only VP8, VP9 and AV1), so a camera's WebRTC offer
           # fails as go2rtc's would and Vitro plays HLS: WebRTC joins here once ha-webrtc decodes H.264 on it.
           - api: 29

@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -99,8 +100,7 @@ internal fun TileCardView.buildFeatures(
         emptyList()
     }
     // HA's tile: the info row takes the height the features leave (centered in it), the features sit at the bottom.
-    val rootCol = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.VERTICAL
+    val rootCol = FeatureColumn(ctx.context, row).apply {
         addView(row, LinearLayout.LayoutParams(MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
@@ -122,13 +122,19 @@ internal fun TileCardView.buildFeatures(
         inlineFeatures = slot
     }
     val views = TileFeatureViews(rootCol, inlinePairs)
-    if (built.any { it is TileLightColor || (isTile && it is CoverRow) }) featureTracks = views
+    if (built.any { it is TileLightColor || it is CoverTiltPositionSlider || (isTile && it is CoverRow) }) featureTracks = views
+    refreshFeatureLayout = { syncFeatureVisibility(views) }
     return views
 }
 
 /** Keeps [features] ([buildFeatures]) current with [s], the entity's state. */
 internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityState?) {
     featureBinders.forEach { it(s) }
+    syncFeatureVisibility(features)
+}
+
+/** Updates inline-pair columns and empty-features padding after any feature changes visibility. */
+internal fun TileCardView.syncFeatureVisibility(features: TileFeatureViews) {
     for (p in features.inlinePairs) {
         // A slot that keeps its room while it draws nothing (an unsupported trend graph, INVISIBLE) holds its place.
         val leftVis = p.left.visibility != GONE
@@ -160,11 +166,12 @@ internal fun TileCardView.layoutFeatureTracks(features: TileFeatureViews) {
     val track = (cardWidth - paddingRight - margin - inset).coerceAtLeast(0.0)
     for (i in 1 until container.childCount) {
         val row = container.getChildAt(i)
-        if (row.visibility == GONE || (row !is TileLightColor && row !is CoverRow)) continue
+        if (row.visibility == GONE || (row !is TileLightColor && row !is CoverTiltPositionSlider && row !is CoverRow)) continue
         val origin = row.snapTrack(start, track)
         when (row) {
             is CoverRow -> row.layoutButtons(origin, track)
             is TileLightColor -> row.layoutAxes(origin, track)
+            is CoverTiltPositionSlider -> row.setTrack(origin, track)
         }
     }
     for (pair in features.inlinePairs) pair.layoutColorAxes(start, track)
@@ -272,6 +279,13 @@ private fun TileCardView.buildFeatureView(
         "select-options" -> buildSelectOptionsFeature(cfg, entityId)
         "numeric-input" -> buildNumericInputFeature(cfg, entityId)
         "fan-speed" -> buildFanSpeedFeature(cfg, entityId)
+        "cover-tilt" -> buildCoverTiltFeature(entityId)
+        "cover-tilt-position" -> buildCoverTiltPositionFeature(entityId)
+        "cover-position-favorite" -> buildCoverPositionFavoriteFeature(entityId)
+        "cover-tilt-favorite" -> buildCoverTiltFavoriteFeature(entityId)
+        "valve-open-close" -> buildValveOpenCloseFeature(entityId)
+        "valve-position" -> buildValvePositionFeature(entityId)
+        "valve-position-favorite" -> buildValvePositionFavoriteFeature(entityId)
         "trend-graph" -> TrendGraphFeatureView(ctx, cfg, entityId).also { v ->
             featurePausers += { paused -> v.setPaused(paused) }
             // hui-tile-card renders its features anew once a missing entity is back: a fresh graph, no refusal kept.
@@ -350,6 +364,7 @@ private fun TileCardView.buildFeatureView(
                     contentDescription = HaText.ui(label)
                     addView(icon, LinearLayout.LayoutParams(size, size))
                     setGuardedClickListener { v -> if (v.isEnabled) ctx.callService("cover", service, data(), null) }
+                    ActionGestures.guardTap(this)
                 }
                 coverRow.addView(btn, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                 CoverButton(bit, btn, icon)
@@ -531,7 +546,7 @@ private fun TileCardView.buildFeatureView(
             val knobIcon = MdiIconView(ctx.context)
             knob.addView(knobIcon, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
             bar.addView(knob, LayoutParams(0, MATCH_PARENT))
-            val explicitGroup = ButtonGroup(ctx, absorbDisabled = true, solidActive = true)
+            val explicitGroup = ButtonGroup(ctx, guardTap = true, absorbDisabled = true, solidActive = true)
             val holder = FrameLayout(ctx.context).apply {
                 addView(bar, LayoutParams(MATCH_PARENT, MATCH_PARENT))
                 addView(explicitGroup, LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -564,7 +579,7 @@ private fun TileCardView.buildFeatureView(
                 ctx.callService(domain, if (on) "turn_on" else "turn_off", data(), null)
             }
             bar.setGuardedClickListener { send(!switchChecked) }
-            cancelSwitchGesture = installControlSwitchGestures(bar, ctx.dp, vertical = false, reversed = false, onSwipe = ::send)
+            cancelSwitchGesture = installControlSwitchGestures(bar, ctx.dp, vertical = false, reversed = false, tapToken = { switchChecked }, onSwipe = ::send)
             installControlSwitchKeys(bar, vertical = false, reversed = false, arrows = false, isChecked = { switchChecked }, onDirectional = ::send)
             featureBinders += { s ->
                 holder.visibility = if (s != null) VISIBLE else GONE

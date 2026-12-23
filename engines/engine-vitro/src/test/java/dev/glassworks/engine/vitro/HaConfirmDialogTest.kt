@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -64,6 +65,9 @@ class HaConfirmDialogTest {
         store.putLocal(EntityState("switch.kettle", "off", mapOf("friendly_name" to "Kettle")))
     }
 
+    /** An open dialog would keep the next test's from opening. */
+    @After fun close() = HaConfirmDialog.forget()
+
     private fun ctx() = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
@@ -74,7 +78,7 @@ class HaConfirmDialogTest {
             val answer = { val a = wsAnswer(msg); done(a != null, a, null) }
             if (holdWs) held += answer else answer()
         },
-        haUser = { user },
+        haUser = { user }, knownUserId = { user.optString("id").ifEmpty { null } },
         navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
@@ -228,6 +232,40 @@ class HaConfirmDialogTest {
         assertEquals(listOf("switch.turn_on switch.kettle", "switch.turn_off switch.kettle"), calls)
     }
 
+    /** One touch on [v] that begins now. */
+    private fun touch(v: View) {
+        val t = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val e = android.view.MotionEvent.obtain(t, t, action, v.width / 2f, v.height / 2f, 0)
+            v.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun aDoubleTapsSecondTapDoesNotAnswerOkButCancelAndAClickDo() {
+        act("""{"action": "toggle", "confirmation": true}""")
+        touch(shown().confirmButton)
+        assertTrue("too soon to be an answer", HaConfirmDialog.lastShown!!.isShowing)
+        assertTrue(calls.isEmpty())
+        idle(250)
+        touch(shown().confirmButton)
+        assertEquals("a tap of its own answers", listOf("switch.turn_on switch.kettle"), calls)
+        idle(400)
+        // Cancel only closes: it answers at once.
+        act("""{"action": "toggle", "confirmation": true}""")
+        touch(shown().dismissButton)
+        idle(400)
+        assertFalse(HaConfirmDialog.lastShown!!.isShowing)
+        assertEquals(1, calls.size)
+        // So does OK for TalkBack and keys, whose click is no touch.
+        act("""{"action": "toggle", "confirmation": true}""")
+        shown().confirmButton.performClick()
+        idle(400)
+        assertEquals(2, calls.size)
+    }
+
     @Test
     fun cancelRunsNothing() {
         act("""{"action": "toggle", "confirmation": true}""")
@@ -275,6 +313,53 @@ class HaConfirmDialogTest {
         act("""{"action": "toggle", "confirmation": {"exemptions": [{"user": "someone-else"}]}}""")
         assertTrue(HaConfirmDialog.lastShown!!.isShowing)
         assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun aUserVitroDoesntKnowYetIsAlwaysAsked() {
+        user = JSONObject()
+        // HA's page always knows its user, so an exemption that names nobody never matches there.
+        for (exemptions in listOf("""[{}]""", """[{"user": null}]""", """[{"user": ""}]""", """[null]""", """[{"user": "user-wall"}]""")) {
+            act("""{"action": "toggle", "confirmation": {"exemptions": $exemptions}}""")
+            assertTrue(exemptions, calls.isEmpty())
+            shown().dismissButton.performClick()
+            idle(400)
+            HaConfirmDialog.forget()
+        }
+    }
+
+    @Test
+    fun aSessionThatDoesntSayWhoIsKnownAsks() {
+        val session = dev.glassworks.engine.vitro.ui.VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { d, s, _, _ -> calls += "$d.$s" }, haUser = { user },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        session.performAction(ActionConfig.parse(JSONObject("""{"action": "toggle", "confirmation": {"exemptions": [{"user": "user-wall"}]}}""")), "switch.kettle")
+        idle()
+        assertTrue(HaConfirmDialog.lastShown!!.isShowing)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun anotherPersonWhoSignsInIsAsked() {
+        val protectedToggle = """{"action": "toggle", "confirmation": {"exemptions": [{"user": "user-wall"}]}}"""
+        act(protectedToggle)
+        assertNull("the exempt user isn't asked", HaConfirmDialog.lastView)
+        calls.clear()
+        user = JSONObject().put("id", "user-guest").put("name", "Guest")
+        act(protectedToggle)
+        assertTrue(HaConfirmDialog.lastShown!!.isShowing)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun aDoubleTapOnOkRunsTheActionOnce() {
+        act("""{"action": "toggle", "confirmation": true}""")
+        val ok = shown().confirmButton
+        repeat(2) { ok.performClick() }
+        idle(400)
+        assertEquals(listOf("switch.turn_on switch.kettle"), calls)
     }
 
     @Test

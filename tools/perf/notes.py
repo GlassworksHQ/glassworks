@@ -32,6 +32,7 @@ _CAM = {lv["level"]: lv for lv in G.RULES["camera_levels"]}
 SCROLL_FPS = _LEVEL["fluid"]["fps_min"]
 SCROLL_P95_MS = _LEVEL["fluid"]["p95_max_ms"]
 UPDATE_MS = _UPD["fluid"]["latency_p95_max_ms"]
+NUMBERS_MS = _UPD["fluid"]["numbers_p95_max_ms"]
 BLOCKING_MS = G.METRICS["blocking_ms"]["poor_above"]   # fluid accepts good and needs-improvement
 TAP_MS = G.METRICS["inp_ms"]["good_max"]          # fluid accepts a good tap only
 OPEN_MS = G.METRICS["load_ms"]["poor_above"]       # fluid accepts good and needs-improvement
@@ -141,8 +142,12 @@ def _limit(task, t):
         v = _med(t["load_ms"])
         return v / OPEN_MS, f"takes {_time(v)} to open"
     if task == "updates" and _med(t.get("latency_p95_ms")) is not None:
+        # Sensors' numbers and what switches apart when the runs time them so (rubric 3): the one further past its bar.
+        apart = [(v / most, f"takes {_time(v)} to show {what}") for k, most, what in
+                 (("switches_p95_ms", UPDATE_MS, "a switch"), ("numbers_p95_ms", NUMBERS_MS, "a sensor's number"))
+                 for v in [_med(t.get(k))] if v is not None]
         v = _med(t["latency_p95_ms"])
-        return v / UPDATE_MS, f"takes {_time(v)} to show a change"
+        return max(apart) if apart else (v / UPDATE_MS, f"takes {_time(v)} to show a change")
     if task == "blocking" and _med(t.get("blocking_ms")) is not None:
         v = _med(t["blocking_ms"])
         return v / BLOCKING_MS, f"blocks for {_time(v)} after it is drawn"

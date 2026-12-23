@@ -52,10 +52,13 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
         val disarm = mode == "disarmed"
         val needsCode = if (disarm) s.attributes["code_format"] != null else s.attributes["code_arm_required"] == true
         if (!needsCode) return send(null)
+        val home = HaConfirmDialog.home
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
             val defaultCode = (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("alarm_control_panel")
                 ?.opt("default_code")?.takeIf { ok && it != JSONObject.NULL && it.toString().isNotEmpty() }
             ctx.main.post {
+                // Another Home Assistant or sign-in since: the press was for the last one's alarm (#3934).
+                if (home != HaConfirmDialog.home) return@post
                 if (defaultCode != null) send(null)
                 else HaCodeDialog.ask(
                     ctx,

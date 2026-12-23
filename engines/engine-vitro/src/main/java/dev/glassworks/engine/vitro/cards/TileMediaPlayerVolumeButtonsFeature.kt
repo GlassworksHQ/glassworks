@@ -67,7 +67,7 @@ internal fun TileCardView.buildMediaPlayerVolumeButtonsFeature(cfg: JSONObject?,
         val next = Math.round(((target ?: 0.0) + sign * step) / step) * step
         send(s, ClimateTargets.roundToStep(next, step).coerceIn(0.0, 100.0))
     }
-    val mute = ButtonGroup(ctx, absorbDisabled = true)
+    val mute = ButtonGroup(ctx, absorbDisabled = true, guardTap = true)
     val bar = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         addView(buttons, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))

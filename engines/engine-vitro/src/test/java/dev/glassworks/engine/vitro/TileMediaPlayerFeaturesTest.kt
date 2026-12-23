@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -308,5 +309,83 @@ class TileMediaPlayerFeaturesTest {
         val cPlus = all(cBar).filterIsInstance<ControlNumberButtons>().single().getChildAt(2)
         cPlus.performClick()
         assertEquals(0.30, calls[0].data!!.getDouble("volume_level"), 1e-6)
+    }
+
+    @Test
+    fun slideOnMuteAndTapOnDisabledFeatureSendNothing() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        val calls = mutableListOf<ServiceCall>()
+        store.putLocal(
+            EntityState(
+                "media_player.avr",
+                "playing",
+                mapOf(
+                    "supported_features" to (4 or 8 or 2048),
+                    "volume_level" to 0.0,
+                    "is_volume_muted" to false,
+                    "source" to "HDMI 1",
+                    "source_list" to listOf("HDMI 1", "Spotify"),
+                    "group_members" to listOf("media_player.avr", "media_player.kitchen"),
+                ),
+            ),
+        )
+        val session = VitroSession(
+            store = store,
+            callService = { d, s, data -> calls += ServiceCall(d, s, data) },
+        )
+        val t = tile(
+            activity,
+            store,
+            session,
+            """{"type":"tile","entity":"media_player.avr","tap_action":{"action":"toggle"},"features":[{"type":"media-player-volume-buttons"},{"type":"media-player-source"}]}""",
+        )
+        mount(activity, t)
+        val bar = featureView(t, "media-player-volume-buttons") as ViewGroup
+        val muteBtn = all(bar).filterIsInstance<ButtonGroup>().single().getChildAt(0)
+        // Slide inside the mute button must be rejected by guardTap.
+        val cx = muteBtn.width / 2f
+        val cy = muteBtn.height / 2f
+        val down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, cx - 10f, cy, 0)
+        val move = MotionEvent.obtain(0L, 20L, MotionEvent.ACTION_MOVE, cx + 25f, cy, 0)
+        val up = MotionEvent.obtain(0L, 40L, MotionEvent.ACTION_UP, cx + 25f, cy, 0)
+        muteBtn.dispatchTouchEvent(down)
+        muteBtn.dispatchTouchEvent(move)
+        muteBtn.dispatchTouchEvent(up)
+        down.recycle()
+        move.recycle()
+        up.recycle()
+        assertTrue("slide on mute must send nothing", calls.isEmpty())
+
+        // Grouped media player still calls volume_mute directly on the entity.
+        muteBtn.performClick()
+        assertEquals(listOf("volume_mute"), calls.map { it.service })
+        assertEquals("media_player.avr", calls[0].data?.optString("entity_id"))
+        calls.clear()
+
+        // Unavailable: tapping disabled mute or disabled dropdown in FeatureColumn must NOT fall through to tile toggle.
+        store.putLocal(
+            EntityState(
+                "media_player.avr",
+                "unavailable",
+                mapOf("supported_features" to (4 or 8 or 2048), "source_list" to listOf("HDMI 1")),
+            ),
+        )
+        ShadowLooper.idleMainLooper()
+        for (target in listOf(muteBtn, featureView(t, "media-player-source"))) {
+            val loc = IntArray(2)
+            val rootLoc = IntArray(2)
+            target.getLocationOnScreen(loc)
+            t.getLocationOnScreen(rootLoc)
+            val tx = (loc[0] - rootLoc[0]) + target.width / 2f
+            val ty = (loc[1] - rootLoc[1]) + target.height / 2f
+            val d = MotionEvent.obtain(100L, 100L, MotionEvent.ACTION_DOWN, tx, ty, 0)
+            val u = MotionEvent.obtain(100L, 120L, MotionEvent.ACTION_UP, tx, ty, 0)
+            t.dispatchTouchEvent(d)
+            t.dispatchTouchEvent(u)
+            d.recycle()
+            u.recycle()
+        }
+        assertTrue("tapping disabled feature must not trigger tile tap_action", calls.isEmpty())
     }
 }

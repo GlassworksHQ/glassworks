@@ -171,7 +171,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         toggle.isFocusable = true
         VitroAccess.role(toggle, A11yRole.SWITCH) { isOn }
         toggle.onToggle = ::requestToggle
-        cancelSwitchGesture = installControlSwitchGestures(toggle, ctx.dp, vertical = true, reversed = true, onSwipe = ::requestToggle)
+        cancelSwitchGesture = installControlSwitchGestures(toggle, ctx.dp, vertical = true, reversed = true, tapToken = { isOn }, onSwipe = ::requestToggle)
         installControlSwitchKeys(toggle, vertical = true, reversed = true, arrows = false, isChecked = { isOn }, onDirectional = ::requestToggle)
         ActionGestures.guardTap(lockButton)
         ActionGestures.guardTap(unlockButton)
@@ -220,8 +220,8 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
             if (!current()) return
             val data = JSONObject().put("entity_id", entityId)
             if (code != null) data.put("code", code)
-            ctx.session.callServiceWithOutcome("lock", service, data, null) { outcome ->
-                if (outcome == ServiceCallOutcome.REFUSED) ctx.main.post { cancel() }
+            ctx.callServiceWithOutcome("lock", service, data, null) { outcome ->
+                if (outcome == ServiceCallOutcome.REFUSED) cancel()
             }
         }
         if ((s.attributes["code_format"] as? String).isNullOrEmpty()) {

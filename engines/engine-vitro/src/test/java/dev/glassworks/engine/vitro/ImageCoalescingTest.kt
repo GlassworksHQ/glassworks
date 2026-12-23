@@ -10,6 +10,8 @@ import android.graphics.Bitmap
 import android.os.Looper
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.MdSvg
+import dev.glassworks.engine.vitro.cards.coverLongEdge
+import dev.glassworks.engine.vitro.cards.loadCover
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -122,6 +124,41 @@ class ImageCoalescingTest {
         settle()
         assertEquals(1, requests.size)
         assertEquals(11, got.count { it != null })
+    }
+
+    /** A card's background is decoded for the card's size: cards of one size share it, another size is a picture of its own. */
+    @Test
+    fun aPictureIsDecodedOnceForEachSizeItIsDrawnAt() {
+        val wide = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(1000, 40, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        server.createContext("/wide") { ex -> requests += ex.requestURI.toString(); ex.sendResponseHeaders(200, wide.size.toLong()); ex.responseBody.use { it.write(wide) } }
+        val c = ctx()
+        val path = "/wide/$unique.png"
+        val got = ArrayList<Int?>()
+        c.loadImage(path) { got += it?.width }
+        settle()
+        repeat(2) { c.loadImage(path, maxDim = 1000) { got += it?.width } }
+        settle()
+        assertEquals(listOf<Int?>(500, 1000, 1000), got)
+        assertEquals(2, requests.size)
+    }
+
+    /** A wide photo fills a tall card at a larger size than the card's own: it's as sharp as it's drawn, and fetched twice only then. */
+    @Test
+    fun aCoverIsAsSharpAsItIsDrawn() {
+        assertEquals("1920 x 1080 on 300 x 450", 800, coverLongEdge(1920, 1080, 300, 450))
+        val photo = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        server.createContext("/photo") { ex -> requests += ex.requestURI.toString(); ex.sendResponseHeaders(200, photo.size.toLong()); ex.responseBody.use { it.write(photo) } }
+        val c = ctx()
+        fun shown(w: Int, h: Int, name: String): List<Int?> {
+            val got = ArrayList<Int?>()
+            val view = android.view.View(activity).apply { layout(0, 0, w, h) }
+            loadCover(c, view, "/photo/$unique-$name.png", dropped = {}) { got += it?.width }
+            repeat(2) { settle() }
+            return got
+        }
+        assertEquals("half of it at first, then what 800 px needs", listOf<Int?>(480, 960), shown(300, 450, "tall"))
+        assertEquals("a wide card needs one", listOf<Int?>(960), shown(774, 270, "wide"))
+        assertEquals(3, requests.size)
     }
 
     @Test

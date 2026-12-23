@@ -1,8 +1,8 @@
 package dev.glassworks.hawebrtc
 
 /**
- * The receiving end of one WebRTC connection, as [HaWebRtcStream] drives it: recvonly video (and audio, if asked),
- * an offer, the camera's answer and candidates both ways. [HaWebRtcPlayer] makes them on libwebrtc; a test or another
+ * The receiving end of one WebRTC connection, as [HaWebRtcStream] drives it: recvonly audio where it's needed
+ * ([Factory.create]), then recvonly video, an offer, the camera's answer and candidates both ways. [HaWebRtcPlayer] makes them on libwebrtc; a test or another
  * WebRTC stack can bring its own.
  *
  * Calls come from the stream's thread. Callbacks and [Events] may come on any thread; the stream moves them to its
@@ -41,7 +41,10 @@ public interface WebRtcPeer {
 
     /** Makes peers. */
     public fun interface Factory {
-        /** A peer for [config], with recvonly audio when [audio], reporting to [events]. May throw if it can't. */
+        /**
+         * A peer for [config], reporting to [events]. [audio] says whether the sound is played. It offers recvonly audio
+         * before the video then, and to a camera whose [config] names a data channel. May throw if it can't.
+         */
         public fun create(config: WebRtcClientConfig, audio: Boolean, events: Events): WebRtcPeer
     }
 }

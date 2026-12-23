@@ -15,7 +15,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubbleMediaCover
-import dev.glassworks.engine.vitro.cards.BubbleMediaPlayer
+import dev.glassworks.engine.vitro.cards.BubbleSliderFrame
 import dev.glassworks.engine.vitro.cards.BubbleTextLine
 import dev.glassworks.engine.vitro.cards.CoverFade
 import dev.glassworks.engine.vitro.data.EntityState
@@ -159,7 +159,7 @@ class BubbleMediaPlayerTest {
         assertEquals("refused: what Home Assistant has", 40.0, slider.track.percentage, 0.5)
         touch(v, 52f + 148, y)
         took()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(BubbleMediaPlayer.ANSWER_MS - 100))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(BubbleSliderFrame.ANSWER_MS - 100))
         assertEquals(50.0, slider.track.percentage, 0.5)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
         assertEquals("no answer: the same", 40.0, slider.track.percentage, 0.5)
@@ -309,7 +309,7 @@ class BubbleMediaPlayerTest {
         took()
         key(android.view.KeyEvent.ACTION_DOWN); key(android.view.KeyEvent.ACTION_DOWN)
         assertEquals("52", number())
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(BubbleMediaPlayer.ANSWER_MS + 1_000))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(BubbleSliderFrame.ANSWER_MS + 1_000))
         assertEquals("a key still down", "52", number())
         key(android.view.KeyEvent.ACTION_UP)
         assertEquals(listOf("media_player.volume_set entity_id=media_player.tv, volume_level=0.52"), took())

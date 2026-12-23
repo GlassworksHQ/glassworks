@@ -88,6 +88,8 @@ object StatisticsChartData {
         val period: String? = null,
         /** The time axis over the energy date picker's period; null: from the first point to the last. */
         val picked: EnergyRange? = null,
+        /** HA's words for the [statTypes], which a single statistic's legend names. */
+        val typeNames: Map<String, String> = emptyMap(),
     )
 
     /** One series before sampling: its points, and for a band's top edge the band's bottom edge at the same rows. */
@@ -112,11 +114,9 @@ object StatisticsChartData {
         fun spec(heightCss: Float): LineChartSpec {
             // ha-chart-base: differenceInMinutes(axis.max || new Date(), axis.min); a max is only set over a picked period.
             val minutes = floor(((input.picked?.end ?: input.nowMs) - minX) / 60000.0)
-            val dayDiff = minutes / 60 / 24
             val monthPeriod = input.period == "month"
-            val minInterval = if (monthPeriod || dayDiff >= 89) 28 * ECharts.DAY else if (dayDiff > 2) ECharts.DAY else null
             return LineChartSpec(lines, minX, maxX, input.unit, heightCss, true, input.minYAxis, input.maxYAxis,
-                minInterval = minInterval, labelMinutes = minutes, fitYData = input.fitYData,
+                minInterval = if (monthPeriod) 28 * ECharts.DAY else null, labelMinutes = minutes, fitYData = input.fitYData,
                 timeAxisPeriod = if (monthPeriod) "month" else null)
         }
     }
@@ -232,7 +232,7 @@ object StatisticsChartData {
                 out += Series(lx, ly, lineColor, areaStyleColor(color, 0x3F), lttb = band,
                     sampleBy = if (top) heights.getValue(t).toDoubleArray() else ly,
                     bandBottom = if (top) bottoms.getValue(t).toDoubleArray() else null)
-                legendItems += LegendItem("$id-$t", "$name ($t)", lineColor, null)
+                legendItems += LegendItem("$id-$t", "$name (${input.typeNames[t] ?: t})", lineColor, null)
                 // With several statistics, one entry each: its mean, else its first series.
                 if (if (hasMean) t == "mean" else statLegend.none { it.id == id }) statLegend += LegendItem(id, name, lineColor, null)
                 lx.forEach { x -> if (!x.isNaN()) { minX = min(minX, x.toLong()); maxX = max(maxX, x.toLong()) } }

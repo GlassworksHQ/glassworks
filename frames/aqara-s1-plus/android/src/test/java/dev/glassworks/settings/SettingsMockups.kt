@@ -188,7 +188,6 @@ class SettingsMockups {
         shot("settings-07-edit-a-value", menu(radioRunning = true), "dashboard") { it.previewEdit("Home Assistant") }
         shot("settings-08-restart-needed", menu(radioRunning = true), "dashboard") { it.previewRestart() }
         shot("settings-09-voice", menu(radioRunning = true), "voice")
-        shot("settings-10-log", menu(radioRunning = true), "log")
         shot("settings-11-idle-picker", menu(radioRunning = true), "screen") { it.previewEdit("Turn off when idle") }
         shot("settings-13-radio-on", menu(radioRunning = true, facts = coordinator), "radio")
         shot("settings-14-radio-off-asks", menu(radioRunning = true, facts = coordinator), "radio") { it.previewConfirm("radio") }
