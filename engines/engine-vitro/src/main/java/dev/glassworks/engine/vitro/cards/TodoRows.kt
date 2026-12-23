@@ -25,7 +25,6 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
@@ -126,19 +125,13 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
         }
 
-    /**
-     * Before 2026.12 a row is Material's `mwc-list-item`, whose `letter-spacing: 0.009375em` of its own 14 px every text in it
-     * inherits, 0.13 px at any size.
-     */
-    private fun TextView.rowSpacing(size: Float) { if (!modern) setCssLetterSpacing(0.009375f * 14f / size) }
-
     /** A text that wraps between words, as [todoLabel] is drawn. */
     private fun wrapLabel(size: Float, color: Int): TodoText = TodoText(ctx.context).apply {
         if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale) else textSize = size
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
         includeFontPadding = false
-        rowSpacing(size)
+        todoSpacing(modern, size)
         cssWrap()
     }
 
@@ -197,7 +190,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         // From HA 2026.12 a multiline row's summary wraps ([TodoText]).
         val wraps = modern && !clipped
         val text = (if (wraps) wrapLabel(14f, ctx.theme.primaryTextColor) else todoLabel(14f, ctx.theme.primaryTextColor, cut = clipped)).apply {
-            rowSpacing(14f)
+            todoSpacing(modern, 14f)
             this.text = item.summary
             if (!wraps) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             gravity = Gravity.CENTER_VERTICAL
@@ -239,7 +232,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             // items: the clock stays in the middle of a time that wraps.
             val color = dueColor(item, overdue)
             val time = todoLabel(12f, color).apply {
-                rowSpacing(12f)
+                todoSpacing(modern, 12f)
                 this.text = label
                 if (wraps) lineBox(ctx, this, 12f, 1.6f, cumulative = true) else {
                     // Before 2026.12, mwc's `white-space: nowrap`: the time is one line, cut at the column's edge (#2936).

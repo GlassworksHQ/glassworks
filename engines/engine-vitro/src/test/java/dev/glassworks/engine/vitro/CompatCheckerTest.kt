@@ -205,6 +205,15 @@ class CompatCheckerTest {
     }
 
     @Test
+    fun theOldNameOfTimeFormatIsNativeWhereHomeAssistantTakesIt() {
+        // migrate-card-config.ts: every row but a custom one, a conditional row's, and a glance card's entities (#3908).
+        assertNative("""{"type": "entities", "entities": [{"entity": "sensor.a", "format": "datetime"},
+            {"type": "simple-entity", "entity": "scene.a", "format": "date"},
+            {"type": "conditional", "conditions": [{"entity": "sensor.a", "state": "on"}], "row": {"entity": "sensor.a", "format": "time", "time_format": "date"}}]}""")
+        assertNative("""{"type": "glance", "entities": [{"entity": "sensor.a", "format": "time"}]}""")
+    }
+
+    @Test
     fun mirrorClockWithDigitalSheetIsNative() {
         assertNative(
             """{"type": "clock", "clock_size": "large", "time_format": "12", "no_background": true,

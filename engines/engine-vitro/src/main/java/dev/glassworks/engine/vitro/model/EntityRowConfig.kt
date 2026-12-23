@@ -136,7 +136,13 @@ data class EntityRowConfig(
             }
         }
 
-        private fun JSONObject.rowTimeFormat(): String? = HaTimestamp.format(opt("time_format")) ?: HaTimestamp.format(opt("format"))
+        /**
+         * `migrateTimeFormatConfig`: `format` is `time_format`'s old name, for a row or a glance entity without that key. A blank
+         * `time_format` wins too, and a custom row keeps its own `format`.
+         */
+        private fun JSONObject.rowTimeFormat(): String? = HaTimestamp.format(
+            if (has("time_format")) opt("time_format") else opt("format").takeUnless { optString("type").startsWith("custom:") },
+        )
 
         /** `name: ""`, which a row that requires a name refuses (`!config.name`); `[]` and a part are truthy in JS. */
         private fun JSONObject.emptyName(): Boolean = opt("name") == ""

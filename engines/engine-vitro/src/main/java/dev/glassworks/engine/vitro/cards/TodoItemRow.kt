@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import java.util.Calendar
 import java.util.Locale
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -131,6 +132,12 @@ internal fun sortTodoItems(items: List<TodoItem>, sortMode: String): List<TodoIt
 
 internal const val TODO_LIST_TOP = 8f
 
+/**
+ * Before 2026.12 the list is Material's `mwc-list`, whose `letter-spacing: 0.009375em` of its own 14 px every text in it
+ * inherits: the rows', the headers' and the empty list's, 0.13 px at any [size].
+ */
+internal fun TextView.todoSpacing(modern: Boolean, size: Float) { if (!modern) setCssLetterSpacing(0.009375f * 14f / size) }
+
 /** HA's empty paragraph sets the origin of the completed rows below it. */
 internal fun TextView.emptyTodoMessage(ctx: VitroCardContext, modern: Boolean): TextView = apply {
     text = HaText.ui("ui.panel.lovelace.cards.todo-list.no_unchecked_items")
@@ -142,7 +149,12 @@ internal fun TextView.emptyTodoMessage(ctx: VitroCardContext, modern: Boolean): 
         cssWrap()
         lineBox(ctx, this, 14f, 1.6f, cumulative = true, gecko = true)
     } else {
-        setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(12f))
+        // The same box, on Material's 21 px lines. Its places are the page's own (GeckoView, frontend 20261028.8): the text's
+        // line 38.7 px down the card, which has 16 px of padding, and the next header 31 px under the last line.
+        todoSpacing(modern, 14f)
+        setPadding(ctx.px(32f), ctx.px(22.7f), ctx.px(32f), ctx.px(31f))
+        cssWrap()
+        lineBox(ctx, this, 14f, 1.5f, cumulative = true, gecko = true)
     }
 }
 
