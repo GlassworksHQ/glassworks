@@ -75,7 +75,10 @@ data class EntityRowConfig(
     val lastChanged: Boolean = false,
 ) {
     val isEntity: Boolean
-        get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute"
+        get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute" || isSlider
+
+    /** A `custom:slider-entity-row`. */
+    val isSlider: Boolean get() = rowType == SLIDER_ROW
 
     /**
      * The row's name for its [entity], whose state is [s]: [name], or [nameSpec] as HA's `formatEntityName` joins it.
@@ -87,7 +90,8 @@ data class EntityRowConfig(
     /** Propagates a wrapper/card default [color] down to rows without an explicit `color`/`state_color`. */
     fun withDefaultStateColor(color: RowStateColor): EntityRowConfig = when {
         rowType == "conditional" && inner != null -> copy(inner = inner.withDefaultStateColor(stateColor ?: color))
-        stateColor == null -> copy(stateColor = color)
+        // HA leaves a custom row's config as it is.
+        stateColor == null && !isSlider -> copy(stateColor = color)
         else -> this
     }
 
@@ -102,6 +106,7 @@ data class EntityRowConfig(
     companion object {
         /** [rowType] of a row HA can't make (`hui-error-card` as the row). */
         const val ERROR_ROW = "error"
+        const val SLIDER_ROW = "custom:slider-entity-row"
 
         /** The special row types Vitro parses ([parse]); a row Vitro doesn't draw as HA does sends its view to HA's frontend ([WebFallback]). */
         val SPECIAL_TYPES: Set<String> get() = VitroSupport.ENTITIES_ROW_TYPES
@@ -152,6 +157,8 @@ data class EntityRowConfig(
         /** A row whose `hui-*-row` refuses its config: HA's `createRowElement` puts `hui-error-card` in its place. */
         private fun errorRow(message: String, item: JSONObject) =
             EntityRowConfig(entity = "", name = message, rowType = ERROR_ROW, raw = item)
+
+        private fun noEntity(item: JSONObject) = errorRow("Entity not specified", item)
 
         private fun parseRow(item: JSONObject, name: String?, nameSpec: Any? = null): EntityRowConfig? {
             val icon = item.str("icon")
@@ -229,10 +236,14 @@ data class EntityRowConfig(
                 }
                 "attribute" -> {
                     // hui-attribute-row's setConfig throws without entity or attribute -> HA's error card.
-                    val id = item.str("entity") ?: return errorRow("Entity not specified", item)
+                    val id = item.str("entity") ?: return noEntity(item)
                     if (item.str("attribute") == null) return errorRow("Attribute not specified", item)
                     entityRowConfig(id, item, name, nameSpec, icon, "attribute")
                 }
+                SLIDER_ROW -> item.str("entity")?.let { entityRowConfig(it, item, name, nameSpec, icon, type) }
+                    // On a row of its own the card draws the badge itself, with `state_color` alone.
+                    ?.let { if (item.optBoolean("full_row", false)) it.copy(stateColor = explicitStateColor(JSONObject(item.toString()).apply { remove("color") })) else it }
+                    ?: noEntity(item)
                 "simple-entity", "toggle-entity" -> {
                     // hui-simple-entity-row / hui-toggle-entity-row don't throw on missing `entity`;
                     // `hass.states[config.entity]` is undefined -> `<hui-warning>Entity not found</hui-warning>`.

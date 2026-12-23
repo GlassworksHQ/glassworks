@@ -172,8 +172,8 @@ internal fun buildCardModSurface(
  * grid sizes) shows the header at the top and the wash below it. The card's background fills it, covering the card's
  * border, with the wash over it.
  */
-internal fun entityNotFoundWarning(ctx: VitroCardContext): View {
-    val header = errorCardContent(ctx, HaErrorSeverity.WARNING, HaText.ui("ui.card.common.entity_not_found"), over = ctx.theme.cardBackgroundColor)
+internal fun entityNotFoundWarning(ctx: VitroCardContext, said: String = HaText.ui("ui.card.common.entity_not_found")): View {
+    val header = errorCardContent(ctx, HaErrorSeverity.WARNING, said, over = ctx.theme.cardBackgroundColor)
     return FrameLayout(ctx.context).apply {
         // The fill and the wash (`ha-card::after`, over the title and the icon) cover the whole slot, not the header.
         background = header.background
