@@ -94,7 +94,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         val at = IntArray(2)
         return targets.any { v ->
             v.getLocationInWindow(at)
-            x >= at[0] && x < at[0] + v.width && y >= at[1] && y < at[1] + v.height
+            v.isShown && x >= at[0] && x < at[0] + v.width && y >= at[1] && y < at[1] + v.height
         }
     }
 
@@ -136,7 +136,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
     /**
      * Sets where the row or the card stays: below the timers' dock when it is in the way at the top, above it when it
      * is lower down. A dock that leaves too little there (a board of many timers) gets the card beside it, narrower if
-     * need be, and is covered only when neither side has the room.
+     * need be, and is covered only when neither side has the room. The badges wait instead: the timers are being used.
      */
     fun place() {
         val v = getChildAt(0) ?: return
@@ -149,11 +149,13 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         var top = space.top
         var right = space.right
         var bottom = margin
+        var fits = true
         val x = left + (w - left - right - naturalW) / 2
         o.keepClear?.takeIf { it.left < x + naturalW && it.right > x }?.let { dock ->
             if (dock.centerY() >= h / 2f) bottom = maxOf(bottom, h - dock.top.toInt() + px(GAP_DP))
             else if (dock.top < top + naturalH && dock.bottom > top) top = dock.bottom.toInt() + px(GAP_DP)
             if (h - top - bottom < minOf(naturalH, px(MIN_CARD_DP))) {
+                fits = card
                 top = space.top
                 bottom = margin
                 // The pill at the right took the same room at the left, to keep the card centred: beside the dock it isn't.
@@ -164,6 +166,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
                 }
             }
         }
+        v.visibility = if (fits) VISIBLE else INVISIBLE
         // Padding, not margins: the row stays centred in what is free as its clocks get narrower.
         setPadding(left, 0, right, 0)
         val width = if (card) minOf(naturalW, w - left - right - 2 * margin) else -2

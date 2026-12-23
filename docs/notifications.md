@@ -142,7 +142,7 @@ data:
 
 Update your panels before you send them live activities. An older Glassworks version shows every update as an ordinary notification, and opens a `url` by itself instead of waiting for a tap.
 
-Badges look like [voice timers](voice-and-timers.md#voice-timers): the same glass in your **Theme** from the **Appearance** page, with the title in small capitals, a large value, and the progress along the bottom.
+Badges look like [voice timers](voice-and-timers.md#voice-timers): the same glass in your **Theme** from the **Appearance** page, with the title in small capitals, a large value, and the progress along the bottom. A badge with nothing but a title shows it larger.
 
 ### What you can do with a badge
 
@@ -152,11 +152,11 @@ Badges look like [voice timers](voice-and-timers.md#voice-timers): the same glas
 | Hold | Opens More Info for its `entity_id`, or expands it if there is none | – |
 | Swipe up or sideways | Hides the badge | Collapses it back to the badge |
 
-The card also collapses 15 seconds after you last touched it. Up to three badges fit at once, and a **+2** badge opens the list with the rest. If a notification card leaves too little room, as on a portrait screen, the badges wait until the card is gone.
+The card also collapses 15 seconds after you last touched it. Up to three badges fit at once, and a **+2** badge opens the list with the rest. If a notification card leaves too little room, as on a portrait screen, the badges wait until the card is gone. They also wait when a long list of timers fills the screen.
 
 A badge you hide stays hidden through later updates. It stays in the notification list for as long as the activity runs, and tapping it there brings it back as the first badge. That is also how you bring one out from behind the **+2**. **Clear all**, which appears when the list also has ordinary notifications, hides the badges in the same way.
 
-- **Screensaver:** Badges stay visible over it, and tapping one doesn't close it. Touching anywhere else brings the dashboard back as usual.
+- **Screensaver:** Badges stay visible over it, and tapping one doesn't close it. Neither does touching a running [timer](voice-and-timers.md#voice-timers). Touching anywhere else brings the dashboard back as usual.
 - **Do not disturb:** Badges are hidden and make no sound while it is on. They keep updating in the list and return by themselves when you turn it off. If you tap one in the list, that one stays on screen in the meantime.
 - **Screens without touch:** Badges show their title and value, and nothing can be tapped.
 

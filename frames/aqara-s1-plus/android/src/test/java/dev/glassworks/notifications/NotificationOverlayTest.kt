@@ -21,6 +21,7 @@ import dev.glassworks.notifications.ActionReport
 import dev.glassworks.notifications.Sound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -936,6 +937,36 @@ class NotificationOverlayTest {
         overlay.keepClear = null
         layout()
         assertEquals(alone, card())
+    }
+
+    @Test
+    fun theBadgesWaitWhileTheTimersLeaveNoRoom() {
+        live("Washer", "washer")
+        // Six timers on the S1 with Hide timers up, at the top and at the bottom.
+        for (timers in listOf(android.graphics.RectF(495f, 27f, 945f, 670f), android.graphics.RectF(495f, 50f, 945f, 693f))) {
+            overlay.keepClear = timers
+            assertNull("$timers", badge("Washer"))
+            overlay.keepClear = null
+            assertNotNull("back once there is room", badge("Washer"))
+        }
+    }
+
+    @Test
+    fun aNewThemeKeepsTheOpenListWhereItWasScrolled() {
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
+        val before = prefs.overlayTheme
+        try {
+            for (i in 1..12) center.handle("m", "Door $i", "")
+            overlay.openList()
+            layout()
+            fun list() = generateSequence(shown("Door 6").parent) { it.parent }.filterIsInstance<android.widget.ScrollView>().first()
+            list().scrollTo(0, 200)
+            prefs.overlayTheme = "dune/light"
+            Mockup.idle()
+            layout()
+            assertEquals(Themes.INK_DARK, shown("Door 6").currentTextColor)
+            assertEquals(200, list().scrollY)
+        } finally { prefs.overlayTheme = before }
     }
 
     @Test

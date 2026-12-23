@@ -11,6 +11,7 @@ import dev.glassworks.TimerBoard
 import dev.glassworks.TimerBoard.Entry
 import dev.glassworks.TimerOverlay
 import dev.glassworks.theme.Themes
+import dev.glassworks.ui.OverlayLook
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -140,6 +141,20 @@ class TimerThemeTest {
             val l = TimerLook(Themes.Palette(0xff38bdf8.toInt(), 0xffa78bfa.toInt(), g))
             assertTrue(Themes.hex(g), Themes.contrast(l.glassInk, l.glass) >= 4.5)
             assertTrue(Themes.hex(g), Themes.contrast(l.glassMu, l.glass) >= 4.5)
+        }
+    }
+
+    @Test fun aNotificationsTextReadsInEveryThemeAndOnAnyGray() {
+        val grays = (0..255 step 5).map { Themes.Palette(0xff38bdf8.toInt(), 0xffa78bfa.toInt(), (0xff shl 24) or (it * 0x010101)) }
+        for (p in Themes.ALL.flatMap { listOf(it.dark, it.light) } + grays) {
+            val l = OverlayLook(p)
+            val row = Themes.mix(l.glass, l.glassInk, 0.08f) // a button, or a row of the list
+            val name = Themes.hex(p.ground)
+            for ((what, c) in listOf("text" to l.colors.tx, "message" to l.colors.mu, "time" to l.colors.fa, "Live" to l.glassLabel, "Critical" to l.glassRose))
+                assertTrue("$name: $what ${Themes.hex(c)} on ${Themes.hex(row)}", Themes.contrast(c, row) >= 4.5)
+            assertTrue("$name: Important", Themes.contrast(l.glassAmber, l.glass) >= 4.5)
+            for ((what, c) in listOf("title" to l.groundColors.tx, "message" to l.groundColors.mu, "Critical" to l.groundRose))
+                assertTrue("$name: the alert's $what ${Themes.hex(c)}", Themes.contrast(c, p.ground) >= 4.5)
         }
     }
 

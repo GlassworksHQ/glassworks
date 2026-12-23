@@ -273,7 +273,9 @@ class NotificationOverlay(
         column.removeView(pill)
         pill = pill()
         column.addView(pill, LinearLayout.LayoutParams(-2, -2))
-        if (listOpen) openList() else render()
+        sheetLayer.getChildAt(1)?.background = sheetGlass() // its rows follow in render, where the person had scrolled to
+        dialog.invalidate()
+        render()
     }
 
     override fun onAttachedToWindow() {
@@ -727,7 +729,7 @@ class NotificationOverlay(
                 }
             } else {
                 paint.shader = null
-                paint.color = Glass.BG
+                paint.color = look.palette.ground
             }
             c.drawPath(path, paint)
             paint.shader = null
@@ -756,7 +758,7 @@ class NotificationOverlay(
             gravity = Gravity.CENTER_VERTICAL
             val important = n.priority == Priority.HIGH
             val label = (if (important) notificationText("notifications.important") else "") + NotificationsDefinition.ago(now() - e.postedAt).replaceFirstChar { it.uppercase() }
-            addView(g.label(label).apply { setTextColor(if (important) look.glassAmber else look.glassFa) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(g.label(label).apply { setTextColor(if (important) look.glassAmber else g.colors.fa) }, LinearLayout.LayoutParams(0, -2, 1f))
             if (n.priority == Priority.LOW) addView(g.text(12f, g.colors.fa).apply { text = notificationText("notifications.silent") }, LinearLayout.LayoutParams(-2, -2).apply { if (touch) marginEnd = px(12f) })
             // Without touch the card folds away by itself, or Home Assistant clears it: no close.
             if (touch) addView(g.text(22f, g.colors.mu, Inter.LIGHT).apply {
@@ -839,14 +841,16 @@ class NotificationOverlay(
 
     // ------------------------------------------------------------------ the list
 
+    private fun sheetGlass() = GradientDrawable().apply {
+        cornerRadii = floatArrayOf(28 * dp, 28 * dp, 0f, 0f, 0f, 0f, 28 * dp, 28 * dp)
+        setColor(OverlayLook.withAlpha(look.glass, 0.98f))
+        setStroke(px(1f).coerceAtLeast(1), look.edge)
+    }
+
     private fun sheet() = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         isClickable = true
-        background = GradientDrawable().apply {
-            cornerRadii = floatArrayOf(28 * dp, 28 * dp, 0f, 0f, 0f, 0f, 28 * dp, 28 * dp)
-            setColor(OverlayLook.withAlpha(look.glass, 0.98f))
-            setStroke(px(1f).coerceAtLeast(1), look.edge)
-        }
+        background = sheetGlass()
         elevation = 16 * dp
         setPadding(px(24f), px(22f), px(20f), px(16f))
         fillSheet(this)
@@ -920,7 +924,7 @@ class NotificationOverlay(
             val critical = n.priority == Priority.CRITICAL
             if (e.held || n.url != null || critical || e.isLive) addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                if (e.isLive) addView(g.label(notificationText("notifications.live")).apply { setTextColor(look.glassAccent) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
+                if (e.isLive) addView(g.label(notificationText("notifications.live")).apply { setTextColor(look.glassLabel) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
                 if (critical) addView(g.label(notificationText("notifications.critical")).apply { setTextColor(look.glassRose) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
                 if (e.held && (n.url == null || e.isLive)) addView(g.label(if (state.doNotDisturb) notificationText("notifications.heldDnd") else notificationText("notifications.held")), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
                 if (n.url != null && !e.isLive) addView(g.text(13.5f, g.colors.tx, Inter.MEDIUM).apply { text = notificationText("notifications.openPage") })

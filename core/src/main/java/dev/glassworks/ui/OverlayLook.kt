@@ -44,7 +44,7 @@ open class OverlayLook(val palette: Themes.Palette) {
     /** The track under progress arcs and bars. */
     val track = withAlpha(glassInk, if (light) 0.10f else 0.12f)
 
-    /** Light a where it is drawn on the [glass] (a small label, the chip's arrow, the peek's arc), made to read there. */
+    /** Light a where it is drawn on the [glass] (the chip's arrow, the peek's arc), made to read there. */
     val glassAccent = readableOn(a, glass, 3.0)
 
     /** A progress bar's two ends, verified against the [glass] (3:1): visible even on custom mid-gray grounds. */
@@ -54,20 +54,26 @@ open class OverlayLook(val palette: Themes.Palette) {
     /** Amber text on the [glass]: a timer's last seconds, an important notification. */
     val glassAmber = readableOn(AMBER, glass, 4.5)
 
+    /** The glass under a button or a list's row, where text reads the least: small text is checked against it. */
+    private val raised = Themes.mix(glass, glassInk, 0.08f)
+
     /** Rose text on the [glass]: a critical notification. */
-    val glassRose = readableOn(ROSE, glass, 4.5)
+    val glassRose = readableOn(ROSE, raised, 4.5)
+
+    /** Light a as small text on the [glass]. */
+    val glassLabel = readableOn(a, raised, 4.5)
 
     /** [Glass]'s pieces on this glass. */
     val colors = Glass.Colors(
         bg = glass, s1 = withAlpha(glassInk, 0.045f), s2 = withAlpha(glassInk, 0.08f), bd = withAlpha(glassInk, if (light) 0.10f else 0.08f),
-        tx = glassInk, mu = glassMu, fa = glassFa, primary = glassInk, a = glassProgressA, b = glassProgressB,
+        tx = glassInk, mu = readableOn(glassMu, raised, 4.5), fa = readableOn(glassFa, raised, 4.5), primary = glassInk, a = glassProgressA, b = glassProgressB,
     )
 
     /** [Glass]'s pieces straight on the theme's ground: a full screen alert. */
     val groundColors = palette.ink.let { ink ->
         Glass.Colors(
             bg = palette.ground, s1 = withAlpha(ink, 0.045f), s2 = withAlpha(ink, 0.08f), bd = withAlpha(ink, if (light) 0.10f else 0.08f),
-            tx = ink, mu = readableOn(Themes.mix(ink, palette.ground, 0.35f), palette.ground, 4.5), fa = Themes.mix(ink, palette.ground, 0.58f),
+            tx = ink, mu = palette.readable(Themes.mix(ink, palette.ground, 0.35f), 4.5), fa = palette.readable(Themes.mix(ink, palette.ground, 0.58f), 4.5),
             primary = ink, a = glowA, b = glowB,
         )
     }
