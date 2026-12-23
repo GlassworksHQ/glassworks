@@ -124,7 +124,7 @@ class ShardsMockups {
         val core = CoreSettings(
             KioskPrefs(app), "1.2.0", status = { "" },
             deviceSettings = null,
-            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
             hardware = hardware,
         )
         val shards = ShardsPage(host, official = { it == glassworks.publicKey }, restart = {}, catalog = catalog(intercomInstalled = withInstalled), status = statuses::get, configurable = { it == "doorbell" }).section()

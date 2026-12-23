@@ -32,6 +32,8 @@ class DetailRow(
         lp.marginEnd = if (!stack && first) gap else 0
         lp.topMargin = if (stack && !first) gap else 0
         lp.bottomMargin = if (stack && first) gap else 0
+        // Set again so the view resolves the start/end margins: turned while measuring, they'd stay unresolved and leave no gap.
+        companionView.layoutParams = lp
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

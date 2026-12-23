@@ -30,9 +30,14 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
     private var activeControl: String? = null
     private val slider = mushroomSlider(mushroomLightColor(ctx)) { frac -> commit(frac) }
     private val switchButtons = LinkedHashMap<String, View>()
+    private val lastState: EntityState? get() = eid?.let { ctx.store[it] }
 
     init {
         addCell(row, slider, fill = true)
+        slider.showWhileSliding({ lastState }, { s, at ->
+            // Only the brightness control says where it is.
+            if (activeControl == "brightness_control") s.with("brightness", BRIGHTNESS.toValue(at).roundToInt() * 255 / 100.0) else s
+        }) { setSecondary(mushroomStateLine(config.type, it)) }
         start()
     }
 

@@ -242,7 +242,7 @@ class AssistCustomWordTest {
 
     @Test fun theEntityIsAlongsideTheVoiceOnesAndTooLongAnAddressReadsUnknown() {
         assertEquals(
-            listOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url"),
+            listOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url", "timer_sound", "wake_sound_url", "timer_sound_url"),
             pane.entities().map { it.objectId },
         )
         installed()

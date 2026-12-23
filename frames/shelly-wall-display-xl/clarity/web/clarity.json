@@ -756,7 +756,7 @@
    "Memory isn't the limit (932 of 979 MB)."
   ],
   "text": "Light dashboards feel good: taps, live updates and opening a view are quick, scrolling is smooth, and more-info dialogs are fluid. Bigger dashboards slow down: typical without a camera blocks for 2.3 s after it is drawn, and heavy takes 0.5 s to show a change and doesn't open a more-info dialog fully. The likely limit is the browser's main thread: it stays busy (87% of a core on typical with a camera playing), and the page draws too few frames. Memory isn't the limit (932 of 979 MB).",
-  "rubric": 2
+  "rubric": 3
  },
  "webrtc_transport": {
   "transport": "lan-udp",

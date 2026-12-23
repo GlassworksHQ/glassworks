@@ -175,8 +175,9 @@ class LayoutPlacementTest {
         assertEquals(HaGridSize(12, 1, 0.8), sep)
         val stack = card("""{"type": "custom:bubble-card", "card_type": "horizontal-buttons-stack"}""")
         assertEquals(HaGridSize(12, 1, 1.3), HaGridSize.of(stack, null, JSONObject("""{"columns": 12, "rows": 1.3}""")))
-        // Vitro's ports know neither: a Bubble card is the full width at its own height until its island answers.
-        assertEquals(HaGridSize(12, null), HaGridSize.of(separator, null, null))
+        // Vitro knows the separator's before its island answers (#3860). The stack is the full width at its own height until then.
+        assertEquals(sep, HaGridSize.of(separator, null, null))
+        assertEquals(HaGridSize(12, null), HaGridSize.of(stack, null, null))
         // A card that answers nothing gets computeCardGridSize's defaults; the config's grid_options still win, key by key.
         assertEquals(HaGridSize(12, null), HaGridSize.of(separator, null, JSONObject()))
         val sized = card("""{"type": "custom:bubble-card", "card_type": "separator", "grid_options": {"rows": 2}}""")

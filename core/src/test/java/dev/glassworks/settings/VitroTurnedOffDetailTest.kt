@@ -54,7 +54,7 @@ class VitroTurnedOffDetailTest {
     private fun turnedOffRow(): SettingsItem.Info {
         val core = CoreSettings(
             prefs(), "0.4.3", status = { "" }, deviceSettings = null,
-            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
             hardware = ScreenHardware(ScreenHardware.Presence.Sensor(ranged = true), light = true, touch = true),
         )
         val row = core.sections().getValue(SettingsPlace.DASHBOARD).items.filterIsInstance<SettingsItem.Info>().single()

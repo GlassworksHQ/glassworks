@@ -53,9 +53,11 @@ internal object BubbleStateLine {
 
     fun content(raw: JSONObject, buttonType: String, eid: String?): List<String>? {
         val stateButton = buttonType == "state"
+        // A blank one is none (`??`), though it's there for [LEGACY_KEYS].
+        fun shows(key: String) = if (raw.isNull(key)) stateButton else raw.optBoolean(key)
         if (LEGACY_KEYS.any { raw.has(it) }) {
-            val showState = if (raw.has("show_state")) raw.optBoolean("show_state") else stateButton
-            val showAttribute = if (raw.has("show_attribute")) raw.optBoolean("show_attribute") else stateButton
+            val showState = shows("show_state")
+            val showAttribute = shows("show_attribute")
             val showLastChanged = raw.optBoolean("show_last_changed", false)
             val showLastUpdated = raw.optBoolean("show_last_updated", false)
             if (!showState && !showAttribute && !showLastChanged && !showLastUpdated) return null

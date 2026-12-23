@@ -46,6 +46,7 @@ class PlatformTest {
         Triple("hasFontBuilder", 29) { it.hasFontBuilder },
         Triple("hasPaintUnderlineMetrics", 29) { it.hasPaintUnderlineMetrics },
         Triple("hasPaintFontVariations", 26) { it.hasPaintFontVariations },
+        Triple("hasTextJustification", 26) { it.hasTextJustification },
         Triple("hasPaintWordSpacing", 29) { it.hasPaintWordSpacing },
         Triple("hasDoubleRoundRect", 29) { it.hasDoubleRoundRect },
         Triple("hasFrameCommitCallbacks", 29) { it.hasFrameCommitCallbacks },

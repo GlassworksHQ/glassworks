@@ -60,6 +60,7 @@ fun testSession(
     fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit = { _, _, _ -> },
     fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
         { ids, hours, _, done -> fetchHistory(ids, hours, done) },
+    fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit = { _, _, _, _, _ -> },
     subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit = { _, _ -> {} },
     islandServer: VitroIslandServer? = null,
     openIslandPage: ((url: String) -> Page?)? = null,
@@ -115,6 +116,7 @@ fun testSession(
     openMoreInfo = openMoreInfo,
     fetchHistory = fetchHistory,
     fetchHistoryUntil = fetchHistoryUntil,
+    fetchStateHistory = fetchStateHistory,
     subscribeTemplate = subscribeTemplate,
     islandServer = islandServer,
     openIslandPage = openIslandPage,
@@ -186,6 +188,7 @@ fun VitroView.useTestSession(
     fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit = { _, _, _ -> },
     fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
         { ids, hours, _, done -> fetchHistory(ids, hours, done) },
+    fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit = { _, _, _, _, _ -> },
     subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit = { _, _ -> {} },
     now: () -> Long = VitroClock::now,
     islandServer: VitroIslandServer? = null,
@@ -204,6 +207,7 @@ fun VitroView.useTestSession(
         openMoreInfo = openMoreInfo,
         fetchHistory = fetchHistory,
         fetchHistoryUntil = fetchHistoryUntil,
+        fetchStateHistory = fetchStateHistory,
         subscribeTemplate = subscribeTemplate,
         now = now,
         islandServer = islandServer,
