@@ -863,10 +863,11 @@ function verdict(card: Obj): Verdict {
 
 /**
  * Linear scan matching `EntityFilterConfig.hasNestedQuantifier`: true when `pattern` contains a nested quantifier
- * (`(a+)+`, `(a*)*`, `(a{1,5})+`, …) that could backtrack catastrophically on Android's regex engine.
+ * (`(a+)+`, `(a*)*`, `(a{1,5})+`) or an alternation inside a repeated group (`(a|aa)+$`) that could backtrack
+ * catastrophically on Android's regex engine. `?` does not repeat, so `(a|b)?x` and `^(on|off)$` stay safe.
  */
 function hasNestedQuantifier(pattern: string): boolean {
-  const groupHasRepeat = new Array<boolean>(64).fill(false);
+  const groupHasRepeatOrAlt = new Array<boolean>(64).fill(false);
   let depth = 0;
   let inCharClass = false;
   const isRepeatAt = (idx: number): boolean => {
@@ -887,20 +888,20 @@ function hasNestedQuantifier(pattern: string): boolean {
     if (c === "[") {
       inCharClass = true;
     } else if (c === "(") {
-      if (depth < groupHasRepeat.length) groupHasRepeat[depth] = false;
+      if (depth < groupHasRepeatOrAlt.length) groupHasRepeatOrAlt[depth] = false;
       depth++;
     } else if (c === ")") {
       if (depth > 0) {
         depth--;
-        const innerRepeat = depth < groupHasRepeat.length ? groupHasRepeat[depth] : true;
+        const innerUnsafe = depth < groupHasRepeatOrAlt.length ? groupHasRepeatOrAlt[depth] : true;
         const outerRepeat = isRepeatAt(i + 1);
-        if (innerRepeat && outerRepeat) return true;
-        if ((innerRepeat || outerRepeat) && depth > 0 && depth - 1 < groupHasRepeat.length) {
-          groupHasRepeat[depth - 1] = true;
+        if (innerUnsafe && outerRepeat) return true;
+        if ((innerUnsafe || outerRepeat) && depth > 0 && depth - 1 < groupHasRepeatOrAlt.length) {
+          groupHasRepeatOrAlt[depth - 1] = true;
         }
       }
-    } else if (c === "*" || c === "+" || c === "{") {
-      if (depth > 0 && depth - 1 < groupHasRepeat.length) groupHasRepeat[depth - 1] = true;
+    } else if (c === "*" || c === "+" || c === "{" || c === "|") {
+      if (depth > 0 && depth - 1 < groupHasRepeatOrAlt.length) groupHasRepeatOrAlt[depth - 1] = true;
     }
   }
   return false;

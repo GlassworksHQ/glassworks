@@ -1574,8 +1574,9 @@ def known_navigation(path: str) -> bool:
 
 
 def _has_nested_quantifier(pattern: str) -> bool:
-    """Linear scan matching EntityFilterConfig.hasNestedQuantifier: nested quantifiers like (a+)+ or (a{1,5})+."""
-    group_has_repeat = [False] * 64
+    """Linear scan matching EntityFilterConfig.hasNestedQuantifier: nested quantifiers like (a+)+ or an alternation
+    inside a repeated group like (a|aa)+$. `?` does not repeat, so (a|b)?x and ^(on|off)$ stay safe."""
+    group_unsafe = [False] * 64
     depth = 0
     in_char_class = False
     n = len(pattern)
@@ -1593,21 +1594,21 @@ def _has_nested_quantifier(pattern: str) -> bool:
         if c == "[":
             in_char_class = True
         elif c == "(":
-            if depth < len(group_has_repeat):
-                group_has_repeat[depth] = False
+            if depth < len(group_unsafe):
+                group_unsafe[depth] = False
             depth += 1
         elif c == ")":
             if depth > 0:
                 depth -= 1
-                inner_repeat = group_has_repeat[depth] if depth < len(group_has_repeat) else True
+                inner_unsafe = group_unsafe[depth] if depth < len(group_unsafe) else True
                 outer_repeat = (i + 1) < n and pattern[i + 1] in ("*", "+", "{")
-                if inner_repeat and outer_repeat:
+                if inner_unsafe and outer_repeat:
                     return True
-                if (inner_repeat or outer_repeat) and 0 < depth <= len(group_has_repeat):
-                    group_has_repeat[depth - 1] = True
-        elif c in ("*", "+", "{"):
-            if 0 < depth <= len(group_has_repeat):
-                group_has_repeat[depth - 1] = True
+                if (inner_unsafe or outer_repeat) and 0 < depth <= len(group_unsafe):
+                    group_unsafe[depth - 1] = True
+        elif c in ("*", "+", "{", "|"):
+            if 0 < depth <= len(group_unsafe):
+                group_unsafe[depth - 1] = True
         i += 1
     return False
 

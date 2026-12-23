@@ -171,8 +171,10 @@ class EntityFilterCardTest {
         assertEquals("regex compiled only once across repeated evaluations", compilesBefore + 1, EntityFilterConfig.regexCompilesForTests)
         assertTrue(EntityFilterConfig.hasNestedQuantifier("(a+)+$"))
         assertTrue(EntityFilterConfig.hasNestedQuantifier("([a-z]*)*x"))
+        assertTrue(EntityFilterConfig.hasNestedQuantifier("(foo|bar)+"))
         assertFalse(EntityFilterConfig.hasNestedQuantifier("^kitchen_\\d+$"))
-        assertFalse(EntityFilterConfig.hasNestedQuantifier("(foo|bar)+"))
+        assertFalse(EntityFilterConfig.hasNestedQuantifier("(a|b)?x"))
+        assertFalse(EntityFilterConfig.hasNestedQuantifier("^(on|off)$"))
         assertFalse(EntityFilterConfig.meets(EntityState("sensor.x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!", emptyMap()), JSONObject("""{"operator":"regex","value":"(a+)+$"}""")))
 
         // Unknown / missing operator returns false.
@@ -460,23 +462,51 @@ class EntityFilterCardTest {
     }
 
     @Test
-    fun regexMatchesLongTextWithoutTruncationAndBoundsBacktracking() {
-        val longValue = "x".repeat(6000) + "needle"
-        val longEntity = EntityState("sensor.log", "ok", mapOf("details" to longValue))
+    fun regexRejectsTextOver4096AndRoutesRepeatedAlternationToFrontend() {
+        val exact = "x".repeat(4090) + "needle"
+        assertEquals(4096, exact.length)
         assertTrue(
-            "regex must match past 4096 chars without truncating",
-            EntityFilterConfig.meets(longEntity, JSONObject("""{"operator":"regex","attribute":"details","value":"needle$"}""")),
+            "text at 4096 chars matches normally",
+            EntityFilterConfig.meets(
+                EntityState("sensor.log", "ok", mapOf("details" to exact)),
+                JSONObject("""{"operator":"regex","attribute":"details","value":"needle$"}"""),
+            ),
         )
+        val overLimit = "needle" + "x".repeat(4091)
+        assertEquals(4097, overLimit.length)
         assertFalse(
-            EntityFilterConfig.meets(longEntity, JSONObject("""{"operator":"regex","attribute":"details","value":"absent$"}""")),
+            "text over 4096 chars counts as no match (does not silently match a truncated prefix)",
+            EntityFilterConfig.meets(
+                EntityState("sensor.log", "ok", mapOf("details" to overLimit)),
+                JSONObject("""{"operator":"regex","attribute":"details","value":"^needle"}"""),
+            ),
         )
 
-        // Pathological alternation that bypasses nested-quantifier syntax check is bounded by wall-clock timeout.
-        val evil = EntityState("sensor.evil", "a".repeat(38) + "!", emptyMap())
-        val t0 = System.nanoTime()
-        val matched = EntityFilterConfig.meets(evil, JSONObject("""{"operator":"regex","value":"^(a|aa)+$"}"""))
-        val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
-        assertFalse(matched)
-        assertTrue("backtracking regex should abort quickly, took ${elapsedMs}ms", elapsedMs < 1_000L)
+        // Alternation inside a repeated group is flagged as unsafe and routed to HA's frontend.
+        assertTrue(EntityFilterConfig.hasNestedQuantifier("(a|aa)+$"))
+        val unsafeCard = LovelaceParser.parseCard(
+            JSONObject("""{"type":"entity-filter","entities":["sensor.a"],"state_filter":[{"operator":"regex","value":"(a|aa)+$"}]}"""),
+        )
+        assertNotNull(WebFallback.cardReason(unsafeCard))
+        assertFalse(
+            EntityFilterConfig.meets(
+                EntityState("sensor.evil", "a".repeat(38) + "!", emptyMap()),
+                JSONObject("""{"operator":"regex","value":"(a|aa)+$"}"""),
+            ),
+        )
+
+        // Non-repeating `?` and plain alternations stay safe and native.
+        assertFalse(EntityFilterConfig.hasNestedQuantifier("(a|b)?x"))
+        assertFalse(EntityFilterConfig.hasNestedQuantifier("^(on|off)$"))
+        val optAlt = LovelaceParser.parseCard(
+            JSONObject("""{"type":"entity-filter","entities":["sensor.a"],"state_filter":[{"operator":"regex","value":"(a|b)?x"}]}"""),
+        )
+        val plainAlt = LovelaceParser.parseCard(
+            JSONObject("""{"type":"entity-filter","entities":["sensor.a"],"state_filter":[{"operator":"regex","value":"^(on|off)$"}]}"""),
+        )
+        assertNull(WebFallback.cardReason(optAlt))
+        assertNull(WebFallback.cardReason(plainAlt))
+        assertTrue(EntityFilterConfig.meets(EntityState("sensor.a", "ax", emptyMap()), JSONObject("""{"operator":"regex","value":"(a|b)?x"}""")))
+        assertTrue(EntityFilterConfig.meets(EntityState("sensor.a", "on", emptyMap()), JSONObject("""{"operator":"regex","value":"^(on|off)$"}""")))
     }
 }
