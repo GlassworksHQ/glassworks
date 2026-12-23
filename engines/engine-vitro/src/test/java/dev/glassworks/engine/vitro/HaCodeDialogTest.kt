@@ -659,4 +659,31 @@ class HaCodeDialogTest {
         assertEquals("alarm_disarm", calls.single().second)
         assertEquals("abc", calls.single().third!!.getString("code"))
     }
+
+    /** One touch on [v] that begins now. */
+    private fun touch(v: View) {
+        val t = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val e = android.view.MotionEvent.obtain(t, t, action, v.width / 2f, v.height / 2f, 0)
+            v.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test fun aDoubleTapsSecondTapDoesNotSubmitACode() {
+        for (format in listOf("number", "text")) {
+            val sent = ArrayList<String>()
+            HaCodeDialog.ask(ctx(), format, "Unlock") { sent += it }
+            idle()
+            val view = HaCodeDialog.lastView!!
+            val submit = if (view.numeric) view.keys.getValue("submit") else view.submitButton!!
+            view.codeInput.setText("1234")
+            touch(submit)
+            assertEquals(format, emptyList<String>(), sent)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250))
+            touch(submit)
+            assertEquals(format, listOf("1234"), sent)
+        }
+    }
 }

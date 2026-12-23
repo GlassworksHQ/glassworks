@@ -1,0 +1,45 @@
+{
+ "title": "Tile: cover position and tilt favorite buttons",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "cover.shade_favorites",
+    "features": [
+     {
+      "type": "cover-position-favorite"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "cover.shade_favorites",
+    "features": [
+     {
+      "type": "cover-tilt-favorite"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "cover.shade_favorites": {
+    "state": "open",
+    "last_changed": "-20m",
+    "attributes": {
+     "is_closed": false,
+     "current_position": 25,
+     "current_tilt_position": 75,
+     "device_class": "blind",
+     "friendly_name": "Shade Favorites",
+     "supported_features": 255
+    }
+   }
+  }
+ }
+}

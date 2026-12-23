@@ -28,7 +28,7 @@ class ChartScene {
      */
     class Text(
         val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
-        val size: Float = 12f, val maxWidth: Float = 0f, val rtl: Boolean = false,
+        val size: Float = 12f, val rtl: Boolean = false,
         /** Not 0: only a border this wide on the glyphs' edges (ECharts' `textBorderWidth`), for [halo]. */
         val border: Float = 0f,
     ) {

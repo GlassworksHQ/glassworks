@@ -768,11 +768,13 @@ test('keepCall keeps the user list only from the fake HA and only for a logbook 
   assert.equal(keepCall(users, true, { type: 'tile' }, 'binary_sensor.door'), true);
   assert.equal(keepCall(users, false, { type: 'tile' }, 'binary_sensor.door'), false);
   assert.equal(keepCall({ request: { type: 'history/stream' } }, false, { type: 'tile' }), true);
-  // A More Info dialog's registry entry (a cover's favorite positions): the fake's, for a More Info case only.
+  // A More Info dialog's or favorite tile feature's registry entry: the fake's only.
   const entry = { request: { type: 'config/entity_registry/get', entity_id: 'cover.shade' } };
   assert.equal(keepCall(entry, true, { type: 'tile' }, 'cover.shade'), true);
   assert.equal(keepCall(entry, true, { type: 'tile' }), false);
   assert.equal(keepCall(entry, false, { type: 'tile' }, 'cover.shade'), false);
+  assert.equal(keepCall(entry, true, { type: 'tile', features: [{ type: 'cover-position-favorite' }] }), true);
+  assert.equal(keepCall(entry, false, { type: 'tile', features: [{ type: 'cover-position-favorite' }] }), false);
   // A home's repairs and discovered devices name its integrations and devices: the fake HA's fixtures only.
   for (const request of [{ type: 'repairs/list_issues' }, { type: 'config_entries/flow/subscribe' },
     { type: 'subscribe_events', event_type: 'repairs_issue_registry_updated' }]) {

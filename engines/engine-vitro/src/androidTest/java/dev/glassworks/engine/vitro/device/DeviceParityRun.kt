@@ -891,6 +891,7 @@ class DeviceParityRun {
             var cameraWait: String? = null
             // A camera dialog's wait for a frame drawn since HA hid its controls (#3504); null for any other screen.
             var frameMark: FrameMark.Wait? = null
+            var budgetMs = timeoutMs // what the capture below ends at; that wait may need more ([FrameMark.budget])
             // The camera stream around screenshot [s]: pending while its frame isn't decoded, or isn't painted on [s].
             fun streamPending(before: JSONObject?, after: JSONObject?, s: Bitmap) =
                 ScreenReadiness.streamPending(before, after, cssPage = engine == "web", width = s.width, height = s.height) { x, y, w, h ->
@@ -914,7 +915,8 @@ class DeviceParityRun {
                 // count from when the screen shows a frame drawn since (#3504).
                 if (webSurface() && dialogOpen && moreInfo?.startsWith("camera.") == true) {
                     val dpr = last?.optDouble("dpr", 1.0) ?: 1.0
-                    val until = since + timeoutMs - FrameMark.CAPTURE_RESERVE_MS
+                    budgetMs = FrameMark.budget(SystemClock.elapsedRealtime() - since, timeoutMs)
+                    val until = since + budgetMs - FrameMark.CAPTURE_RESERVE_MS
                     val wait = FrameMark.await(
                         ask = { mark -> dump(freeze = true, deadline = until, frameMark = mark)?.let { screenSlots(it, engine, dpr).firstOrNull() } },
                         pixel = { x, y -> screenshot().let { s -> (if (x in 0 until s.width && y in 0 until s.height) s.getPixel(x, y) else 0).also { s.recycle() } } },
@@ -933,7 +935,7 @@ class DeviceParityRun {
                 // goes to the unframed path below (its split then finds the card), instead of costing every round's wait.
                 var missed = 0
                 for (i in 0 until 16) {
-                    if (!ready || SystemClock.elapsedRealtime() - since > timeoutMs) break
+                    if (!ready || SystemClock.elapsedRealtime() - since > budgetMs) break
                     val before = dump(freeze = true)
                     val drawn = fresh()
                     if (engine == "vitro") missed = if (drawn) 0 else missed + 1
