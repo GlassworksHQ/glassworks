@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.abs
@@ -15,10 +17,19 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
-/** Bubble's colors and radii, from the theme's variables (or a card's own) and Bubble's defaults. */
-internal class BubbleColors(private val ctx: VitroCardContext) {
-    private fun v(name: String): String? = (ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
-    private fun color(name: String): Int? = ThemeResolver.parseColor(v(name))
+/**
+ * Bubble's colors and radii, from the theme's variables (or a card's own) and Bubble's defaults. [own]: the `--bubble-*`
+ * the card's `styles` set on itself ([BubbleLook.vars]).
+ */
+internal class BubbleColors(private val ctx: VitroCardContext, private val own: Map<String, String> = emptyMap()) {
+    /**
+     * The same without the card's own: Bubble's scripts read a color to compare or mix with from the page's `<body>`
+     * (`resolveCssVariable`, tools/utils.js), where its stylesheets read it on the card.
+     */
+    private val page: BubbleColors = if (own.isEmpty()) this else BubbleColors(ctx)
+
+    private fun v(name: String): String? = (own[name] ?: ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
+    private fun color(name: String): Int? = v(name)?.let { CssColors.parse(it) ?: ThemeResolver.parseColor(it) }
     private fun firstColor(vararg names: String): Int? = names.firstNotNullOfOrNull { color(it) }
     private fun px(name: String): Float? = v(name)?.removeSuffix("px")?.trim()?.toFloatOrNull()
 
@@ -43,16 +54,9 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
     /** The icon container's corners in px, or null for Bubble's default 50% (a circle). */
     fun iconRadius(): Float? = px("bubble-button-icon-border-radius") ?: px("bubble-icon-border-radius") ?: px("bubble-border-radius")
 
-    /** `createBubbleDefaultColor`: Bubble's blue (0, 145, 255) mixed 70/30 with `--primary-background-color`. */
-    private fun defaultColor(): Int {
-        val bg = color("primary-background-color") ?: ctx.theme.backgroundColor
-        fun mix(c: Int, b: Int) = jsRound(c * 0.7 + b * 0.3).toInt()
-        return rgb(mix(0, r(bg)), mix(145, g(bg)), mix(255, b(bg)))
-    }
-
     /** `var(--bubble-accent-color, var(--bubble-default-color))` (with the button's own first on its background). */
     private fun accent(button: Boolean): Int =
-        (if (button) color("bubble-button-accent-color") else null) ?: color("bubble-accent-color") ?: defaultColor()
+        (if (button) color("bubble-button-accent-color") else null) ?: color("bubble-accent-color") ?: defaultColor(ctx.theme)
 
     /** `isStateOn`. */
     fun isStateOn(s: EntityState): Boolean {
@@ -108,7 +112,7 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
 
     /** A light's own color, Bubble's warm white without one, a step darker on a light theme. */
     private fun lightColor(s: EntityState): Int {
-        val themeLight = luminance(iconBackground()) > 0.5
+        val themeLight = luminance(page.iconBackground()) > 0.5
         val brightness = if (themeLight) 0.8 else 1.0
         val white = adjust(rgb(225, 225, 210), brightness)
         val lightWhite = color("bubble-light-color") ?: color("bubble-light-white-color") ?: white
@@ -126,7 +130,7 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
         val useAccent = raw.optBoolean("use_accent_color", false)
         if (s.domain == "light" && !useAccent) {
             // `getStateSurfaceColor`: the light's color, a step darker under a light text (lighter under a dark one).
-            val base = baseIconColor(s, raw) ?: accent(false)
+            val base = page.baseIconColor(s, raw) ?: page.accent(false)
             return adjust(base, if (textLight) 0.84 else 1.16) to 0.7f
         }
         return accent(true) to 1f
@@ -171,10 +175,11 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
         val light = s.domain == "light" && raw.optBoolean("light_background", true) && !card.optBoolean("use_accent_color", false)
         // `getIconColor` gives the card's own temperature or number no color of its own, which paints the accent.
         val plain = ownEntity && (s.unit?.contains('°') == true || DIGIT.containsMatchIn(s.state))
-        val base = if (light && !plain) lightColor(s) else accent(false)
+        val base = if (light && !plain) page.lightColor(s) else page.accent(false)
         val painted = if (light) adjust(base, if (textLight) 0.84 else 1.16) else base
         val blends = behind != null && abs(r(painted) - r(behind)) + abs(g(painted) - g(behind)) + abs(b(painted) - b(behind)) <= 15
-        return if (blends) adjust(painted, if (textLight) 0.92 else 1.08) else painted
+        // The accent color that needs no step stays a `var()`, which the card's own then answers.
+        return if (blends) adjust(painted, if (textLight) 0.92 else 1.08) else if (light) painted else accent(false)
     }
 
     /** `getSurfaceIconTone` and `setToneClasses`: the theme's text color, or the other tone where that reads better by contrast. */
@@ -210,7 +215,17 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
 
     private fun closeToWhite(c: Int): Boolean = listOf(r(c), g(c), b(c)).all { abs(it - 255) <= 40 }
 
+    /** The color behind a switch as its sub-buttons compare theirs with it. */
+    fun behindSubButtons(buttonType: String, s: EntityState?, raw: JSONObject): Int = page.buttonBackground(buttonType, s, raw).first
+
     companion object {
+        /** `createBubbleDefaultColor`: Bubble's blue (0, 145, 255) mixed 70/30 with `--primary-background-color`. */
+        fun defaultColor(theme: ResolvedTheme): Int {
+            val bg = ThemeResolver.parseColor(theme.vars["primary-background-color"]) ?: theme.backgroundColor
+            fun mix(c: Int, b: Int) = jsRound(c * 0.7 + b * 0.3).toInt()
+            return rgb(mix(0, r(bg)), mix(145, g(bg)), mix(255, b(bg)))
+        }
+
         private val ACTIVE = setOf(
             "on", "open", "opening", "closing", "cleaning", "true", "home", "playing", "locked", "unlocked", "occupied",
             "available", "running", "active", "connected", "online", "mowing", "edgecut", "starting", "heat", "cool", "dry",

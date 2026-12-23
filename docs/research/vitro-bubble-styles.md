@@ -5,8 +5,8 @@ evidence: read
 
 # Vitro: what a Bubble Card's `styles` has to beat
 
-**Status (2026-12-22): read from the source, not drawn yet.** For #3545: plain CSS in a button's or a separator's
-`styles`. Everything here is from Bubble Card 3.4.3's source (`src/`), the version `tools/vitro-parity/cards.json` pins.
+**Status (2026-12-22): read from the source and drawn (`cards/BubbleStyles.kt`), compared with Home Assistant's page by the
+`bubble-styles-*` cases.** For #3545: plain CSS in a button's or a separator's `styles`. Everything here is from Bubble Card 3.4.3's source (`src/`), the version `tools/vitro-parity/cards.json` pins.
 
 ## Where the text goes
 
@@ -49,6 +49,35 @@ None of the properties below is `!important` in Bubble's rules.
 | `.bubble-button-background` `opacity` | inline (`applyColorChange`: 1, .7 or .5) | no |
 | `ha-card` `--bubble-*` | nothing on the card but `--bubble-button-background-color`, inline | yes |
 
+## Between two rules of the card's own
+
+| Two declarations | What wins | Checked by |
+|---|---|---|
+| The same property of one element, in one rule or two | the later one | `inOneTextTheLaterRuleWinsAndImportantFirst` |
+| One of them `!important` | that one, before or after the other | the same |
+| Both `!important` | the later one | the same |
+| `background` and `background-color` | as if they were one property: both are the color here | `backgroundAndBackgroundColorAreOneColor` |
+| One `--bubble-*` on `ha-card` and on `:host` | `ha-card`'s, even against an `!important` on `:host` | `haCardsVariableBeatsHostsWhateverIsImportant`, `bubble-styles-card-variables-*` |
+
+The last one isn't a contest: `:host` is the element around `ha-card`. `ha-card` inherits a variable from it only while it
+declares none itself. For the same reason a `var()` in a `:host` rule can't see what `ha-card` sets.
+
+Each selector on Vitro's list names one element by one class, so a rule's weight never decides between two of the card's own.
+
+## What Bubble's scripts read
+
+A stylesheet reads a `--bubble-*` where the element is, so the card's own counts. `resolveCssVariable` (`tools/utils.js`)
+reads it from the page's `<body>`, so there the card's own doesn't:
+
+- **a light's "on" background**, worked out from the page's `--bubble-light-color`. Its icon follows the card's, being a `var()`.
+- **whether the icon's circle is light**, which dims a light's color by a fifth.
+- **whether a sub-button's color is nearly the one behind it.** One that needs no step keeps its `var()`, so then the card's
+  accent color shows.
+
+Bubble sets two variables of its own that a card can name: `--bubble-default-color` on the page, which Vitro works out as
+Bubble does, and `--bubble-button-background-color` on the card, from the entity's state. A card that names the second one is a
+web card.
+
 ## What follows from it
 
 - **The container's corners don't move the others.** `.bubble-background` and `.bubble-wrapper` keep their own radius, so a
@@ -62,3 +91,21 @@ None of the properties below is `!important` in Bubble's rules.
 One selector, property or value outside `native-options.json`'s `bubbleStyles` sends the whole card to a web card. That
 includes a state class or a pseudo-class (`.is-on .bubble-icon`, `.bubble-icon:hover`), a combinator, a list with one
 selector it doesn't know, an `@` rule, a template, and an escape. Comments are dropped, as CSS does.
+
+The limits: 4,000 characters, 200 declarations (one in a rule with three selectors counts three times), 200 characters in a
+value, five `var()` inside each other, and 38 px for an icon: a larger one makes its circle larger, and moves the text.
+
+### A theme that says something else
+
+`var(--my-panel)` is a color in one theme and a gradient in the next, so the config alone can't say whether Vitro can draw
+the card. It's decided as the view is built, which a theme change does again:
+
+- **A value Vitro reads as a color** is drawn.
+- **A variable that isn't there** leaves the property unset, as in CSS: no background, the inherited text color. The rule
+  before it doesn't come back.
+- **Anything else** (a gradient, a picture, `color-mix()`, two variables that name each other) makes the card a web card, and
+  Vitro's again once the theme has a color there. That includes a gradient the theme gives one of Bubble's own colors, on a
+  card without `styles`.
+
+Such web cards count toward the pages a view may open. Without Bubble Card's script among the dashboard's resources, the view
+opens in Home Assistant's frontend.

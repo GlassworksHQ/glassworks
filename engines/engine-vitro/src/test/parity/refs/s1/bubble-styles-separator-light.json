@@ -1,0 +1,127 @@
+{
+ "case": "bubble-styles-separator-light",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "f4deb7666a3b521be89a4486cdbb4616f29212fa376d16eaba03b4ac622af475",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 290
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 273.56,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Upstairs",
+   "x": 48,
+   "y": 13.19,
+   "w": 70.44,
+   "h": 15,
+   "size": 13,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "uppercase"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Porch",
+   "x": 54,
+   "y": 62.98,
+   "w": 42.25,
+   "h": 19,
+   "size": 16,
+   "weight": 600,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Den",
+   "x": 54,
+   "y": 111.38,
+   "w": 38.52,
+   "h": 25,
+   "size": 22,
+   "weight": 600,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garage",
+   "x": 60,
+   "y": 161.56,
+   "w": 51.44,
+   "h": 19,
+   "size": 16,
+   "weight": 600,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

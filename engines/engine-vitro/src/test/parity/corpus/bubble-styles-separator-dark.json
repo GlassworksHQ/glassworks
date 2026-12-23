@@ -1,0 +1,50 @@
+{
+ "title": "Bubble Card styles: separators, dark (#3545)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "Upstairs",
+    "icon": "mdi:sofa",
+    "styles": ".bubble-line { background: var(--ha-card-background, var(--card-background-color)); height: 2px; opacity: 1; border-radius: 0 } .bubble-icon { color: var(--primary-color); --mdc-icon-size: 18px; opacity: .6 } .bubble-name { font-size: 13px; text-transform: uppercase; letter-spacing: .1em; font-weight: 500 }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "Porch",
+    "icon": "mdi:sofa",
+    "styles": ".bubble-line { background: none }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "Den",
+    "icon": "mdi:lamp",
+    "styles": "ha-card { --bubble-line-background-color: var(--error-color) } .bubble-name { font-size: 22px; opacity: .5 }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "Garage",
+    "icon": "mdi:sofa",
+    "sub_button": {
+     "bottom": [
+      {
+       "icon": "mdi:fan"
+      },
+      {
+       "icon": "mdi:pump"
+      }
+     ]
+    },
+    "rows": 2,
+    "styles": ".bubble-icon { --mdc-icon-size: 30px }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

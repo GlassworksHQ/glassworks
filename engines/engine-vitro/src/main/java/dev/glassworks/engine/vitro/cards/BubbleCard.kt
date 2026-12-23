@@ -39,12 +39,13 @@ import org.json.JSONObject
 import kotlin.math.min
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.model.text
 
 /**
  * Bubble Card 3.4.3 (Clooos/Bubble-Card, MIT), the configs Vitro draws as Bubble does (`compat/native-options.json`):
  * the `separator` and the `button` card types `switch`, `state` and `name` with their plain sub-buttons
- * ([BubbleSubButtonLayer]), without styles or a slider.
+ * ([BubbleSubButtonLayer]), and of a card's own `styles` what [BubbleLook] reads.
  * Every size, color and rule here is Bubble's own, from its source at v3.4.3: `components/base-card` (structure,
  * `styles.css`, `changes.js`), `cards/button` and `cards/separator`, `tools/icon.js` (`getIconColor`), `tools/utils.js`
  * (`isStateOn`, `getStateSurfaceColor`, `setLayout`, `formatDateTime`), `tools/state-content.js` and
@@ -52,7 +53,13 @@ import dev.glassworks.engine.vitro.model.text
  * `tools/text-scrolling.js` (the marquee). Bubble's modules (global restyles) are ruled out before a card gets here
  * ([dev.glassworks.engine.vitro.data.BubbleModules]).
  */
-class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
+class BubbleCardView internal constructor(
+    ctx: VitroCardContext,
+    private val config: CardConfig,
+    private val look: BubbleLook,
+) : CardSurface(ctx), ExactHeight {
+    constructor(ctx: VitroCardContext, config: CardConfig) : this(ctx, config, BubbleLook.of(ctx, config))
+
     /** The card's one block (a separator's row, a button's `.bubble-container`) and its CSS height ([addBlock]). */
     private var block: View? = null
     private var blockCss = Float.NaN
@@ -87,7 +94,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     }
     override val contentInsideBorder: Boolean get() = false
     private val raw = config.raw
-    private val palette = BubbleColors(ctx)
+    private val palette = BubbleColors(ctx, look.vars)
 
     /** `setLayout`: `card_layout`, else `large` in every view but a masonry one (and outside a view, `normal`). */
     private val subGrid: BubbleSubButtons.Grid? = raw.text("card_layout").let { l -> BubbleSubButtons.Grid.entries.firstOrNull { it.layout == l } }
@@ -218,14 +225,18 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             setPaddingRelative(0, 0, dpx(14f), 0)
         }
         val iconName = raw.text("icon").orEmpty().trim()
-        val icon = MdiIconView(ctx.context).apply { setIcon(iconName.ifEmpty { "mdi:blank" }, ctx.theme.primaryTextColor) }
+        val iconSize = look.number(BubbleStyles.ICON, "--mdc-icon-size") ?: 24f
+        val icon = MdiIconView(ctx.context).apply {
+            setIcon(iconName.ifEmpty { "mdi:blank" }, look.color(BubbleStyles.ICON, "color", ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor)
+            alpha = look.number(BubbleStyles.ICON, "opacity") ?: 1f
+        }
         // `.with-bottom-buttons`: the icon and the name each on a 36 px line at the top, the line 15 px down.
         if (pinned) row.gravity = Gravity.TOP
         // No icon: `margin: 0px 8px; width: 0px`.
         if (iconName.isEmpty()) {
             row.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0).apply { marginStart = dpx(8f); marginEnd = dpx(8f) })
         } else {
-            row.addView(icon, LinearLayout.LayoutParams(dpx(24f), dpx(24f)).apply { marginStart = dpx(8f); marginEnd = dpx(22f); if (pinned) topMargin = dpx(6f) })
+            row.addView(icon, LinearLayout.LayoutParams(dpx(iconSize), dpx(iconSize)).apply { marginStart = dpx(8f); marginEnd = dpx(22f); if (pinned) topMargin = dpx((36f - iconSize) / 2f) })
         }
         val name = raw.text("name").orEmpty()
         if (name.isNotEmpty()) {
@@ -233,27 +244,28 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             // ellipsis` (v3.4.3 src/cards/separator/styles.css:16-23). The base card's styles make it `display: flex`
             // (components/base-card/styles.css:241-246), and a flex container draws no "…": GeckoView clips the
             // line at the h4's box ("Today and to" at 150 px, x-census-bubble-separator-name). `:empty` hides it.
-            val title = (bubbleText(ctx, 16f, 600, ctx.theme.primaryTextColor) as GeckoCutText).apply {
+            val set = look.text(BubbleStyles.NAME, 16f, 600, 1f, ctx.theme.primaryTextColor)
+            val title = (bubbleText(ctx, set) as GeckoCutText).apply {
                 maxLines = 1
                 clip = !pinned // `display: initial` there: a block again, which cuts with "…"
                 if (pinned) ellipsize = android.text.TextUtils.TruncateAt.END
-                text = name
-                geckoLineBox(ctx, this, 16f, if (pinned) 36f / 16f else 1.6f)
+                text = set.show(name, pageLocale())
+                if (set.size > 0f) geckoLineBox(ctx, this, set.size, if (pinned) 36f / set.size else 1.6f)
             }
             row.addView(title, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dpx(30f) })
         }
         // `.bubble-line`: 6 px, 6 px corners, 60% opaque, to 14 px before the end.
         val line = View(ctx.context).apply {
             background = GradientDrawable().apply {
-                cornerRadius = 6f * ctx.dp
-                setColor(palette.lineColor())
+                cornerRadius = (look.number(BubbleStyles.LINE, "border-radius") ?: 6f) * ctx.dp
+                setColor(look.background(BubbleStyles.LINE) ?: palette.lineColor())
             }
-            alpha = 0.6f
+            alpha = look.number(BubbleStyles.LINE, "opacity") ?: 0.6f
         }
-        row.addView(line, LinearLayout.LayoutParams(0, dpx(6f), 1f).apply { if (pinned) topMargin = dpx(15f) })
+        row.addView(line, LinearLayout.LayoutParams(0, dpx(look.number(BubbleStyles.LINE, "height") ?: 6f), 1f).apply { if (pinned) topMargin = dpx(15f) })
         if (subs == null) return addBlock(row, height)
         // The sub-buttons 8 px from the end (`inset-inline-end`), 14 px from the line.
-        addBlock(withSubButtons(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs, subTop = if (pinned) 0f else null, ownEnd = 14f, subEnd = if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 28f else 22f, least = (if (iconName.isEmpty()) 16f else 54f) + (if (name.isEmpty()) 0f else 30f) + if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 20f else 14f), height)
+        addBlock(withSubButtons(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs, subTop = if (pinned) 0f else null, ownEnd = 14f, subEnd = if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 28f else 22f, least = (if (iconName.isEmpty()) 16f else 30f + iconSize) + (if (name.isEmpty()) 0f else 30f) + if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 20f else 14f), height)
         followSubButtons { null }
     }
 
@@ -273,13 +285,10 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         val radius = palette.buttonRadius(rowHeightVar ?: 56f) * ctx.dp
         val slider = if (buttonType == "slider" && eid != null) BubbleSlider(raw, eid, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C") else null
         val sliderFrame = slider?.let { BubbleSliderFrame(ctx, raw, it, palette, radius, label = { cardLabel?.invoke() }) { c -> ctx.callService(c.domain, c.service, c.data.put("entity_id", eid), null) } }
-        val container = (sliderFrame ?: FrameLayout(ctx.context)).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = radius
-                setColor(palette.mainBackground())
-            }
-            clipToOutline = true
-        }
+        // Its own corners: the layers in it keep theirs. The large layout's rule for them is Bubble's stronger one.
+        val corner = look.number(BubbleStyles.CONTAINER, "border-radius", inline = large)?.times(ctx.dp) ?: radius
+        val container = sliderFrame ?: FrameLayout(ctx.context)
+        val framed = bubbleBox(container, corner, look.background(BubbleStyles.CONTAINER) ?: palette.mainBackground(), look.border(), ctx.dp)
         // `.bubble-background`: the switch's on color, at the opacity `changeButton` gives it.
         val backgroundLayer = View(ctx.context)
         container.addView(backgroundLayer, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -291,16 +300,19 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         // `.bubble-icon-container`: 38 px (42 px large, 8 px from the start), 6 px around, round, on the icon
         // background color. The row places it and its glyph as GeckoView snaps them ([BubbleRow]).
         val iconSize = if (large) 42f else 38f
+        val givenRadius = look.radius(BubbleStyles.CIRCLE)
+        val iconRadius = if (givenRadius == null) palette.iconRadius() else givenRadius.takeIf { it != BubbleLook.ROUND }
         val iconContainer = FrameLayout(ctx.context).apply {
             background = GradientDrawable().apply {
-                val r = palette.iconRadius()
-                if (r == null) shape = GradientDrawable.OVAL else cornerRadius = r * ctx.dp
-                setColor(palette.iconBackground())
+                if (iconRadius == null) shape = GradientDrawable.OVAL else cornerRadius = iconRadius * ctx.dp
+                setColor(look.background(BubbleStyles.CIRCLE) ?: palette.iconBackground())
             }
+            alpha = look.number(BubbleStyles.CIRCLE, "opacity") ?: 1f
             clipToOutline = true
         }
         val icon = MdiIconView(ctx.context)
-        iconContainer.addView(icon, FrameLayout.LayoutParams(dpx(24f), dpx(24f), Gravity.CENTER))
+        val glyph = dpx(look.number(BubbleStyles.ICON, "--mdc-icon-size") ?: 24f)
+        iconContainer.addView(icon, FrameLayout.LayoutParams(glyph, glyph, Gravity.CENTER))
         val picture = ImageView(ctx.context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             visibility = GONE
@@ -322,10 +334,14 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             gravity = Gravity.CENTER_VERTICAL
         }
         val scrolling = raw.optBoolean("scrolling_effect", true)
-        val name = BubbleTextLine(ctx, if (inPopUp) 14f else 13f, 600, scrolling)
-        val stateLine = BubbleTextLine(ctx, 12f, 400, scrolling).apply { alpha = 0.7f }
-        nameColumn.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        nameColumn.addView(stateLine, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val textColor = ctx.theme.primaryTextColor
+        val name = BubbleTextLine(ctx, look.text(BubbleStyles.NAME, if (inPopUp) 14f else 13f, 600, 1f, textColor), scrolling)
+        // `.state-without-name`: full opacity at 14 px.
+        val stateLine = BubbleTextLine(ctx, look.text(BubbleStyles.STATE, if (showName) 12f else 14f, 400, if (showName) 0.7f else 1f, textColor), scrolling)
+        for (line in listOf(name, stateLine)) {
+            nameColumn.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -line.spill; bottomMargin = -line.spill })
+            if (line.spill > 0) nameColumn.clipChildren = false
+        }
         if (!showName) name.shown = false
         row.addView(nameColumn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
             marginStart = dpx(if (showIcon) 4f else 16f)
@@ -336,7 +352,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         fun put(v: View, lp: FrameLayout.LayoutParams) = if (sliderFrame != null) sliderFrame.setContent(v, lp) else container.addView(v, lp)
         if (subs == null) put(row, rowParams)
         else put(withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = (if (!showIcon) 16f else if (large) 60f else 54f) + 8f), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        addBlock(container, height)
+        addBlock(framed, height)
 
         // Actions (`createStructure`): the icon runs the card's own tap/hold, the background `button_action`, each
         // with the button type's defaults.
@@ -362,10 +378,10 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         val buttonDouble = bubbleDoubleTap(buttonAction?.optJSONObject("double_tap_action"), buttonDefaults.third, eid)
         // A target's name: the card's name, else its entity's, else what its tap does (an icon-only `name` button).
         fun label(tap: ActionConfig): () -> CharSequence? = {
-            name.text?.toString()?.ifEmpty { null } ?: eid?.let { ctx.store[it]?.friendlyName } ?: eid ?: actionLabel(tap)
+            name.line.ifEmpty { null } ?: eid?.let { ctx.store[it]?.friendlyName } ?: eid ?: actionLabel(tap)
         }
         cardLabel = label(buttonTap)
-        if (showIcon && wireActions(iconContainer, iconTap, iconHold, iconDouble, eid, oval = palette.iconRadius() == null, radius = (palette.iconRadius() ?: 0f) * ctx.dp, label(iconTap))) {
+        if (showIcon && wireActions(iconContainer, iconTap, iconHold, iconDouble, eid, oval = iconRadius == null, radius = (iconRadius ?: 0f) * ctx.dp, label(iconTap))) {
             iconTarget = iconContainer
         }
         if (wireActions(backgroundLayer, buttonTap, buttonHold, buttonDouble, eid, oval = false, radius = radius, label(buttonTap))) buttonTarget = backgroundLayer
@@ -392,8 +408,6 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
                 stateLine.shown = false
             } else {
                 stateLine.shown = true
-                // `.state-without-name`: full opacity at 14 px.
-                if (!showName) { stateLine.alpha = 1f; stateLine.setSize(14f) }
                 val text = if (s == null) "" else stateText(s, now).orEmpty()
                 stateLine.setLine(text)
                 // A line that stands still needs no clock, but for one that ticked until now.
@@ -403,7 +417,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             val on = s != null && palette.isStateOn(s)
             // A pop-up's header without a `button_type` keeps its icon in the text color, on or off (`noColor`).
             val noColor = buttonType == "name" || (inPopUp && raw.text("button_type") == null)
-            val iconColor = if (on && !noColor) palette.iconColor(s!!, raw) else ctx.theme.primaryTextColor
+            val iconColor = look.color(BubbleStyles.ICON, "color", unset = textColor, inline = true) ?: if (on && !noColor) palette.iconColor(s!!, raw) else ctx.theme.primaryTextColor
             // Bubble's `getIcon` has no icon for an entity that doesn't exist (no state to take one from): the
             // icon's circle stays empty, unless the card sets one.
             val configIcon = raw.text("icon")
@@ -414,15 +428,18 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             if (blank) icon.visibility = View.INVISIBLE
             // `.is-off .bubble-main-icon { opacity: .6 }`: the class is set only for a known state without a degree unit.
             val classed = s != null && s.unit?.contains('°') != true
-            icon.alpha = if (classed && !on) 0.6f else 1f
+            icon.alpha = look.number(BubbleStyles.ICON, "opacity", inline = classed) ?: if (classed && !on) 0.6f else 1f
             sliderFrame?.render(s)
-            if (buttonType != "name") {
+            val layerColor = look.background(BubbleStyles.BACKGROUND)
+            if (buttonType != "name" || layerColor != null) {
                 val (color, opacity) = palette.buttonBackground(buttonType, s, raw)
                 backgroundLayer.background = GradientDrawable().apply {
                     cornerRadius = radius
-                    setColor(color)
+                    setColor(layerColor ?: color)
                 }
-                backgroundLayer.alpha = opacity
+                backgroundLayer.alpha = look.number(BubbleStyles.BACKGROUND, "opacity", inline = true) ?: opacity
+            }
+            if (buttonType != "name") {
                 // `.is-unavailable { opacity: .5 }` on the card.
                 this@BubbleCardView.alpha = if (s?.state == "unavailable") 0.5f else 1f
             }
@@ -433,7 +450,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             val s = eid?.let { ctx.store[it] }
             if (raw.optString("card_type", "button") != "button") null
             else if (buttonType == "slider") palette.behindOnSlider(s, raw)
-            else palette.buttonBackground(buttonType, s, raw).first
+            else palette.behindSubButtons(buttonType, s, raw)
         }
     }
 
@@ -536,12 +553,14 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         return BubbleStateLine.render(s, content, now, ctx.haConfig())
     }
 
-    private fun bubbleText(ctx: VitroCardContext, size: Float, weight: Int, color: Int): TextView =
+    private fun bubbleText(ctx: VitroCardContext, look: BubbleLook.TextLook): TextView =
         GeckoCutText(ctx.context).apply {
-            val scaled = ctx.scaledSp(size)
+            val scaled = ctx.scaledSp(look.size)
             textSize = scaled
-            setTextColor(color)
-            cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
+            setTextColor(look.color)
+            cssTypeface = VitroFonts.typeface(ctx.context, look.weight, scaled)
+            if (look.spacingEm != 0f) setCssLetterSpacing(look.spacingEm)
+            alpha = look.opacity
             includeFontPadding = false
         }
 }
@@ -560,7 +579,8 @@ internal const val PICTURE_RETRY_MS = 30_000L
 
 internal object BubbleCardSpec : CardSpec(
     type = "custom:bubble-card",
-    build = { BubbleCardView(ctx, card) },
+    // A theme can hold a gradient where the card's `styles` name a color: a web card then.
+    build = { BubbleLook.of(ctx, card).let { if (it.unreadable) island() else BubbleCardView(ctx, card, it) } },
     optionCheck = { listOfNotNull(BubbleSubButtons.menuReason(raw), BubbleSubButtons.shortReason(raw)).forEach { reasons += it } },
     // Bubble Card 3.4.3 (its messages are translated; these are its English ones).
     configError = {

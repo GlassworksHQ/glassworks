@@ -14,7 +14,8 @@
   ".bubble-line { background: grey } .bubble-line { background: none }",
   ".bubble-name { color: var(--a, var(--b, var(--c, var(--d, white)))) }",
   ".bubble-icon { color: RED } .bubble-line { background: NONE }",
-  ".bubble-name { color: var(--a, #fff) }"
+  ".bubble-name { color: var(--a, #fff) }",
+  ".bubble-icon { --mdc-icon-size: 38px }"
  ],
  "no": [
   {
@@ -180,6 +181,10 @@
   {
    "css": ".bubble-button-card-container { border: 1px solid foo }",
    "why": "a value of the property `border`"
+  },
+  {
+   "css": ".bubble-icon { --mdc-icon-size: 39px }",
+   "why": "a value of the property `--mdc-icon-size`"
   }
  ]
 }

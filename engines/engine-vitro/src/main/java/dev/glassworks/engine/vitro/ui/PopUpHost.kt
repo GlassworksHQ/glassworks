@@ -68,9 +68,11 @@ internal class PopUpHost(private val owner: VitroView) {
         val scripts = IslandScripts.of(owner.resourcesList)
         BubbleFallback.popUpReason(popUp, scripts, BubblePopUps.hashes(view))?.let { return it }
         // The view's own web cards stay open under the pop-up: both count.
-        return IslandBudget.reason(
-            IslandBudget.islandCount(view, scripts) + popUp.content.sumOf { IslandBudget.islandsIn(it, scripts) }, owner.islandBudget,
-        )
+        val inside = ThemedBubbles.of(popUp.content, view.theme, scripts)
+        return owner.webCardReason(
+            IslandBudget.islandCount(view, scripts) + popUp.content.sumOf { IslandBudget.islandsIn(it, scripts) },
+            owner.bubbleWebCards(view).size + owner.bubbleWebCards(view, inside).size, scripts,
+        )?.reason
     }
 
     /** The page is about to show [view] at [url]: its pop-up opens with it, and any other closes. */
