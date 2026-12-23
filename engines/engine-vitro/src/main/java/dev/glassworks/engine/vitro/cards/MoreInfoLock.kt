@@ -171,7 +171,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         toggle.isFocusable = true
         VitroAccess.role(toggle, A11yRole.SWITCH) { isOn }
         toggle.onToggle = ::requestToggle
-        cancelSwitchGesture = installControlSwitchGestures(toggle, ctx.dp, vertical = true, reversed = true, onSwipe = ::requestToggle)
+        cancelSwitchGesture = installControlSwitchGestures(toggle, ctx.dp, vertical = true, reversed = true, tapToken = { isOn }, onSwipe = ::requestToggle)
         installControlSwitchKeys(toggle, vertical = true, reversed = true, arrows = false, isChecked = { isOn }, onDirectional = ::requestToggle)
         ActionGestures.guardTap(lockButton)
         ActionGestures.guardTap(unlockButton)

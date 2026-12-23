@@ -4,8 +4,12 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.annotation.SuppressLint
+import android.content.Context
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.View.GONE
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
@@ -14,15 +18,46 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /** A card nested in a stack loses its grid layout but inherits the section's --column-gap. */
 internal val VitroCardContext.featureColumnGapCss: Float
     get() = if (cardLayout == "grid" || viewType == "sections") 8f else 0f
 
+/**
+ * `ha-tile-container`'s `.container`: the card's info [row], and its features under it or beside it. It lets no click out but
+ * over the info (`.content { pointer-events: none }`), so a button that's off, the gap between two and the edge around them do
+ * nothing. The card's own action is on the `.background` behind it all.
+ *
+ * It takes the touches its features leave, and isn't clickable: TalkBack and a keyboard find nothing new, and a page that
+ * scrolls still takes a touch over as it moves.
+ */
+internal class FeatureColumn(context: Context, private val row: View) : LinearLayout(context) {
+    /** The place of the feature beside the info (`features_position: inline`). */
+    var inlineSlot: View? = null
+    private var taken = false
+
+    init { orientation = VERTICAL }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) taken = isOutsideInfo(event.x, event.y)
+        return taken || super.onTouchEvent(event)
+    }
+
+    private fun isOutsideInfo(x: Float, y: Float): Boolean {
+        if (childCount < 2 && inlineSlot == null) return false
+        if (row.visibility == GONE || y >= row.bottom) return true
+        // The info fills its row up to the feature beside it, which stands at the row's end.
+        val slot = inlineSlot?.takeIf { it.visibility != GONE } ?: return false
+        return if (pageRtl(this)) x < row.left + slot.right else x >= row.left + slot.left
+    }
+}
+
 /** ha-tile-container and hui-card-features share these slots across tile and area cards. */
 internal fun addFeatureRows(
     ctx: VitroCardContext,
-    rootCol: LinearLayout,
+    rootCol: FeatureColumn,
     row: LinearLayout,
     built: List<View>,
     inline: Boolean,
@@ -92,6 +127,7 @@ internal fun addFeatureRows(
             setPaddingRelative(0, 0, ctx.px(12f), 0)
             addView(first, LayoutParams(MATCH_PARENT, inlineHeight, Gravity.CENTER_VERTICAL))
         }
+        rootCol.inlineSlot = slot
         onInline(slot)
         row.addView(slot, LinearLayout.LayoutParams(0, inlineHeight))
     } else {
