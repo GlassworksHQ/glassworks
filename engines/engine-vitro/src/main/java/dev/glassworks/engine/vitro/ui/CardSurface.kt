@@ -949,6 +949,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      */
     internal fun setViewHidden(hidden: Boolean) {
         hiddenByView = hidden
+        if (hidden) waitedOutOfSight = false // also for a card that already waits, which applyHidden leaves alone
         applyHidden()
     }
 
