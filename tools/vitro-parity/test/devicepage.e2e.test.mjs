@@ -1469,21 +1469,20 @@ test("moreInfo: a spinner showing in the dialog is a dialog still loading (dialo
     // Any other spinner of that dialog still counts, one in another button too.
     await page.evaluate(() => {
       const notes = document.querySelector('ha-more-info-dialog').shadowRoot.querySelector('#notes');
-      const spinner = '<ha-spinner slot="start" style="display:block;width:16px;height:16px"></ha-spinner>';
-      notes.innerHTML = '<more-info-camera></more-info-camera><div id="other"></div>';
-      notes.firstChild.attachShadow({ mode: 'open' }).innerHTML = `<div id="player"></div><ha-button>${spinner}Stop talking</ha-button>`;
+      notes.innerHTML = '<more-info-camera></more-info-camera><ha-button><ha-spinner id="other" style="display:none;width:16px;height:16px"></ha-spinner>Install</ha-button>';
+      notes.firstChild.attachShadow({ mode: 'open' }).innerHTML = '<div><ha-spinner id="player" style="display:none;width:40px;height:40px"></ha-spinner></div>'
+        + '<ha-button><ha-spinner slot="start" style="display:block;width:16px;height:16px"></ha-spinner>Stop talking</ha-button>';
     });
-    const pending = async (where, html) => {
-      await page.evaluate(([w, h]) => {
+    const pending = async (shown) => {
+      await page.evaluate((id) => {
         const notes = document.querySelector('ha-more-info-dialog').shadowRoot.querySelector('#notes');
-        for (const at of [notes.querySelector('#other'), notes.firstChild.shadowRoot.querySelector('#player')]) at.innerHTML = at.id === w ? h : '';
-      }, [where, html]);
+        for (const e of [notes.querySelector('#other'), notes.firstChild.shadowRoot.querySelector('#player')]) e.style.display = e.id === id ? 'block' : 'none';
+      }, shown);
       return (await probe({ moreInfo: 'update.home_assistant_core_update' })).dialogPending;
     };
-    const loadingSpinner = '<ha-spinner style="display:block;width:40px;height:40px"></ha-spinner>';
-    assert.equal(await pending('none', ''), 0);
-    assert.equal(await pending('player', loadingSpinner), 1);
-    assert.equal(await pending('other', `<ha-button>${loadingSpinner}Install</ha-button>`), 1);
+    assert.equal(await pending('neither'), 0);
+    assert.equal(await pending('player'), 1);
+    assert.equal(await pending('other'), 1);
   } finally {
     await browser.close();
   }

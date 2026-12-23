@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.HaInputField
 import dev.glassworks.engine.vitro.cards.TodoItem
@@ -22,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.sortTodoItems
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -97,6 +99,11 @@ class TodoOrderAndEditTest {
             resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
             callService = { _, _, _, _ -> },
+            callServiceThen = { domain, service, data, _, done ->
+                val msg = JSONObject().put("type", "call_service").put("domain", domain).put("service", service).put("service_data", data)
+                wsCalls += msg
+                done(wsResult(msg).first)
+            },
             callWs = { msg, done ->
                 wsCalls += msg
                 val (ok, res, err) = wsResult(msg)
@@ -278,6 +285,27 @@ class TodoOrderAndEditTest {
             assertNull(card.editDialog)
         } finally {
             HaLocale.deviceTimeZone = prevTz
+        }
+    }
+
+    @Test
+    fun savingAnItemWithoutAStatusMakesItActiveOrDoneAsHaDoes() {
+        // dialog-todo-item-editor's `_saveItem` always sends `status: this._checked ? completed : needs_action`.
+        for (check in listOf(false, true)) {
+            wsCalls.clear()
+            val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""", items = listOf(TodoItem("u1", "Filters", false, noStatus = true)))
+            descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+            idle()
+            val v = card.editDialog!!.view!!
+            v.summaryField.editor.setText("New filters")
+            if (check) v.checkboxSlot.performClick()
+            idle()
+            v.saveButton.performClick()
+            idle()
+            val data = wsCalls.single { it.optString("service") == "update_item" }.getJSONObject("service_data")
+            assertEquals(if (check) "completed" else "needs_action", data.getString("status"))
+            val none = HaText.ui("ui.panel.lovelace.cards.todo-list.no_status_items")
+            assertFalse("it left the section at once", descendants(card).any { it is TextView && it.isShown && it.text.toString() == none })
         }
     }
 

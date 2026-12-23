@@ -69,6 +69,11 @@ internal class IdleDisplay(
     private val delayMs: Long,
     private val covered: () -> Boolean,
     private val now: () -> Long = SystemClock::elapsedRealtime,
+    /**
+     * The screensaver hides the page from its next frame on (true), or is about to go (false): the page can stop
+     * drawing meanwhile, and is up to date before anyone sees it again (#3942).
+     */
+    private val coversPage: (Boolean) -> Unit = {},
 ) : ViewTreeObserver.OnPreDrawListener {
     private var active: IdleHost? = null
     private var earliest = 0L
@@ -96,7 +101,7 @@ internal class IdleDisplay(
         active = provider
         root.viewTreeObserver.addOnPreDrawListener(this)
         provider.show(root)
-        if (!provider.showing) dismiss()
+        if (provider.showing) coversPage(true) else dismiss()
     }
 
     /** Stop hidden work before the covering overlay draws, even between policy ticks. */
@@ -110,6 +115,7 @@ internal class IdleDisplay(
         active = null
         earliest = now() + delayMs
         root.viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
+        coversPage(false)
         provider.hide()
         return true
     }

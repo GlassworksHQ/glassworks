@@ -41,6 +41,7 @@ class WakeWithoutFadeTest {
     @After fun unpause() {
         ShadowChoreographer.setPaused(false)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
+        VitroClock.reset()
     }
 
     private fun light(r: Int, g: Int, b: Int) = store.putLocal(
@@ -142,5 +143,64 @@ class WakeWithoutFadeTest {
         assertNotEquals("not there yet", blue, icon.tintColor)
         frames(20)
         assertEquals(blue, icon.tintColor)
+    }
+
+    // ---- Under the panel's screensaver (#3942), which goes only after the cards caught up.
+
+    @Test
+    fun aColorThatChangedUnderTheScreensaverIsThereInFullOnTheFirstFrame() {
+        val blue = colorOf(20, 110, 230)
+        light(214, 40, 40)
+        val vv = page()
+        val icon = iconOf(vv)
+        val red = icon.tintColor
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        vv.cover.set(true)
+        light(20, 110, 230)
+        frames(30)
+        assertEquals("nothing is drawn under it", red, icon.tintColor)
+
+        vv.cover.set(false)
+        assertEquals("the new color, before the screensaver goes", blue, icon.tintColor)
+        assertFalse("only while the cards catch up", HaMotion.settling)
+        repeat(20) {
+            frames(1)
+            assertEquals("and it stays: nothing fades", blue, icon.tintColor)
+        }
+        // In view, a change fades again.
+        light(214, 40, 40)
+        frames(4)
+        assertNotEquals(blue, icon.tintColor)
+        assertNotEquals("not there yet", red, icon.tintColor)
+    }
+
+    @Test
+    fun conditionalCardsHaveFlippedBeforeTheScreensaverGoes() {
+        val noon = 1_794_484_800_000L // 2026-11-12 12:00 UTC
+        var now = noon
+        VitroClock.freeze(noon)
+        light(214, 40, 40)
+        store.putLocal(EntityState("input_boolean.shown", "on", emptyMap()))
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.holdFirstBuildForStatesMs = 0
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN }, now = { now })
+        val until = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(noon + 60_000L))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"cards": [
+            {"type": "tile", "entity": "light.desk", "visibility": [{"condition": "state", "entity": "input_boolean.shown", "state": "on"}]},
+            {"type": "tile", "entity": "light.desk", "visibility": [{"condition": "time", "before": "$until"}]}]}]}""")), null)
+        activity.setContentView(vv)
+        later()
+        fun tiles() = all(vv).filterIsInstance<TileCardView>().map { it.visibility to it.alpha }
+        assertEquals(List(2) { View.VISIBLE to 1f }, tiles())
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        vv.cover.set(true)
+        store.putLocal(EntityState("input_boolean.shown", "off", emptyMap()))
+        frames(2)
+        now += 5 * 60_000L
+        VitroClock.freeze(now)
+        vv.cover.set(false)
+        assertEquals("both gone, neither fading", listOf(View.GONE, View.GONE), tiles().map { it.first })
     }
 }
