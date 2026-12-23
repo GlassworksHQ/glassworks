@@ -129,7 +129,7 @@ class WallBasePaneTest {
             fromHomeAssistant("")
             assertEquals("blank is its number again", listOf(null, "Hall"), names())
         } finally {
-            (1..2).forEach { pane.names[it] = "" }
+            for (ch in 1..2) pane.names[ch] = ""
         }
     }
 
