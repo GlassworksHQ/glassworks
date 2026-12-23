@@ -81,11 +81,24 @@ The energy home had six power sources with 2,016 points each. On the S1, over a 
 
 Android reports no graphics memory for apps on the XL, so its numbers may be too low. Android's low-memory signal (`RUNNING_LOW`) freed nothing in this test: only the picture cache listens to it (read from the code).
 
+**6. Giving that memory back** (2026-12-23, verified, one run on each panel and build). Five views opened, then the home view and nobody there. A kept view now goes 10 minutes after it left the screen, the one visited last after 30, and all but that one when Android runs low on memory. The home view always stays.
+
+| Memory of the app | S1, before | S1, after | XL, before | XL, after |
+|---|---:|---:|---:|---:|
+| Right after | 172 MB | 173 MB | 156 MB | 164 MB |
+| After 11 minutes | | 157 MB | 159 MB | 144 MB |
+| After 15 or 16 minutes | 177 MB | 157 MB | | 142 MB |
+| After 33 minutes | | 152 MB | | 134 MB |
+
+A dropped view is built again as it opens, scrolled to where it was: 0.6 s for the typical page and 1.3 to 1.5 s for the heavy one, instead of about 0.1 s. Its first screen is there after a quarter of a second, as in the first table.
+
+The S1's graphics memory stays at about 70 MB even then: Android keeps it for the app's next drawing. So freeing only a hidden view's layers, which was the next idea, can't win much, and we didn't build it.
+
 ## Result
 
 - **Fewer frames is the only thing that saves much** while values change. Sensors' numbers already wait up to 250 ms for each other ([vitro-numbers-together.md](vitro-numbers-together.md)), and that stays.
 - **A clock with seconds costs one frame a second.** Behind photos it stops ([#3942](https://github.com/GlassworksHQ/glassworks/issues/3942)); in view there is no cheap way to save it.
-- **Worth a fix:** the memory of kept views, and the energy chart's stall.
+- **Worth a fix:** the memory of kept views (done, see 6), and the energy chart's stall.
 - **Not worth one:** opening the heavy page (its first screen is there in a quarter of a second), scrolling, More Info, and the one-picture dashboard.
 
 ## How to reproduce
