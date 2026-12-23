@@ -602,6 +602,7 @@ class VitroEngine(
         }
 
         /** The islands' registry feed, on the current client ([IslandRegistryFeed]). */
+        private val follows = dev.glassworks.engine.vitro.data.EntityFollows(main)
         private val registryFeed = IslandRegistryFeed(main, { disposed }, { client })
 
         /**
@@ -672,6 +673,7 @@ class VitroEngine(
             // closeIslands() cancels the pending builds too; closeMoreInfo() dismisses the sheet and makes a script-fields
             // lookup still out answer into nothing, so a disposed page opens no sheet.
             vitroView.closeMoreInfo()
+            follows.settle()
             vitroView.closeIslands()
             curtain.finish(runSettle = false)
             fallbackPage?.close()
@@ -753,7 +755,7 @@ class VitroEngine(
             },
             callServiceWithOutcome = ::callService,
             callServiceWithError = ::callServiceWithError,
-            followWhile = { ids -> client?.followWhile(ids) ?: { } },
+            followWhile = follows::follow,
             callWs = { msg, done ->
                 val c = client
                 if (c != null) c.callWs(msg, done) else done(false, null, null)
@@ -1115,6 +1117,7 @@ class VitroEngine(
             )
             listener.ownClient = wsClient
             client = wsClient
+            follows.source = wsClient::followWhile
             configured = listener::onDashboardConfig
             // Islands holding the registries keep them, now from this Home Assistant.
             if (registryFeed.held) registryFeed.attach()
@@ -1254,6 +1257,7 @@ class VitroEngine(
                 fallbackFresh = true
             }
             // The island server stays up: a locked-down fallback allows its port, and only it, for the process.
+            follows.settle()
             retireClient()
             client?.close()
             client = null
@@ -1306,7 +1310,7 @@ class VitroEngine(
             NativePanels.close(vitroView)
             VitroCardContext.clearImageCache()
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(base)
-            retireClient(); registryFeed.detach()
+            follows.settle(); retireClient(); registryFeed.detach()
             client?.close(); client = null
         }
 

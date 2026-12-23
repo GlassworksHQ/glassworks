@@ -28,7 +28,8 @@ internal class VacuumBattery(private val ctx: VitroCardContext, private val enti
         stop()
         if (ids.isEmpty()) return
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get_entries").put("entity_ids", JSONArray(ids))) { ok, result, _ ->
-            val entries = (result as? JSONObject)?.takeIf { ok } ?: return@callWs
+            // Not answered (the connection went, say): the next bind asks again.
+            val entries = (result as? JSONObject)?.takeIf { ok } ?: return@callWs run { ctx.main.post { if (asked == ids) asked = emptyList() } }
             // The state's `device_class`: the user's, else the integration's.
             val batteries = ids.filterTo(LinkedHashSet()) { id ->
                 val entry = entries.optJSONObject(id)

@@ -49,7 +49,7 @@ internal class StateTimesTip(private val ctx: VitroCardContext, private val time
         fun ago(seconds: Double?) = seconds?.takeIf { it > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it * 1000).toLong(), ctx.now())) }.orEmpty()
         changed.text = ago(s?.lastChanged)
         updated.text = ago(s?.lastUpdated)
-        if (time.text.isEmpty()) close()
+        if (time.text.isEmpty()) close() else popup?.let(::fit)
     }
 
     private fun row(key: String, value: TextView): View {
@@ -78,14 +78,7 @@ internal class StateTimesTip(private val ctx: VitroCardContext, private val time
             addView(row("ui.dialogs.more_info_control.last_changed", changed), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(4f) })
             addView(row("ui.dialogs.more_info_control.last_updated", updated), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        box.measure(any, any)
-        val at = IntArray(2).also(time::getLocationInWindow)
-        val root = time.rootView
-        // The text's own middle: its view reaches to the end of the row.
-        val textW = time.paint.measureText(time.text.toString()).coerceAtMost(time.width.toFloat())
-        val middle = if (pageRtl(time)) at[0] + time.width - textW / 2 else at[0] + textW / 2
-        val (x, y) = place(middle.toInt(), at[1], time.height, box.measuredWidth, box.measuredHeight, root.width, root.height, ctx.px(8f))
+        val (x, y) = spot(box)
         // Kept on the screen by [place]; a window that's going takes no popup.
         runCatching {
             popup = PopupWindow(box, box.measuredWidth, box.measuredHeight, true).apply {
@@ -95,6 +88,25 @@ internal class StateTimesTip(private val ctx: VitroCardContext, private val time
                 showAtLocation(time, Gravity.TOP or Gravity.LEFT, x, y)
             }
         }
+    }
+
+    /** Its texts changed while it's up: "Now" becomes "1 minute ago", which needs more room. */
+    private fun fit(shown: PopupWindow) {
+        val box = shown.contentView ?: return
+        val (x, y) = spot(box)
+        if (box.measuredWidth != shown.width || box.measuredHeight != shown.height) runCatching { shown.update(x, y, box.measuredWidth, box.measuredHeight) }
+    }
+
+    /** Where [box] goes, measured for the texts it has now. */
+    private fun spot(box: View): Pair<Int, Int> {
+        val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        box.measure(any, any)
+        val at = IntArray(2).also(time::getLocationInWindow)
+        val root = time.rootView
+        // The text's own middle: its view reaches to the end of the row.
+        val textW = time.paint.measureText(time.text.toString()).coerceAtMost(time.width.toFloat())
+        val middle = if (pageRtl(time)) at[0] + time.width - textW / 2 else at[0] + textW / 2
+        return place(middle.toInt(), at[1], time.height, box.measuredWidth, box.measuredHeight, root.width, root.height, ctx.px(8f))
     }
 
     fun close() {

@@ -25,6 +25,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /** "Last changed" and "Last updated" over a More Info row's time (`state-info.ts`, frontend 20261125.5, #3700). */
@@ -76,6 +77,22 @@ class StateTimesTipTest {
             activity.setContentView(View(activity))
             assertEquals("gone with its dialog", emptyList<String>(), tip())
         }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun itGrowsWithItsWords() {
+        store.putLocal(state("sensor.a", 7_200, 0))
+        val time = all(open("sensor.a")).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == "2 hours ago" }
+        time.performClick()
+        val popup = shadowOf(activity.application).latestPopupWindow!!
+        val narrow = popup.width
+        store.putLocal(state("sensor.a", 7_200, 45 * 60))
+        ShadowLooper.idleMainLooper()
+        assertEquals("45 minutes ago", tip().last())
+        val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        popup.contentView.measure(any, any)
+        assertTrue(popup.width > narrow)
+        assertEquals(popup.contentView.measuredWidth, popup.width)
     }
 
     @Test fun itStaysOnTheScreen() {

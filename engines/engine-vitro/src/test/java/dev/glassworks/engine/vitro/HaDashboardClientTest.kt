@@ -1905,6 +1905,40 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun anEntityThePagesSubscriptionStillBringsKeepsItsStateWhenADialogEnds() {
+        val c = paged("light.lounge_lamp", "binary_sensor.front_door", "sensor.kitchen_temp")
+        // The page no longer wants the sensor (its card was removed), but its subscription stays as it is.
+        c.followEntities(setOf("light.lounge_lamp", "binary_sensor.front_door"), additive = true)
+        val before = store["sensor.kitchen_temp"]!!
+        c.followWhile(setOf("sensor.kitchen_temp"))()
+        readerBarrier(c)
+        assertEquals("nothing asked for, nothing ended", listOf(1, 0), listOf(subs().size, ended().size))
+        assertEquals(before, store["sensor.kitchen_temp"])
+        server.pushEvent(subs()[0].getInt("id"), JSONObject("""{"c": {"sensor.kitchen_temp": {"+": {"s": "23"}}}}"""))
+        awaitCondition("a change has its base") { store["sensor.kitchen_temp"]?.state == "23" }
+        assertEquals("name, unit and all", before.attributes, store["sensor.kitchen_temp"]?.attributes)
+        // A card wants it again: it's there already.
+        c.followEntities(setOf("light.lounge_lamp", "binary_sensor.front_door", "sensor.kitchen_temp"), additive = true)
+        readerBarrier(c)
+        assertEquals(1, subs().size)
+        assertEquals("23", store["sensor.kitchen_temp"]?.state)
+    }
+
+    @Test
+    fun aDialogsEntityIsAskedForOnceThePagesSubscriptionNoLongerBringsIt() {
+        val c = paged("light.lounge_lamp", "binary_sensor.front_door", "sensor.kitchen_temp")
+        c.followEntities(setOf("light.lounge_lamp", "binary_sensor.front_door"), additive = true)
+        val end = c.followWhile(setOf("sensor.kitchen_temp"))
+        c.followEntities(setOf("light.lounge_lamp"))
+        awaitCondition("the page's new one and the dialog's") { subs().size == 3 }
+        assertEquals(setOf("sensor.kitchen_temp"), ids(subs()[2]))
+        readerBarrier(c)
+        end()
+        readerBarrier(c)
+        assertNull(store["sensor.kitchen_temp"])
+    }
+
+    @Test
     fun aDialogsEntitiesAreAskedForAgainAfterAReconnect() {
         val c = paged("light.lounge_lamp")
         val end = c.followWhile(setOf("sensor.kitchen_temp", "sensor.not_in_ha"))

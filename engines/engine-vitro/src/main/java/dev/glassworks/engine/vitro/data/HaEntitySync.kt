@@ -109,6 +109,16 @@ internal class HaEntitySync(
     /** The page follows every entity (or will, once connected). */
     private fun followsAll() = scopeSelected && activeEntityFilter.isEmpty() && !followsNothing()
 
+    /**
+     * The page wants [id], or its live subscriptions still bring it: an id it no longer wants can stay on the wire
+     * ([followPage], additive), and would be left without a state its changes apply to if a guest's end took that.
+     */
+    private fun pageFollows(id: String): Boolean {
+        if (id in activeEntityFilter) return true
+        val live = entitySubs?.takeIf { it.gen == transport.generation } ?: return false
+        return live.cover.isEmpty() || id in live.cover
+    }
+
     /** See [HaDashboardClient.followWhile]. */
     fun followWhile(entityIds: Set<String>): () -> Unit {
         val guest = Guest(entityIds.filterTo(LinkedHashSet(), ::isValidEntityId))
@@ -129,7 +139,7 @@ internal class HaEntitySync(
             guest.cover.clear()
         }
         for (guest in guests) {
-            val need = guest.ids.filterTo(LinkedHashSet()) { id -> id !in activeEntityFilter && guests.none { id in it.cover } }
+            val need = guest.ids.filterTo(LinkedHashSet()) { id -> !pageFollows(id) && guests.none { id in it.cover } }
             if (need.isNotEmpty()) subscribeGuest(guest, need, gen)
         }
     }
@@ -183,12 +193,13 @@ internal class HaEntitySync(
             if (closed.get() || !guest.open) return
             store.applyCompressedEvent(JSONObject().put("r", JSONArray(filter.toList())))
             answered(guest, filter)
+            if (!guest.open) store.forget(notFollowed(filter))
         }
     }
 
     /** Of [ids], the ones neither the page nor a guest follows. */
     private fun notFollowed(ids: Collection<String>): Set<String> =
-        if (followsAll()) emptySet() else ids.filterTo(LinkedHashSet()) { id -> id !in activeEntityFilter && guests.none { id in it.ids } }
+        if (followsAll()) emptySet() else ids.filterTo(LinkedHashSet()) { id -> !pageFollows(id) && guests.none { id in it.ids } }
 
     /**
      * [guest] is done: its subscriptions end, and the states only it brought leave the store, where nothing would keep
@@ -356,7 +367,10 @@ internal class HaEntitySync(
                 store.applyCompressedEvent(ev, snapshotScope = if (isFirst) filter else null)
                 if (isFirst) {
                     // A new subscription forgot what was answered: the guests' still is.
-                    store.markSnapshot(if (filter.isEmpty()) filter else filter + guests.flatMap { it.answered }, owner)
+                    val theirs = guests.flatMapTo(LinkedHashSet()) { it.answered }
+                    store.markSnapshot(if (filter.isEmpty()) filter else filter + theirs, owner)
+                    // One released since it was read: nobody follows it, so nothing is known of it.
+                    store.forget(notFollowed(theirs))
                     onSnapshot(filter.ifEmpty { store.all().keys })
                 }
             }
@@ -399,6 +413,7 @@ internal class HaEntitySync(
                     activeEntityFilter = lastScope
                     priorityEntities = lastPriority
                     replaceEntitySubs()
+                    followGuests()
                     emptyList()
                 }
                 filter.size == 1 -> {

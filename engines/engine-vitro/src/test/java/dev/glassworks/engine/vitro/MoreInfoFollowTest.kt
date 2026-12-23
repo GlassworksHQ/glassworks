@@ -48,6 +48,7 @@ class MoreInfoFollowTest {
     private val open = ArrayList<Set<String>>()
     private val ws = ArrayList<JSONObject>()
     private var entries = JSONObject()
+    private var refuse = false
 
     @After fun tearDown() = HaDisplay.reset()
 
@@ -55,15 +56,16 @@ class MoreInfoFollowTest {
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
     private fun idle() = ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
 
-    private fun sheet(id: String): MoreInfoSheet {
+    private fun sheet(id: String, parents: List<String> = emptyList()): MoreInfoSheet {
         val session = VitroSession(
             haBase = FakeHaServer.BASE, store = store, accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
-            callWs = { msg, done -> ws += msg; if (msg.optString("type") == "config/entity_registry/get_entries") done(true, entries, null) else done(false, null, null) },
+            callWs = { msg, done -> ws += msg; if (msg.optString("type") == "config/entity_registry/get_entries") done(!refuse, entries.takeIf { !refuse }, null) else done(false, null, null) },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             followWhile = { ids -> asked += ids; open += ids; { open.remove(ids) } },
         )
         val sheet = MoreInfoSheet(VitroCardContext(session, CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), true), ViewBuildTag(emptyList())))) {}
         activity.setContentView(sheet)
+        sheet.parents = parents
         sheet.show(id)
         idle()
         return sheet
@@ -116,6 +118,37 @@ class MoreInfoFollowTest {
         idle()
         assertTrue("the sensor before the binary one", "80%" in texts(s))
         close(s)
+    }
+
+    @Test fun aVacuumsBatteryIsAskedForAgainAfterAFailure() {
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray("""[{"ei":"vacuum.robot","pl":"x","di":"d"},{"ei":"sensor.robot_battery","pl":"x","di":"d"}]""")))
+        entries = JSONObject("""{"sensor.robot_battery":{"device_class":"battery","original_device_class":null}}""")
+        refuse = true
+        store.putLocal(EntityState("vacuum.robot", "docked", mapOf("supported_features" to 8192)))
+        val s = sheet("vacuum.robot")
+        assertEquals(listOf(setOf("vacuum.robot")), asked)
+        refuse = false
+        store.putLocal(EntityState("vacuum.robot", "cleaning", mapOf("supported_features" to 8192)))
+        idle()
+        assertEquals(setOf("sensor.robot_battery"), asked.last())
+        close(s)
+    }
+
+    @Test fun aGroupsMembersStayFollowedInItsHistoryAndInAMembersDialog() {
+        store.putLocal(light("light.group", "entity_id" to listOf("light.m1", "light.m2")))
+        val s = sheet("light.group")
+        val whole = setOf(setOf("light.group"), setOf("light.m1", "light.m2"))
+        assertEquals(whole, open.toSet())
+        fun press(label: String) = all(s).single { it.isShown && it.isClickable && it.contentDescription == label }.performClick().also { idle() }
+        press(dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.history"))
+        assertEquals("in its History", whole, open.toSet())
+        press(dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.back_to_info"))
+        assertEquals("asked for once", 2, asked.size)
+        close(s)
+        store.putLocal(light("light.m1"))
+        val member = sheet("light.m1", parents = listOf("light.group"))
+        assertEquals(listOf(setOf("light.m1", "light.group", "light.m2")), open)
+        close(member)
     }
 
     @Test fun anotherEntityInTheSameDialogReplacesTheFirst() {

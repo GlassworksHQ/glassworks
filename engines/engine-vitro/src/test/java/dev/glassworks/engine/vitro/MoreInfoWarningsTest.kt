@@ -9,6 +9,7 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.AlarmModesSelect
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
@@ -106,6 +107,27 @@ class MoreInfoWarningsTest {
         idle()
         assertEquals(null, s.warning())
         assertTrue(slider())
+    }
+
+    @Test fun anAlarmThatComesBackTriggeredShowsOnlyItsStatus() {
+        fun alarm(state: String) = EntityState("alarm_control_panel.home", state, mapOf("supported_features" to 3, "friendly_name" to "Alarm"))
+        store.putLocal(alarm("armed_home"))
+        val s = open("alarm_control_panel.home")
+        fun modes() = all(s).filterIsInstance<AlarmModesSelect>().any { it.isShown }
+        assertTrue(modes())
+        for (state in listOf("triggered", "arming", "pending")) {
+            store.applyCompressedEvent(JSONObject("""{"r":["alarm_control_panel.home"]}"""))
+            answered("alarm_control_panel.home")
+            assertEquals("This entity is unavailable.", s.warning())
+            assertFalse(modes())
+            store.putLocal(alarm(state))
+            idle()
+            assertEquals(null, s.warning())
+            assertFalse("$state: not the modes beside the icon", modes())
+        }
+        store.putLocal(alarm("disarmed"))
+        idle()
+        assertTrue(modes())
     }
 
     @Test fun aRestoredOneSaysItsIntegrationIsGone() {

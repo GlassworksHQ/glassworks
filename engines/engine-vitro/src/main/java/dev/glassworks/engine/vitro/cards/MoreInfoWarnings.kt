@@ -24,6 +24,8 @@ internal fun withWarnings(ctx: VitroCardContext, body: LinearLayout, entityId: S
     val warnings = MoreInfoWarnings(ctx, body, entityId)
     return object : MoreInfoBinding {
         override fun bind(state: EntityState?) {
+            // What the warning took the place of is back before its own bind says which of it shows.
+            if (state != null) warnings.uncover()
             mounted.bind(state)
             warnings.bind(state)
         }
@@ -85,12 +87,13 @@ private class MoreInfoWarnings(private val ctx: VitroCardContext, private val bo
         body.clipToPadding = clipped
     }
 
+    fun uncover() {
+        hidden.forEach { it.visibility = View.VISIBLE }
+        hidden.clear()
+    }
+
     private fun cover(missing: Boolean) {
-        if (!missing) {
-            hidden.forEach { it.visibility = View.VISIBLE }
-            hidden.clear()
-            return
-        }
+        if (!missing) return uncover()
         for (i in 0 until body.childCount) {
             val v = body.getChildAt(i)
             if (v === alert || v is MoreInfoHistoryView || v is MoreInfoLogbookView || v.visibility != View.VISIBLE) continue

@@ -114,10 +114,11 @@ internal fun withMembersSection(
     ctx: VitroCardContext,
     body: LinearLayout,
     entityId: String,
+    follows: MoreInfoFollows,
     mounted: MoreInfoBinding,
     showing: (MoreInfoMembersView?) -> Unit,
 ): MoreInfoBinding {
-    val section = MoreInfoMembersView(ctx, entityId)
+    val section = MoreInfoMembersView(ctx, entityId, follows)
     showing(section)
     body.addView(section, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
         topMargin = ctx.px(16f)
@@ -148,7 +149,9 @@ internal fun withMembersSection(
  * config on the member list and the light's main control. Each tile follows its own member's state; the section also
  * follows the listed members (a member whose state arrives, or whose features change), until it leaves the window.
  */
-internal class MoreInfoMembersView(private val ctx: VitroCardContext, private val entityId: String) : LinearLayout(ctx.context) {
+internal class MoreInfoMembersView(
+    private val ctx: VitroCardContext, private val entityId: String, private val follows: MoreInfoFollows,
+) : LinearLayout(ctx.context) {
     private var shown: String? = null
 
     /** The listed members' subscriptions, by entity id. */
@@ -187,26 +190,17 @@ internal class MoreInfoMembersView(private val ctx: VitroCardContext, private va
         }
     }
 
-    /** Home Assistant is asked for the members the dashboard doesn't follow, all at once, until [release] (#3701). */
-    private var ending: (() -> Unit)? = null
-    private var asked: Set<String> = emptySet()
-
     /** A bind is on its way: a large group's states come together, and draw once. */
     private var binding = false
 
     /**
-     * Follows [ids]' states (the store calls from any thread): each change binds the section again on the main thread. A
+     * Follows [ids]' states: [MoreInfoFollows.members] asks for the ones the dashboard doesn't have, all at once, and the
+     * store tells of each change (from any thread), which binds the section again on the main thread. A
      * member that is a group is a tile like any other; its own members wait until it's opened.
      */
     private fun follow(ids: List<String>) {
         val wanted = ids.toSet()
-        if (wanted != asked) {
-            // The new ones first, so that a member in both lists stays.
-            val before = ending
-            asked = wanted
-            ending = if (wanted.isEmpty()) null else ctx.session.followWhile(wanted)
-            before?.invoke()
-        }
+        follows.members(wanted)
         subs.keys.filter { it !in wanted }.forEach { subs.remove(it)?.invoke() }
         for (id in wanted) {
             if (id in subs) continue
@@ -223,13 +217,10 @@ internal class MoreInfoMembersView(private val ctx: VitroCardContext, private va
         }
     }
 
-    /** Stops following the members (the section is removed, or the sheet draws its body again). */
+    /** Stops drawing the members (the section is removed, or the sheet draws its body again); the dialog still follows them. */
     fun release() {
         subs.values.forEach { it() }
         subs.clear()
-        asked = emptySet()
-        ending?.invoke()
-        ending = null
     }
 
     override fun onDetachedFromWindow() {
