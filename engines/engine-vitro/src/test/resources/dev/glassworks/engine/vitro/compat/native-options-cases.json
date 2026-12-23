@@ -960,6 +960,16 @@
         { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "speaker_group": { "platform": "sonos", "show_group_count": true } },
         { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "speaker_group": { "platform": "squeezebox", "show_group_count": false, "expanded": false, "sync_volume": false, "icon": "mdi:speaker" } }
       ] } },
+    { "what": "modern-circular-gauge with a template behind its entity's domain", "route": "island",
+      "card": {"type": "custom:modern-circular-gauge", "entity": "timer.{{ 'tea' }}"} },
+    { "what": "modern-circular-gauge with a JavaScript template in its entity", "route": "island",
+      "card": {"type": "custom:modern-circular-gauge", "entity": "sensor.[[[ return 'a' ]]]"} },
+    { "what": "modern-circular-gauge on a plain timer", "route": "native",
+      "card": {"type": "custom:modern-circular-gauge", "entity": "timer.tea"} },
+    { "what": "a tile whose entity holds a template", "route": "frontend",
+      "card": {"type": "tile", "entity": "light.{% if true %}a{% endif %}"} },
+    { "what": "a Mushroom card whose entity holds a template", "route": "island",
+      "card": {"type": "custom:mushroom-entity-card", "entity": "sensor.{{ 'a' }}"} },
     { "what": "mini-media-player with speakers to group on the platforms Vitro sends to", "route": "native",
       "card": { "type": "vertical-stack", "cards": [
         { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "speaker_group": {"entities": [{"entity_id": "media_player.kitchen", "name": "Kitchen"}, {"entity_id": "media_player.hall", "name": "Hall", "volume_offset": -5}]} },

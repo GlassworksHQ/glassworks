@@ -198,12 +198,18 @@ internal object ImageBody {
      */
     fun absolute(raw: String, haBase: String): String = resolve(raw, haBase) ?: browserUrl(raw)
 
+    /** What part of its size (a half: 2, a quarter: 4, …) an image [longest] px long is decoded at to be within [maxDim]. */
+    internal fun sampleOf(longest: Int, maxDim: Int): Int {
+        var sample = 1
+        while (longest / sample > maxDim) sample *= 2
+        return sample
+    }
+
     /** The options that decode the image [bounds] measured within [maxDim] on its long edge. */
     private fun options(bounds: BitmapFactory.Options, fullColor: Boolean, maxDim: Int = VitroCardContext.MAX_IMAGE_DIM): BitmapFactory.Options? {
         val longest = max(bounds.outWidth, bounds.outHeight)
         if (longest <= 0) return null
-        var sample = 1
-        while (longest / sample > maxDim) sample *= 2
+        val sample = sampleOf(longest, maxDim)
         return BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = if (fullColor) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
