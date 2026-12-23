@@ -490,6 +490,7 @@ internal class SectionsViewLayout(
     internal var inlineTabs: SidebarTabsView? = null
         private set
     private var inlineTabsBottomMarginPx = 0
+    private var bottomInsetPx = 0
 
     internal fun hostTabsUnderFooter(tabsView: SidebarTabsView, bottomMarginPx: Int) {
         inlineTabs = tabsView
@@ -553,6 +554,10 @@ internal class SectionsViewLayout(
     }
 
     override fun applyBottomInset(px: Int) {
+        if (bottomInsetPx != px) {
+            bottomInsetPx = px
+            if (inlineTabs != null) requestLayout()
+        }
         footer?.bottomInsetPx = px
     }
 
@@ -672,7 +677,8 @@ internal class SectionsViewLayout(
                 val scroller = parent as? android.widget.ScrollView
                 val viewportH = scroller?.height?.takeIf { it > 0 } ?: (b - t)
                 val tabLeft = (r - l - tabView.measuredWidth) / 2
-                val tabTop = (viewportH - inlineTabsBottomMarginPx - tabView.measuredHeight).coerceAtLeast(0)
+                // HA `.sidebar-tabs`: `bottom: calc(var(--ha-space-3) + var(--safe-area-inset-bottom))`.
+                val tabTop = (viewportH - inlineTabsBottomMarginPx - bottomInsetPx - tabView.measuredHeight).coerceAtLeast(0)
                 tabView.layout(tabLeft, tabTop, tabLeft + tabView.measuredWidth, tabTop + tabView.measuredHeight)
             } else {
                 tabView.layout(0, 0, 0, 0)

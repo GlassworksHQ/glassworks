@@ -90,15 +90,27 @@ internal open class InsetScrollView(context: Context) : ScrollView(context), Bot
         super.requestChildFocus(child, focused)
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (isInStickyChrome(findFocus())) {
+            suppressFooterScroll = true
+            try {
+                super.onSizeChanged(w, h, oldw, oldh)
+            } finally {
+                suppressFooterScroll = false
+            }
+            return
+        }
+        super.onSizeChanged(w, h, oldw, oldh)
+    }
+
     override fun requestChildRectangleOnScreen(child: View, rectangle: Rect, immediate: Boolean): Boolean {
-        if (isInStickyChrome(findFocus())) return false
         val footer = activeFooter()?.second
         if (footer != null && rectangle.top >= footer.top) return false
         return super.requestChildRectangleOnScreen(child, rectangle, immediate)
     }
 
     override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect): Int {
-        if (suppressFooterScroll || isInStickyChrome(findFocus())) return 0
+        if (suppressFooterScroll) return 0
         val footer = activeFooter()?.second
         if (footer != null && rect.top >= footer.top) return 0
         return super.computeScrollDeltaToGetChildRectOnScreen(rect)

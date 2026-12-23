@@ -313,6 +313,61 @@ class ViewFooterTest {
     }
 
     @Test
+    @Config(qualifiers = "w390dp-h844dp-port-mdpi")
+    fun contentRequestRectangleOnScreenStillScrollsWhenFocusIsInFooter() {
+        store.putLocal(EntityState("input_text.note", "Hello", mapOf("friendly_name" to "Note", "mode" to "text", "min" to 0, "max" to 100)))
+        val many = Array(24) { i -> tile("light.l$i").put("grid_options", JSONObject().put("columns", 12)) }
+        val entitiesFooter = JSONObject()
+            .put("type", "entities")
+            .put("entities", JSONArray().put("input_text.note"))
+        val view = JSONObject()
+            .put("sections", JSONArray().put(section(*many)))
+            .put("footer", JSONObject().put("card", entitiesFooter))
+        val vv = render(view, w = 390, h = 844) {
+            it.applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
+        }
+        val scroll = requireNotNull(vv.currentScroll())
+        val frame = vv.find<SectionsViewLayout>()
+        val footer = vv.find<ViewFooterLayout>()
+        val input = all(footer).filterIsInstance<EditText>().first()
+        assertTrue(input.requestFocus())
+        assertEquals(0, scroll.scrollY)
+
+        // Focus stays in the footer, but a content card below the fold asks to be shown (e.g. TalkBack ACTION_SHOW_ON_SCREEN).
+        val contentTiles = all(frame.content).filterIsInstance<TileCardView>()
+        val belowFold = contentTiles.last()
+        assertTrue("target tile must start below viewport", belowFold.top > scroll.height)
+        belowFold.requestRectangleOnScreen(Rect(0, 0, belowFold.width, belowFold.height), true)
+        assertTrue("content card below fold must still scroll into view when focus is in footer (scrollY=${scroll.scrollY})", scroll.scrollY > 0)
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    fun sidebarTabsUnderFooterRespectBottomSafeAreaInset() {
+        val many = Array(24) { i -> tile("light.l$i") }
+        val sidebar = JSONObject()
+            .put("sections", JSONArray().put(section(tile("light.l1"))))
+            .put("content_label", "Devices")
+            .put("sidebar_label", "Activity")
+        val view = JSONObject()
+            .put("sections", JSONArray().put(section(*many)))
+            .put("sidebar", sidebar)
+            .put("footer", JSONObject().put("card", tile("light.l0")))
+        val vv = render(view, w = 400, h = 800, insets = bars(0, 0, 0, 48)) {
+            it.applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
+        }
+        val frame = vv.find<SectionsViewLayout>()
+        val footer = vv.find<ViewFooterLayout>()
+        val tabs = all(vv).filterIsInstance<SidebarTabsView>().single()
+        val scroll = requireNotNull(vv.currentScroll())
+        assertTrue(frame.indexOfChild(tabs) < frame.indexOfChild(footer))
+        // HA `.sidebar-tabs`: `bottom: calc(var(--ha-space-3) + var(--safe-area-inset-bottom))` = 12 + 48 = 60 px.
+        near(800 - 12 - 48, (tabs.top + tabs.translationY + tabs.height).toInt(), "tabs bottom with 48 px safe area at scroll 0")
+        scroll.scrollTo(0, 200)
+        near(800 - 12 - 48, (tabs.top + tabs.translationY + tabs.height - scroll.scrollY).toInt(), "tabs bottom with 48 px safe area after scroll")
+    }
+
+    @Test
     fun dpadReachesStickyFooterWithoutScrollingToBottomAndReturnsToContent() {
         val many = Array(24) { i -> tile("light.l$i") }
         val view = JSONObject()

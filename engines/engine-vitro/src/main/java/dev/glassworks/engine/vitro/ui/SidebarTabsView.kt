@@ -9,10 +9,12 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.applyHaRipple
@@ -95,6 +97,9 @@ class SidebarTabsView internal constructor(
             o.setTextColor(if (on) Color.WHITE else ctx.theme.primaryTextColor)
         }
     }
+
+    /** Pinned at the bottom of the viewport: never ask a parent ScrollView to scroll to its layout position. */
+    override fun requestChildRectangleOnScreen(child: View, rectangle: Rect, immediate: Boolean): Boolean = false
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val avail = MeasureSpec.getSize(widthMeasureSpec)
