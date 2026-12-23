@@ -482,7 +482,11 @@ class DeviceParityRun {
             var since = t0
             // Wait for the cards (ScreenReadiness): as many slots as the batch's cases draw (expect), whatever there is after
             // 15 s, and no slots only once the page has loaded. Not ready means the page never answered or never loaded.
-            fun awaitReady(expect: Int, otherSlots: Int?): Boolean {
+            // Whether the screen was taken before ScreenReadiness.LATE_MS because its known count of slots was there.
+            var byCount = false
+            // [known]: how many slots a whole view draws, when something says so (ScreenReadiness.allThere), else 0.
+            fun awaitReady(expect: Int, otherSlots: Int?, known: Int = 0): Boolean {
+                var knownSince = 0L
                 lastFlags = null
                 val wait = if (passive && dialogOpen) HandoffWait(since, timeoutMs) else null
                 if (wait != null) last = null // The dashboard's one card is not the dialog.
@@ -566,6 +570,11 @@ class DeviceParityRun {
                         if (engine == "web") overflow?.web(d)
                         continue
                     }
+                    val at = SystemClock.elapsedRealtime()
+                    if (known <= 0 || n != known) knownSince = 0L else if (knownSince == 0L) knownSince = at
+                    if (d.optBoolean("native", true) && !d.optBoolean("covered") &&
+                        ScreenReadiness.allThere(n, known, if (knownSince == 0L) 0L else at - knownSince, loaded)
+                    ) { byCount = waited <= ScreenReadiness.LATE_MS; return true }
                     when (ScreenReadiness.poll(d, expect, waited, loaded, otherSlots)) {
                         ScreenReadiness.Poll.CAPTURE -> return true
                         ScreenReadiness.Poll.FRONTEND -> return false
@@ -658,7 +667,8 @@ class DeviceParityRun {
                 since = SystemClock.elapsedRealtime()
                 ready = awaitReady(1, otherSlots = null)
             } else if (!batch.optBoolean("transition")) {
-                ready = awaitReady(expect, otherSlots)
+                val known = if (!batch.optBoolean("byCount")) 0 else if (engine == "web") batch.optInt("knownSlots", 0) else otherSlots ?: 0
+                ready = awaitReady(expect, otherSlots, known)
             } else if (awaitReady(batch.optInt("expectBefore", expect), otherSlots = null)) {
                 // A transition screen (tools/vitro-parity/README.md, Transitions): its cards drew the states before.
                 // Once they hold still, the fake HA pushes the change as HA's subscription does, and the page draws
@@ -1114,6 +1124,7 @@ class DeviceParityRun {
                 .put("blank", blank).put("moving", org.json.JSONArray(moving)).put("undrawnIslands", org.json.JSONArray(undrawn))
                 .put("missedIslands", org.json.JSONArray(missed)).put("missedWhy", org.json.JSONArray(missedWhy))
                 .apply {
+                    if (byCount) put("byCount", true)
                     islandWait?.let { put("islands", it.json()) }
                     frameMark?.let { put("frameMark", JSONObject().put("ms", it.ms).put("shots", it.shots)) }
                     dialogError?.let { put("dialogError", it) }
