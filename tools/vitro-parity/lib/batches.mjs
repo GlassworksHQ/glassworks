@@ -32,6 +32,7 @@
 //     ([batch.more_info]). A case with its own stylesheets (`resources`) shares a screen only with cases of the same
 //     ones (its batch key): the fake HA lists them as Lovelace resources for that screen, and both sides load them as
 //     a panel does. One HA's frontend draws (route frontend) isn't run on the device.
+import { cardTap } from './cardtap.mjs';
 import { within } from './localestrings.mjs';
 import { oracleStamp } from './args.mjs';
 
@@ -336,6 +337,8 @@ export function batchKey(c) {
   if (c.toast) return `toast:${c.id}`;
   // A Bubble pop-up covers its whole screen too.
   if (c.popup) return `popup:${c.id}`;
+  // One finger, one touched card on the page.
+  if (cardTap(c)) return `tap:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
     dark: c.dark !== false, theme: viewThemeOf(c),
@@ -595,8 +598,8 @@ export function planBatches(cases, {
       continue;
     }
     // These widths would otherwise be sections of the same viewport. A fixed bar would
-    // cover its own siblings. A view or dialog has a single comparison of its own.
-    if (!c.view_config && !c.more_info && !c.dialog && hasFixedOverlay(c.card)) {
+    // cover its own siblings, and a touch on one ends the one before it. A view or dialog has a single comparison of its own.
+    if (!c.view_config && !c.more_info && !c.dialog && (hasFixedOverlay(c.card) || cardTap(c))) {
       for (const onlyWidth of widthsOf(c)) {
         out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, onlyWidth,
           transition: c.transition ? { ...c.transition.states } : null });
@@ -706,6 +709,7 @@ export function screenExtras(c) {
     ...(c.chrome ? { chrome: c.chrome } : {}),
     ...(c.toast ? { toast: c.toast } : {}),
     ...(c.popup ? { popup: c.popup } : {}),
+    ...(cardTap(c) ? { card_tap: c.card_tap } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
 }
@@ -740,6 +744,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     ...(batch.chrome ? { chrome: batch.chrome } : {}),
     ...(batch.toast ? { toast: batch.toast } : {}),
     ...(batch.popup ? { popup: batch.popup } : {}),
+    ...(batch.card_tap ? { card_tap: batch.card_tap } : {}),
     ...(batch.resources ? { resources: batch.resources } : {}),
     ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
     ...(batch.loads !== undefined ? { load: batch.loads } : {}),

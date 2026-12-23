@@ -825,6 +825,24 @@ class ParityWrapTest {
     }
 
     @Test
+    fun anEllipsisVitroPlacesItselfIsComparedToo() {
+        // GeckoCutText shows "Livi…" as its own text where Android's cut isn't Gecko's: the layout reports no ellipsis.
+        val name = label(SENSOR, 300) {
+            maxLines = 1
+            transformationMethod = object : android.text.method.TransformationMethod {
+                override fun getTransformation(source: CharSequence, view: View?): CharSequence = source.subSequence(0, minOf(9, source.length)).toString() + "…"
+                override fun onFocusChanged(v: View?, t: CharSequence?, focused: Boolean, direction: Int, r: android.graphics.Rect?) = Unit
+            }
+        }
+        layout()
+        assertEquals("the setup: no ellipsis of Android's", null, vitroCut(name, 0))
+        fun cut(cut: Int?) = wraps(measure(5, ha(SENSOR, C14, clipped = true, cut = cut)))
+        for (off in -1..1) assertEquals("HA's ellipsis $off from Vitro's", emptyList<String>(), cut(9 + off))
+        assertTrue("in Vitro" in cut(12).single())
+        assertTrue("no ellipsis in HA" in cut(null).single())
+    }
+
+    @Test
     fun atTextRevisionFourAClampsEllipsisIsComparedToACharacter() {
         // #2997: HA's line clamp and Vitro's both show two of three lines and start the second at the same word; where
         // each one's ellipsis cuts the second line is compared, to a character either way.
