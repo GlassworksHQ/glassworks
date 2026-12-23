@@ -11,6 +11,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubblePopUps
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.SectionConfig
 
@@ -24,35 +25,70 @@ import dev.glassworks.engine.vitro.model.SectionConfig
 internal class PopUpCards private constructor(private val owner: VitroView, val view: View, private val steps: ArrayDeque<CardStep>) {
     val finished: Boolean get() = steps.isEmpty()
 
-    /** The longest a card took so far, ms: with less than that left, the next one waits. */
+    /** The longest a card took so far, ms: with less than that left, the next one waits. The sheet itself, before the first card. */
     private var longest = 0L
 
+    /** All of them, now. */
+    fun makeAll() = make(Long.MAX_VALUE, atLeastOne = true)
+
+    /** What fits in [FIRST_MS] of a tap that came at [began] (uptime, ms). */
+    fun makeFirst(began: Long) {
+        longest = SystemClock.uptimeMillis() - began
+        make(began + FIRST_MS, atLeastOne = false)
+    }
+
     /** Makes cards while they fit before [until] (uptime, ms), and always the next one when [atLeastOne]. */
-    fun make(until: Long, atLeastOne: Boolean) {
-        var first = atLeastOne
+    private fun make(until: Long, atLeastOne: Boolean) {
+        val limited = until != Long.MAX_VALUE
+        val from = SystemClock.uptimeMillis()
+        var made = 0
+        var joined = false
         while (steps.isNotEmpty()) {
             val now = SystemClock.uptimeMillis()
-            if (!first && now + longest >= until) break
-            // One that takes long starts a chunk of its own.
-            if (!first && until != Long.MAX_VALUE && atLeastOne && BuildScheduler.isHeavyCard(steps.first().card)) break
-            first = false
-            val step = steps.removeFirst()
-            step.place(step.make())
+            val step = steps.first()
+            if (limited && joined) {
+                // In the row of the one before it: with it, but for a long chain of shared rows.
+                if (now - from > JOINED_MS) break
+            } else if (limited) {
+                if ((made > 0 || !atLeastOne) && now + longest * (if (step.joinsNext) 2 else 1) >= until) break
+                // One that takes long starts a chunk of its own.
+                if (made > 0 && BuildScheduler.isHeavyCard(step.card)) break
+            }
+            steps.removeFirst()
+            put(step)
+            made++
+            joined = step.joinsNext
             longest = maxOf(longest, SystemClock.uptimeMillis() - now)
         }
     }
 
+    private fun put(step: CardStep) {
+        val card = step.make()
+        var placed = false
+        try {
+            step.place(card)
+            placed = true
+        } finally {
+            if (!placed) { releaseBuildListeners(card); releaseIslandsIn(card) }
+        }
+        // Added to a tree whose cards wait already (the screen off, HA's frontend in front), it waits too ([updateCardsHidden]).
+        if (owner.viewCache.cardsHidden[view] == true) owner.forEachCard(card) { it.setViewHidden(true) }
+    }
+
     private val chunk: Runnable = owner.guardedRunnable("build") {
-        make(SystemClock.uptimeMillis() + CHUNK_MS, atLeastOne = true)
+        try {
+            make(SystemClock.uptimeMillis() + CHUNK_MS, atLeastOne = true)
+        } finally {
+            // One that throws outside its own guard doesn't take the ones after it along.
+            finish()
+        }
         owner.updateIslandsShown()
         owner.updateCardsHidden()
-        if (!finished) next()
     }
-    private fun next() = owner.postOnAnimation(chunk)
 
-    /** Makes the rest once [delayMs] have passed. */
-    fun finishAfter(delayMs: Long) {
-        if (!finished) owner.postDelayed(chunk, delayMs)
+    /** Makes the rest, a few a frame from the next one on. */
+    fun finish() {
+        if (!finished) owner.postOnAnimation(chunk)
     }
 
     /** The pop-up goes: what isn't made yet never is. */
@@ -67,6 +103,9 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
 
         /** What the cards may take of a frame after the slide: laying them out and drawing them comes on top. */
         const val CHUNK_MS = 12L
+
+        /** How long the cards that share a row may take together. */
+        private const val JOINED_MS = BuildScheduler.REST_SLICE_BUDGET_MS * BuildScheduler.JOINED_OVERRUN
 
         /** New pop-ups hold a sections grid; an old one, the stack its cards were in: one under the other, 14 px apart. */
         fun of(owner: VitroView, popUp: BubblePopUp, ctx: VitroCardContext): PopUpCards {
@@ -85,13 +124,35 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
                 })
             }
             val steps = ArrayList<Pair<Int, CardStep>>()
+            val pinned = BooleanArray(cards.size) { owner.layoutStyle(cards[it], ctx).positionFixed }
             val slices = SectionSlices(
-                placed = true, later = BooleanArray(cards.size) { true }, joinsNext = BooleanArray(cards.size), queueAt = IntArray(cards.size) { it },
-                pinned = BooleanArray(cards.size) { owner.layoutStyle(cards[it], ctx).positionFixed },
+                placed = true, later = BooleanArray(cards.size) { true }, joinsNext = rowMates(owner, cards, pinned, ctx), queueAt = IntArray(cards.size) { it },
+                pinned = pinned,
                 autoHeightPx = { k -> owner.px((HaCardSize.of(cards[k], { owner.shownNow(it, ctx) }, owner::peekState) * 50.0).toFloat()) },
             )
-            val grid = owner.buildSection(SectionConfig("grid", null, 1, cards, emptyList()), ctx, span = 1, cardOffset = 0, slices, steps)
+            val grid = owner.buildSection(SectionConfig("grid", null, 1, cards, emptyList()), ctx, span = 1, cardOffset = 0, slices, steps, alwaysShows = true)
             return PopUpCards(owner, grid, steps.mapTo(ArrayDeque()) { it.second })
         }
+
+        /**
+         * The cards that come with the next one ([CardStep.joinsNext]): in one grid row, one of them with `rows: auto`, whose
+         * height the row's others are stretched to. Cards with fixed rows stand as they are, whatever comes beside them.
+         */
+        private fun rowMates(owner: VitroView, cards: List<CardConfig>, pinned: BooleanArray, ctx: VitroCardContext): BooleanArray {
+            val joins = BooleanArray(cards.size)
+            val shown = cards.indices.filter { owner.shownNow(cards[it], ctx) }
+            // A pinned card leaves an empty row.
+            val sizes = shown.map { if (pinned[it]) HaGridSize(COLUMNS, 1) else HaGridSize.of(cards[it], owner.peekState(cards[it])) }
+            val cells = HaCssGrid.place(COLUMNS, sizes.map { (it.columns?.coerceAtMost(COLUMNS) ?: COLUMNS) to (it.rows ?: 1) })
+            var end = -1
+            for (n in shown.indices) {
+                val shares = n > 0 && cells[n].first <= end && (sizes[n].rowSize == null || sizes[n - 1].rowSize == null)
+                // The ones hidden between them come along.
+                if (shares) joins.fill(true, shown[n - 1], shown[n])
+                end = maxOf(end, cells[n].first + (sizes[n].rows ?: 1) - 1)
+            }
+            return joins
+        }
+        private const val COLUMNS = 12
     }
 }

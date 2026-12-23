@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.VitroView
 import java.time.Duration
@@ -300,6 +301,177 @@ class PopUpHostTest {
             assertEquals("one right after the other, no frame between", 7 * 30L, times.last() - times[times.size - 8])
             follow("#kitchen")
         }
+    }
+
+    // ---- the review of #3596: what happens around the cards that come after the slide
+
+    private val made = ArrayList<String>()
+    private val times = ArrayList<Long>()
+    /** Cards of [types] that cost a wall panel [ms] each. */
+    private fun slowCards(ms: Long = 30, vararg types: String = arrayOf("markdown"), view: (String) -> View? = { TextView(activity).apply { text = it } }) {
+        made.clear(); times.clear()
+        vv.testCards = { card, _ ->
+            if (card.type !in types) null else {
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
+                made += card.raw.optString("content")
+                times += android.os.SystemClock.uptimeMillis()
+                view(made.last())
+            }
+        }
+    }
+    private fun slow(n: Int, more: String = "") = """{"type": "markdown", "content": "Card $n"$more}"""
+    private fun slow(range: IntRange) = range.joinToString { slow(it) }
+
+    /** The link is tapped: what happens before anything else runs. */
+    private fun tapLink() { url = url.substringBefore('#') + "#kitchen"; vv.popUps.follow(vv.dashboard!!.views[0], url) }
+
+    private fun realFrames() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    }
+
+    @Test fun aCardAddedWhileTheScreenIsOffWaitsLikeTheOthers() {
+        show(dashboard(new(slow(0..2), tile("Late"))))
+        slowCards()
+        tapLink()
+        vv.activityShown = false
+        settle(1200)
+        fun tiles() = ParityViews.all(sheet()).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().toList()
+        fun waits(v: View) = org.robolectric.util.ReflectionHelpers.getField<Boolean>(v, "viewHidden")
+        assertEquals(listOf(true), tiles().map(::waits))
+        vv.activityShown = true
+        settle()
+        assertEquals("and goes on with the screen", listOf(false), tiles().map(::waits))
+    }
+
+    @Test fun aLinkThatClosesItStopsTheRestToo() {
+        realFrames()
+        show(dashboard(new(slow(0..7))))
+        slowCards()
+        tapLink()
+        settle(400)
+        val sofar = made.size
+        assertTrue("some of them: $made", sofar in 1..7)
+        url = url.substringBefore('#') + "#"
+        vv.popUps.follow(vv.dashboard!!.views[0], url)
+        settle(1200)
+        assertEquals("none while it slides away", sofar, made.size)
+        assertNull(vv.popUps.sheet)
+    }
+
+    @Test fun theRestComesOnceTheSlideIsOver() {
+        realFrames()
+        show(dashboard(new(slow(0..4))))
+        slowCards(60)
+        tapLink()
+        assertEquals("one is all there's time for", 1, made.size)
+        // Laying the sheet out for its first frame takes long too: the slide starts, and ends, later.
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(200))
+        // Where the sheet was as the next one was made.
+        var stood = -1f
+        slowCards(60) { if (stood < 0f) stood = sheet().shell.translationY; TextView(activity) }
+        settle(1200)
+        assertEquals("the next one is made once the sheet stands", 0f, stood)
+        settle(1200)
+        assertEquals("$times", listOf(1, 2, 3, 4).map { "Card $it" }, made)
+    }
+
+    @Test fun aSlideCutShortStillGetsTheRest() {
+        realFrames()
+        show(dashboard(new(slow(0..4))))
+        // A finger takes the sheet on its way up, and puts it back.
+        slowCards(60)
+        tapLink()
+        settle(200)
+        assertTrue("on its way", sheet().shell.translationY > 0f)
+        val at = 560f
+        fun send(action: Int, y: Float, ms: Long) = MotionEvent.obtain(1_000, 1_000 + ms, action, 480f, y, 0).let { vv.dispatchTouchEvent(it); it.recycle() }
+        send(MotionEvent.ACTION_DOWN, at, 0); send(MotionEvent.ACTION_MOVE, at + 30f, 16); send(MotionEvent.ACTION_UP, at + 30f, 500)
+        settle(1600)
+        assertEquals("a finger", 5, made.size)
+        assertEquals(0f, sheet().shell.translationY)
+        follow("#kitchen"); settle(600)
+        // The page goes away and comes back.
+        slowCards(60)
+        tapLink()
+        settle(100)
+        activity.setContentView(View(activity)); settle(100)
+        activity.setContentView(vv); settle(1600)
+        assertEquals("a detach", 5, made.size)
+    }
+
+    @Test fun withoutAnimationsTheRestComesAtOnce() {
+        realFrames()
+        val scale = android.animation.ValueAnimator::class.java.getDeclaredMethod("setDurationScale", Float::class.javaPrimitiveType).apply { isAccessible = true }
+        scale.invoke(null, 0f)
+        try {
+            show(dashboard(new(slow(0..2))))
+            slowCards(60)
+            tapLink()
+            settle(60)
+            assertEquals("$times", 3, made.size)
+        } finally { scale.invoke(null, 1f) }
+    }
+
+    @Test fun aCardThatCannotBePlacedDoesNotStopTheOnesAfterIt() {
+        val taken = View(activity).also { android.widget.FrameLayout(activity).addView(it) } // has a parent: adding it throws, outside any card
+        for (popUp in listOf(new(slow(0..5)), old(slow(0..5)))) {
+            show(dashboard(popUp))
+            slowCards { if (it == "Card 3") taken else TextView(activity).apply { text = it } }
+            tapLink()
+            settle(1600)
+            assertEquals(popUp, listOf(0, 1, 2, 4, 5).map { "Card $it" }, texts(sheet()).filter { it.startsWith("Card") })
+            follow("#kitchen")
+        }
+    }
+
+    @Test fun thePreparedSheetWaitsForTheFingerAndTheScroll() {
+        val prepared = ArrayList<String>()
+        vv.popUps.onPrepared = { prepared += it.hash }
+        show(dashboard(new(tile("Inside"))).replace(tile("On the dashboard"), List(40) { tile("Lamp $it") }.joinToString()))
+        fun send(action: Int, y: Float) = MotionEvent.obtain(1_000, 1_000, action, 480f, y, 0).let { vv.dispatchTouchEvent(it); it.recycle() }
+        send(MotionEvent.ACTION_DOWN, 300f)
+        settle(3000)
+        assertEquals("a finger is down", emptyList<String>(), prepared)
+        send(MotionEvent.ACTION_CANCEL, 300f)
+        val scroll = vv.currentScroll()!!
+        repeat(20) { scroll.scrollBy(0, 5); settle(100) }
+        assertEquals("the page still moves", emptyList<String>(), prepared)
+        settle(1200)
+        assertEquals(listOf("#kitchen"), prepared)
+    }
+
+    @Test fun cardsThatMayHideThemselvesWaitLikeAnyOther() {
+        val rows = (0..5).joinToString { """{"type": "custom:auto-entities", "show_empty": false, "content": "Card $it", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}""" }
+        show(dashboard(new(rows)))
+        slowCards(30, "custom:auto-entities")
+        tapLink()
+        assertTrue("$made", made.size <= 1)
+        settle(1600)
+        assertEquals(6, made.size)
+    }
+
+    /** A graph or a calendar isn't started after other cards, when the slide is about to begin. */
+    @Test fun aHeavyCardStartsAChunkOfItsOwn() {
+        show(dashboard(new(slow(0), """{"type": "calendar", "content": "Card 1", "entities": ["calendar.home"]}""", slow(2))))
+        slowCards(5, "markdown", "calendar")
+        tapLink()
+        assertEquals(listOf("Card 0"), made)
+        settle(1200)
+        assertEquals(3, made.size)
+    }
+
+    /** Two cards as tall as what's in them, side by side: the row gets its height once. */
+    @Test fun cardsThatShareARowComeTogether() {
+        realFrames()
+        val half = """, "grid_options": {"columns": 6, "rows": "auto"}"""
+        val fixed = """, "grid_options": {"columns": 6, "rows": 1}"""
+        show(dashboard(new(slow(0, half), slow(1, half), slow(2, half), slow(3, half), slow(4, fixed), slow(5, fixed))))
+        slowCards()
+        tapLink()
+        settle(2000)
+        val apart = times.zipWithNext { a, b -> b - a > 30 }
+        assertEquals("a frame between: $times", listOf(false, true, false, true, true), apart.takeLast(5))
     }
 
     /** A fast device makes them all before it moves, as before. */
