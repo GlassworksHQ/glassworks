@@ -109,7 +109,13 @@ internal class HaStateControlToggle(
             arrows = true,
             isChecked = { ctx.store[entityId]?.state == "on" },
         ) { on -> toggle.onToggle?.invoke(on) }
-        cancelSwitchGesture = installControlSwitchGestures(toggle, ctx.dp, vertical = true, reversed = true) { on ->
+        cancelSwitchGesture = installControlSwitchGestures(
+            toggle,
+            ctx.dp,
+            vertical = true,
+            reversed = true,
+            tapToken = { ctx.store[entityId]?.state == "on" },
+        ) { on ->
             toggle.onToggle?.invoke(on)
         }
     }

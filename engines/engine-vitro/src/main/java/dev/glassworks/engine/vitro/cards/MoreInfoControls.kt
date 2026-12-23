@@ -605,7 +605,7 @@ internal class VerticalTogglePillView(context: Context, private val onColor: Int
         isClickable = true
         isFocusable = true
         if (contentDescription == null) contentDescription = HaText.ui("ui.card.common.toggle")
-        cancelSwitchGesture = installControlSwitchGestures(this, dp, vertical = true, reversed = true) { next ->
+        cancelSwitchGesture = installControlSwitchGestures(this, dp, vertical = true, reversed = true, tapToken = { on }) { next ->
             setOn(next)
             onToggle?.invoke(next)
         }

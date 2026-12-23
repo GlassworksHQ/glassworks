@@ -98,13 +98,17 @@ internal class ActionGestures private constructor(private val view: View) : View
 
     /** The view's tap is HA's, with no hold and no double tap: it still doesn't run once the finger has moved ([guardTap]). */
     private var guardsTap = false
+    /** Optional state snapshot read at `ACTION_DOWN`: if it changed by `ACTION_UP`, the tap is dropped (#3913). */
+    private var tapToken: (() -> Any?)? = null
+    private var downTapToken: Any? = null
 
     private val active: Boolean get() = hold != null || doubleTap != null || guardsTap
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(v: View, ev: MotionEvent): Boolean {
         for (o in observers.values) o.onTouch(v, ev)
-        if (!active) {
+        if (!active || !v.isEnabled) {
+            if (!v.isEnabled) cancel()
             touching = false
             return false
         }
@@ -119,6 +123,7 @@ internal class ActionGestures private constructor(private val view: View) : View
                 farthest = 0f
                 downX = ev.rawX
                 downY = ev.rawY
+                downTapToken = tapToken?.invoke()
                 main.removeCallbacks(holdTimer)
                 if (hold != null) main.postDelayed(holdTimer, HOLD_MS)
             }
@@ -159,9 +164,11 @@ internal class ActionGestures private constructor(private val view: View) : View
             fire(hold)
             return true
         }
-        // Moved or scrolled while down: nothing runs (and, in Bubble's, it starts no double tap).
-        if (tapCancelled) {
-            val clicks = style == Style.BUBBLE_MENU && farthest * density <= ViewConfiguration.get(v.context).scaledTouchSlop
+        // Moved, scrolled, or underlying state changed while down: nothing runs (and, in Bubble's, it starts no double tap).
+        val token = tapToken
+        val changed = token != null && token.invoke() != downTapToken
+        if (tapCancelled || changed) {
+            val clicks = !changed && style == Style.BUBBLE_MENU && farthest * density <= ViewConfiguration.get(v.context).scaledTouchSlop
             if (clicks && doubleTap == null) return false
             endAsCancel(v, ev, flash = clicks)
             if (clicks) clickLater(v)
@@ -305,9 +312,12 @@ internal class ActionGestures private constructor(private val view: View) : View
             of(view).hold = run
         }
 
-        /** Drops [view]'s tap when the finger moves past the slop, whether or not it has a hold or a double tap. */
-        fun guardTap(view: View) {
-            of(view).guardsTap = true
+        /** Drops [view]'s tap when the finger moves past the slop or (when given) [tapToken] changes mid-press. */
+        fun guardTap(view: View, tapToken: (() -> Any?)? = null) {
+            of(view).apply {
+                guardsTap = true
+                if (tapToken != null) this.tapToken = tapToken
+            }
         }
 
         /** Sets [view]'s double tap ([run]), or takes it away (null), and whose handler [style] times it. */
