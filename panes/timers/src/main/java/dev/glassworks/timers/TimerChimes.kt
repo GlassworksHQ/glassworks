@@ -15,22 +15,31 @@ class TimerChimes(
     private val silence: () -> Unit,
     private val soundMs: () -> Long = { 0 },
 ) {
-    private val pending = ArrayList<Future<*>>()
+    /** The chimes still to come, or null when none are. */
+    private var series: Series? = null
+
+    private class Series(var left: Int) { var next: Future<*>? = null }
 
     /** A timer finished: chime now and twice more. A second timer finishing restarts the series. */
     @Synchronized
     fun ring() {
-        pending.forEach { it.cancel(false) }
-        pending.clear()
-        play()
+        series?.next?.cancel(false)
+        chime(Series(COUNT).also { series = it })
+    }
+
+    /** One chime of [s], and the next one after it. Each measures its own sound: a new one can arrive between two. */
+    @Synchronized
+    private fun chime(s: Series) {
+        if (series !== s) return // stopped or restarted as this one came due
         val gap = maxOf(GAP_MS, soundMs() + PAUSE_MS)
-        for (i in 1 until COUNT) pending += schedule(i * gap) { play() }
+        play()
+        if (--s.left > 0) s.next = schedule(gap) { chime(s) } else series = null
     }
 
     @Synchronized
     fun stop() {
-        pending.forEach { it.cancel(false) }
-        pending.clear()
+        series?.next?.cancel(false)
+        series = null
         silence()
     }
 

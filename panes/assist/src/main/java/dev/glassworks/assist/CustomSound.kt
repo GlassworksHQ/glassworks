@@ -13,6 +13,7 @@ import java.io.File
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.reflect.KMutableProperty0
 
 /**
@@ -37,7 +38,6 @@ class CustomSound(
 
     private val lock = Any()
     private var running: Try? = null
-    private var tries = 0
 
     /** The sound to play, or null for the built-in one. */
     @Volatile var sound: ChimeSound? = null
@@ -75,7 +75,7 @@ class CustomSound(
         val next: Try?
         val before = synchronized(lock) {
             problem = null
-            next = if (text.isEmpty()) null else Try(text, File("$file.${tries++}.part"), done)
+            next = if (text.isEmpty()) null else Try(text, File("$file.${tries.incrementAndGet()}.part"), done)
             if (next == null) {
                 saved.set("")
                 sound = null
@@ -96,6 +96,13 @@ class CustomSound(
             }
             start()
         }
+    }
+
+    /** Stops a try that is running, for good: the device stops, and the one after it reads the same file and address. */
+    fun close() {
+        val t = synchronized(lock) { running.also { running = null } } ?: return
+        t.download.stop()
+        t.done(null)
     }
 
     private fun run(t: Try) {
@@ -158,6 +165,9 @@ class CustomSound(
     }
 
     private companion object {
+        /** Numbers the parts, across every sound of the process: two devices' never share one. */
+        val tries = AtomicInteger()
+
         /** Ten seconds of 48 kHz 24-bit stereo is under 3 MB. */
         const val MAX_BYTES = 4L * 1024 * 1024
 

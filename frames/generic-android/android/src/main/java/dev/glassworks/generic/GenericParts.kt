@@ -280,6 +280,7 @@ class GenericParts : AppParts {
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },
             createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
         )
+        host.onStop { assist.closeSounds() }
         val panes = listOf(
             SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music),
             assist,

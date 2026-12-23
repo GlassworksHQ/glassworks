@@ -47,7 +47,7 @@ class TimersPaneTest {
         assertEquals(1, woke)
         assertEquals(1, changed)
         assertEquals(1, played)
-        assertEquals(TimerChimes.COUNT - 1, jobs.size)
+        assertEquals("the next chime", 1, jobs.size)
     }
 
     @Test

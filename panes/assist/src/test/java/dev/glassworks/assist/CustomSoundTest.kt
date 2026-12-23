@@ -108,6 +108,20 @@ class CustomSoundTest {
         }
     }
 
+    @Test fun aClosedSoundsDownloadNeverLands() {
+        val s = make()
+        val answer = LinkedBlockingQueue<Optional<String>>()
+        s.set(at("slow.wav")) { answer.add(Optional.ofNullable(it)) }
+        assertTrue(asked.await(10, TimeUnit.SECONDS))
+        s.close()
+        assertFalse("whoever asked isn't left waiting", answer.poll(10, TimeUnit.SECONDS)!!.isPresent)
+        gate.countDown()
+        Thread.sleep(200)
+        assertNull(s.sound)
+        assertEquals("", address)
+        assertFalse(file.exists())
+    }
+
     @Test fun aNewerAddressWinsOverOneStillDownloading() {
         val s = make()
         s.set(at("slow.wav"))

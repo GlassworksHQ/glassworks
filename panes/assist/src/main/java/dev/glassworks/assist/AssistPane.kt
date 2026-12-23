@@ -202,6 +202,15 @@ class AssistPane(
     private fun customSound(address: KMutableProperty0<String>, name: String) =
         CustomSound(address, File(ctx.context.filesDir, "sounds/$name"), changed = { ctx.publishStates() })
 
+    /**
+     * The device stops for good: a sound still downloading is dropped, so it can't land under the next device. Not in
+     * [stop], which turning voice off calls too: a sound can be added while it is off.
+     */
+    fun closeSounds() {
+        wakeSound.close()
+        timerSound.close()
+    }
+
     /** Plays the finished-timer sound on [output], unless it is turned off. */
     fun timerChime(output: AudioOutput) {
         if (prefs.timerSound) output.chime(timerSound.sound)
