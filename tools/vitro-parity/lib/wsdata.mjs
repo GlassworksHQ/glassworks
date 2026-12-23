@@ -167,7 +167,10 @@ export function keepCall(call, fake, config, moreInfo) {
   const type = call?.request?.type;
   // The picker's reads name a home's devices, areas and labels: only the fake HA's, and only on a panel's page.
   if (type === 'brands/access_token' || PICKER_TYPES.has(type)) return Boolean(fake) && Boolean(config?.panel);
-  if (type === 'config/entity_registry/get') return Boolean(fake) && Boolean(moreInfo);
+  if (type === 'config/entity_registry/get') {
+    return Boolean(fake) && (Boolean(moreInfo) ||
+      /"(?:cover-position-favorite|cover-tilt-favorite|valve-position-favorite)"/.test(JSON.stringify(config ?? null)));
+  }
   // A home's repairs and the devices it discovered name its integrations, hosts and devices: only the fake HA's
   // fixtures go into a reference, never a real home's.
   if (PRIVATE_TYPES.has(type)) return Boolean(fake);

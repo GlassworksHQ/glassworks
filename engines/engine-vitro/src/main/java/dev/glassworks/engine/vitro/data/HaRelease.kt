@@ -79,6 +79,9 @@ enum class HaChange(val year: Int, val month: Int) {
      */
     COVER_BUTTONS(2026, 12),
 
+    /** The `cover-tilt-position` tile slider's slat gradient follows `coverTiltOpenness` and flips in RTL; before, a fixed ramp. */
+    COVER_TILT_GRADIENT(2026, 12),
+
     /** `--state-cover-active-color` is blue; before, purple. */
     COVER_ACTIVE_COLOR(2026, 12),
 

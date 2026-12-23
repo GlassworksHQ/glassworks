@@ -254,6 +254,7 @@ class KotlinTest(unittest.TestCase):
                                                "TileCardModeFeatures.kt:buildAlarmModesFeature",
                                                "TileCardModeFeatures.kt:buildLockCommandsFeature", "VitroEngine.kt:VitroEngine"},
         ("HaConfirmDialog.kt", "HaConfirmDialog"): {"EntityRowControls.kt:EntityRowControls",
+                                                     "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
                                                      "TodoItemEditDialog.kt:TodoItemEditDialog",
                                                      "TodoListCard.kt:TodoListCardView",
                                                      "VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},

@@ -1,0 +1,233 @@
+{
+ "case": "t-feature-valve-position-favorite-available-to-unavailable",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0f799d36d3291d6ce5b6f43a4102a8a8a89be786ff425f1abb3b2eec663fc8c5",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garden Main",
+   "x": 56,
+   "y": 17.61,
+   "w": 80.89,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Unavailable",
+   "x": 56,
+   "y": 37,
+   "w": 65.86,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0%",
+   "x": 30.63,
+   "y": 78.59,
+   "w": 18.25,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(70, 70, 70)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "25%",
+   "x": 82.14,
+   "y": 78.59,
+   "w": 26.2,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(70, 70, 70)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "75%",
+   "x": 137.64,
+   "y": 78.59,
+   "w": 26.2,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(70, 70, 70)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "100%",
+   "x": 189.17,
+   "y": 78.59,
+   "w": 34.16,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(70, 70, 70)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "valve.garden_main": {
+   "s": "unavailable",
+   "a": {
+    "device_class": "water",
+    "friendly_name": "Garden Main",
+    "supported_features": 15
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "valve"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "valve": {
+     "_": {
+      "default": "mdi:valve-open",
+      "state": {
+       "closed": "mdi:valve-closed",
+       "closing": "mdi:valve",
+       "opening": "mdi:valve"
+      }
+     },
+     "water": {
+      "default": "mdi:valve-open",
+      "state": {
+       "closed": "mdi:valve-closed",
+       "closing": "mdi:valve",
+       "opening": "mdi:valve"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.valve.entity_component._.state.closed": "Closed",
+    "component.valve.entity_component._.state.closing": "Closing",
+    "component.valve.entity_component._.state.open": "Open",
+    "component.valve.entity_component._.state.opening": "Opening",
+    "component.valve.entity_component._.state.stopped": "Stopped",
+    "component.valve.entity_component._.state_attributes.current_position.name": "Position",
+    "component.valve.entity_component.water.name": "Water"
+   },
+   "entity": {}
+  }
+ },
+ "statesBefore": {
+  "valve.garden_main": {
+   "s": "open",
+   "a": {
+    "is_closed": false,
+    "current_position": 75,
+    "device_class": "water",
+    "friendly_name": "Garden Main",
+    "supported_features": 15
+   },
+   "lc": 1794498780,
+   "lu": 1794498780
+  }
+ },
+ "controls": {
+  "total": 1,
+  "enabled": 0
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "valve.garden_main"
+   },
+   "events": [],
+   "error": {
+    "code": "not_found",
+    "message": "Entity not found"
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "valve.garden_main"
+   },
+   "events": [],
+   "error": {
+    "code": "not_found",
+    "message": "Entity not found"
+   }
+  }
+ ]
+}

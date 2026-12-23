@@ -2408,6 +2408,41 @@
               "type": "any"
             }
           },
+          "cover-tilt": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "cover-tilt-position": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "cover-position-favorite": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "cover-tilt-favorite": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "valve-open-close": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "valve-position": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "valve-position-favorite": {
+            "keys": {
+              "type": "any"
+            }
+          },
           "light-color": {
             "keys": {
               "type": "any",

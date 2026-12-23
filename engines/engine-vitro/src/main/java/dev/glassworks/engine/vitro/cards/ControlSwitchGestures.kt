@@ -42,15 +42,19 @@ internal fun installControlSwitchGestures(
     dp: Float,
     vertical: Boolean,
     reversed: Boolean = false,
+    tapToken: (() -> Any?)? = null,
     onSwipe: (Boolean) -> Unit,
 ): () -> Unit {
     var downX = 0f
     var downY = 0f
     var downTimeMs = 0L
+    var downToken: Any? = null
     var single = false
+    var movedPastTap = false
     var claimedHorizontal = false
     fun reset() {
         single = false
+        movedPastTap = false
         claimedHorizontal = false
     }
     view.setOnTouchListener { v, event ->
@@ -62,19 +66,22 @@ internal fun installControlSwitchGestures(
             MotionEvent.ACTION_DOWN -> {
                 if (vertical) v.parent?.requestDisallowInterceptTouchEvent(true)
                 single = true
+                movedPastTap = false
                 claimedHorizontal = false
                 downX = event.x
                 downY = event.y
                 downTimeMs = event.eventTime
+                downToken = tapToken?.invoke()
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!vertical && single && !claimedHorizontal) {
+                if (single) {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val adx = abs(dx)
                     val ady = abs(dy)
                     val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-                    if (dist > 9f * dp && adx > ady) {
+                    if (dist >= 9f * dp) movedPastTap = true
+                    if (!vertical && !claimedHorizontal && dist > 9f * dp && adx > ady) {
                         claimedHorizontal = true
                         v.parent?.requestDisallowInterceptTouchEvent(true)
                     }
@@ -83,6 +90,7 @@ internal fun installControlSwitchGestures(
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> reset()
             MotionEvent.ACTION_UP -> {
                 val wasSingle = single
+                val dragged = movedPastTap
                 reset()
                 if (!wasSingle) return@setOnTouchListener true
                 val dx = event.x - downX
@@ -102,8 +110,10 @@ internal fun installControlSwitchGestures(
                         if (reversed) !towardEnd else towardEnd
                     }
                     onSwipe(wantOn)
-                } else if (dist < 9f * dp) {
-                    v.performClick()
+                } else if (!dragged && dist < 9f * dp) {
+                    if (tapToken == null || tapToken.invoke() == downToken) {
+                        v.performClick()
+                    }
                 }
             }
         }
