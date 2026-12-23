@@ -145,6 +145,13 @@ _JS_TEXT_NUMBER = re.compile(r"^\s*[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9
 _SVG_TAG = re.compile(r"""<(/?)([A-Za-z][A-Za-z0-9:_.-]*)((?:[ \t\r\n]+[^ \t\r\n=/>]+[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'))*)[ \t\r\n]*(/?)>""")
 _SVG_ATTR = re.compile(r"""([^ \t\r\n=/>]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')""")
 _SVG_PROLOG = re.compile(r"""<\?xml(?:[ \t\r\n]+[A-Za-z]+[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'))*[ \t\r\n]*\?>""")
+# ButtonCardCompat.kt's isHtml: a tag, or a character reference a browser reads and Vitro doesn't.
+_HTML = re.compile(
+    r"<[a-zA-Z/!]|&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|"
+    r"[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|"
+    r"AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|"
+    r"laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)"
+)
 _SVG_ENTITY = re.compile(r"&(?:amp|lt|gt|quot|apos|#[0-9]{1,7}|#x[0-9a-fA-F]{1,6});")
 _SVG_SAFE = re.compile(r"^[A-Za-z0-9_:-]{1,32}$")
 _SVG_BLANK = re.compile(r"^[ \t\r\n]*$")
@@ -871,7 +878,7 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
     if cfg.get("state") is not None and not isinstance(cfg.get("state"), list):
         return "a state: that isn't a list"
     texts = [cfg] + [st for st in (cfg.get("state") or []) if isinstance(st, dict)]
-    if any(isinstance(t.get(k), str) and re.search(r"<[a-zA-Z/!]", t[k]) for t in texts for k in ("name", "label", "state_display")):
+    if any(isinstance(t.get(k), str) and _HTML.search(t[k]) for t in texts for k in ("name", "label", "state_display")):
         return "HTML in its texts"
     return None
 

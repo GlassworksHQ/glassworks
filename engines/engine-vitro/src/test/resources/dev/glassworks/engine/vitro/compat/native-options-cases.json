@@ -657,10 +657,10 @@
     { "what": "button-card: one that names another before it ends", "route": "island",
       "card": { "type": "custom:button-card", "entity": "light.desk", "name": "Tom &ampJerry" } },
     { "what": "names with an ampersand no browser reads as more", "route": "native",
-      "cards": [
+      "card": { "type": "vertical-stack", "cards": [
         { "type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "name": "R&D, Q&A & Kitchen&Bar &#8364; &#99999999;" },
         { "type": "custom:button-card", "entity": "light.desk", "name": "R&D, Q&A & Kitchen&Bar &#8364; &#99999999;" }
-      ] },
+      ] } },
     { "what": "names with a sign that is no HTML", "route": "native",
       "card": { "type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "name": "Kids < 5 & Tom &amp; Jerry" } },
     { "what": "one of its sub-buttons with bold text", "route": "island", "reason": "`custom:bubble-card` `sub_button[0].name` isn't drawn natively: Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself",
