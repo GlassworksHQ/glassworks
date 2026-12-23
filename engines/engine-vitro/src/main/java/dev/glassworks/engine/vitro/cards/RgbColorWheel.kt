@@ -88,6 +88,10 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         if (!marked || h != hue || s != sat) { marked = true; hue = h; sat = s; invalidate() }
     }
 
+    /** The color's brightness and the whites mixed in, for a light that has them. The spectrum is drawn again when it changes. */
+    var tint = LightTint()
+        set(v) { if (field != v) { field = v; spectrum.shader = null; invalidate() } }
+
     // ha-hs-color-picker draws overlapping two-degree wedges on a transparent 400 CSS px
     // canvas. Their antialiased tips let the surface show through at the center. Cache only
     // the stationary spectrum, so dragging repaints just the bitmap and the thumb.
@@ -98,8 +102,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         val circle = RectF(0f, 0f, size.toFloat(), size.toFloat())
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         for (angle in 0 until 360) {
-            val edge = LightColor.hsvToArgb(angle.toFloat(), 1f, 1f)
-            paint.shader = RadialGradient(radius, radius, radius, Color.WHITE, edge, Shader.TileMode.CLAMP)
+            paint.shader = RadialGradient(radius, radius, radius, tint.color(angle.toDouble(), 0.0), tint.color(angle.toDouble(), 1.0), Shader.TileMode.CLAMP)
             canvas.drawArc(circle, angle - 0.5f, 2f, true, paint)
         }
         return BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
@@ -125,7 +128,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         // ha-hs-color-picker.ts draws r=16 with a 2-unit white stroke on a 400-unit view box.
         val scale = 2f * r / 400f
         val tr = 16f * scale
-        thumbFill.color = color
+        thumbFill.color = tint.color(hue.toDouble(), sat.toDouble(), marker = true)
         if (dev.glassworks.platform.Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated) {
             thumbFill.setShadowLayer(4f * scale, 0f, scale, 0x66000000)
         }
