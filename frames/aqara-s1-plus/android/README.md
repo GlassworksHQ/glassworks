@@ -147,7 +147,7 @@ Optional extras (recommended):
 ```sh
 # instant screen-off (DevicePolicyManager.lockNow); undo with --ez remove_admin true
 adb shell dpm set-active-admin sh.edm.s1kiosk/.AdminReceiver
-# lets the app set the proximity sensor's presence range and make the buttons of Android's dialogs readable
+# lets the app set the proximity sensor's presence range
 adb shell pm grant sh.edm.s1kiosk android.permission.WRITE_SECURE_SETTINGS
 # stop Aqara's 22:00-07:00 DND from forcing the screen off (undo: ... 7 i32 1 i32 0)
 adb shell service call A_device_control 7 i32 0 i32 0
