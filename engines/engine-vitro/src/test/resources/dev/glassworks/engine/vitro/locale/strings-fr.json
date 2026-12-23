@@ -152,6 +152,7 @@
  "ui.card.update.installing": "Installation en cours",
  "ui.card.update.installing_with_progress": "Installation en cours ({progress} %)",
  "ui.card.update.preparing": "Préparation",
+ "ui.card.update.up_to_date": "À jour",
  "ui.card.updates.count_updates": "{count} {count, plural,\n one {mise à jour disponible}\n other {mises à jour disponibles}\n}",
  "ui.card.updates.no_updates": "À jour",
  "ui.card.updates.title": "Mises à jour",

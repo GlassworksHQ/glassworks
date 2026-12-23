@@ -152,6 +152,7 @@
  "ui.card.update.installing": "מתקין",
  "ui.card.update.installing_with_progress": "מתקין ({progress}%)",
  "ui.card.update.preparing": "מתכונן",
+ "ui.card.update.up_to_date": "עדכני",
  "ui.card.updates.count_updates": "{count} {count, plural,\n one {עדכון זמין}\n other {עדכונים זמינים}\n}",
  "ui.card.updates.no_updates": "עדכני",
  "ui.card.updates.title": "עדכונים",

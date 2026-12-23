@@ -152,6 +152,7 @@
  "ui.card.update.installing": "Installing",
  "ui.card.update.installing_with_progress": "Installing ({progress}%)",
  "ui.card.update.preparing": "Preparing",
+ "ui.card.update.up_to_date": "Up-to-date",
  "ui.card.updates.count_updates": "{count} {count, plural,\n one {update available}\n other {updates available}\n}",
  "ui.card.updates.no_updates": "Up to date",
  "ui.card.updates.title": "Updates",
