@@ -228,6 +228,13 @@ class BubbleStylesTest {
         assertEquals(GradientDrawable.OVAL, (round.circle().background as GradientDrawable).shape)
     }
 
+    @Test fun aSeparatorsLineLeavesRoomForSubButtonsThatAreNotThere() {
+        fun line(more: String) = (build(card(".bubble-line { height: 2px }", """"name": "Den", $more""", "separator")).let { v -> all(v).last { it.height == 2 } }).right
+        assertEquals(286, line(""))
+        assertEquals("an empty list", 278, line(""""sub_button": [],"""))
+        assertEquals("only along the bottom", 278, line(""""rows": 2, "card_layout": "large", "sub_button": {"bottom": [{"icon": "mdi:fan"}]},"""))
+    }
+
     @Test fun bubblesScriptsReadTheThemeWhereItsStylesheetsReadTheCard() {
         // The accent a card gives itself paints its "on" background and its icon.
         val fanCard = """"entity": "switch.fan","""

@@ -216,13 +216,20 @@ class BubbleCardView internal constructor(
         } else {
             40f
         }
+        // With a `sub_button` at all, an empty list too, Bubble adds `.bubble-sub-button-container` after the line, whose
+        // own margin (8 px, 14 in two rows) is there even when nothing shows in it (sub-button/create.js).
+        val end = when {
+            raw.opt("sub_button").let { it !is org.json.JSONArray && it !is JSONObject } -> 14f
+            subGrid == BubbleSubButtons.Grid.TWO_ROWS -> 28f
+            else -> 22f
+        }
         val row = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            // The line's `margin-inline-end: 14px`, as the row's own end padding: the line is the row's last item, so
+            // The line's `margin-inline-end: 14px` ([end]), as the row's own end padding: the line is the row's last item, so
             // it lands in the same place, and LinearLayout counts it before it measures the name, as CSS's flex does
             // when it shrinks the name (a 150 px card: 90 px for the name, not 104).
-            setPaddingRelative(0, 0, dpx(14f), 0)
+            setPaddingRelative(0, 0, dpx(end), 0)
         }
         val iconName = raw.text("icon").orEmpty().trim()
         val iconSize = look.number(BubbleStyles.ICON, "--mdc-icon-size") ?: 24f
@@ -265,7 +272,7 @@ class BubbleCardView internal constructor(
         row.addView(line, LinearLayout.LayoutParams(0, dpx(look.number(BubbleStyles.LINE, "height") ?: 6f), 1f).apply { if (pinned) topMargin = dpx(15f) })
         if (subs == null) return addBlock(row, height)
         // The sub-buttons 8 px from the end (`inset-inline-end`), 14 px from the line.
-        addBlock(withSubButtons(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs, subTop = if (pinned) 0f else null, ownEnd = 14f, subEnd = if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 28f else 22f, least = (if (iconName.isEmpty()) 16f else 30f + iconSize) + (if (name.isEmpty()) 0f else 30f) + if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 20f else 14f), height)
+        addBlock(withSubButtons(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs, subTop = if (pinned) 0f else null, ownEnd = end, subEnd = end, least = (if (iconName.isEmpty()) 16f else 30f + iconSize) + (if (name.isEmpty()) 0f else 30f) + if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 20f else 14f), height)
         followSubButtons { null }
     }
 

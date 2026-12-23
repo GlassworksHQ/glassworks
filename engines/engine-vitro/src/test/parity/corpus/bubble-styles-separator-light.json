@@ -23,6 +23,7 @@
     "card_type": "separator",
     "name": "Den",
     "icon": "mdi:lamp",
+    "sub_button": [],
     "styles": "ha-card { --bubble-line-background-color: var(--error-color) } .bubble-name { font-size: 22px; opacity: .5 }"
    },
    {

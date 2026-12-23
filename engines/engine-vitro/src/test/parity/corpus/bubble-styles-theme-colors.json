@@ -10,7 +10,7 @@
    {
     "type": "custom:bubble-card",
     "card_type": "button",
-    "entity": "switch.fan",
+    "entity": "switch.pump",
     "show_state": true,
     "styles": ".bubble-button-card-container { background: var(--my-panel) } .bubble-name { color: var(--my-ink) } .bubble-icon { color: rgba(var(--rgb-my-ink), .5) !important }"
    },
@@ -25,13 +25,6 @@
  },
  "fixture": {
   "states": {
-   "switch.fan": {
-    "state": "on",
-    "last_changed": "-90m",
-    "attributes": {
-     "friendly_name": "Fan"
-    }
-   },
    "switch.pump": {
     "state": "off",
     "last_changed": "-90m",
