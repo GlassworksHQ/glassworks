@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Application
+import android.content.res.Configuration
+import android.os.Looper
 import android.view.View
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.cards.LayoutCardView
@@ -14,11 +16,13 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -69,6 +73,36 @@ class LayoutCardShownTest {
             assertEquals(type, "BC", shown(type,
                 card("A", """{"mediaquery": "(max-width: 600px)"}"""), card("B", """{"mediaquery": "(min-width: 600px) and (max-width: 1200px)"}"""),
                 card("C", """{"mediaquery": "screen and (min-width: 960px)"}"""), card("D", """{"sidebar": "hidden", "mediaquery": "(min-width: 1px)"}""")))
+        }
+    }
+
+    /** A turned tablet or a split screen (`_placeCards`, `_makeLayout`): the cards follow, each still the view it was. */
+    @Test fun theCardsFollowTheWindowAndTheColumnsTheSidebar() {
+        for (type in listOf("grid", "masonry")) {
+            dock = "docked"
+            val made = LinkedHashMap<String, View>()
+            val cards = listOf(card("A", "\"always\""), card("W", """{"mediaquery": "(min-width: 800px)"}"""), card("N", """{"mediaquery": "(max-width: 799px)"}"""),
+                card("S", """{"sidebar": "shown"}"""))
+            val view = LayoutCardView(ctx, config(""", "layout_type": "$type"""", cards), { c -> Block(ctx.context).also { assertNull("$type: built twice", made.put(c.title!!, it)) } }, widthDp = 960)
+            fun now(width: Int = 960): String {
+                view.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                shadowOf(Looper.getMainLooper()).idle()
+                view.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                val placed = view.tracks.flatMap { t -> List(t.childCount) { t.getChildAt(it) } }
+                return made.filterValues { it in placed }.keys.joinToString("")
+            }
+            fun turn(width: Int) {
+                val c = Configuration(ctx.context.resources.configuration).apply { screenWidthDp = width }
+                ctx.context.resources.updateConfiguration(c, ctx.context.resources.displayMetrics)
+                view.dispatchConfigurationChanged(c)
+            }
+            assertEquals(type, "AWS", now())
+            turn(600)
+            assertEquals("$type, turned", "ASN", now())
+            turn(960)
+            assertEquals("$type, turned back", "AWS", now())
+            dock = "auto"
+            assertEquals("$type, the sidebar's rail", if (type == "grid") "AWS" else "AW", now(width = 900))
         }
     }
 

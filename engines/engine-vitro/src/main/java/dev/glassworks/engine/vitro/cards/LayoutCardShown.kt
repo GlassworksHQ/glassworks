@@ -1,0 +1,33 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.windowWidthDp
+import org.json.JSONObject
+
+/** `_createCard`: layout-card makes its cards without Home Assistant's hui-card, which is what reads a card's `visibility`. */
+internal fun layoutCardChildren(config: CardConfig): List<CardConfig> = config.childCards.map { it.copy(visibility = emptyList()) }
+
+/** `layout || layout_options`. */
+internal fun layoutCardLayout(raw: JSONObject): JSONObject {
+    val layout = raw.opt("layout").takeUnless { it == null || it == JSONObject.NULL || it == false || it == "" || it == 0 }
+    return (if (layout == null) raw.optJSONObject("layout_options") else layout as? JSONObject) ?: JSONObject()
+}
+
+/**
+ * `_shouldShow` (base-layout.ts, then grid.ts and base-column-layout.ts): `view_layout.show` is `always`, `never`, or
+ * says beside which sidebar and at which screen width the card shows. An `always_hidden` sidebar is neither.
+ */
+internal fun layoutCardShows(ctx: VitroCardContext, child: CardConfig): Boolean {
+    val show = child.raw.optJSONObject("view_layout")?.opt("show")
+    if (show !is JSONObject) return show != "never"
+    val dock = ctx.scope.sidebarDock()
+    if (show.opt("sidebar") == "shown" && dock == "auto" || show.opt("sidebar") == "hidden" && dock == "docked") return false
+    val query = (show.opt("mediaquery") as? String)?.takeIf { it.isNotEmpty() } ?: return true
+    return VisibilityCondition.evaluateAt(VisibilityCondition.Screen(query), 0L, { null }, ctx.windowWidthDp(), null)
+}
