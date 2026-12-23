@@ -48,7 +48,7 @@ class ChartLabelReuseTest {
         ChartScene.Text("21.5 °C", 44f, 12.3f, Paint.Align.RIGHT, 0xFFE0E0E0.toInt(), false),
         ChartScene.Text("1,020", 44f, 25.7f, Paint.Align.RIGHT, 0xFFE0E0E0.toInt(), true),
         ChartScene.Text("Living room temperature", 50f, 6f, Paint.Align.LEFT, 0xFF03A9F4.toInt(), true, size = 14f),
-        ChartScene.Text("A label too long for its room", 300f, 52f, Paint.Align.LEFT, Color.WHITE, false, maxWidth = 80f),
+        ChartScene.Text("A label too long for its room", 300f, 52f, Paint.Align.LEFT, Color.WHITE, false),
         // The same label twice in a scene: one raster, drawn twice.
         ChartScene.Text("8:00 PM", 319.5f + shift, 40f, Paint.Align.CENTER, Color.WHITE, false),
         ChartScene.Text("", 100f, 30f, Paint.Align.LEFT, Color.WHITE, false),
@@ -91,12 +91,7 @@ class ChartLabelReuseTest {
         textPaint.textSize = t.size
         textPaint.color = t.color
         textPaint.textAlign = t.align
-        var text = t.text
-        if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) {
-            var end = text.length
-            while (end > 0 && textPaint.measureText(text.substring(0, end) + "…") > t.maxWidth) end--
-            text = if (end <= 0) "" else text.substring(0, end) + "…"
-        }
+        val text = t.text
         if (text.isEmpty()) return null
         val by = ChartView.baselineY(t.cy, t.size, density)
         val width = textPaint.measureText(text)

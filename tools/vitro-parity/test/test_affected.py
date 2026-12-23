@@ -254,6 +254,7 @@ class KotlinTest(unittest.TestCase):
                                                "TileCardModeFeatures.kt:buildAlarmModesFeature",
                                                "TileCardModeFeatures.kt:buildLockCommandsFeature", "VitroEngine.kt:VitroEngine"},
         ("HaConfirmDialog.kt", "HaConfirmDialog"): {"EntityRowControls.kt:EntityRowControls",
+                                                     "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
                                                      "TodoItemEditDialog.kt:TodoItemEditDialog",
                                                      "TodoListCard.kt:TodoListCardView",
                                                      "VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
@@ -834,7 +835,9 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
             log, result = await run("schedule", '{"sizes":[2,1],"seconds":[40,20]}')
             self.assertNotIn("::warning", log)
             self.assertIn("shards=[0,1]", result)
-            self.assertIn("count=2", result)
+            self.assertIn("count=2\nbig=false", result)
+            _, result = await run("schedule", json.dumps({"sizes": [2] * 10, "seconds": [40] * 10}))
+            self.assertIn("count=10\nbig=true", result)
 
 
 class CorpusTest(unittest.TestCase):

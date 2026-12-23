@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraTalkRow
 import dev.glassworks.engine.vitro.cards.CameraViewport
 import dev.glassworks.engine.vitro.cards.HaSpinner
+import dev.glassworks.engine.vitro.device.DialogPending
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import android.view.MotionEvent
@@ -727,6 +728,19 @@ class CameraTwoWayHandOffTest {
             assertEquals(mode, spec.getBoolean("spinner"), icon is HaSpinner)
             if (icon is HaSpinner) assertEquals(mode, spec.getInt("stroke"), icon.strokeDp.toInt())
         }
+    }
+
+    /** #3967: the device run waits for a dialog's spinners to go, and this one is what connecting looks like. */
+    @Test fun theConnectingButtonsSpinnerIsNotADialogStillLoading() {
+        val row = CameraTalkRow(ctx()) {}
+        row.update(CameraMicrophone.State.CONNECTING, 0f, webRtc = true, unavailable = false)
+        val spinner = (0 until row.button.childCount).map { row.button.getChildAt(it) }.filterIsInstance<HaSpinner>().single { it.visibility == View.VISIBLE }
+        assertFalse(DialogPending.loading(spinner))
+        // Any other spinner is, in a button or beside the row.
+        val sheet = android.widget.FrameLayout(ctx().context).apply { addView(row) }
+        assertTrue(DialogPending.loading(HaSpinner(ctx(), 48f).also(sheet::addView)))
+        val other = HaButton(ctx(), accent = true).apply { setStartSpinner() }.also(sheet::addView)
+        assertTrue(DialogPending.loading((0 until other.childCount).map { other.getChildAt(it) }.filterIsInstance<HaSpinner>().single { it.visibility == View.VISIBLE }))
     }
 
     @Test fun stopStaysAvailableIfTheCameraBecomesUnavailableDuringATalk() {

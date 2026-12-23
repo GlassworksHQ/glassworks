@@ -88,6 +88,8 @@ object StatisticsChartData {
         val period: String? = null,
         /** The time axis over the energy date picker's period; null: from the first point to the last. */
         val picked: EnergyRange? = null,
+        /** HA's words for the [statTypes], which a single statistic's legend names. */
+        val typeNames: Map<String, String> = emptyMap(),
     )
 
     /** One series before sampling: its points, and for a band's top edge the band's bottom edge at the same rows. */
@@ -230,7 +232,7 @@ object StatisticsChartData {
                 out += Series(lx, ly, lineColor, areaStyleColor(color, 0x3F), lttb = band,
                     sampleBy = if (top) heights.getValue(t).toDoubleArray() else ly,
                     bandBottom = if (top) bottoms.getValue(t).toDoubleArray() else null)
-                legendItems += LegendItem("$id-$t", "$name ($t)", lineColor, null)
+                legendItems += LegendItem("$id-$t", "$name (${input.typeNames[t] ?: t})", lineColor, null)
                 // With several statistics, one entry each: its mean, else its first series.
                 if (if (hasMean) t == "mean" else statLegend.none { it.id == id }) statLegend += LegendItem(id, name, lineColor, null)
                 lx.forEach { x -> if (!x.isNaN()) { minX = min(minX, x.toLong()); maxX = max(maxX, x.toLong()) } }

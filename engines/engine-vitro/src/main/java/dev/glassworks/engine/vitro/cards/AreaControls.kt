@@ -58,8 +58,7 @@ internal class AreaControls(
     val hasFeatures get() = groups.isNotEmpty()
     val explicit = groups.flatMap { it.keys.orEmpty() }.filter { it !in DOMAINS }.toSet()
     private var slot: View? = null
-    val container = if (groups.isEmpty()) row else LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.VERTICAL
+    val container = if (groups.isEmpty()) row else FeatureColumn(ctx.context, row).apply {
         addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
         val fixed = AreaCardConfig.displayType(raw) == "compact" && ctx.cardLayout == "grid" && raw.optJSONObject("grid_options")?.opt("rows") != "auto"
         addFeatureRows(ctx, this, row, groups.map { it.view }, inline, fixed) {

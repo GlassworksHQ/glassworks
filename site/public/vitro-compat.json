@@ -1337,7 +1337,24 @@
           "time",
           "datetime",
           "input_datetime",
-          "media_player"
+          "media_player",
+          "ai_task",
+          "air_quality",
+          "assist_satellite",
+          "camera",
+          "conversation",
+          "geo_location",
+          "image",
+          "infrared",
+          "lawn_mower",
+          "notify",
+          "persistent_notification",
+          "proximity",
+          "radio_frequency",
+          "stt",
+          "tag",
+          "tts",
+          "wake_word"
         ],
         "why": "HA draws this domain's row with its own control or picture",
         "note": "HA draws a weather row with its own picture; Vitro would draw plain state text. The text, date and time rows are InputRows', media_player's is MediaPlayerRow's. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
@@ -1400,6 +1417,7 @@
           "icon": "@icon",
           "secondary_info": "@rowSecondaryInfo",
           "time_format": "@rowTimeFormat",
+          "format": "@rowTimeFormat",
           "action_name": "text",
           "confirmation": "@confirmation",
           "tap_action": "@haAction",
@@ -1471,6 +1489,7 @@
               "icon": "@icon",
               "secondary_info": "@rowSecondaryInfo",
               "time_format": "@rowTimeFormat",
+              "format": "@rowTimeFormat",
               "tap_action": "@haAction",
               "hold_action": "@haAction",
               "double_tap_action": "@haAction",
@@ -1495,6 +1514,7 @@
               "icon": "@icon",
               "secondary_info": "@rowSecondaryInfo",
               "time_format": "@rowTimeFormat",
+              "format": "@rowTimeFormat",
               "tap_action": "@haAction",
               "hold_action": "@haAction",
               "double_tap_action": "@haAction",
@@ -1839,6 +1859,7 @@
                 ]
               },
               "time_format": "@timeFormat",
+              "format": "@timeFormat",
               "state_color": {
                 "values": [
                   true,
@@ -1850,6 +1871,43 @@
               "hold_action": "@haAction",
               "double_tap_action": "@haAction"
             }
+          },
+          {
+            "keys": {
+              "type": {
+                "pattern": "^(?!custom:)"
+              },
+              "entity": "@stateEntity",
+              "name": "@name",
+              "icon": "@icon",
+              "show_state": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "show_last_changed": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "time_format": "@timeFormat",
+              "state_color": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "color": "@badgeColor",
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
+            },
+            "required": [
+              "entity"
+            ],
+            "note": "HA makes no row of a glance entity's `type`: it only skips the check of `entity` (process-config-entities.ts). A custom one also loses the card's default color (entity-color-config.ts)."
           }
         ]
       },
@@ -2203,6 +2261,32 @@
               }
             }
           },
+          "fan-direction": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "fan-oscillate": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "fan-preset-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "preset_modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
+              }
+            }
+          },
           "trend-graph": {
             "keys": {
               "type": "any",
@@ -2400,6 +2484,41 @@
             }
           },
           "cover-position": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "cover-tilt": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "cover-tilt-position": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "cover-position-favorite": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "cover-tilt-favorite": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "valve-open-close": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "valve-position": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "valve-position-favorite": {
             "keys": {
               "type": "any"
             }
@@ -6266,6 +6385,10 @@
           "title": "src/main.ts of auto-entities 1.16.1: the shown card's title is in `card`",
           "filter.attributes": "src/main.ts of auto-entities 1.16.1 reads `filter.include`, `exclude` and `template`"
         },
+        "custom:swipe-card": {
+          "id": "nothing in src/index.js of swipe-card 5.0.0 reads it",
+          "panel": "nothing in src/index.js of swipe-card 5.0.0 reads it"
+        },
         "custom:stack-in-card": {
           "horizontal": "src/stack-in-card.ts of stack-in-card 0.2.0 reads `mode`"
         }
@@ -7245,6 +7368,10 @@
               },
               "name": "@name",
               "image": "@mediaImageUrl",
+              "state_image": {
+                "keys": {},
+                "others": "@mediaImageUrl"
+              },
               "camera_image": {
                 "entity": [
                   "camera"
@@ -7298,6 +7425,10 @@
               },
               "name": "@name",
               "image": "@mediaImageUrl",
+              "state_image": {
+                "keys": {},
+                "others": "@mediaImageUrl"
+              },
               "camera_image": {
                 "entity": [
                   "camera"
@@ -7355,6 +7486,10 @@
                 "list": "@pictureGlanceEntity"
               },
               "image": "@mediaImageUrl",
+              "state_image": {
+                "keys": {},
+                "others": "@mediaImageUrl"
+              },
               "camera_image": {
                 "entity": [
                   "camera"
@@ -7411,6 +7546,10 @@
                 "list": "@pictureGlanceEntity"
               },
               "image": "@mediaImageUrl",
+              "state_image": {
+                "keys": {},
+                "others": "@mediaImageUrl"
+              },
               "camera_image": {
                 "entity": [
                   "camera"
@@ -10083,6 +10222,50 @@
               }
             ]
           },
+          "background": {
+            "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
+            "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
+          },
+          "speaker_group": {
+            "why": "a list of speakers to group isn't drawn yet",
+            "keys": {
+              "platform": "text",
+              "show_group_count": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "supports_master": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "icon": "any",
+              "expanded": {
+                "values": [
+                  false
+                ]
+              },
+              "sync_volume": {
+                "values": [
+                  false
+                ]
+              },
+              "entities": {
+                "list": {
+                  "values": []
+                },
+                "array": true
+              }
+            },
+            "notNull": [
+              "entities",
+              "platform",
+              "show_group_count"
+            ]
+          },
           "artwork": {
             "values": [
               "default",
@@ -10432,50 +10615,6 @@
               "text"
             ],
             "note": "not an option of mini-media-player 1.16.12 (it reads hide.artwork_border), which never reads it"
-          },
-          "background": {
-            "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
-            "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
-          },
-          "speaker_group": {
-            "why": "a list of speakers to group isn't drawn yet",
-            "keys": {
-              "platform": "text",
-              "show_group_count": {
-                "values": [
-                  true,
-                  false
-                ]
-              },
-              "supports_master": {
-                "values": [
-                  true,
-                  false
-                ]
-              },
-              "icon": "any",
-              "expanded": {
-                "values": [
-                  false
-                ]
-              },
-              "sync_volume": {
-                "values": [
-                  false
-                ]
-              },
-              "entities": {
-                "list": {
-                  "values": []
-                },
-                "array": true
-              }
-            },
-            "notNull": [
-              "entities",
-              "platform",
-              "show_group_count"
-            ]
           }
         }
       },
@@ -10508,6 +10647,7 @@
         }
       },
       "custom:auto-entities": {
+        "note": "With `card_param: cards` and no `type` in `options`, each match is drawn as a tile on purpose. Home Assistant shows \"Configuration error\" for it (#3839)",
         "keys": {
           "card": "any",
           "card_param": "text",
@@ -10541,6 +10681,7 @@
       },
       "custom:stack-in-card": {
         "keys": {
+          "title": "text",
           "cards": "any",
           "mode": {
             "values": [
