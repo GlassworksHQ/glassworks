@@ -57,6 +57,6 @@ internal fun showLightColorInput(ctx: VitroCardContext, initial: Int, apply: (In
         }
     })
     display(initial)
-    OpenWindows.add(OpenWindows.Window(ctx.context, input = true, dialog = { dialog }, showing = { dialog.isShowing }, close = dialog::dismiss))
+    OpenWindows.add(OpenWindows.Window(ctx.context, input = true, dialog = dialog, close = {}))
     return dialog
 }

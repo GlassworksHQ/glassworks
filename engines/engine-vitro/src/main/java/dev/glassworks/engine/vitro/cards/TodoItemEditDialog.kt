@@ -135,7 +135,7 @@ internal class TodoItemEditDialog(
         dialog = d
         view = v
         v.playEnter()
-        OpenWindows.add(OpenWindows.Window(ctx.context, input = true, unsaved = ::isDirty, dialog = { dialog }, showing = { d.isShowing }) { close(now = true); if (d.isShowing) d.dismiss() })
+        OpenWindows.add(OpenWindows.Window(ctx.context, input = true, unsaved = ::isDirty, dialog = d) { close(now = true) })
     }.isSuccess
 
     /** Closes the editor and any picker or delete confirmation it opened, without sending unsaved edits. */
@@ -148,7 +148,8 @@ internal class TodoItemEditDialog(
         dialog = null
         view = null
         onClosed()
-        val dismiss = { runCatching { if (d.isShowing) d.dismiss() }; Unit }
+        // Always: a hidden one says it isn't showing.
+        val dismiss = { runCatching { d.dismiss() }; Unit }
         if (now || v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.playExit(dismiss)
     }
 

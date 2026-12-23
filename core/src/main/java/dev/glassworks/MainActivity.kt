@@ -1347,6 +1347,8 @@ open class MainActivity : Activity() {
             }
             return true
         }
+        // Pressed anew, though its release never came here: a dialog back with the light can have taken it.
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) wakeKeyCode = null
         if (wakeKeyCode == event.keyCode) {
             if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeyCode = null
             return true
@@ -1354,7 +1356,10 @@ open class MainActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+    /** [blackout] hears of every touch, whoever takes it: it waits for the end of the one that woke the panel. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = try { dispatchTouch(ev) } finally { blackout.after(ev) }
+
+    private fun dispatchTouch(ev: MotionEvent): Boolean {
         if (extensionLayer?.consume(ev.actionMasked) == true) {
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) glassworks.screen.userActivity()
             return true
@@ -1378,7 +1383,7 @@ open class MainActivity : Activity() {
                 cornerTaps = 0
             }
         }
-        return super.dispatchTouchEvent(ev).also { blackout.after(ev) }
+        return super.dispatchTouchEvent(ev)
     }
 
     /**

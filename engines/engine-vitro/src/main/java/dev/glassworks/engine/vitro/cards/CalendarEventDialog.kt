@@ -66,7 +66,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
             v.playEnter()
             dialog = d
             view = v
-            OpenWindows.add(OpenWindows.Window(ctx.context, showing = d::isShowing) { dialog = null; d.dismiss() })
+            OpenWindows.add(OpenWindows.Window(ctx.context, dialog = d) { dialog = null })
         }
     }
 

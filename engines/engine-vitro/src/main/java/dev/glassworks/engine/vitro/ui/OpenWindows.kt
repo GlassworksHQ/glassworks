@@ -27,40 +27,38 @@ import java.util.WeakHashMap
  */
 internal object OpenWindows {
     /**
-     * [anchor]: what it belongs to on the page, if anything. [close] cancels it, at once: there's nobody to see it fade.
-     * [showing]: false once it's gone, however it went.
+     * [anchor]: what it belongs to on the page, if anything. [dialog]: itself, if it's one, else [showing] says whether it's
+     * there. [close] cancels it, at once: there's nobody to see it fade.
      */
     class Window(
         val context: Context, val anchor: View? = null, val input: Boolean = false, val unsaved: () -> Boolean = { false },
-        val dialog: () -> Dialog? = { null }, val showing: () -> Boolean, val close: () -> Unit,
+        private val dialog: Dialog? = null, private val showing: () -> Boolean = { false }, private val close: () -> Unit,
     ) {
-        internal var view = -1
+        internal var over: Any? = null
         private var hidden = false
 
-        /** Android says a hidden dialog isn't showing. */
-        internal val gone: Boolean get() = !hidden && !showing()
+        /** However it went. A dialog leaves the screen with its window, where a hidden one still is: `isShowing` is false for both. */
+        internal val gone: Boolean get() = if (dialog != null) dialog.window?.peekDecorView()?.parent == null else !showing()
 
         internal fun end() {
-            val d = dialog()
             close()
-            // Its owner takes a hidden one for closed already.
-            if (hidden) d?.dismiss()
-            hidden = false
+            dialog?.dismiss()
         }
 
         internal fun hide(hide: Boolean) {
-            if (hidden == hide) return
+            if (hidden == hide || gone) return
             hidden = hide
-            dialog()?.run { if (hide) hide() else show() }
+            dialog?.run { if (hide) hide() else show() }
         }
     }
 
     private val open = ArrayList<Window>(2)
     private val pages = WeakHashMap<Activity, WeakReference<VitroView>>()
+    private val visits = WeakHashMap<VitroView, Int>()
 
     fun add(window: Window) {
         open.removeAll { it.gone }
-        window.view = viewOf(window.context, window.anchor)
+        window.over = spot(window.context, window.anchor)
         open += window
     }
 
@@ -68,7 +66,7 @@ internal object OpenWindows {
     fun follow(owner: VitroView) {
         activityOf(owner.context)?.let { if (pages[it]?.get() !== owner) pages[it] = WeakReference(owner) }
         for (w in mine(owner)) when {
-            !owner.dashboardShown || w.view != owner.currentViewIndex || w.anchor?.isShown == false -> w.end()
+            !owner.dashboardShown || w.over != spotOf(owner) || w.anchor?.isShown == false -> w.end()
             owner.cover.dark -> if (w.input) w.hide(true) else w.end()
             owner.cover.covered -> if (w.input && w.unsaved()) w.hide(true) else w.end()
             !owner.activityShown -> if (!w.input) w.end()
@@ -76,8 +74,11 @@ internal object OpenWindows {
         }
     }
 
-    /** [owner] goes to another page. */
-    fun leave(owner: VitroView) = mine(owner).forEach { it.end() }
+    /** [owner] goes to another page, or its page goes: no window outlives it, and none asked for on it opens later. */
+    fun leave(owner: VitroView) {
+        visits[owner] = (visits[owner] ?: 0) + 1
+        mine(owner).forEach { it.end() }
+    }
 
     /** Whether somebody can see the dashboard one for [context] would open over, and [anchor] on it. */
     fun canOpen(context: Context, anchor: View? = null): Boolean {
@@ -86,8 +87,9 @@ internal object OpenWindows {
         return owner.dashboardShown && owner.activityShown && !owner.cover.covered && !owner.cover.dark
     }
 
-    /** The view on screen, for one that opens later: it doesn't, over another. */
-    fun viewOf(context: Context, anchor: View? = null): Int = ownerOf(context, anchor)?.currentViewIndex ?: -1
+    /** The view on screen and the visit to its dashboard, for one that opens later: it doesn't, over another. */
+    fun spot(context: Context, anchor: View? = null): Any? = ownerOf(context, anchor)?.let(::spotOf)
+    private fun spotOf(owner: VitroView): Any = owner.currentViewIndex to (visits[owner] ?: 0)
 
     private fun mine(owner: VitroView): List<Window> {
         if (open.isEmpty()) return emptyList()

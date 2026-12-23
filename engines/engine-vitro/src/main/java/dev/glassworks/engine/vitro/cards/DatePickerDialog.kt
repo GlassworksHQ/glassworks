@@ -85,6 +85,10 @@ internal class DatePickerDialog(
     private val panelToday = Instant.ofEpochMilli(ctx.now()).atZone(ZoneId.systemDefault()).toLocalDate()
     private val firstWeekday = DayOfWeek.of(HaFormat.firstWeekdayIndex().let { if (it == 0) 7 else it })
     private var dialog: Dialog? = null
+
+    /** Not once Back closed it, or its dashboard did, for a tap on a button that was on its way. */
+    private val isOpen: Boolean get() = dialog?.isShowing == true
+
     internal var view: Layer? = null
         private set
 
@@ -104,7 +108,7 @@ internal class DatePickerDialog(
         dialog = d
         view = v
         v.enter()
-        OpenWindows.add(OpenWindows.Window(ctx.context, input = true, dialog = { dialog }, showing = { d.isShowing }) { close(now = true); if (d.isShowing) d.dismiss() })
+        OpenWindows.add(OpenWindows.Window(ctx.context, input = true, dialog = d) { close(now = true) })
     }.isSuccess
 
     fun close(now: Boolean = false) {
@@ -113,7 +117,8 @@ internal class DatePickerDialog(
         dialog = null
         view = null
         onClosed()
-        val dismiss = { runCatching { if (d.isShowing) d.dismiss() }; Unit }
+        // Always: a hidden one says it isn't showing.
+        val dismiss = { runCatching { d.dismiss() }; Unit }
         if (now || v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.leave(dismiss)
     }
 
@@ -187,7 +192,7 @@ internal class DatePickerDialog(
                 addView(title.apply { gravity = start }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(4f) })
             onClear?.let { clear ->
-                addView(round("mdi:backspace", "ui.dialogs.date-picker.clear") { if (dialog != null) { close(); clear() } }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
+                addView(round("mdi:backspace", "ui.dialogs.date-picker.clear") { if (isOpen) { close(); clear() } }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
             }
         }
 
@@ -219,7 +224,7 @@ internal class DatePickerDialog(
                 buttons[key] = this
             }, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(40f)).apply { if (accent) marginStart = ctx.px(12f) })
             add(accent = false, "ui.common.cancel") { close() }
-            add(accent = true, "ui.common.ok") { if (dialog != null) { close(); onPick(pick.day ?: pick.today) } }
+            add(accent = true, "ui.common.ok") { if (isOpen) { close(); onPick(pick.day ?: pick.today) } }
         }
 
         private fun render() {

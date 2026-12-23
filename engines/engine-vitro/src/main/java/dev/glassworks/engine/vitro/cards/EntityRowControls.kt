@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -462,12 +463,13 @@ internal object EntityRowControls {
                 send(null)
             } else {
                 val home = HaConfirmDialog.home
+                val over = OpenWindows.spot(ctx.context)
                 ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", row.entity)) { ok, result, _ ->
                     val defaultCode = if (ok) (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("lock")
                         ?.optString("default_code", "")?.takeIf { it.isNotEmpty() } else null
                     ctx.main.post {
                         // Another Home Assistant or sign-in since: the press was for the last one's lock.
-                        if (home == HaConfirmDialog.home) { if (defaultCode != null) send(null) else askCode(ctx, service) { send(it) } }
+                        if (home == HaConfirmDialog.home) { if (defaultCode != null) send(null) else askCode(ctx, service, over) { send(it) } }
                     }
                 }
             }
@@ -478,8 +480,8 @@ internal object EntityRowControls {
         if (service == "unlock") HaText.ui("ui.card.lock.unlock") else HaText.ui("ui.card.lock.lock")
 
     /** HA's `callProtectedLockService`: the code dialog's text version, titled and confirmed with the action. */
-    private fun askCode(ctx: VitroCardContext, service: String, onCode: (String) -> Unit) =
-        HaCodeDialog.ask(ctx, "text", lockLabel(service), lockLabel(service)) { onCode(it) }
+    private fun askCode(ctx: VitroCardContext, service: String, over: Any?, onCode: (String) -> Unit) =
+        HaCodeDialog.ask(ctx, "text", lockLabel(service), lockLabel(service), over = over) { onCode(it) }
 
     // ---- input_select / select: ha-select ----
 

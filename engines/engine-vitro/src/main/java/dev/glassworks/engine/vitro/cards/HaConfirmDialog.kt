@@ -120,7 +120,7 @@ internal object HaConfirmDialog {
         asking = java.lang.ref.WeakReference(ctx.context)
         val gen = ++generation
         lookupSince = android.os.SystemClock.elapsedRealtime()
-        val over = OpenWindows.viewOf(ctx.context)
+        val over = OpenWindows.spot(ctx.context)
         actionName(ctx, action) { name -> show(ctx, gen, words(confirmation, name), onConfirm, over = over) }
     }
 
@@ -209,13 +209,13 @@ internal object HaConfirmDialog {
     }
 
     /** [over]: the view it was asked on. */
-    private fun show(ctx: VitroCardContext, gen: Int, words: Words, onConfirm: () -> Unit, onDismiss: () -> Unit = {}, over: Int = OpenWindows.viewOf(ctx.context)) {
+    private fun show(ctx: VitroCardContext, gen: Int, words: Words, onConfirm: () -> Unit, onDismiss: () -> Unit = {}, over: Any? = OpenWindows.spot(ctx.context)) {
         // A close (the page went) or another ask since this one began: nothing to show.
         if (gen != generation || asking?.get() !== ctx.context) return
         lookupSince = -1L
         val activity = OpenWindows.activityOf(ctx.context)
         val gone = activity != null && (activity.isFinishing || activity.isDestroyed)
-        if (gone || over != OpenWindows.viewOf(ctx.context) || !OpenWindows.canOpen(ctx.context)) {
+        if (gone || over != OpenWindows.spot(ctx.context) || !OpenWindows.canOpen(ctx.context)) {
             asking = null
             onDismiss()
             return
@@ -254,7 +254,7 @@ internal object HaConfirmDialog {
             shownView = java.lang.ref.WeakReference(view)
             shownGeneration = gen
             dialog.setOnDismissListener { unwatch() }
-            OpenWindows.add(OpenWindows.Window(ctx.context, showing = { dialog.isShowing }) { if (settled) dialog.dismiss() else settle(false, now = true) })
+            OpenWindows.add(OpenWindows.Window(ctx.context, dialog = dialog) { settle(false, now = true) })
             // What it asked may not hold any more once Home Assistant is back.
             unwatch = ctx.watchConnection { up -> if (!up) ctx.main.post { settle(false, now = true) } }
         }

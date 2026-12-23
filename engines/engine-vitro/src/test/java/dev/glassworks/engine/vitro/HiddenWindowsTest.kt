@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.Application
 import android.app.Dialog
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -73,9 +74,16 @@ class HiddenWindowsTest {
     private enum class Fate { CLOSED, HIDDEN, STAYS }
 
     /** [showing]: it's there, hidden or not. [press]: the button that sends. */
-    private class Open(val dialog: Dialog?, val showing: () -> Boolean, val press: () -> Unit = {}) {
+    private class Open(val dialog: Dialog?, val showing: () -> Boolean, val button: View? = null, val press: () -> Unit = {}) {
         /** Android says a hidden dialog isn't showing. */
-        constructor(dialog: Dialog, press: () -> Unit) : this(dialog, { !shadowOf(dialog).hasBeenDismissed() }, press)
+        constructor(dialog: Dialog, button: View) : this(dialog, { !shadowOf(dialog).hasBeenDismissed() }, button, { button.performClick() })
+    }
+
+    /** A touch at [at] on the screen, on the window on top there, as Android sends it: a hidden one gets none. */
+    private fun touch(at: Pair<Float, Float>) {
+        val top = ShadowDialog.getShownDialogs().lastOrNull { !shadowOf(it).hasBeenDismissed() && it.window!!.decorView.visibility == View.VISIBLE }?.window?.decorView ?: return
+        for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(0, 0, a, at.first, at.second, 0).let { top.dispatchTouchEvent(it); it.recycle() }
+        idle(300)
     }
 
     private val ways = mapOf<String, (Boolean) -> Unit>(
@@ -116,14 +124,14 @@ class HiddenWindowsTest {
     private fun confirmation(): Open {
         one<TileCardView>().performClick(); idle(500)
         val d = HaConfirmDialog.lastShown!!; val v = HaConfirmDialog.lastView!!
-        return Open(d) { v.confirmButton.performClick() }
+        return Open(d, v.confirmButton)
     }
 
     private fun code(): Open {
         HaCodeDialog.ask(ctx, "text", "Disarm", onCancel = { did += "cancel" }) { did += "code" }; idle(300)
         val d = HaCodeDialog.lastShown!!; val v = HaCodeDialog.lastView!!
         v.codeInput.setText("1234")
-        return Open(d) { all(v).filterIsInstance<HaButton>().last().performClick() }
+        return Open(d, all(v).filterIsInstance<HaButton>().last())
     }
 
     private fun date(): Open {
@@ -131,7 +139,7 @@ class HiddenWindowsTest {
         f.open(LocalDate.of(2026, 12, 24)) { did += "date $it" }; idle(300)
         val v = f.dialog!!.view!!
         val d = ShadowDialog.getLatestDialog()
-        return Open(d) { v.buttons["ui.common.ok"]!!.performClick() }
+        return Open(d, v.buttons["ui.common.ok"]!!)
     }
 
     private fun todo(text: String?): Open {
@@ -142,12 +150,12 @@ class HiddenWindowsTest {
         if (text != null) v.summaryField.editor.setText(text)
         idle(); did.clear()
         val d = ShadowDialog.getLatestDialog()
-        return Open(d) { if (e.view != null) v.saveButton.performClick() }
+        return Open(d, v.saveButton)
     }
 
     private fun color(): Open {
         val d = showLightColorInput(ctx, 0xffff0000.toInt()) { did += "color" }; idle()
-        return Open(d) { d.getButton(AlertDialog.BUTTON_POSITIVE).performClick() }
+        return Open(d, d.getButton(AlertDialog.BUTTON_POSITIVE))
     }
 
     private fun popup(): Open = shadowOf(activity.application).latestPopupWindow.let { w -> Open(null, { w.isShowing }) }
@@ -219,8 +227,10 @@ class HiddenWindowsTest {
         for (open in listOf(::confirmation, ::code, ::date, ::color)) {
             did.clear()
             val w = open()
+            // Where its OK is, on the screen.
+            val ok = IntArray(2).also(w.button!!::getLocationOnScreen).let { it[0] + w.button.width / 2f to it[1] + w.button.height / 2f }
             vv.cover.setDark(true)
-            assertTrue("no window to touch", !w.showing() || w.dialog!!.window!!.decorView.visibility == View.GONE)
+            touch(ok)
             did -= "cancel"
             assertEquals(emptyList<String>(), did)
             vv.cover.setDark(false); idle(600)
@@ -234,7 +244,7 @@ class HiddenWindowsTest {
         for (ask in listOf<() -> Open>({
             HaConfirmDialog.ask(ctx, HaConfirmDialog.Words("Sure?", "Turn off?", "Cancel", "OK"), onConfirm = { did += "confirmed" }, onDismiss = { did += "cancel" }); idle(500)
             val d = HaConfirmDialog.lastShown!!; val v = HaConfirmDialog.lastView!!
-            Open(d) { v.confirmButton.performClick() }
+            Open(d, v.confirmButton)
         }, ::code)) {
             did.clear()
             val w = ask()
@@ -264,9 +274,46 @@ class HiddenWindowsTest {
         assertEquals("over another view", 0, answered())
         HaConfirmDialog.forget()
         HaConfirmDialog.ask(slow, action, action.confirmation!!) { did += "confirmed" }
+        OpenWindows.leave(vv)
+        assertEquals("over another dashboard, whose view has the same number", 0, answered())
+        HaConfirmDialog.forget()
+        HaConfirmDialog.ask(slow, action, action.confirmation!!) { did += "confirmed" }
         assertEquals("on the view it was asked on", 1, answered())
         assertTrue(HaConfirmDialog.lastShown!!.isShowing)
         assertEquals(emptyList<String>(), did)
+    }
+
+    /** Its light went unavailable, say, while the panel slept: nothing brings it back. */
+    @Test fun oneDismissedWhileItIsHiddenStaysGone() {
+        val owners = { one<DateTimeFields>().dialog?.close(); one<TodoListCardView>().editDialog?.close(); Unit }
+        for ((open, dismiss) in listOf<Pair<() -> Open, (Open) -> Unit>>(::color to { w -> w.dialog!!.dismiss() }, ::date to { w -> w.dialog!!.dismiss() }, ::date to { owners() }, { todo("Bread") } to { owners() })) {
+            run {
+                did.clear()
+                val w = open()
+                vv.cover.setDark(true)
+                dismiss(w)
+                idle(600)
+                assertFalse("dismissed, though hidden", w.showing())
+                vv.cover.setDark(false); idle(600)
+                assertEquals("not back", View.GONE, w.dialog!!.window!!.decorView.let { if (it.parent == null) View.GONE else it.visibility })
+                runCatching { w.press() }; idle(600)
+                assertEquals(emptyList<String>(), did)
+                one<DateTimeFields>().dialog?.close(); one<TodoListCardView>().editDialog?.close(); idle(600)
+            }
+        }
+    }
+
+    /** The date dialog a to-do's editor opened, both hidden, and then another page. */
+    @Test fun aToDoAndItsDateBothGoWithThePage() {
+        val w = todo("Bread")
+        one<TodoListCardView>().editDialog!!.view!!.dateField!!.performClick(); idle(600)
+        val date = ShadowDialog.getLatestDialog()
+        assertTrue(date !== w.dialog && date.isShowing)
+        vv.cover.setDark(true)
+        OpenWindows.leave(vv); idle(600)
+        assertTrue(shadowOf(date).hasBeenDismissed() && !w.showing())
+        vv.cover.setDark(false); idle(600)
+        assertEquals(0, ShadowDialog.getShownDialogs().count { !shadowOf(it).hasBeenDismissed() })
     }
 
     /** `loadPage`: another dashboard can have the same view number. */
@@ -281,6 +328,38 @@ class HiddenWindowsTest {
             assertEquals(emptyList<String>(), did)
             HaConfirmDialog.forget()
         }
+    }
+
+    /** A lock's default code is looked up first, and the view can change meanwhile. */
+    @Test fun aCodeStillLookingUpItsLockOpensOverNoOtherView() {
+        store.putLocal(EntityState("lock.door", "locked", mapOf("friendly_name" to "Door", "code_format" to "^\\d{4}$")))
+        store.putLocal(EntityState("alarm_control_panel.home", "armed_away", mapOf("friendly_name" to "Home", "code_format" to "number", "supported_features" to 3)))
+        val answers = ArrayList<() -> Unit>()
+        val slow = VitroView(activity, store, 0xFF000000.toInt()).also { v ->
+            v.holdFirstBuildForStatesMs = 0
+            v.useTestSession(accessToken = { FakeHaServer.TOKEN }, callService = { d, s, _, _ -> did += "$d.$s" },
+                callWs = { m, done -> if (m.optString("type") == "config/entity_registry/get") answers += { done(true, JSONObject(), null) } else done(true, JSONObject(), null) })
+            v.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"path": "one", "cards": [
+                {"type": "entities", "entities": ["lock.door"]},
+                {"type": "tile", "entity": "lock.door", "features": [{"type": "lock-commands"}]},
+                {"type": "custom:mushroom-alarm-control-panel-card", "entity": "alarm_control_panel.home", "states": ["armed_home"]}]}, {"path": "two", "cards": []}]}""")), null)
+            activity.setContentView(v); showWindow(activity.window.decorView); idle()
+        }
+        val presses = all(slow).filter { it.isClickable && it.isShown }
+        var asked = 0
+        for (p in presses) for (away in listOf(false, true)) {
+            answers.clear(); HaCodeDialog.lastShown = null
+            p.performClick(); idle(300)
+            if (answers.isEmpty()) { slow.closeMoreInfo(); HaCodeDialog.lastShown?.dismiss(); continue }
+            asked++
+            if (away) slow.navigateToView("two")
+            answers.toList().forEach { it() }; idle(600)
+            assertEquals("another view: $away", !away, HaCodeDialog.lastShown?.isShowing == true)
+            HaCodeDialog.lastShown?.dismiss()
+            if (away) slow.navigateToView("one")
+            idle(600)
+        }
+        assertTrue("$asked asked", asked >= 6)
     }
 
     /** Nothing in it is a question to Home Assistant. */

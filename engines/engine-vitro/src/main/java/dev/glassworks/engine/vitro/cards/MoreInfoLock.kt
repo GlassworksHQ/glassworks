@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -228,6 +229,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
             send(null)
             return
         }
+        val over = OpenWindows.spot(ctx.context)
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->
             ctx.main.post {
                 if (!current()) return@post
@@ -238,7 +240,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
                     send(null)
                 } else {
                     val title = HaText.ui("ui.card.lock.$service")
-                    HaCodeDialog.ask(ctx, "text", title, title, onCancel = ::cancel, onCode = ::send)
+                    HaCodeDialog.ask(ctx, "text", title, title, onCancel = ::cancel, over = over, onCode = ::send)
                 }
             }
         }

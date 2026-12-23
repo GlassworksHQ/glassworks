@@ -13,7 +13,8 @@ import android.widget.FrameLayout
  * Black over everything while the screen sleeps with its backlight off ([ScreenPolicy.blackout], a frame's
  * [dev.glassworks.frame.SleepMode.BACKLIGHT_OFF]). It takes the touch that wakes the screen, so that touch never reaches
  * the page. A window of the page's own (a dialog) would lie over it and take that touch instead, so the page hears of the
- * dark first ([onDark]), and of the light only once the finger that woke the panel is up: nothing comes back under it.
+ * dark first ([onDark]), and of the light only once the finger that woke the panel is up: nothing comes back under it, and
+ * until then a second finger reaches nothing either.
  * Main thread.
  */
 internal class BlackoutLayer(context: Context, private val wake: () -> Unit, private val onDark: (Boolean) -> Unit) {
@@ -44,7 +45,9 @@ internal class BlackoutLayer(context: Context, private val wake: () -> Unit, pri
         this.on = on
         if (on) onDark(true)
         if (on && view.parent == null) root.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        view.visibility = if (on) View.VISIBLE else View.GONE
+        view.setBackgroundColor(if (on) Color.BLACK else Color.TRANSPARENT)
+        // Awake with the finger still down: it stays there, clear, or a second finger would reach the page.
+        view.visibility = if (on || touched) View.VISIBLE else View.GONE
         if (was && !on && !touched) onDark(false)
     }
 
@@ -52,7 +55,9 @@ internal class BlackoutLayer(context: Context, private val wake: () -> Unit, pri
     fun after(ev: MotionEvent) {
         if (!touched || ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL) return
         touched = false
-        if (!on) onDark(false)
+        if (on) return
+        view.visibility = View.GONE
+        onDark(false)
     }
 
     private companion object {

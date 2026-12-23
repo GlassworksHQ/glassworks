@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -181,6 +182,7 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
             send(null)
             return
         }
+        val over = OpenWindows.spot(ctx.context)
         checkRegistryDefaultCode(ctx, entityId, "alarm_control_panel") { hasDefaultCode ->
             val latest = ctx.store[entityId]
             if (detached || gen != requestGen || latest == null || latest.state == "unavailable") {
@@ -200,6 +202,7 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
                     title = title,
                     submitText = title,
                     onCancel = { if (gen == requestGen) bind(ctx.store[entityId]) },
+                    over = over,
                     onCode = { code -> send(code) },
                 )
             }
@@ -291,6 +294,7 @@ internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
             send(null)
             return
         }
+        val over = OpenWindows.spot(ctx.context)
         checkRegistryDefaultCode(ctx, entityId, "lock") { hasDefaultCode ->
             val latest = ctx.store[entityId]
             if (detached || gen != requestGen || latest == null || latest.state == "unavailable") return@checkRegistryDefaultCode
@@ -301,7 +305,7 @@ internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
             } else {
                 val label = HaText.ui(if (service == "unlock") "ui.card.lock.unlock" else "ui.card.lock.lock")
                     .ifEmpty { if (service == "unlock") "Unlock" else "Lock" }
-                HaCodeDialog.ask(ctx, codeFormat = "text", title = label, submitText = label) { code -> send(code) }
+                HaCodeDialog.ask(ctx, codeFormat = "text", title = label, submitText = label, over = over) { code -> send(code) }
             }
         }
     }

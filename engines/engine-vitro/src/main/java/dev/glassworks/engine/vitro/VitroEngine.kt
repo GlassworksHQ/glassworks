@@ -698,6 +698,7 @@ class VitroEngine(
             // run against a page that's gone, and its window would leak.
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
             dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity) // and a code dialog, forgetting what was typed
+            dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView)
             islandSurfaces.forget()
             signIn.cancel()
             retireClient()
@@ -1751,6 +1752,7 @@ class VitroEngine(
                 // Another dashboard: the view last built was the old one's, until this one's first is. A new config of the
                 // same one keeps it until the view is built again, so Labs doesn't blink "Nothing on screen yet".
                 if (anotherDashboard) {
+                    dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView) // what was opened on the old one meanwhile
                     nativeDrawn = null
                     nativeIndex = -1
                     vitroView.viewCache.forgetViewState()

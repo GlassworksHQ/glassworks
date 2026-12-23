@@ -100,7 +100,8 @@ internal object HaCodeDialog {
 
     /**
      * Opens the dialog over everything (the More Info sheet included, as HA's sits above other dialogs). [title] heads
-     * it; [submitText] names Submit (HA's `ui.common.submit` when null).
+     * it; [submitText] names Submit (HA's `ui.common.submit` when null). [over]: where it was asked for
+     * ([OpenWindows.spot]), when something was looked up first.
      */
     fun ask(
         ctx: VitroCardContext,
@@ -108,9 +109,10 @@ internal object HaCodeDialog {
         title: String,
         submitText: String? = title,
         onCancel: () -> Unit = {},
+        over: Any? = OpenWindows.spot(ctx.context),
         onCode: (String) -> Unit,
     ) {
-        if (!OpenWindows.canOpen(ctx.context)) return onCancel()
+        if (over != OpenWindows.spot(ctx.context) || !OpenWindows.canOpen(ctx.context)) return onCancel()
         var settled = false
         lateinit var dialog: Dialog
         var view: EnterCodeView? = null
@@ -148,7 +150,7 @@ internal object HaCodeDialog {
             dialog.show()
             shown = WeakReference(dialog)
             shownView = WeakReference(content)
-            OpenWindows.add(OpenWindows.Window(ctx.context, showing = { dialog.isShowing }) { settle(null) })
+            OpenWindows.add(OpenWindows.Window(ctx.context, dialog = dialog) { settle(null) })
             unwatch = ctx.watchConnection { up -> if (!up) ctx.main.post { settle(null) } }
         }
         if (shown.isFailure) settle(null)

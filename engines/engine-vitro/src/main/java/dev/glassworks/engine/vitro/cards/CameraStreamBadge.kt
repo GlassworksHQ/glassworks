@@ -173,7 +173,7 @@ internal class CameraStreamBadge(
         setOnGuardedClick {
             if (dialog?.isShowing != true && OpenWindows.canOpen(ctx.context, this)) {
                 dialog = CameraStreamInfo(ctx, status, supported()).show().also { d ->
-                    OpenWindows.add(OpenWindows.Window(ctx.context, this, showing = d::isShowing, close = d::dismiss))
+                    OpenWindows.add(OpenWindows.Window(ctx.context, this, dialog = d, close = {}))
                 }
                 reveal()
             }

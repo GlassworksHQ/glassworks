@@ -145,7 +145,7 @@ class VitroEngineTest {
         val ways = mapOf<String, () -> Unit>(
             "another dashboard" to { page.load("$base/clarity-ref/typical") },
             "a page of HA's" to { page.load("$base/config/areas") },
-            "asleep under black" to { page.load("$base/wall-test/living"); awaitMain("back") { vitroView(page).dashboardShown }; page.setDark(true) },
+            "asleep under black" to { host.portMessages.clear(); page.load("$base/wall-test/living"); awaitMain("back") { host.messages("ready").isNotEmpty() }; page.setDark(true) },
         )
         for ((how, away) in ways) {
             val did = ArrayList<String>()
@@ -164,6 +164,25 @@ class VitroEngineTest {
             assertEquals(how, listOf("cancelled"), did)
             if (how == "another dashboard") awaitMain("it's there") { server.commands("lovelace/config").size == 2 && host.messages("ready").size == 2 }
         }
+    }
+
+    /** The old dashboard can still be tapped until the next one's config is here, and a page can go while the panel sleeps. */
+    @Test fun aWindowOpenedWhileTheNextDashboardLoadsGoesWithTheOldOneAndNoneOutlivesThePage() {
+        val page = readyPage()
+        val ctx = testContext(activity, session = testSession())
+        fun date(): android.app.Dialog {
+            assertTrue(dev.glassworks.engine.vitro.cards.DatePickerDialog(ctx, null, {}).show())
+            return org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        }
+        page.load("$base/clarity-ref/typical")
+        val gap = date()
+        assertTrue("on the old dashboard, still there", gap.isShowing)
+        awaitMain("the next one") { host.messages("ready").size == 2 }
+        assertFalse("not over the next", gap.isShowing)
+        val last = date()
+        page.setDark(true)
+        page.javaClass.getDeclaredMethod("dispose").apply { isAccessible = true }.invoke(page); idle()
+        assertTrue("dismissed with the page, hidden as it was", shadowOf(last).hasBeenDismissed())
     }
 
     @Test fun theScreensaverOverThePageRestsTheDashboardAndLeavesThePageInUse() {

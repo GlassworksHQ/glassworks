@@ -61,7 +61,7 @@ class BlackoutLayerTest {
         events.clear()
         touch(MotionEvent.ACTION_DOWN)
         assertEquals("awake, and no light yet for the page: the finger is still down", listOf("wake"), events)
-        assertTrue("the black is gone", black() == null)
+        assertTrue("the page shows again", (black()?.background as? android.graphics.drawable.ColorDrawable)?.color.let { it == null || it == 0 })
         touch(MotionEvent.ACTION_MOVE)
         assertEquals(listOf("wake"), events)
         touch(MotionEvent.ACTION_UP)
@@ -69,6 +69,26 @@ class BlackoutLayerTest {
         // The next touch is the page's own.
         touch(MotionEvent.ACTION_DOWN); touch(MotionEvent.ACTION_UP)
         assertEquals(listOf("wake", "light", "the page"), events)
+    }
+
+    /** It lands before the finger that woke the panel is up: it's no press on the page either. */
+    @Test fun aSecondFingerMeanwhilePressesNothing() {
+        page()
+        layer.show(true, root); ShadowLooper.idleMainLooper()
+        events.clear()
+        val ids = Array(2) { i -> MotionEvent.PointerProperties().apply { id = i } }
+        val at = Array(2) { i -> MotionEvent.PointerCoords().apply { x = 200f + 80f * i; y = 400f; pressure = 1f; size = 1f } }
+        fun send(action: Int, fingers: Int) = MotionEvent.obtain(0, 0, action, fingers, ids, at, 0, 0, 1f, 1f, 0, 0, 0, 0).let { root.dispatchTouchEvent(it); layer.after(it); it.recycle(); ShadowLooper.idleMainLooper() }
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        root.isMotionEventSplittingEnabled = true
+        send(MotionEvent.ACTION_DOWN, 1)
+        send(MotionEvent.ACTION_POINTER_DOWN or second, 2)
+        send(MotionEvent.ACTION_POINTER_UP or second, 2)
+        assertEquals("the first is still down", listOf("wake"), events)
+        send(MotionEvent.ACTION_UP, 1)
+        assertEquals(listOf("wake", "light"), events)
+        touch(MotionEvent.ACTION_DOWN); touch(MotionEvent.ACTION_UP)
+        assertEquals("and the page has its touches again", listOf("wake", "light", "the page"), events)
     }
 
     @Test fun wokenWithoutATouchThePageHearsAtOnce() {
