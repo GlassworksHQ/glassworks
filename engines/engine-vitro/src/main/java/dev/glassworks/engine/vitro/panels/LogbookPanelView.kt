@@ -236,8 +236,8 @@ internal class LogbookPanelView(
             val first = position == 0 || !LogbookCardView.sameDay(e, entries[position - 1], tz)
             val last = position == entries.lastIndex || !LogbookCardView.sameDay(e, entries[position + 1], tz)
             // The dashboard may not watch this entity. Ask only for entities scrolled into view.
-            e.entityId?.takeUnless(ctx.store::isAnswered)?.let { id ->
-                if (snapshot == null) {
+            e.entityId?.let { id ->
+                if (snapshot == null && !ctx.store.isAnswered(id)) {
                     val gen = generation
                     snapshot = ctx.store.subscribeSnapshot {
                         ctx.main.post { if (generation == gen) notifyDataSetChanged() }
