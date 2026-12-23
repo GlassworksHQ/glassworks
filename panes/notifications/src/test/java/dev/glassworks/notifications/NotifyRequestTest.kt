@@ -6,6 +6,7 @@ package dev.glassworks.notifications
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -170,5 +171,149 @@ class NotifyRequestTest {
     fun aHalfViewIsStillOnlyOnThisHomeAssistant() {
         assertTrue(refused("""{"url":"https://example.com/door","size":"half"}""").contains("this panel's Home Assistant"))
         assertTrue(refused("""{"url":"//example.com/door","size":"half"}""").contains("this panel's Home Assistant"))
+    }
+
+    // Live activities: the Companion app's own keys.
+
+    private val wall = 1_800_000_000_000L
+
+    private fun live(data: String, message: String = "m"): Notification =
+        (NotifyRequest.parse(message, "Washer", data, ha, wallMs = wall) as NotifyCommand.Post).notification
+
+    @Test
+    fun aLiveActivityNeedsATag() {
+        assertTrue(refused("""{"live_update":true}""").contains("needs a tag"))
+        assertTrue(refused("""{"live_update":true,"tag":null}""").contains("needs a tag"))
+        assertNull("without live_update it is a plain notification", live("""{"tag":"washer"}""").live)
+        assertNotNull(live("""{"live_update":true,"tag":"washer"}""").live)
+        assertNotNull("a template's \"true\" counts", live("""{"live_update":"true","tag":"washer"}""").live)
+        assertNull("a null is no flag", live("""{"live_update":null,"tag":"washer"}""").live)
+        assertNull("nor is an empty template", live("""{"live_update":"","tag":"washer"}""").live)
+        assertNotNull("Jinja writes it with a capital", live("""{"live_update":"True","tag":"washer"}""").live)
+        assertNull(live("""{"live_update":"False","tag":"washer"}""").live)
+    }
+
+    @Test
+    fun aMisspelledFlagIsRefusedAndNotTakenForFalse() {
+        assertTrue(refused("""{"live_update":"treu","tag":"w","priority":"high"}""").contains("live_update must be true or false"))
+        assertTrue(refused("""{"live_update":true,"tag":"w","chronometer":"bad","when":5}""").contains("chronometer must be true or false"))
+        assertTrue(refused("""{"live_update":true,"tag":"w","chronometer":true,"when":5,"when_relative":1}""").contains("when_relative must be true or false"))
+        assertTrue("without a clock too", refused("""{"live_update":true,"tag":"w","when":60,"when_relative":"treu"}""").contains("when_relative must be true or false"))
+        assertTrue(refused("""{"live_update":true,"tag":"w","when":"soon"}""").contains("when must be a number"))
+    }
+
+    @Test
+    fun aLiveActivitysTagAndTextAreText() {
+        assertTrue(refused("""{"live_update":true,"tag":{"entity":"washer"}}""").contains("tag must be text"))
+        assertTrue(refused("""{"live_update":true,"tag":"w","critical_text":["40%"]}""").contains("critical_text must be text"))
+        assertEquals("a number from a template is fine", "7", live("""{"live_update":true,"tag":7}""").tag)
+    }
+
+    @Test
+    fun aLiveActivityIsSilentAndNeverOpensAViewByItself() {
+        val n = live("""{"live_update":true,"tag":"washer","url":"/lovelace/laundry","priority":"high"}""")
+        assertEquals(Sound.NONE, n.sound)
+        assertEquals("$ha/lovelace/laundry", n.url)
+        assertEquals("an explicit sound is kept", Sound.CHIME, live("""{"live_update":true,"tag":"washer","sound":"chime"}""").sound)
+    }
+
+    @Test
+    fun aCriticalAlertIsNeverReducedToABadge() {
+        val n = live("""{"live_update":true,"priority":"critical"}""")
+        assertNull(n.live)
+        assertEquals(Priority.CRITICAL, n.priority)
+        assertEquals(Sound.ALERT, n.sound)
+        assertNull("its sensor is no camera, and that must not refuse an alarm",
+            live("""{"live_update":true,"tag":"w","priority":"critical","entity_id":"binary_sensor.leak"}""").image)
+        assertEquals("nor may a misspelled flag", Priority.CRITICAL, live("""{"live_update":"treu","priority":"critical"}""").priority)
+        assertNull("the iOS spelling too", live("""{"live_update":true,"push":{"interruption-level":"critical"}}""").live)
+    }
+
+    @Test
+    fun progressIsAFractionOfItsMax() {
+        assertEquals(0.25f, live("""{"live_update":true,"tag":"w","progress":15,"progress_max":60}""").live!!.progress)
+        assertEquals("numeric strings, from a template", 0.5f, live("""{"live_update":true,"tag":"w","progress":"30","progress_max":" 60 "}""").live!!.progress)
+        assertEquals(1f, live("""{"live_update":true,"tag":"w","progress":90,"progress_max":60}""").live!!.progress)
+        assertEquals(0f, live("""{"live_update":true,"tag":"w","progress":-5,"progress_max":60}""").live!!.progress)
+        assertNull(live("""{"live_update":true,"tag":"w"}""").live!!.progress)
+        assertNull("an empty template is no number", live("""{"live_update":true,"tag":"w","progress":"","progress_max":""}""").live!!.progress)
+    }
+
+    @Test
+    fun aBarNeedsBothNumbersAndRealOnes() {
+        assertTrue(refused("""{"live_update":true,"tag":"w","progress":3}""").contains("progress and progress_max"))
+        assertTrue(refused("""{"live_update":true,"tag":"w","progress_max":3}""").contains("progress and progress_max"))
+        assertTrue(refused("""{"live_update":true,"tag":"w","progress":1,"progress_max":0}""").contains("more than 0"))
+        assertTrue(refused("""{"live_update":true,"tag":"w","progress":"half","progress_max":10}""").contains("progress must be a number"))
+        assertTrue(refused("""{"live_update":true,"tag":"w","progress":1,"progress_max":"NaN"}""").contains("progress_max must be a number"))
+    }
+
+    @Test
+    fun aFutureTimeCountsDownAndAPastOneCountsUp() {
+        val down = live("""{"live_update":true,"tag":"w","chronometer":true,"when":${wall / 1000 + 90}}""").live!!.clock!!
+        assertEquals(90_000L, down.zeroAtMs)
+        assertTrue(down.countsDown)
+        assertEquals("it stops at 0:00", 0L, down.readingMs(200_000))
+        assertEquals(60_000L, down.readingMs(30_000))
+
+        val up = live("""{"live_update":true,"tag":"w","chronometer":true,"when":${wall / 1000 - 600}}""").live!!.clock!!
+        assertEquals(-600_000L, up.zeroAtMs)
+        assertFalse(up.countsDown)
+        assertEquals(600_000L, up.readingMs(0))
+        assertEquals(615_000L, up.readingMs(15_000))
+    }
+
+    @Test
+    fun whenCanBeSecondsFromNow() {
+        val c = live("""{"live_update":true,"tag":"w","chronometer":true,"when":"5400","when_relative":true}""").live!!.clock!!
+        assertEquals(5_400_000L, c.zeroAtMs)
+        assertEquals(-60_000L, live("""{"live_update":true,"tag":"w","chronometer":true,"when":-60,"when_relative":true}""").live!!.clock!!.zeroAtMs)
+    }
+
+    @Test
+    fun aClockNeedsAWhenWithinAYear() {
+        assertTrue(refused("""{"live_update":true,"tag":"w","chronometer":true}""").contains("needs when"))
+        assertTrue(refused("""{"live_update":true,"tag":"w","chronometer":true,"when":"soon"}""").contains("when must be a number"))
+        assertTrue(refused("""{"live_update":true,"tag":"w","chronometer":true,"when":${wall / 1000 + 400 * 86_400}}""").contains("more than a year"))
+        assertTrue(refused("""{"live_update":true,"tag":"w","chronometer":true,"when":${wall / 1000 - 400 * 86_400}}""").contains("more than a year"))
+        assertTrue(refused("""{"live_update":true,"tag":"w","chronometer":true,"when":-1e300,"when_relative":true}""").contains("more than a year"))
+        assertNull("a when without chronometer is no clock", live("""{"live_update":true,"tag":"w","when":${wall / 1000 + 90}}""").live!!.clock)
+        assertNull(live("""{"live_update":true,"tag":"w","chronometer":false,"when":${wall / 1000 + 90}}""").live!!.clock)
+    }
+
+    @Test
+    fun theChipIsShortAndTheEntityIsKept() {
+        val l = live("""{"live_update":true,"tag":"w","critical_text":"  Rinse and spin until done  ","entity_id":"sensor.washer_state"}""").live!!
+        assertEquals(Live.MAX_TEXT, l.text!!.length)
+        assertEquals("Rinse and spin unti…", l.text)
+        assertEquals("sensor.washer_state", l.entityId)
+        assertNull("no snapshot from a sensor", live("""{"live_update":true,"tag":"w","entity_id":"sensor.washer_state"}""").image)
+        assertNull(live("""{"live_update":true,"tag":"w","critical_text":null}""").live!!.text)
+        assertNull(live("""{"live_update":true,"tag":"w","entity_id":null}""").live!!.entityId)
+    }
+
+    @Test
+    fun aLiveCameraStillGivesItsSnapshot() {
+        val n = live("""{"live_update":true,"tag":"d","entity_id":"camera.porch"}""")
+        assertEquals("$ha/api/camera_proxy/camera.porch", n.image)
+        assertEquals("camera.porch", n.live!!.entityId)
+        assertEquals("an image wins", "$ha/local/a.png",
+            live("""{"live_update":true,"tag":"d","entity_id":"camera.porch","image":"/local/a.png"}""").image)
+    }
+
+    @Test
+    fun aLiveEntityMustBeAnEntityIdAndAPlainOneStaysCameraOnly() {
+        assertTrue(refused("""{"live_update":true,"tag":"w","entity_id":"washer"}""").contains("entity_id must look like"))
+        assertTrue(refused("""{"live_update":true,"tag":"w","entity_id":"Sensor.Washer"}""").contains("entity_id must look like"))
+        assertTrue(refused("""{"entity_id":"sensor.washer_state"}""").contains("must be a camera"))
+    }
+
+    @Test
+    fun aLiveActivityEndsLaterWithoutATimeout() {
+        assertEquals(Live.IDLE_MS, Live().defaultTimeoutMs)
+        assertEquals(Live.IDLE_MS, Live(clock = LiveClock(-5_000)).defaultTimeoutMs)
+        assertEquals(90_000L + Live.COUNTDOWN_GRACE_MS, Live(clock = LiveClock(90_000)).defaultTimeoutMs)
+        assertNull("the request's own timeout stays as it is", live("""{"live_update":true,"tag":"w"}""").timeoutS)
+        assertEquals(30, live("""{"live_update":true,"tag":"w","timeout":30}""").timeoutS)
     }
 }
