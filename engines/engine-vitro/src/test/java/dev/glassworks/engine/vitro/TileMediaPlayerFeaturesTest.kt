@@ -330,9 +330,9 @@ class TileMediaPlayerFeaturesTest {
                 ),
             ),
         )
-        val session = VitroSession(
+        val session = testSession(
             store = store,
-            callService = { d, s, data -> calls += ServiceCall(d, s, data) },
+            callService = { d, s, data, _ -> calls += ServiceCall(d, s, data) },
         )
         val t = tile(
             activity,
