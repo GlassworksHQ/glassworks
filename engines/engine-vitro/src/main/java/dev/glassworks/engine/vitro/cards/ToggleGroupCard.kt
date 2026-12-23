@@ -68,8 +68,7 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
         paintIcon("mdi:power", color ?: ctx.theme.stateInactiveColor, withDisc = true)
         val turnOn = on.isEmpty()
         iconFrame.contentDescription = when {
-            title != null -> if (turnOn) haUi("ui.components.entity.entity-toggle.turn_on", "Turn {name} on", "name" to title)
-                else haUi("ui.components.entity.entity-toggle.turn_off", "Turn {name} off", "name" to title)
+            title != null -> EntityRowSupport.turnLabel(title, turnOn)
             else -> if (turnOn) haUi("ui.card.toggle-group.turn_all_on", "Turn all on") else haUi("ui.card.toggle-group.turn_all_off", "Turn all off")
         }
     }
@@ -91,6 +90,18 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
             )[domain]
             return if (special != null) (if (on) special.first else special.second ?: special.first) else if (on) "turn_on" else "turn_off"
         }
+
+        /**
+         * HA's `turnOnOffEntities` (the entities card's header switch): the calls that turn [states] [on], leaving out what is
+         * already, each a domain, its service and the ids. All in one `homeassistant` call but those whose domain has a
+         * command of its own: a valve isn't turned on, it's opened.
+         */
+        fun callsFor(states: List<EntityState>, on: Boolean): List<Triple<String, String, List<String>>> =
+            states.filter { (it.state in STATES_OFF) == on }
+                .groupBy({ if (toggleAction(it.domain, true) != "turn_on") it.domain else "homeassistant" }, { it.entityId })
+                .map { (domain, ids) -> Triple(domain, toggleAction(domain, on), ids) }
+
+        private val STATES_OFF = setOf("closed", "locked", "off")
     }
 }
 

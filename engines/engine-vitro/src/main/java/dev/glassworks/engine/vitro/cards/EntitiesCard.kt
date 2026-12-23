@@ -221,7 +221,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     if (ids.isEmpty()) return@setGuardedClickListener
                     val turnOn = !masterSwitch.isOn
                     masterSwitch.setOn(turnOn)
-                    ctx.callService("homeassistant", if (turnOn) "turn_on" else "turn_off", JSONObject().put("entity_id", JSONArray(ids)), null)
+                    for ((domain, service, targets) in ToggleGroupCardView.callsFor(ids.mapNotNull { ctx.store[it] }, turnOn)) {
+                        ctx.callService(domain, service, JSONObject().put("entity_id", JSONArray(targets)), null)
+                    }
                 }
                 // `.card-header` is a space-between flex row of the `.name` and `hui-entities-toggle` (a flex box of the
                 // 38 px `ha-switch`), with no gap or margin between them (hui-entities-card.ts and
