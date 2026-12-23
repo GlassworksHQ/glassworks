@@ -45,20 +45,19 @@ internal fun VitroCardContext.cssVarFontSize(name: String, parent: Float = 14f):
 internal class TileInfoStyle(private val ctx: VitroCardContext, private val own: Boolean = true) {
     class Line(val size: Float, val weight: Int, val line: Float, val spacingEm: Float, val color: Int)
 
-    val primary = line("primary", 14f, Inter.MEDIUM, 22.4f, 0.1f)
-    val secondary = line("secondary", 12f, Inter.REGULAR, 14.4f, 0.4f)
+    val primary = line("ha-tile-info-primary", 14f, Inter.MEDIUM, 22.4f, 0.1f)
+    val secondary = line("ha-tile-info-secondary", 12f, Inter.REGULAR, 14.4f, 0.4f)
 
-    private fun line(which: String, size: Float, weight: Int, height: Float, spacing: Float): Line {
-        fun name(part: String) = "ha-tile-info-$which-$part"
+    private fun line(name: String, size: Float, weight: Int, height: Float, spacing: Float): Line {
         val color = ctx.theme.primaryTextColor
         if (!own) return Line(size, weight, height, spacing / size, color)
-        val px = ctx.cssVarFontSize(name("font-size")) ?: size
+        val px = ctx.cssVarFontSize("$name-font-size") ?: size
         return Line(
             px,
-            ctx.cssVar(name("font-weight"))?.let(ThemeResolver::parseFontWeight) ?: weight,
-            ctx.cssVarLine(name("line-height"), px) ?: if (px == size) height else px * (height / size),
-            (ctx.cssVarLength(name("letter-spacing"), px) ?: spacing) / px,
-            ctx.cssVarColor(name("color")) ?: color,
+            ctx.cssVar("$name-font-weight")?.let(ThemeResolver::parseFontWeight) ?: weight,
+            ctx.cssVarLine("$name-line-height", px) ?: if (px == size) height else px * (height / size),
+            (ctx.cssVarLength("$name-letter-spacing", px) ?: spacing) / px,
+            ctx.cssVarColor("$name-color") ?: color,
         )
     }
 }
