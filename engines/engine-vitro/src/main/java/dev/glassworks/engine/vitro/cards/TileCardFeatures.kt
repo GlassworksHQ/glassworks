@@ -122,12 +122,18 @@ internal fun TileCardView.buildFeatures(
     }
     val views = TileFeatureViews(rootCol, inlinePairs)
     if (built.any { it is TileLightColor || (isTile && it is CoverRow) }) featureTracks = views
+    refreshFeatureLayout = { syncFeatureVisibility(views) }
     return views
 }
 
 /** Keeps [features] ([buildFeatures]) current with [s], the entity's state. */
 internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityState?) {
     featureBinders.forEach { it(s) }
+    syncFeatureVisibility(features)
+}
+
+/** Updates inline-pair columns and empty-features padding after any feature changes visibility. */
+internal fun TileCardView.syncFeatureVisibility(features: TileFeatureViews) {
     for (p in features.inlinePairs) {
         // A slot that keeps its room while it draws nothing (an unsupported trend graph, INVISIBLE) holds its place.
         val leftVis = p.left.visibility != GONE

@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -22,11 +23,14 @@ import dev.glassworks.engine.vitro.cards.modernTiltSlats
 import dev.glassworks.engine.vitro.cards.normalizeFavoritePositions
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroSession
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -520,5 +524,312 @@ class TileCoverValveFeaturesTest {
         assertEquals("set_valve_position", calls[0].service)
         assertEquals("valve.main", calls[0].data?.optString("entity_id"))
         assertEquals(41, calls[0].data?.optInt("position"))
+    }
+
+    @After
+    fun tearDown() {
+        HaLocale.reset()
+    }
+
+    private fun swipe(
+        view: View,
+        x0: Float,
+        y0: Float,
+        x1: Float,
+        y1: Float,
+        durationMs: Long,
+        cancel: Boolean = false,
+        onBeforeUp: (() -> Unit)? = null,
+    ) {
+        val t0 = 100L
+        val down = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, x0, y0, 0)
+        view.dispatchTouchEvent(down)
+        down.recycle()
+        val steps = 4
+        for (i in 1..steps) {
+            val f = i.toFloat() / steps
+            val t = t0 + (durationMs * f).toLong()
+            val mv = MotionEvent.obtain(t0, t, MotionEvent.ACTION_MOVE, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, 0)
+            view.dispatchTouchEvent(mv)
+            mv.recycle()
+        }
+        onBeforeUp?.invoke()
+        val up = MotionEvent.obtain(t0, t0 + durationMs, if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, x1, y1, 0)
+        view.dispatchTouchEvent(up)
+        up.recycle()
+    }
+
+    @Test
+    fun valveSwitchSwipesFollowDirectionInLtrAndRtlAndRevertOnRefusal() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        val calls = mutableListOf<ServiceCall>()
+        val replies = mutableListOf<(Boolean) -> Unit>()
+        val session = testSession(
+            store = store,
+            haConfig = { JSONObject().put("version", "2026.12.0") },
+            callService = { d, s, data, _ -> calls += ServiceCall(d, s, data) },
+            callServiceThen = { d, s, data, _, done ->
+                calls += ServiceCall(d, s, data)
+                replies += done
+            },
+        )
+
+        fun mountValve(state: String, rtl: Boolean = false): View {
+            HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
+            store.putLocal(EntityState("valve.main", state, mapOf("supported_features" to (1 or 2))))
+            val t = tile(activity, store, session, """{"type":"tile","entity":"valve.main","features":[{"type":"valve-open-close"}]}""")
+            mount(activity, t, widthPx = 360)
+            return (featureView(t, "valve-open-close") as FrameLayout).getChildAt(0)
+        }
+
+        // Closed: swipe left MUST send close_valve (not open_valve); swipe right sends open_valve.
+        val swClosed = mountValve("closed")
+        swipe(swClosed, 220f, 20f, 120f, 20f, durationMs = 40L)
+        assertEquals(listOf("close_valve"), calls.map { it.service })
+        calls.clear()
+        swipe(mountValve("closed"), 120f, 20f, 220f, 20f, durationMs = 40L)
+        assertEquals(listOf("open_valve"), calls.map { it.service })
+
+        // Open: swipe right MUST send open_valve (not close_valve); swipe left sends close_valve.
+        calls.clear()
+        swipe(mountValve("open"), 120f, 20f, 220f, 20f, durationMs = 40L)
+        assertEquals(listOf("open_valve"), calls.map { it.service })
+        calls.clear()
+        swipe(mountValve("open"), 220f, 20f, 120f, 20f, durationMs = 40L)
+        assertEquals(listOf("close_valve"), calls.map { it.service })
+
+        // Slow drag and vertical drag send nothing.
+        calls.clear()
+        val swDrag = mountValve("closed")
+        swipe(swDrag, 120f, 20f, 220f, 20f, durationMs = 500L)
+        swipe(swDrag, 160f, 5f, 160f, 65f, durationMs = 40L)
+        assertTrue("slow and vertical drags must send nothing: $calls", calls.isEmpty())
+
+        // RTL: swipe left opens, swipe right closes.
+        calls.clear()
+        swipe(mountValve("closed", rtl = true), 220f, 20f, 120f, 20f, durationMs = 40L)
+        assertEquals(listOf("open_valve"), calls.map { it.service })
+        calls.clear()
+        swipe(mountValve("open", rtl = true), 120f, 20f, 220f, 20f, durationMs = 40L)
+        assertEquals(listOf("close_valve"), calls.map { it.service })
+
+        // Refused open_valve reverts switch back to closed, and an older refusal is ignored.
+        calls.clear()
+        replies.clear()
+        val swRefuse = mountValve("closed")
+        swRefuse.performClick() // 1st call: open_valve
+        assertEquals(listOf("open_valve"), calls.map { it.service })
+        assertEquals("valve switch must use callServiceThen for refusal revert", 1, replies.size)
+        replies.removeAt(0)(false)
+        ShadowLooper.idleMainLooper()
+        // Reverted back to closed, so the next tap sends open_valve again (not close_valve).
+        calls.clear()
+        swRefuse.performClick() // 2nd call: open_valve
+        swRefuse.performClick() // 3rd call: close_valve
+        assertEquals(listOf("open_valve", "close_valve"), calls.map { it.service })
+        replies[0](false) // Stale refusal of 2nd call must be ignored.
+        ShadowLooper.idleMainLooper()
+        calls.clear()
+        swRefuse.performClick() // Still closed from 3rd call, so toggles to open_valve.
+        assertEquals(listOf("open_valve"), calls.map { it.service })
+    }
+
+    @Test
+    fun favoritesMeasureNonZeroWhenNarrowResizeAcrossStepsAndNormalizeNull() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore().apply {
+            putLocal(EntityState("cover.shade", "open", mapOf("supported_features" to 4, "current_position" to 25)))
+        }
+        val calls = mutableListOf<ServiceCall>()
+        val session = newSession(store, calls)
+        val t = tile(activity, store, session, """{"type":"tile","entity":"cover.shade","features":[{"type":"cover-position-favorite"}]}""")
+        val root = FrameLayout(activity)
+        root.addView(t, FrameLayout.LayoutParams(124, ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(root)
+
+        fun layoutAt(tileWidth: Int) {
+            t.layoutParams.width = tileWidth
+            root.measure(
+                MeasureSpec.makeMeasureSpec(tileWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(800, MeasureSpec.AT_MOST),
+            )
+            root.layout(0, 0, tileWidth, root.measuredHeight)
+            ShadowLooper.idleMainLooper()
+        }
+
+        // At 124 px tile width (100 px feature width), floor(100/30) = 3 options, all measured > 0.
+        layoutAt(124)
+        val select = all(t).filterIsInstance<HaControlSelect>().first()
+        assertEquals(3, select.childCount)
+        for (i in 0 until select.childCount) {
+            val opt = select.getChildAt(i)
+            assertTrue("option $i width must be > 0 at 100 CSS px (was ${opt.width})", opt.width > 0)
+            assertTrue("option $i height must be > 0 at 100 CSS px (was ${opt.height})", opt.height > 0)
+        }
+        val pctLabel = all(select).filterIsInstance<TextView>().first()
+        assertEquals("favorite labels stay on one line", 1, pctLabel.maxLines)
+        assertNull("favorite labels clip without ellipsis", pctLabel.ellipsize)
+
+        // Growing past 120 px shows all 4 options, all measured > 0.
+        layoutAt(160)
+        assertEquals(4, select.childCount)
+        for (i in 0 until select.childCount) {
+            assertTrue("option $i width > 0 after growing", select.getChildAt(i).width > 0)
+        }
+
+        // Shrinking below 90 px shows 2 options, all measured > 0.
+        layoutAt(104)
+        assertEquals(2, select.childCount)
+        for (i in 0 until select.childCount) {
+            assertTrue("option $i width > 0 after shrinking", select.getChildAt(i).width > 0)
+        }
+
+        // JS Number(null) === 0 inside favorite_positions.
+        assertEquals(listOf(0.0, 50.0), normalizeFavoritePositions(listOf(null, 50)))
+    }
+
+    @Test
+    fun favoritesRegistryEmptyPopulatedFailureAndReconnectUpdateVisibilityWithoutStateChange() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore().apply {
+            putLocal(EntityState("cover.shade", "open", mapOf("supported_features" to 4, "current_position" to 50)))
+        }
+        val calls = mutableListOf<ServiceCall>()
+        val pendingGets = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
+        var emitEvent: ((JSONObject) -> Unit)? = null
+        val connListeners = mutableListOf<(Boolean) -> Unit>()
+        val session = testSession(
+            store = store,
+            haConfig = { JSONObject().put("version", "2026.12.0") },
+            callService = { d, s, data, _ -> calls += ServiceCall(d, s, data) },
+            callWs = { msg, done ->
+                if (msg.optString("type") == "config/entity_registry/get") pendingGets += done
+            },
+            subscribeWs = { msg, onEvent, _ ->
+                if (msg.optString("event_type") == "entity_registry_updated") emitEvent = onEvent
+                ({})
+            },
+            watchConnection = { cb -> connListeners += cb; ({}) },
+        )
+        val t = tile(activity, store, session, """{"type":"tile","entity":"cover.shade","features":[{"type":"cover-position-favorite"}]}""")
+        mount(activity, t, widthPx = 360)
+        val holder = featureView(t, "cover-position-favorite")
+        val rootCol = holder.parent as ViewGroup
+        assertEquals(View.VISIBLE, holder.visibility)
+        assertEquals(0, rootCol.paddingBottom)
+
+        // Registry returns empty list -> row hides and tile bottom padding updates without any state change.
+        pendingGets.removeAt(0)(
+            true,
+            JSONObject().put("options", JSONObject().put("cover", JSONObject().put("favorite_positions", JSONArray()))),
+            null,
+        )
+        ShadowLooper.idleMainLooper()
+        assertEquals("empty favorites must hide feature holder", View.GONE, holder.visibility)
+        assertTrue("hiding only feature must restore empty-features bottom padding", rootCol.paddingBottom > 0)
+
+        // Registry update adds favorites -> row reappears and padding clears without any state change.
+        emitEvent?.invoke(JSONObject().put("data", JSONObject().put("action", "update").put("entity_id", "cover.shade")))
+        ShadowLooper.idleMainLooper()
+        pendingGets.removeAt(0)(
+            true,
+            JSONObject().put("options", JSONObject().put("cover", JSONObject().put("favorite_positions", JSONArray(listOf(25, 75))))),
+            null,
+        )
+        ShadowLooper.idleMainLooper()
+        assertEquals("non-empty favorites must show feature holder again", View.VISIBLE, holder.visibility)
+        assertEquals(0, rootCol.paddingBottom)
+
+        // Reconnect refetches; a failed read falls back to defaults.
+        connListeners.forEach { it(true) }
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, pendingGets.size)
+        pendingGets.removeAt(0)(false, null, JSONObject().put("code", "not_found"))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("0%", "25%", "75%", "100%"), all(holder).filterIsInstance<TextView>().map { it.text.toString() })
+    }
+
+    @Test
+    fun unknownValvePositionDragKeepsOpenCloseButtons() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore().apply {
+            putLocal(EntityState("valve.main", "unknown", mapOf("supported_features" to (1 or 2 or 4 or 8))))
+        }
+        val calls = mutableListOf<ServiceCall>()
+        val session = newSession(store, calls)
+        val t = tile(
+            activity,
+            store,
+            session,
+            """{"type":"tile","entity":"valve.main","features":[{"type":"valve-open-close"},{"type":"valve-position"}]}""",
+        )
+        mount(activity, t, widthPx = 360)
+        val openClose = featureView(t, "valve-open-close") as FrameLayout
+        val slider = featureView(t, "valve-position") as HaHorizontalSliderView
+        assertEquals(View.VISIBLE, openClose.getChildAt(1).visibility)
+
+        // Dragging valve-position above 0 must NOT propose "opening" from unknown (which would replace buttons with switch).
+        swipe(slider, slider.width * 0.5f, 20f, slider.width * 0.5f, 20f, durationMs = 30L)
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, calls.size)
+        assertEquals("set_valve_position", calls[0].service)
+        assertEquals("unknown valve must stay in button mode after position drag", View.VISIBLE, openClose.getChildAt(1).visibility)
+        assertEquals(View.GONE, openClose.getChildAt(0).visibility)
+    }
+
+    @Test
+    fun coverTiltSliderHandlesTextArrowDragCancelMidDragStateRefusalAndRtl() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        val calls = mutableListOf<ServiceCall>()
+        val replies = mutableListOf<(Boolean) -> Unit>()
+        val session = testSession(
+            store = store,
+            haConfig = { JSONObject().put("version", "2026.12.0") },
+            callService = { d, s, data, _ -> calls += ServiceCall(d, s, data) },
+            callServiceThen = { d, s, data, _, done ->
+                calls += ServiceCall(d, s, data)
+                replies += done
+            },
+        )
+
+        // Text tilt position: arrow key sends nothing (HA gets NaN).
+        store.putLocal(EntityState("cover.blinds", "open", mapOf("supported_features" to 128, "current_tilt_position" to "tilt")))
+        val t = tile(activity, store, session, """{"type":"tile","entity":"cover.blinds","features":[{"type":"cover-tilt-position"}]}""")
+        mount(activity, t, widthPx = 360)
+        val slider = featureView(t, "cover-tilt-position") as CoverTiltPositionSlider
+        assertNull(slider.displayedPosition)
+        slider.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        slider.onKeyUp(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue("arrow key on text tilt position must send nothing: $calls", calls.isEmpty())
+
+        // Drag + cancel restores bound value and sends nothing.
+        store.putLocal(EntityState("cover.blinds", "open", mapOf("supported_features" to 128, "current_tilt_position" to 40)))
+        ShadowLooper.idleMainLooper()
+        swipe(slider, 200f, 20f, 50f, 20f, durationMs = 40L, cancel = true)
+        assertTrue("cancelled drag sends nothing", calls.isEmpty())
+        assertEquals(40, slider.displayedPosition)
+
+        // State change mid-drag does not overwrite dragged position; drop commits dragged value, and refusal reverts.
+        swipe(slider, 200f, 20f, 0f, 20f, durationMs = 40L, onBeforeUp = {
+            store.putLocal(EntityState("cover.blinds", "open", mapOf("supported_features" to 128, "current_tilt_position" to 20)))
+            ShadowLooper.idleMainLooper()
+        })
+        assertEquals(1, calls.size)
+        assertEquals(100, calls[0].data?.optInt("tilt_position")) // inverted in LTR: left edge = 100
+        replies.removeAt(0)(false)
+        ShadowLooper.idleMainLooper()
+        assertEquals(20, slider.displayedPosition)
+
+        // RTL: inverted XOR rtl = not visually inverted, so left edge is 0 and right edge is 100.
+        calls.clear()
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        val rtlTile = tile(activity, store, session, """{"type":"tile","entity":"cover.blinds","features":[{"type":"cover-tilt-position"}]}""")
+        mount(activity, rtlTile, widthPx = 360)
+        val rtlSlider = featureView(rtlTile, "cover-tilt-position") as CoverTiltPositionSlider
+        swipe(rtlSlider, 150f, 20f, 0f, 20f, durationMs = 40L)
+        assertEquals(1, calls.size)
+        assertEquals(0, calls[0].data?.optInt("tilt_position"))
     }
 }

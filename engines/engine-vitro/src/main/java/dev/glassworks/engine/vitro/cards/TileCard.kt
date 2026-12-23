@@ -76,6 +76,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     internal fun trackHandle(unsub: () -> Unit) = track(unsub)
     /** Live state binders for the inline features added by [addExtraFeatures]. */
     internal val featureBinders = ArrayList<(EntityState?) -> Unit>()
+    internal var refreshFeatureLayout: (() -> Unit)? = null
 
     /** Features that wait while the card does ([paused]: culled, hidden, the screen off): a trend graph's minute redraw. */
     internal val featurePausers = ArrayList<(Boolean) -> Unit>()

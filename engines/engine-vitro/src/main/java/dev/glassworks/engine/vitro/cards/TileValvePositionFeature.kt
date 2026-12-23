@@ -23,7 +23,8 @@ internal fun TileCardView.buildValvePositionFeature(entityId: String): View {
         val cur = ctx.store[entityId]
         if (cur == null || cur.state == "unavailable") return@HaHorizontalSliderView
         val pos = (frac * 100f).roundToInt().coerceIn(0, 100)
-        val moving = if (pos > 0 && !HaStateActive.of(cur)) "opening" else null
+        // Only propose "opening" from a known closed valve; proposing it from "unknown" flips valve-open-close to a switch.
+        val moving = if (pos > 0 && cur.state == "closed") "opening" else null
         ctx.callOptimistic(
             ctx.proposed(entityId, moving, "current_position" to pos),
             "valve",

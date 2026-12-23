@@ -38,13 +38,13 @@ internal fun jsFiniteNumber(raw: Any?): Double? = when (raw) {
     else -> null
 }
 
-/** HA's `normalizeFavoritePositions` (`data/favorite_positions.ts`): skips NaN, clamps 0..100, deduplicates in order. */
+/** HA's `normalizeFavoritePositions` (`data/favorite_positions.ts`): JS Number(null)===0, skips NaN, clamps 0..100, deduplicates in order. */
 internal fun normalizeFavoritePositions(raw: List<Any?>?): List<Double> {
     if (raw == null) return emptyList()
     val seen = HashSet<Double>()
     val out = ArrayList<Double>(raw.size)
     for (item in raw) {
-        val value = jsFiniteNumber(item) ?: continue
+        val value = if (item == null) 0.0 else jsFiniteNumber(item) ?: continue
         val clamped = value.coerceIn(0.0, 100.0)
         if (seen.add(clamped)) out += clamped
     }
@@ -63,7 +63,7 @@ private const val FAVORITE_OPTION_MIN_WIDTH_CSS = 30f
  * Shared builder for HA's `HuiNumericFavoriteCardFeatureBase` (`cover-position-favorite`,
  * `cover-tilt-favorite`, `valve-position-favorite`).
  *
- * Uses [dev.glassworks.engine.vitro.data.EntityRegistryEntries] on the session so multiple features
+ * Uses [dev.glassworks.engine.vitro.ui.EntityRegistryEntries] on the session so multiple features
  * targeting the same entity share one `config/entity_registry/get` read and one
  * `entity_registry_updated` subscription.
  */
@@ -78,22 +78,31 @@ internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: Nu
     var shownValues: List<Double>? = null
     var callGen = 0
     var detached = false
+    lateinit var holder: FrameLayout
 
-    fun renderNow() {
+    fun setShown(visible: Boolean, fromMeasure: Boolean) {
+        val vis = if (visible) VISIBLE else GONE
+        select.visibility = vis
+        val changed = holder.visibility != vis
+        holder.visibility = vis
+        if (changed && !fromMeasure) refreshFeatureLayout?.invoke()
+    }
+
+    fun renderNow(fromMeasure: Boolean = false) {
         val s = latestState
         val supported = s != null && s.domain == spec.domain && spec.supportsPosition(s)
         if (!supported) {
-            select.visibility = GONE
+            setShown(false, fromMeasure)
             return
         }
-        val state = s!!
+        val state = s
         val rawFavs = registryFavoritePositions(registryEntry, spec.registryDomainKey, spec.registryOptionKey)
         val positions = normalizeFavoritePositions(rawFavs ?: spec.defaultPositions)
         if (positions.isEmpty()) {
-            select.visibility = GONE
+            setShown(false, fromMeasure)
             return
         }
-        select.visibility = VISIBLE
+        setShown(true, fromMeasure)
         val visible = maxVisible?.let { positions.take(it) } ?: positions
         if (visible != shownValues) {
             shownValues = visible
@@ -106,6 +115,7 @@ internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: Nu
                         icon = null,
                         label = pctLabel,
                         ariaLabel = spec.setPositionLabel(pctLabel).ifEmpty { pctLabel },
+                        singleLine = true,
                     ) {
                         val cur = ctx.store[entityId] ?: return@Option
                         if (cur.state == "unavailable") return@Option
@@ -150,16 +160,17 @@ internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: Nu
         select.bind(currentValue, color, state.state == "unavailable", background = disabledColor(ctx))
     }
 
-    val holder = object : FrameLayout(ctx.context) {
-        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            super.onSizeChanged(w, h, oldw, oldh)
-            if (w > 0) {
+    holder = object : FrameLayout(ctx.context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && w > 0) {
                 val nextMax = max(1, floor(w / (FAVORITE_OPTION_MIN_WIDTH_CSS * ctx.dp)).toInt())
                 if (nextMax != maxVisible) {
                     maxVisible = nextMax
-                    renderNow()
+                    renderNow(fromMeasure = true)
                 }
             }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
     }.apply {
         addView(select, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -185,7 +196,6 @@ internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: Nu
         hasOptimistic = false
         optimisticPosition = null
         renderNow()
-        holder.visibility = select.visibility
     }
 
     return holder

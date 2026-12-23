@@ -107,6 +107,13 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
         addView(knob, FrameLayout.LayoutParams(0, MATCH_PARENT))
     }
 
+    var cancelSwitchGesture: () -> Unit = {}
+    var switchGen = 0
+    var detached = false
+
+    fun isOpenState(s: EntityState): Boolean =
+        s.state == "open" || s.state == "closing" || s.state == "opening"
+
     fun paintSwitch(checked: Boolean, s: EntityState) {
         switchChecked = checked
         val color = featureColor(s)
@@ -116,17 +123,42 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
         knob.requestLayout()
         knobIcon.setIcon(if (checked) "mdi:valve-open" else "mdi:valve-closed", Color.WHITE)
         val disabled = s.state == "unavailable"
+        if (disabled) cancelSwitchGesture()
         switchBar.alpha = if (disabled) 0.5f else 1f
         switchBar.isEnabled = !disabled
-        switchBar.isClickable = !disabled
+        // Stay clickable while disabled so taps do not fall through to the tile behind it.
+        switchBar.isClickable = true
     }
 
-    switchBar.setGuardedClickListener {
-        val cur = ctx.store[entityId] ?: return@setGuardedClickListener
-        if (cur.state == "unavailable") return@setGuardedClickListener
-        val nextChecked = !switchChecked
-        paintSwitch(nextChecked, cur)
-        ctx.callService("valve", if (nextChecked) "open_valve" else "close_valve", data(), null)
+    fun sendSwitch(wantOpen: Boolean) {
+        val cur = ctx.store[entityId] ?: return
+        if (cur.state == "unavailable") return
+        val gen = ++switchGen
+        paintSwitch(wantOpen, cur)
+        ctx.callServiceThen("valve", if (wantOpen) "open_valve" else "close_valve", data(), null) { ok ->
+            if (!ok) {
+                ctx.main.post {
+                    if (!detached && gen == switchGen) {
+                        ctx.store[entityId]?.let { s ->
+                            if (!ValveLogic.isUncertain(s)) paintSwitch(isOpenState(s), s)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    switchBar.setGuardedClickListener { sendSwitch(!switchChecked) }
+    cancelSwitchGesture = installControlSwitchGestures(switchBar, ctx.dp, vertical = false, reversed = false, onSwipe = ::sendSwitch)
+    installControlSwitchKeys(switchBar, vertical = false, reversed = false, arrows = false, isChecked = { switchChecked }, onDirectional = ::sendSwitch)
+
+    renewingSubscription {
+        detached = false
+        ({
+            detached = true
+            switchGen++
+            cancelSwitchGesture()
+        })
     }
 
     // 2. Uncertain-state button group mode (`ha-control-button-group`: Close, Stop, Open).
@@ -159,14 +191,16 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
     }
 
     featureBinders += { s ->
+        switchGen++
         val supported = s != null &&
             s.domain == "valve" &&
             (supports(s, ValveLogic.OPEN) || supports(s, ValveLogic.CLOSE))
         holder.visibility = if (supported) VISIBLE else GONE
         if (s != null && supported) {
-            val isOpen = s.state == "open" || s.state == "closing" || s.state == "opening"
+            val isOpen = isOpenState(s)
             val isClosed = s.state == "closed"
             val uncertain = ValveLogic.isUncertain(s)
+            if (uncertain) cancelSwitchGesture()
             buttonRow.visibility = if (uncertain) VISIBLE else GONE
             switchBar.visibility = if (uncertain) GONE else VISIBLE
             if (uncertain) {

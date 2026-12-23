@@ -2,9 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-package dev.glassworks.engine.vitro.data
+package dev.glassworks.engine.vitro.ui
 
-import dev.glassworks.engine.vitro.ui.VitroSession
 import org.json.JSONObject
 
 /**

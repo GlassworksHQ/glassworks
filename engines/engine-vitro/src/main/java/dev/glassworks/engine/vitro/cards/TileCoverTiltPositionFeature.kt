@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -113,20 +112,9 @@ internal class CoverTiltPositionSlider(
 ) : View(ctx.context) {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val slatPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val cursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.WHITE
-    }
-    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.argb(51, 0, 0, 0)
-    }
-    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val cursor = ColorSliderCursor(ctx)
     private val clipPath = Path()
     private val bounds = RectF()
-    private val cursorRect = RectF()
-    private val shadowRect = RectF()
-    private val handleRect = RectF()
 
     private var accentColor: Int = ctx.theme.activeColor("cover")
     private var slats: FloatArray = LEGACY_TILT_SLATS
@@ -228,11 +216,18 @@ internal class CoverTiltPositionSlider(
         access.onInitialize(info)
     }
 
-    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean =
-        access.perform(action, arguments) ?: super.performAccessibilityAction(action, arguments)
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        if (shownPosition == null && (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD || action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
+            return false
+        }
+        return access.perform(action, arguments) ?: super.performAccessibilityAction(action, arguments)
+    }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
-        access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // HA's ha-control-slider gets NaN for non-numeric text positions and sends nothing on arrow keys.
+        if (shownPosition == null) return super.onKeyDown(keyCode, event)
+        return access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
+    }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
         access.keyUp(event) || super.onKeyUp(keyCode, event)
@@ -279,27 +274,16 @@ internal class CoverTiltPositionSlider(
             canvas.drawRect(left, 0f, right, h, slatPaint)
             i += 2
         }
-
-        // 3. Cursor: `width = h / 4`, `left = frac * (w - cursorW)`, white fill + subtle shadow + inner bar.
-        val cursorW = h / 4f
-        val frac = posToTrackFraction(shownPosition)
-        val cursorLeft = frac * (w - cursorW)
-        val cursorR = minOf(4f * ctx.dp, radius)
-
-        shadowRect.set(cursorLeft - 1f * ctx.dp, 0f, cursorLeft + cursorW + 1f * ctx.dp, h)
-        canvas.drawRoundRect(shadowRect, cursorR, cursorR, shadowPaint)
-
-        cursorRect.set(cursorLeft, 0f, cursorLeft + cursorW, h)
-        canvas.drawRoundRect(cursorRect, cursorR, cursorR, cursorPaint)
-
-        val handleW = 4f * ctx.dp
-        val handleH = h / 2f
-        val handleLeft = cursorLeft + (cursorW - handleW) / 2f
-        val handleTop = (h - handleH) / 2f
-        handlePaint.color = ctx.theme.secondaryTextColor
-        handleRect.set(handleLeft, handleTop, handleLeft + handleW, handleTop + handleH)
-        canvas.drawRoundRect(handleRect, handleW, handleW, handlePaint)
-
         canvas.restore()
+
+        // 3. Cursor: HA's `.slider-track-cursor` via ColorSliderCursor (blurred shadow, snapped edges, no inset shadow).
+        cursor.draw(
+            canvas,
+            w,
+            h,
+            posToTrackFraction(shownPosition),
+            exactWidth = w.toDouble(),
+            drawInset = false,
+        )
     }
 }
