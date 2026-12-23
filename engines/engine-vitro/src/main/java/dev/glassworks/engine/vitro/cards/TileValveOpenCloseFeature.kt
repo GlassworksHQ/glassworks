@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
@@ -132,7 +133,8 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
 
     fun sendSwitch(wantOpen: Boolean) {
         val cur = ctx.store[entityId] ?: return
-        if (cur.state == "unavailable") return
+        if (cur.domain != "valve" || cur.state == "unavailable" || ValveLogic.isUncertain(cur)) return
+        if (!supports(cur, ValveLogic.OPEN) && !supports(cur, ValveLogic.CLOSE)) return
         val gen = ++switchGen
         paintSwitch(wantOpen, cur)
         ctx.callServiceThen("valve", if (wantOpen) "open_valve" else "close_valve", data(), null) { ok ->
@@ -149,7 +151,14 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
     }
 
     switchBar.setGuardedClickListener { sendSwitch(!switchChecked) }
-    cancelSwitchGesture = installControlSwitchGestures(switchBar, ctx.dp, vertical = false, reversed = false, onSwipe = ::sendSwitch)
+    cancelSwitchGesture = installControlSwitchGestures(
+        switchBar,
+        ctx.dp,
+        vertical = false,
+        reversed = false,
+        tapToken = { ctx.store[entityId]?.let { s -> if (s.state == "unavailable" || ValveLogic.isUncertain(s)) null else isOpenState(s) } },
+        onSwipe = ::sendSwitch,
+    )
     installControlSwitchKeys(switchBar, vertical = false, reversed = false, arrows = false, isChecked = { switchChecked }, onDirectional = ::sendSwitch)
 
     renewingSubscription {
@@ -178,8 +187,17 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
             VitroAccess.role(this, A11yRole.BUTTON)
             addView(icon, FrameLayout.LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
             setGuardedClickListener { v ->
-                if (v.isEnabled) ctx.callService("valve", service, data(), null)
+                if (!v.isEnabled) return@setGuardedClickListener
+                val cur = ctx.store[entityId] ?: return@setGuardedClickListener
+                if (cur.domain != "valve" || !supports(cur, bit)) return@setGuardedClickListener
+                val allowed = when (bit) {
+                    ValveLogic.CLOSE -> ValveLogic.canClose(cur)
+                    ValveLogic.OPEN -> ValveLogic.canOpen(cur)
+                    else -> ValveLogic.canStop(cur)
+                }
+                if (allowed) ctx.callService("valve", service, data(), null)
             }
+            ActionGestures.guardTap(this)
         }
         buttonRow.addView(box, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         ValveBtn(bit, box, icon, iconName, labelFn)

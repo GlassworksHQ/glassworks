@@ -199,6 +199,47 @@ class TileFeatureTouchTest {
     }
 
     @Test
+    fun disabledCoverTiltValveOpenAndTiltSliderNeverTriggerTileToggle() {
+        // Cover open with tilt 100 and tap_action: toggle -> tapping disabled Open Tilt sends nothing.
+        put("cover.blind", "open", "supported_features" to (1 or 2 or 16 or 32 or 64 or 128), "current_tilt_position" to 100)
+        val tiltCard = tile("""{"type": "cover-tilt"}""", """, "tap_action": {"action": "toggle"}""", "cover.blind")
+        val tiltButtons = all(column(tiltCard).getChildAt(1)).filter { it.contentDescription != null }
+        val openTilt = tiltButtons.single { !it.isEnabled }
+        val openTiltBox = boxIn(tiltCard, openTilt)
+        assertEquals("disabled Open Tilt must not toggle cover", emptyList<String>(), tap(tiltCard, openTiltBox.centerX(), openTiltBox.centerY()))
+        val tiltInfoRow = boxIn(tiltCard, column(tiltCard).getChildAt(0))
+        assertEquals("tile info row still toggles cover", listOf("cover.close_cover"), tap(tiltCard, tiltInfoRow.right - 20, tiltInfoRow.centerY()))
+
+        // Page scroll starting on disabled Open Tilt scrolls the ScrollView and sends nothing.
+        val page = tiltCard.parent.parent as ScrollView
+        page.scrollTo(0, 0)
+        calls.clear(); opened.clear()
+        val at = SystemClock.uptimeMillis()
+        fun send(action: Int, dy: Int, ms: Long) = MotionEvent.obtain(
+            at, at + ms, action, openTiltBox.centerX().toFloat(), (openTiltBox.centerY() - dy).toFloat() + tiltCard.top, 0,
+        ).let { page.dispatchTouchEvent(it); it.recycle() }
+        send(MotionEvent.ACTION_DOWN, 0, 0)
+        for (i in 1..10) send(MotionEvent.ACTION_MOVE, i * 5, i * 16L)
+        send(MotionEvent.ACTION_CANCEL, 50, 200)
+        assertTrue("scroll starting on disabled Open Tilt must move page: ${page.scrollY}", page.scrollY > 20)
+        assertEquals(emptyList<String>(), calls + opened)
+
+        // Valve unknown with position 100 -> Open button disabled; tapping it must not toggle valve.
+        put("valve.main", "unknown", "supported_features" to (1 or 2 or 8), "current_position" to 100)
+        val valveCard = tile("""{"type": "valve-open-close"}""", """, "tap_action": {"action": "toggle"}""", "valve.main")
+        val valveButtons = all(column(valveCard).getChildAt(1)).filter { it.contentDescription != null && it.visibility == View.VISIBLE }
+        val disabledOpen = valveButtons.single { !it.isEnabled }
+        val openBox = boxIn(valveCard, disabledOpen)
+        assertEquals("disabled valve Open must not toggle valve", emptyList<String>(), tap(valveCard, openBox.centerX(), openBox.centerY()))
+
+        // Unavailable cover tilt slider -> tapping disabled slider must not toggle cover.
+        put("cover.blind", "unavailable", "supported_features" to (1 or 2 or 128), "current_tilt_position" to 50)
+        val sliderCard = tile("""{"type": "cover-tilt-position"}""", """, "tap_action": {"action": "toggle"}""", "cover.blind")
+        val sliderBox = boxIn(sliderCard, column(sliderCard).getChildAt(1))
+        assertEquals("disabled tilt slider must not toggle cover", emptyList<String>(), tap(sliderCard, sliderBox.centerX(), sliderBox.centerY()))
+    }
+
+    @Test
     fun talkBackAndTheKeyboardFindNothingNew() {
         putClimate("heat")
         val card = tile("""{"type": "climate-hvac-modes"}""")

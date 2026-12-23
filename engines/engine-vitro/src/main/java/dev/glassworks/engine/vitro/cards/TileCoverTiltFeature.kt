@@ -20,7 +20,7 @@ import org.json.JSONObject
  */
 internal fun TileCardView.buildCoverTiltFeature(entityId: String): View {
     val ctx = cardContext
-    val group = ButtonGroup(ctx)
+    val group = ButtonGroup(ctx, guardTap = true)
     featureBinders += { s ->
         val supported = s != null &&
             s.domain == "cover" &&
@@ -36,6 +36,9 @@ internal fun TileCardView.buildCoverTiltFeature(entityId: String): View {
                     label = HaText.ui("ui.card.cover.open_tilt_cover"),
                     disabled = !CoverLogic.canOpenTilt(s, modern),
                 ) {
+                    val cur = ctx.store[entityId] ?: return@GroupButton
+                    if (cur.domain != "cover" || !cur.supports(CoverFeatures.OPEN_TILT)) return@GroupButton
+                    if (!CoverLogic.canOpenTilt(cur, HaRelease.has(HaChange.COVER_BUTTONS, ctx.haConfig()))) return@GroupButton
                     ctx.callService("cover", "open_cover_tilt", JSONObject().put("entity_id", entityId), null)
                 }
             }
@@ -46,6 +49,8 @@ internal fun TileCardView.buildCoverTiltFeature(entityId: String): View {
                     label = HaText.ui("ui.card.cover.stop_cover"),
                     disabled = !CoverLogic.canStop(s),
                 ) {
+                    val cur = ctx.store[entityId] ?: return@GroupButton
+                    if (cur.domain != "cover" || !cur.supports(CoverFeatures.STOP_TILT) || !CoverLogic.canStop(cur)) return@GroupButton
                     ctx.callService("cover", "stop_cover_tilt", JSONObject().put("entity_id", entityId), null)
                 }
             }
@@ -56,6 +61,9 @@ internal fun TileCardView.buildCoverTiltFeature(entityId: String): View {
                     label = HaText.ui("ui.card.cover.close_tilt_cover"),
                     disabled = !CoverLogic.canCloseTilt(s, modern),
                 ) {
+                    val cur = ctx.store[entityId] ?: return@GroupButton
+                    if (cur.domain != "cover" || !cur.supports(CoverFeatures.CLOSE_TILT)) return@GroupButton
+                    if (!CoverLogic.canCloseTilt(cur, HaRelease.has(HaChange.COVER_BUTTONS, ctx.haConfig()))) return@GroupButton
                     ctx.callService("cover", "close_cover_tilt", JSONObject().put("entity_id", entityId), null)
                 }
             }

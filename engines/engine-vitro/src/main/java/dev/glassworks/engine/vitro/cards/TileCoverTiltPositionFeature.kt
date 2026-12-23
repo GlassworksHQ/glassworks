@@ -41,7 +41,9 @@ internal fun TileCardView.buildCoverTiltPositionFeature(entityId: String): View 
     val ctx = cardContext
     val slider = CoverTiltPositionSlider(ctx) { pos ->
         val cur = ctx.store[entityId]
-        if (cur == null || cur.state == "unavailable") return@CoverTiltPositionSlider
+        if (cur == null || cur.state == "unavailable" || cur.domain != "cover" || !cur.supports(CoverFeatures.SET_TILT_POSITION)) {
+            return@CoverTiltPositionSlider
+        }
         ctx.callOptimistic(
             ctx.proposed(entityId, null, "current_tilt_position" to pos),
             "cover",

@@ -21,15 +21,22 @@ internal fun TileCardView.buildValvePositionFeature(entityId: String): View {
     val ctx = cardContext
     val slider = HaHorizontalSliderView(ctx, ctx.theme.activeColor("valve"), haGeometry = true, inverted = true) { frac ->
         val cur = ctx.store[entityId]
-        if (cur == null || cur.state == "unavailable") return@HaHorizontalSliderView
+        if (cur == null || cur.state == "unavailable" || cur.domain != "valve" || !supports(cur, ValveLogic.SET_POSITION)) {
+            return@HaHorizontalSliderView
+        }
         val pos = (frac * 100f).roundToInt().coerceIn(0, 100)
-        // Only propose "opening" from a known closed valve; proposing it from "unknown" flips valve-open-close to a switch.
+        val payload = JSONObject().put("entity_id", entityId).put("position", pos)
+        if (cur.state == "unknown") {
+            // Do not propose a position or state on an unknown valve: proposing 0/100 greys out Close/Open while HA leaves both enabled.
+            ctx.callService("valve", "set_valve_position", payload, null)
+            return@HaHorizontalSliderView
+        }
         val moving = if (pos > 0 && cur.state == "closed") "opening" else null
         ctx.callOptimistic(
             ctx.proposed(entityId, moving, "current_position" to pos),
             "valve",
             "set_valve_position",
-            JSONObject().put("entity_id", entityId).put("position", pos),
+            payload,
         )
     }.apply {
         showHandle = true

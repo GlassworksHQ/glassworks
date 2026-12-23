@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -359,6 +360,7 @@ private fun TileCardView.buildFeatureView(
                     contentDescription = HaText.ui(label)
                     addView(icon, LinearLayout.LayoutParams(size, size))
                     setGuardedClickListener { v -> if (v.isEnabled) ctx.callService("cover", service, data(), null) }
+                    ActionGestures.guardTap(this)
                 }
                 coverRow.addView(btn, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                 CoverButton(bit, btn, icon)

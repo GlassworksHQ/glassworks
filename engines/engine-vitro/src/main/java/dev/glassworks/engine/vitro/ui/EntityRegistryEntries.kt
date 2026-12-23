@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 
 /**
@@ -62,9 +63,9 @@ internal class EntityRegistryEntries(private val session: VitroSession) {
                 .put("event_type", "entity_registry_updated")
             eventUnsub = session.subscribeWs(msg, { ev ->
                 val data = ev.optJSONObject("data") ?: ev
-                val action = data.optString("action", "")
-                val entityId = data.optString("entity_id", "")
-                val oldEntityId = data.optString("old_entity_id", "")
+                val action = data.text("action").orEmpty()
+                val entityId = data.text("entity_id").orEmpty()
+                val oldEntityId = data.text("old_entity_id").orEmpty()
                 session.main.post {
                     handleRegistryEvent(action, entityId, oldEntityId)
                 }

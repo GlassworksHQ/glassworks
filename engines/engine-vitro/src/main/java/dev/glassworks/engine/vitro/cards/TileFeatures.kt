@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -155,7 +156,10 @@ internal object FanSpeeds {
  * its neighbours and past the row's ends. Each option paints over the ones before it (`.option { z-index: 0 }`), so a
  * selected one's color covers what an earlier icon has over it, in either direction.
  */
-internal class HaControlSelect(private val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context), ReadsTileOriginY {
+internal class HaControlSelect(
+    private val ctx: VitroCardContext,
+    private val guardTap: Boolean = false,
+) : MirrorLinearLayout(ctx.context), ReadsTileOriginY {
     /** [haIcon]: HA draws the icon with an `ha-icon` (an attribute mode's), not a plain svg ([FeatureIconInsets]). */
     class Option(
         val value: String, val icon: String?, val label: String?, val ariaLabel: String?, val haIcon: Boolean = false,
@@ -273,6 +277,7 @@ internal class HaControlSelect(private val ctx: VitroCardContext) : MirrorLinear
                     paint()
                     o.onSelect(o.value)
                 }
+                if (guardTap) ActionGestures.guardTap(this)
             }
             addView(box, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
             views += Triple(box, icon, label)

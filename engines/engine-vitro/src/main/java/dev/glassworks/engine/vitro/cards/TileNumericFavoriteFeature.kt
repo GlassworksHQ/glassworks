@@ -69,7 +69,7 @@ private const val FAVORITE_OPTION_MIN_WIDTH_CSS = 30f
  */
 internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: NumericFavoriteSpec): View {
     val ctx = cardContext
-    val select = HaControlSelect(ctx)
+    val select = HaControlSelect(ctx, guardTap = true)
     var latestState: EntityState? = null
     var registryEntry: JSONObject? = null
     var optimisticPosition: Double? = null
@@ -118,10 +118,13 @@ internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: Nu
                         singleLine = true,
                     ) {
                         val cur = ctx.store[entityId] ?: return@Option
-                        if (cur.state == "unavailable") return@Option
+                        if (cur.state == "unavailable" || cur.domain != spec.domain || !spec.supportsPosition(cur)) return@Option
                         val oldRaw = cur.attributes[spec.stateAttribute]
                         val oldNum = if (oldRaw is Number) oldRaw.toDouble().takeIf { d -> d.isFinite() } else null
-                        if (oldNum != null && pos == oldNum) return@Option
+                        // Different on purpose from HA: compare against the pending target when one is in flight so
+                        // tapping 100% then quickly 0% on a closed cover still sends 0% instead of dropping it.
+                        val currentNum = if (hasOptimistic) optimisticPosition else oldNum
+                        if (currentNum != null && pos == currentNum) return@Option
                         val gen = ++callGen
                         optimisticPosition = pos
                         hasOptimistic = true
