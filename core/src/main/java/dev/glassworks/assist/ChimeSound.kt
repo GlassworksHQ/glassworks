@@ -21,7 +21,7 @@ class ChimeSound(val rate: Int, val pcm: ByteArray) {
 }
 
 /** A file [ChimeSounds.decode] doesn't take. */
-class ChimeSoundException(val kind: Kind, message: String) : Exception(message) {
+class ChimeSoundException(message: String, val kind: Kind) : Exception(message) {
     enum class Kind { NOT_AUDIO, TOO_LONG }
 }
 
@@ -184,6 +184,6 @@ object ChimeSounds {
 
     private fun mime(f: MediaFormat): String = f.getString(MediaFormat.KEY_MIME).orEmpty()
     private fun tag(b: ByteArray, at: Int) = String(b, at, 4, Charsets.ISO_8859_1)
-    private fun notAudio(why: String) = ChimeSoundException(ChimeSoundException.Kind.NOT_AUDIO, why)
-    private fun tooLong() = ChimeSoundException(ChimeSoundException.Kind.TOO_LONG, "longer than $MAX_SECONDS s")
+    private fun notAudio(why: String) = ChimeSoundException(why, ChimeSoundException.Kind.NOT_AUDIO)
+    private fun tooLong() = ChimeSoundException("longer than $MAX_SECONDS s", ChimeSoundException.Kind.TOO_LONG)
 }

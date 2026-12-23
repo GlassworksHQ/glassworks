@@ -75,7 +75,7 @@ class CustomSound(
         val next: Try?
         val before = synchronized(lock) {
             problem = null
-            next = if (text.isEmpty()) null else Try(text, File(file.parentFile, "${file.name}.${tries++}.part"), done)
+            next = if (text.isEmpty()) null else Try(text, File("$file.${tries++}.part"), done)
             if (next == null) {
                 saved.set("")
                 sound = null
@@ -97,7 +97,10 @@ class CustomSound(
             return
         } catch (e: ChimeSoundException) {
             VoiceLog.w("Custom sound ${file.name}: ${e.message}")
-            assistText(if (e.kind == ChimeSoundException.Kind.TOO_LONG) "assist.sounds.problem.tooLong" else "assist.sounds.problem.notAudio", "seconds" to ChimeSounds.MAX_SECONDS)
+            when (e.kind) {
+                ChimeSoundException.Kind.TOO_LONG -> assistText("assist.sounds.problem.tooLong", "seconds" to ChimeSounds.MAX_SECONDS)
+                ChimeSoundException.Kind.NOT_AUDIO -> assistText("assist.sounds.problem.notAudio")
+            }
         } catch (e: IOException) {
             VoiceLog.w("Custom sound ${file.name} couldn't be saved", e)
             assistText("assist.sounds.problem.storage")

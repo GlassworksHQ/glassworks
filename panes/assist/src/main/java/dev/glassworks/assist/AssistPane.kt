@@ -181,8 +181,8 @@ class AssistPane(
             "timer_sound", "Timer sound", "mdi:timer-alert-outline", EntityCategory.CONFIG,
             disabledByDefault = true, get = { prefs.timerSound }, set = { prefs.timerSound = it },
         ),
-        soundUrl("wake_sound_url", "Wake sound URL", wakeSound),
-        soundUrl("timer_sound_url", "Timer sound URL", timerSound),
+        soundUrl("wake_sound_url", name = "Wake sound URL", wakeSound),
+        soundUrl("timer_sound_url", name = "Timer sound URL", timerSound),
     )
 
     /** A sound file's address (#3590), as `custom_wake_word_url` is a wake word's: setting it downloads the sound, clearing it brings the chime back. */
