@@ -150,9 +150,9 @@ internal fun TextView.emptyTodoMessage(ctx: VitroCardContext, modern: Boolean): 
         lineBox(ctx, this, 14f, 1.6f, cumulative = true, gecko = true)
     } else {
         // The same box, on Material's 21 px lines. Its places are the page's own (GeckoView, frontend 20261028.8): the text's
-        // line 38.7 px down the card, which has 16 px of padding, and the next header 31 px under the last line.
+        // line 38 px down the card, which has 16 px of padding, and the next header 31 px under the last line.
         todoSpacing(modern, 14f)
-        setPadding(ctx.px(32f), ctx.px(22.7f), ctx.px(32f), ctx.px(31f))
+        setPadding(ctx.px(32f), ctx.px(22f), ctx.px(32f), ctx.px(31f))
         cssWrap()
         lineBox(ctx, this, 14f, 1.5f, cumulative = true, gecko = true)
     }
