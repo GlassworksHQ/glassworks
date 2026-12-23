@@ -47,7 +47,7 @@ class IslandViewportTest {
         pageStorage = { JSONObject().put("k", "v") },
     )
 
-    private val card = LovelaceParser.parseCard(JSONObject("""{"type": "custom:bubble-card", "card_type": "media-player"}"""))
+    private val card = LovelaceParser.parseCard(JSONObject("""{"type": "custom:bubble-card", "card_type": "climate"}"""))
 
     @Test
     fun theWindowsSizeComesFirstBeforeTheSeedAndEveryCardScript() {

@@ -1,0 +1,45 @@
+{
+ "title": "Bubble Card media player: a long title and artist scroll (#3362)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.long",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.long",
+    "show_state": true,
+    "scrolling_effect": false
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.long",
+    "show_state": true,
+    "card_layout": "normal"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.long": {
+    "state": "playing",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Attic speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_content_type": "music",
+     "media_title": "Concerto for Two Violins in D minor, BWV 1043: II. Largo ma non tanto",
+     "media_artist": "Yehudi Menuhin, David Oistrakh, Royal Philharmonic Orchestra"
+    }
+   }
+  }
+ }
+}

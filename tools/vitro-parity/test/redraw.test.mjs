@@ -332,3 +332,18 @@ test('waitForIslands passes the artwork check into the decision to accept a stil
   assert.match(wait, /val why = IslandArtwork\.waitOutcome\(crops == prevCrops, artPending, now - inSince, ISLAND_HOLD_MS\)/);
   assert.match(wait, /if \(why != null\)\s*\{\s*outcome = IslandMiss\.waitOutcome\(why,/);
 });
+
+test("a screen HA's page drew without its texts is drawn once more, then not judged: never split, never kept (#3777)", () => {
+  const r = { ready: true, framed: true, dump: { native: true } };
+  const batch = { id: 'b864', cases: ['a', 'b'], textsLate: true };
+  assert.equal(vitroStep(batch, r), 'texts');
+  assert.match(redrawNote('b864', 'texts', r), /^b864: HA's page went on without its texts: drawing it once more/);
+  // Not split by what such a page shows, either.
+  assert.equal(vitroStep({ ...batch, overflow: true }, r), 'texts');
+  assert.equal(vitroStep({ ...batch, redrawn: 'texts' }, r), 'untexted');
+  assert.equal(vitroStep({ ...batch, redrawn: 'islands' }, r), 'untexted');
+  assert.equal(vitroStep({ ...batch, redrawn: 'texts', textsLate: false }, r), 'keep');
+  // A capture that stayed blank comes first, as before.
+  assert.equal(vitroStep({ ...batch, blank: true }, r), 'blank');
+  assert.equal(freshDraw({ ...batch }).textsLate, false);
+});

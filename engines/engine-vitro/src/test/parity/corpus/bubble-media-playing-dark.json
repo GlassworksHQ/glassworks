@@ -1,0 +1,88 @@
+{
+ "title": "Bubble Card media player: what plays, a paused series, a radio that only stops and an app alone, dark (#3362)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.kitchen",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.tv",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.radio",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.app",
+    "show_state": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.kitchen": {
+    "state": "playing",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_content_type": "music",
+     "media_title": "Feeling Good",
+     "media_artist": "Nina Simone"
+    }
+   },
+   "media_player.tv": {
+    "state": "paused",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Living room TV",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_content_type": "tvshow",
+     "media_title": "The Grey",
+     "media_series_title": "Severance",
+     "media_season": "2",
+     "media_episode": "5",
+     "app_name": "Apple TV"
+    }
+   },
+   "media_player.radio": {
+    "state": "playing",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Bathroom radio",
+     "supported_features": 4108,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_content_type": "channel",
+     "media_channel": "FIP"
+    }
+   },
+   "media_player.app": {
+    "state": "playing",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Chromecast",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "app_name": "Netflix"
+    }
+   }
+  }
+ }
+}
