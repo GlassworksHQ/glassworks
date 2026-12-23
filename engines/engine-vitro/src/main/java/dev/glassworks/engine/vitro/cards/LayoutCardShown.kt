@@ -14,8 +14,11 @@ import dev.glassworks.engine.vitro.ui.releaseIslandsIn
 import dev.glassworks.engine.vitro.ui.windowWidthDp
 import org.json.JSONObject
 
-/** `_createCard`: layout-card makes its cards without Home Assistant's hui-card, which is what reads a card's `visibility`. */
-internal fun layoutCardChildren(config: CardConfig): List<CardConfig> = config.childCards.map { it.copy(visibility = emptyList()) }
+/**
+ * `_createCard`: a layout-card in a view makes its cards without Home Assistant's hui-card, which is what reads a card's
+ * `visibility`. As a view's own layout it's given the view's cards, each in its hui-card, so there it's read.
+ */
+internal fun layoutCardConfig(card: CardConfig): CardConfig = card.copy(childCards = card.childCards.map { it.copy(visibility = emptyList()) })
 
 /** `layout || layout_options`. */
 internal fun layoutCardLayout(raw: JSONObject): JSONObject {
