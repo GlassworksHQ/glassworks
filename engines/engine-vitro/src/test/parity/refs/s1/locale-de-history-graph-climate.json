@@ -2,7 +2,7 @@
  "case": "locale-de-history-graph-climate",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "cf344d7593bbfb4873c10121d81f50d6d9d4780fa5d8a6965431af27ccb27218",
+ "pngSha256": "c55f5b84d4ef18c5f72b6e026accae87160e19bcb0aab517df4d38e1bb7dc597",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -281,7 +281,7 @@
  "locale": {
   "language": "de",
   "number_format": "language",
-  "time_format": "24"
+  "time_format": "12"
  },
  "ws": [
   {
