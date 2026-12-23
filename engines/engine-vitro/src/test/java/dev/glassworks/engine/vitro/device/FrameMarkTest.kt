@@ -60,6 +60,16 @@ class FrameMarkTest {
     }
 
     /** #3921: screenshots of 4.5 s on a busy emulator. The mark comes and goes, each within its own time. */
+    /** #3967: a dialog ready 45 s into its 90 had 20 s left for the mark, where it needs up to 28 on a slow emulator. */
+    @Test fun aDialogReadyLateStillGetsTheWholeWait() {
+        val wait = { at: Long -> FrameMark.budget(at, 90_000) - FrameMark.CAPTURE_RESERVE_MS - at }
+        assertEquals(90_000, FrameMark.budget(6_000, 90_000)) // in time: the screen's own budget
+        assertEquals(59_000, wait(6_000))
+        assertEquals(40_000, wait(25_000))
+        assertEquals(40_000, wait(45_000))
+        assertEquals(110_000, FrameMark.budget(45_000, 90_000))
+    }
+
     @Test fun slowScreenshotsAloneDoNotFailTheWait() {
         for (lag in listOf(0L, 12_000L, 20_000L)) {
             val s = Screen(lag, shotMs = 4_500)

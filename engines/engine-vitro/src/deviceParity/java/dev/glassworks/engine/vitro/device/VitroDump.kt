@@ -558,7 +558,7 @@ object VitroDump {
         var panelPending = 0
         var chromePending = 0
         if (sheet != null) {
-            val spinners = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) }
+            val spinners = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && DialogPending.loading(it) && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) }
             all(sheet).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, sheet) }.forEach { c ->
                 val ca = screen(c)
                 charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
