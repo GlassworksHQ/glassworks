@@ -79,7 +79,7 @@ internal fun VitroView.sectionSlices(
     val sectionShown = sections.mapIndexed { i, s ->
         i !in gone && conditionsHoldNow(s.visibility, ctx) && !(s.title == null && s.cards.isNotEmpty() && shownCards[i].none { it })
     }
-    val cols = columnsFor(sections.indices.sumOf { if (sectionShown[it]) sections[it].columnSpan else 0 })
+    val cols = columnsFor(sections.indices.sumOf { if (sectionShown[it]) sections[it].columnSpan.toLong() else 0L }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     val pinned = sections.map { s ->
         BooleanArray(s.cards.size) { layoutStyle(s.cards[it], ctx).positionFixed }
     }

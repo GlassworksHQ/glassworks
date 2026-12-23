@@ -1,0 +1,112 @@
+{
+ "title": "Sections view: sticky footer pinned over a scrollable sections view",
+ "frames": [
+  "s1"
+ ],
+ "device_viewports": [
+  "compact",
+  "square",
+  "phone"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Downstairs",
+      "heading_style": "title"
+     },
+     { "type": "tile", "entity": "light.hall_lamp", "name": "Hall 1", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.desk_lamp", "name": "Desk 1", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.porch_lamp", "name": "Porch 1", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.hall_lamp", "name": "Hall 2", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.desk_lamp", "name": "Desk 2", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.porch_lamp", "name": "Porch 2", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.hall_lamp", "name": "Hall 3", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.desk_lamp", "name": "Desk 3", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.porch_lamp", "name": "Porch 3", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.hall_lamp", "name": "Hall 4", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.desk_lamp", "name": "Desk 4", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.porch_lamp", "name": "Porch 4", "grid_options": { "columns": 12 } }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Upstairs",
+      "heading_style": "title"
+     },
+     { "type": "tile", "entity": "light.hall_lamp", "name": "Hall 5", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.desk_lamp", "name": "Desk 5", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.porch_lamp", "name": "Porch 5", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.hall_lamp", "name": "Hall 6", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.desk_lamp", "name": "Desk 6", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.porch_lamp", "name": "Porch 6", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.hall_lamp", "name": "Hall 7", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.desk_lamp", "name": "Desk 7", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.porch_lamp", "name": "Porch 7", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.hall_lamp", "name": "Hall 8", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.desk_lamp", "name": "Desk 8", "grid_options": { "columns": 12 } },
+     { "type": "tile", "entity": "light.porch_lamp", "name": "Porch 8", "grid_options": { "columns": 12 } }
+    ]
+   }
+  ],
+  "footer": {
+   "max_width": 480,
+   "card": {
+    "type": "tile",
+    "entity": "light.hall_lamp",
+    "name": "Quick light"
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Hall lamp",
+     "supported_features": 40
+    }
+   },
+   "light.desk_lamp": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Desk lamp",
+     "supported_features": 40
+    }
+   },
+   "light.porch_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 90,
+     "friendly_name": "Porch lamp",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

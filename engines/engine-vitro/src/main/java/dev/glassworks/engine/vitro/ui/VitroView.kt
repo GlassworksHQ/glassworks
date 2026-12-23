@@ -450,8 +450,14 @@ class VitroView(
     override fun gatherTransparentRegion(region: Region?): Boolean =
         surfaces.canSkip(this, region) || super.gatherTransparentRegion(region)
 
+    /** Live viewport height from the current measure pass, so sticky footer `25dvh` caps never read a stale [height]. */
+    internal var measuredViewportHeightPx: Int = 0
+        private set
+
     /** While Clarity opens a view, its measure passes and their time ([BuildSplit]); one null check otherwise. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val mh = MeasureSpec.getSize(heightMeasureSpec)
+        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && mh > 0) measuredViewportHeightPx = mh
         val previous = sidebar.inset
         sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
         if (sidebar.inset != previous) {
@@ -770,39 +776,36 @@ class VitroView(
     }
 
     /** [trace]: what Clarity's harness follows of the sheet ([MoreInfoSheet.Trace]). */
-    internal fun openMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?) {
+    internal fun openMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?, onRoute: ((Boolean, () -> Unit) -> Unit)? = null) {
         val inFrontend = onMoreInfoInFrontend
         val view = dashboard?.views?.getOrNull(currentViewIndex)
+        fun route(toFrontend: Boolean, open: () -> Unit) = onRoute?.invoke(toFrontend, open) ?: open()
+        fun handOff(v: ViewConfig, reason: String, target: (ViewConfig, String, String, String?) -> Unit) = route(true) {
+            closeMoreInfo()
+            target(v, entityId, reason, null)
+        }
+        fun openNative() = route(false) { showMoreInfo(entityId, trace) }
         // One card context for the decisions below, resolved (theme included) only when one of them needs it.
         val cardCtx by lazy { cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) }
         // Clarity times the sheet itself; everyone else gets HA's dialog where the sheet would draw a different one.
         if (inFrontend != null && trace == null && view != null) {
             val talk = entityId.startsWith("camera.") && session?.canTalk == true
-            MoreInfoRoute.handOff(entityId, store[entityId], store, talk, session?.haConfig)?.let { reason ->
-                closeMoreInfo()
-                inFrontend(view, entityId, "More Info: $reason", null)
-                return
-            }
+            MoreInfoRoute.handOff(entityId, store[entityId], store, talk, session?.haConfig)?.let { return handOff(view, "More Info: $it", inFrontend) }
         }
         // HA renders the script's form and any Markdown description from get_services.
         if (inFrontend != null && entityId.substringBefore('.') == "script") {
-            val ctx = cardCtx ?: return
+            val ctx = cardCtx ?: return openNative()
             val request = ++moreInfoRequest
             dev.glassworks.engine.vitro.cards.EntityRowControls.scriptService(ctx, entityId) { _, service ->
                 // Another entity's More Info, a close or a new dashboard since: this answer is stale.
                 if (request != moreInfoRequest) return@scriptService
                 val shown = dashboard?.views?.getOrNull(currentViewIndex)
                 val reason = dev.glassworks.engine.vitro.cards.MoreInfoScriptPresenter.handOffReason(service)
-                if (reason != null && shown != null) {
-                    closeMoreInfo()
-                    inFrontend(shown, entityId, reason, null)
-                } else {
-                    showMoreInfo(entityId, trace)
-                }
+                if (reason != null && shown != null) handOff(shown, reason, inFrontend) else openNative()
             }
             return
         }
-        showMoreInfo(entityId, trace)
+        openNative()
     }
 
     private fun showMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?) {
@@ -1082,15 +1085,6 @@ class VitroView(
             isFillViewport = true
             isVerticalScrollBarEnabled = false
         }
-        // Columns and grid sections draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
-        // The scroller holds its culling, and nothing else does: a view dropped or rebuilt takes it along.
-        if (ScrollPath.cull) {
-            val cull = ViewportCull(scroll)
-            scroll.cull = cull
-            scroll.setOnScrollChangeListener { _, _, _, _, _ -> cull.onScrolled() }
-            // The scroller's size; the columns and grid sections tell their own layouts ([ViewportCull.columns]).
-            scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> cull.onLayout() }
-        }
         val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
 
         val layoutCard = view.layoutCardType
@@ -1113,6 +1107,20 @@ class VitroView(
                 }
             }, widthDp)
             else -> buildMasonryLayout(view.cards, ctx, widthDp)
+        }
+        // Columns and grid sections draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
+        // The scroller holds its culling, and nothing else does: a view dropped or rebuilt takes it along.
+        val sectionsView = container as? SectionsViewLayout
+        val cull = if (ScrollPath.cull) ViewportCull(scroll).also { scroll.cull = it } else null
+        if (cull != null || sectionsView?.footer != null) {
+            scroll.setOnScrollChangeListener { _, _, _, _, _ ->
+                cull?.onScrolled()
+                sectionsView?.updateStickyFooter()
+            }
+            scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                cull?.onLayout()
+                sectionsView?.updateStickyFooter()
+            }
         }
         // layout-card's views draw no badges, and a sections view draws its own in its header ([buildSectionsView]).
         val withBadges = if (view.badges.isNotEmpty() && layoutCard == null && !view.isSectionsLayout) {

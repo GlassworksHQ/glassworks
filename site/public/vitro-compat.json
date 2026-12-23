@@ -3730,15 +3730,7 @@
             ]
           },
           "cards": "any",
-          "column_span": {
-            "values": [
-              1,
-              2,
-              3,
-              4
-            ],
-            "why": "Vitro clamps a section to 4 columns"
-          },
+          "column_span": "@columnCount",
           "title": "text",
           "visibility": "@visibility"
         }
@@ -5462,7 +5454,7 @@
             "pattern": "^[ \\t\\n\\r\\f]*[a-zA-Z]+[ \\t\\n\\r\\f]*$"
           },
           {
-            "pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*(?:,[ \\t\\n\\r\\f]*(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]+|var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)?\\)[ \\t\\n\\r\\f]*$"
+            "pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*(?:,[ \\t\\n\\r\\f]*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)?\\)[ \\t\\n\\r\\f]*$"
           }
         ],
         "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme"
@@ -9677,7 +9669,22 @@
           }
         },
         "footer": {
-          "gap": "the view footer isn't drawn"
+          "keys": {
+            "card": {
+              "anyOf": [
+                "any"
+              ],
+              "note": "checked as a card of the view's own (CardRouter.viewRoots)"
+            },
+            "max_width": {
+              "range": [
+                0,
+                null
+              ],
+              "numberOnly": true
+            }
+          },
+          "note": "hui-view-footer (frontend 20261125.5): sticky at the bottom of a sections view (`bottom: var(--row-gap)`, `max-width: 600px` default, `max-height: 25dvh`, `--ha-box-shadow-l`)"
         },
         "sidebar": {
           "keys": {

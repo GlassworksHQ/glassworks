@@ -509,7 +509,15 @@ class ParityHarnessSelfTest {
         assertTrue("leading --", refused(JSONObject().put("card", card).put("theme_vars", JSONObject().put("--primary-color", "red"))))
         assertTrue("non-string value", refused(JSONObject().put("card", card).put("theme_vars", JSONObject().put("primary-color", 42))))
         assertTrue("boolean value", refused(JSONObject().put("card", card).put("theme_vars", JSONObject().put("primary-color", true))))
-        assertTrue("non-card case", refused(JSONObject().put("view_config", JSONObject().put("cards", org.json.JSONArray())).put("theme_vars", JSONObject().put("primary-color", "red"))))
+        val viewCase = ParityCase.parse(
+            "wide",
+            JSONObject()
+                .put("view_config", JSONObject().put("type", "sections").put("sections", org.json.JSONArray()))
+                .put("theme_vars", JSONObject().put("ha-view-sections-column-min-width", "150px")),
+        )
+        assertEquals("150px", viewCase.themeVars?.getString("ha-view-sections-column-min-width"))
+        assertEquals("Parity case wide", viewCase.dashboardJson(File(".")).getJSONArray("views").getJSONObject(0).getString("theme"))
+        assertTrue("panel case", refused(JSONObject().put("panel", "/history").put("theme_vars", JSONObject().put("primary-color", "red"))))
     }
 
     @Test

@@ -449,6 +449,9 @@ class FakeHaServer {
     /** `config/floor_registry/list`'s answer; null refuses it, as a Home Assistant without floors does. */
     @Volatile var floorRegistry: org.json.JSONArray? = null
 
+    /** `get_services`' answer; null refuses it (`unknown_command`). */
+    @Volatile var services: JSONObject? = null
+
     /** The code `config/floor_registry/list` fails with while [floorRegistry] is null (an older HA: `unknown_command`). */
     @Volatile var floorRegistryError: String = "unknown_command"
 
@@ -743,6 +746,8 @@ class FakeHaServer {
             "assist_pipeline/pipeline/list" -> assistPipelines?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/device_registry/list" -> deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, floorRegistryError)
+            "config/entity_registry/get" -> if (services != null) fail(sock, id, "not_found") else fail(sock, id, "unknown_command")
+            "get_services" -> services?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             else -> fail(sock, id, "unknown_command")
         }
     }

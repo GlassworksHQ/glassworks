@@ -206,7 +206,10 @@ function harnessConfig(cases) {
     [MARKER_KEY]: MARKER_VALUE,
     ...(Object.keys(templates).length ? { button_card_templates: templates } : {}),
     views: cases.filter((c) => c.card || c.view_config).map((c) => {
-      if (c.view_config) return { ...c.view_config, title: c.id, path: c.id };
+      if (c.view_config) {
+        const theme = viewThemeOf(c);
+        return { ...c.view_config, ...(theme ? { theme } : {}), title: c.id, path: c.id };
+      }
       const span = c.span || 1;
       return {
         title: c.id,
@@ -346,8 +349,25 @@ const slotsInPage = (topLevelViewCards) => {
       slots.push({ x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, type: inner ? inner.localName : null, ...(fixed ? { fixed } : {}) });
     }
   }
+  const vf = all.find((e) => e.localName === 'hui-view-footer');
+  if (vf && !vf.hidden && vf.shadowRoot) {
+    const cell = vf.shadowRoot.querySelector('.container > .card');
+    const card = cell && (cell.querySelector('hui-card') || cell.firstElementChild);
+    if (cell && card && !card.hidden) {
+      const inner = card.localName === 'hui-card' ? [...card.children].find((c) => c.localName !== 'style') : card;
+      let r = cell.getBoundingClientRect();
+      if ((r.width < 1 || r.height < 1) && inner) {
+        const ir = inner.getBoundingClientRect();
+        const ha = inner.shadowRoot && inner.shadowRoot.querySelector('ha-card');
+        r = ir.width >= 1 && ir.height >= 1 ? ir : (ha ? ha.getBoundingClientRect() : ir);
+      }
+      if (r.width >= 1 && r.height >= 1) {
+        slots.push({ x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, type: inner ? inner.localName : null });
+      }
+    }
+  }
   // The other view layouts (masonry, sidebar, layout-card's): every top-level card, in document order.
-  if (!all.some((e) => e.localName === 'hui-grid-section')) {
+  if (!all.some((e) => e.localName === 'hui-grid-section' || e.localName === 'hui-view-footer')) {
     for (const card of topLevelViewCards(document)) {
       const inner = [...card.children].find((c) => c.localName !== 'style');
       const r = card.getBoundingClientRect();

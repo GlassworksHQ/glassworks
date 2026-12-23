@@ -685,15 +685,15 @@ describe("auditDashboard and the cards built from a configuration", () => {
     expect(mixed.views[1].native).toBe(false);
 
     // Other unsupported options on an original-states view still send it to HA's frontend.
-    const withFooter = auditDashboard(
+    const withUnsupported = auditDashboard(
       JSON.stringify({
-        views: [{ path: "overview", strategy: { type: "original-states" }, footer: { card: { type: "markdown", content: "hi" } } }],
+        views: [{ path: "overview", strategy: { type: "original-states" }, dense_section_placement: true }],
       }),
     );
-    expect(withFooter.isFullyNative).toBe(false);
-    expect(withFooter.checkOnPanel).toBe(false);
-    expect(withFooter.views[0].checkOnPanel).toBe(false);
-    expect(withFooter.triggers.some((t) => t.reasons.some((r) => /footer/.test(r)))).toBe(true);
+    expect(withUnsupported.isFullyNative).toBe(false);
+    expect(withUnsupported.checkOnPanel).toBe(false);
+    expect(withUnsupported.views[0].checkOnPanel).toBe(false);
+    expect(withUnsupported.triggers.some((t) => t.reasons.some((r) => /dense_section_placement/.test(r)))).toBe(true);
 
     // Other view strategies (map, custom, non-object) still open in HA's frontend.
     for (const strategy of [{ type: "map" }, { type: "custom:my-strategy" }, "original-states"]) {
