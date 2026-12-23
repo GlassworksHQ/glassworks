@@ -1,0 +1,890 @@
+{
+ "case": "s-gas-flow-sankey-base",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "61532c84d50dd1694875973a8bab2033397262b76896ee5d5d57220fe5cfe1b6",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 392
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 376,
+   "type": "hui-gas-flow-sankey-card"
+  }
+ ],
+ "texts": [],
+ "states": {
+  "sensor.boiler": {
+   "s": "1004.20",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "m³",
+    "device_class": "gas",
+    "friendly_name": "Boiler"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.boiler_rate": {
+   "s": "1.8",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "m³/h",
+    "device_class": "volume_flow_rate",
+    "friendly_name": "Boiler"
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  },
+  "sensor.fireplace": {
+   "s": "1001.10",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "m³",
+    "device_class": "gas",
+    "friendly_name": "Fireplace"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.fireplace_rate": {
+   "s": "0.4",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "m³/h",
+    "device_class": "volume_flow_rate",
+    "friendly_name": "Fireplace"
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  },
+  "sensor.gas_meter": {
+   "s": "1006.40",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "m³",
+    "device_class": "gas",
+    "friendly_name": "Gas meter"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.gas_meter_rate": {
+   "s": "2.6",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "m³/h",
+    "device_class": "volume_flow_rate",
+    "friendly_name": "Gas meter"
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  },
+  "sensor.heating": {
+   "s": "1002.90",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "m³",
+    "device_class": "gas",
+    "friendly_name": "Heating"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.heating_rate": {
+   "s": "1.3",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "m³/h",
+    "device_class": "volume_flow_rate",
+    "friendly_name": "Heating"
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  },
+  "sensor.stove": {
+   "s": "1000.45",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "m³",
+    "device_class": "gas",
+    "friendly_name": "Stove"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.stove_rate": {
+   "s": "0.22",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "m³/h",
+    "device_class": "volume_flow_rate",
+    "friendly_name": "Stove"
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  },
+  "sensor.workshop_gas": {
+   "s": "1000.80",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "m³",
+    "device_class": "gas",
+    "friendly_name": "Workshop gas"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.workshop_gas_rate": {
+   "s": "0.3",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "m³/h",
+    "device_class": "volume_flow_rate",
+    "friendly_name": "Workshop gas"
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.fireplace",
+    "pl": "esphome",
+    "ai": "garden"
+   },
+   {
+    "ei": "sensor.fireplace_rate",
+    "pl": "esphome",
+    "ai": "garden"
+   },
+   {
+    "ei": "sensor.heating",
+    "pl": "esphome",
+    "ai": "bathroom"
+   },
+   {
+    "ei": "sensor.heating_rate",
+    "pl": "esphome",
+    "ai": "bathroom"
+   },
+   {
+    "ei": "sensor.stove",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.stove_rate",
+    "pl": "esphome",
+    "ai": "kitchen"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "bathroom",
+    "name": "Bathroom",
+    "floor_id": "first"
+   },
+   {
+    "area_id": "garden",
+    "name": "Garden"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0
+   },
+   {
+    "floor_id": "first",
+    "name": "First floor",
+    "level": 1
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "gas": {
+      "default": "mdi:meter-gas"
+     },
+     "volume_flow_rate": {
+      "default": "mdi:pipe-valve"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.gas.name": "Gas",
+    "component.sensor.entity_component.volume_flow_rate.name": "Volume flow rate"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/get_prefs"
+   },
+   "events": [],
+   "result": {
+    "energy_sources": [
+     {
+      "type": "gas",
+      "stat_energy_from": "sensor.gas_meter",
+      "stat_cost": null,
+      "entity_energy_price": null,
+      "number_energy_price": null,
+      "stat_rate": "sensor.gas_meter_rate"
+     },
+     {
+      "type": "gas",
+      "stat_energy_from": "sensor.workshop_gas",
+      "stat_cost": null,
+      "entity_energy_price": null,
+      "number_energy_price": null,
+      "stat_rate": "sensor.workshop_gas_rate",
+      "name": "Workshop"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": [
+     {
+      "stat_consumption": "sensor.boiler",
+      "stat_rate": "sensor.boiler_rate"
+     },
+     {
+      "stat_consumption": "sensor.heating",
+      "stat_rate": "sensor.heating_rate",
+      "included_in_stat": "sensor.boiler"
+     },
+     {
+      "stat_consumption": "sensor.stove",
+      "stat_rate": "sensor.stove_rate"
+     },
+     {
+      "stat_consumption": "sensor.fireplace",
+      "stat_rate": "sensor.fireplace_rate"
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "type": "energy/info"
+   },
+   "events": [],
+   "result": {
+    "cost_sensors": {},
+    "solar_forecast_domains": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.gas_meter",
+     "sensor.workshop_gas",
+     "sensor.boiler",
+     "sensor.heating",
+     "sensor.stove",
+     "sensor.fireplace",
+     "sensor.gas_meter_rate",
+     "sensor.workshop_gas_rate",
+     "sensor.boiler_rate",
+     "sensor.heating_rate",
+     "sensor.stove_rate",
+     "sensor.fireplace_rate"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.gas_meter",
+     "display_unit_of_measurement": "m³",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³",
+     "unit_class": "volume"
+    },
+    {
+     "statistic_id": "sensor.workshop_gas",
+     "display_unit_of_measurement": "m³",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³",
+     "unit_class": "volume"
+    },
+    {
+     "statistic_id": "sensor.boiler",
+     "display_unit_of_measurement": "m³",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³",
+     "unit_class": "volume"
+    },
+    {
+     "statistic_id": "sensor.heating",
+     "display_unit_of_measurement": "m³",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³",
+     "unit_class": "volume"
+    },
+    {
+     "statistic_id": "sensor.stove",
+     "display_unit_of_measurement": "m³",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³",
+     "unit_class": "volume"
+    },
+    {
+     "statistic_id": "sensor.fireplace",
+     "display_unit_of_measurement": "m³",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³",
+     "unit_class": "volume"
+    },
+    {
+     "statistic_id": "sensor.gas_meter_rate",
+     "display_unit_of_measurement": "m³/h",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³/h",
+     "unit_class": null
+    },
+    {
+     "statistic_id": "sensor.workshop_gas_rate",
+     "display_unit_of_measurement": "m³/h",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³/h",
+     "unit_class": null
+    },
+    {
+     "statistic_id": "sensor.boiler_rate",
+     "display_unit_of_measurement": "m³/h",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³/h",
+     "unit_class": null
+    },
+    {
+     "statistic_id": "sensor.heating_rate",
+     "display_unit_of_measurement": "m³/h",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³/h",
+     "unit_class": null
+    },
+    {
+     "statistic_id": "sensor.stove_rate",
+     "display_unit_of_measurement": "m³/h",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³/h",
+     "unit_class": null
+    },
+    {
+     "statistic_id": "sensor.fireplace_rate",
+     "display_unit_of_measurement": "m³/h",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³/h",
+     "unit_class": null
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.gas_meter",
+     "sensor.workshop_gas",
+     "sensor.boiler",
+     "sensor.heating",
+     "sensor.stove",
+     "sensor.fireplace"
+    ],
+    "period": "hour",
+    "units": {
+     "energy": "kWh",
+     "volume": "m³"
+    },
+    "types": [
+     "change"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.gas_meter": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 1.28
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 2.24
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 1.6
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 1.28
+     }
+    ],
+    "sensor.workshop_gas": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.16
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.28
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0.2
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.16
+     }
+    ],
+    "sensor.boiler": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.84
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 1.47
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 1.05
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.84
+     }
+    ],
+    "sensor.heating": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.58
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 1.02
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0.72
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.58
+     }
+    ],
+    "sensor.stove": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.09
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.16
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0.11
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.09
+     }
+    ],
+    "sensor.fireplace": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.22
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.39
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0.27
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.22
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.gas_meter_rate",
+     "sensor.workshop_gas_rate",
+     "sensor.boiler_rate",
+     "sensor.heating_rate",
+     "sensor.stove_rate",
+     "sensor.fireplace_rate"
+    ],
+    "period": "5minute",
+    "units": {
+     "power": "kW"
+    },
+    "types": [
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {}
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.gas_meter_rate",
+     "sensor.workshop_gas_rate",
+     "sensor.boiler_rate",
+     "sensor.heating_rate",
+     "sensor.stove_rate",
+     "sensor.fireplace_rate"
+    ],
+    "period": "hour",
+    "units": {
+     "power": "kW"
+    },
+    "types": [
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {}
+  }
+ ]
+}
