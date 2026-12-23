@@ -23,7 +23,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import java.time.ZoneId
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -156,7 +155,7 @@ class StatisticsBarChart(
         val (width, offsets) = barColumns(place.toFloat(), series.size)
         // The value axis' zero, or its nearest end's outside: a bar is cut to the grid.
         val zero = y(0.0).toFloat()
-        series.forEachIndexed { i, bars -> draw(s, bars, grid, place.toFloat(), width, zero, { (x(it) + offsets[i]).toFloat() }, { y(it).toFloat() }) }
+        series.forEachIndexed { i, bars -> draw(s, bars, grid, width, zero, { (x(it) + offsets[i]).toFloat() }, { y(it).toFloat() }) }
 
         for (i in shown) s.text(ChartScene.Text(labels[i], grid.left - LABEL_GAP, y(scale.ticks[i]).toFloat(), Paint.Align.RIGHT, color, false))
         if (!unit.isNullOrBlank()) {
@@ -168,18 +167,14 @@ class StatisticsBarChart(
     }
 
     /**
-     * A series' bars, one fill and one border for them all: each inside its column by half its border, then cut to the
-     * [grid], its far corners round.
+     * A series' bars, each inside its column by half its border, then cut to the [grid], its far corners round. They're
+     * one fill and one border for them all, but for those no wider or higher than their border: a line is all there is
+     * of such a bar, and there can be thousands ([ChartScene.Lines]).
      */
-    private fun draw(
-        s: ChartScene, bars: Bars, grid: RectF, place: Float, width: Float, zero: Float,
-        leftOf: (Double) -> Float, yOf: (Double) -> Float,
-    ) {
-        // ECharts draws each bar on its own: where they're wider than their place, a border you can see through gets
-        // darker with each one over it. Those that touch go to borders of their own.
-        val touching = if (Color.alpha(bars.border) == 255 || place <= 0f) 1 else ceil(max(width, BORDER) / place).toInt().coerceIn(1, MAX_BORDERS)
-        val fill = Path()
-        val borders = List(touching) { Path() }
+    private fun draw(s: ChartScene, bars: Bars, grid: RectF, width: Float, zero: Float, leftOf: (Double) -> Float, yOf: (Double) -> Float) {
+        val path = Path()
+        val lines = FloatArray(bars.xs.size * 4)
+        var n = 0
         for (i in bars.xs.indices) {
             val v = bars.ys[i]
             if (v.isNaN()) continue
@@ -192,22 +187,24 @@ class StatisticsBarChart(
             val bottom = min(max(end, zero) - inset, grid.bottom)
             // Outside the grid. A bar no wider than its border comes out a hair under nothing: it's drawn.
             if (right < left - FLAT || bottom < top - FLAT) continue
-            val border = borders[i % touching]
             if (right - left < FLAT || bottom - top < FLAT) {
-                // A rectangle of no width or height: a line there and back, without the corners a square would add.
-                border.moveTo(left, top)
-                border.lineTo(right, bottom)
+                lines[n++] = left
+                lines[n++] = top
+                lines[n++] = right
+                lines[n++] = bottom
                 continue
             }
             val r = min(CORNER, min((right - left) / 2, bottom - top))
             // `borderRadius` by the value's sign, whichever way the axis runs.
             val corners = if (v < 0) floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) else floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            val box = RectF(left, top, right, bottom)
-            fill.addRoundRect(box, corners, Path.Direction.CW)
-            border.addRoundRect(box, corners, Path.Direction.CW)
+            path.addRoundRect(RectF(left, top, right, bottom), corners, Path.Direction.CW)
         }
-        s.fill(ChartScene.Fill(fill, bars.fill, null))
-        if (Color.alpha(bars.border) != 0) for (b in borders) s.stroke(ChartScene.Stroke(b, bars.border, BORDER, null, miter = true))
+        val seen = Color.alpha(bars.border) != 0
+        if (!path.isEmpty) {
+            s.fill(ChartScene.Fill(path, bars.fill, null))
+            if (seen) s.stroke(ChartScene.Stroke(path, bars.border, BORDER, null, miter = true))
+        }
+        if (n > 0 && seen) s.lines(ChartScene.Lines(lines.copyOf(n), bars.border, BORDER))
     }
 
     companion object {
@@ -219,7 +216,6 @@ class StatisticsBarChart(
 
         /** Thinner than this is nothing. */
         private const val FLAT = 1e-3f
-        private const val MAX_BORDERS = 8
 
         /** The grid as configured: 15 px over it and 1 at its sides. */
         private const val TOP = 15f

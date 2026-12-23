@@ -122,7 +122,8 @@ class StatisticsBarChartTest {
         val input = input(rows, listOf("change", "mean"), start + 99 * hour)
         for (width in 90..130) {
             val s = chart(input).scene(width.toFloat(), 233f, chartTestContext(input.nowMs))
-            val drawn = s.strokes.filter { it.miter }.sumOf { b -> PathMeasure(b.path, false).let { m -> var n = 1; while (m.nextContour()) n++; n } }
+            val boxes = s.strokes.filter { it.miter }.sumOf { b -> PathMeasure(b.path, false).let { m -> var n = 1; while (m.nextContour()) n++; n } }
+            val drawn = boxes + s.order.filterIsInstance<ChartScene.Lines>().sumOf { it.points.size / 4 }
             assertEquals("$width px", 60, drawn)
         }
     }
@@ -216,7 +217,10 @@ class StatisticsBarChartTest {
         println("BUILD off the frame: lines %.2f ms, bars %.2f ms".format(median { prepare(lines) }, median { prepare(bars) }))
         println("BUILD scene: lines %.2f ms, bars %.2f ms".format(median { HaLineChart.scene(l.spec(233f), 466f, ctx) }, median { b.scene(466f, 233f, ctx) }))
         val s = b.scene(466f, 233f, ctx)
-        println("BUILD draw calls: bars ${s.fills.size} fills, ${s.strokes.size} strokes of ${b.series.sumOf { it.xs.size }} bars")
-        assertEquals(12, s.fills.size)
+        // Bars a pixel wide are lines, in one call for each series: as paths they took an S1 0.3 s.
+        val thin = s.order.filterIsInstance<ChartScene.Lines>()
+        assertEquals(12, thin.size)
+        assertEquals(b.series.sumOf { it.xs.size }, thin.sumOf { it.points.size / 4 })
+        assertEquals(0, s.fills.size)
     }
 }
