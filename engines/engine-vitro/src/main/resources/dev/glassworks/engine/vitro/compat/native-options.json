@@ -2258,39 +2258,87 @@
       }
     },
     "picture-entity": {
-      "keys": {
-        "entity": {"entity": ["*"]},
-        "name": "@name",
-        "image": "@mediaImageUrl",
-        "camera_image": {"entity": ["camera"]},
-        "camera_view": {"values": ["auto", "live"]},
-        "state_filter": "any",
-        "aspect_ratio": "@aspectRatio",
-        "fit_mode": {"values": ["cover", "contain", "fill"]},
-        "show_name": "@displayFlag",
-        "show_state": "@displayFlag",
-        "show_entity_picture": {"values": [false]},
-        "tap_action": "@action",
-        "hold_action": "@action",
-        "double_tap_action": "@action"
+      "by": "camera_view",
+      "default": "auto",
+      "cases": {
+        "auto": {
+          "keys": {
+            "entity": {"entity": ["*"]},
+            "name": "@name",
+            "image": "@mediaImageUrl",
+            "camera_image": {"entity": ["camera"]},
+            "camera_view": {"values": ["auto"]},
+            "state_filter": {"anyOf": [{"keys": {}, "others": "@cssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
+            "aspect_ratio": "@aspectRatio",
+            "fit_mode": {"values": ["cover", "contain", "fill"]},
+            "show_name": "@displayFlag",
+            "show_state": "@displayFlag",
+            "show_entity_picture": {"values": [false]},
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        },
+        "live": {
+          "keys": {
+            "entity": {"entity": ["*"]},
+            "name": "@name",
+            "image": "@mediaImageUrl",
+            "camera_image": {"entity": ["camera"]},
+            "camera_view": {"values": ["live"]},
+            "state_filter": {"anyOf": [{"keys": {}, "others": "@safeCssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
+            "aspect_ratio": "@aspectRatio",
+            "fit_mode": {"values": ["cover", "contain", "fill"]},
+            "show_name": "@displayFlag",
+            "show_state": "@displayFlag",
+            "show_entity_picture": {"values": [false]},
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        }
       }
     },
     "picture-glance": {
-      "keys": {
-        "title": "text",
-        "entities": {"list": "@pictureGlanceEntity"},
-        "image": "@mediaImageUrl",
-        "camera_image": {"entity": ["camera"]},
-        "camera_view": {"values": ["auto", "live"]},
-        "entity": {"entity": ["*"]},
-        "state_filter": "any",
-        "aspect_ratio": "@aspectRatio",
-        "fit_mode": {"values": ["cover", "contain", "fill"]},
-        "show_state": {"values": [true, false]},
-        "force_dialog": "@displayFlag",
-        "tap_action": "@action",
-        "hold_action": "@action",
-        "double_tap_action": "@action"
+      "by": "camera_view",
+      "default": "auto",
+      "cases": {
+        "auto": {
+          "keys": {
+            "title": "text",
+            "entities": {"list": "@pictureGlanceEntity"},
+            "image": "@mediaImageUrl",
+            "camera_image": {"entity": ["camera"]},
+            "camera_view": {"values": ["auto"]},
+            "entity": {"entity": ["*"]},
+            "state_filter": {"anyOf": [{"keys": {}, "others": "@cssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
+            "aspect_ratio": "@aspectRatio",
+            "fit_mode": {"values": ["cover", "contain", "fill"]},
+            "show_state": {"values": [true, false]},
+            "force_dialog": "@displayFlag",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        },
+        "live": {
+          "keys": {
+            "title": "text",
+            "entities": {"list": "@pictureGlanceEntity"},
+            "image": "@mediaImageUrl",
+            "camera_image": {"entity": ["camera"]},
+            "camera_view": {"values": ["live"]},
+            "entity": {"entity": ["*"]},
+            "state_filter": {"anyOf": [{"keys": {}, "others": "@safeCssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
+            "aspect_ratio": "@aspectRatio",
+            "fit_mode": {"values": ["cover", "contain", "fill"]},
+            "show_state": {"values": [true, false]},
+            "force_dialog": "@displayFlag",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        }
       }
     },
     "picture-elements": {"keys": {"image": "@mediaImageUrl", "aspect_ratio": "@aspectRatio", "elements": {"list": "@pictureElement"}}},

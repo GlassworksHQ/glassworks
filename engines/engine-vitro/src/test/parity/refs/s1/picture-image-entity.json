@@ -1,0 +1,119 @@
+{
+ "case": "picture-image-entity",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "079207e50bec3e3eba9e344f35748fb66119184795a3b301d0eba724e14c0b5b",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 156
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 139.25,
+   "type": "hui-grid-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Door snapshot",
+   "x": 70.84,
+   "y": 104.25,
+   "w": 104.3,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Door",
+   "x": 271,
+   "y": 108.25,
+   "w": 34.3,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "image.door": {
+   "s": "2026-11-12T14:08:00+00:00",
+   "a": {
+    "friendly_name": "Door snapshot",
+    "entity_picture": "/local/vitro-harness-fixtures/images/album.png"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "image"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "image": {
+     "_": {
+      "default": "mdi:image"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

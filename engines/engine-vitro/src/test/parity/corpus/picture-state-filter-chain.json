@@ -1,0 +1,44 @@
+{
+  "title": "Picture entity and picture glance with several CSS filters for the state, each clamped before the next",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "grid",
+    "columns": 2,
+    "square": false,
+    "cards": [
+      {
+        "type": "picture-entity",
+        "entity": "light.hall",
+        "image": "/local/vitro-harness-fixtures/images/album.png",
+        "aspect_ratio": "16:9",
+        "state_filter": {
+          "on": "brightness(200%) contrast(50%)"
+        }
+      },
+      {
+        "type": "picture-glance",
+        "title": "Hall",
+        "entity": "light.hall",
+        "image": "/local/vitro-harness-fixtures/images/album.png",
+        "aspect_ratio": "16:9",
+        "entities": [],
+        "state_filter": {
+          "on": "brightness(110%) saturate(0) contrast(50%)"
+        }
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "light.hall": {
+        "state": "on",
+        "last_changed": "-40m",
+        "attributes": {
+          "friendly_name": "Hall lamp"
+        }
+      }
+    }
+  }
+}
