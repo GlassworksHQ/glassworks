@@ -32,7 +32,7 @@ import kotlin.math.roundToInt
 
 /**
  * One of Bubble's text lines (`.bubble-name`, `.bubble-state`) on its 18 px line. A text wider than its box scrolls as
- * Bubble's marquee (`text-scrolling.js`): the text, a 30% " | " (8 px before, 6 px after), the text again and another
+ * Bubble's marquee (`text-scrolling.js`): the text, a 30% "|" (8 px before, 6 px after), the text again and another
  * separator, moving left by half its width every `width / 16` seconds, faded over 8 px at both edges. With
  * `scrolling_effect: false` it wraps onto two lines and ends with an ellipsis instead (`text-scrolling.js`'s
  * `applyNonScrollingLayout`: `white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; text-overflow:
@@ -122,10 +122,10 @@ internal class BubbleTextLine(
         return GeckoTextCut.cachedAdvances(wholeText.toString(), paint, au).sum() / au.toFloat()
     }
 
-    /** The same of what it holds where it doesn't fit: twice the text and its separator as it scrolls. */
+    /** The same of what it holds where it doesn't fit: twice the text and its separator as it scrolls, in the scroll port's frame ([portShift]). */
     fun overflowWidth(): Float {
         measureTexts()
-        return if (scrolling) 2 * (contentPx + sepPx + 14f * ctx.dp) else contentPx
+        return if (scrolling) 2 * (contentPx + sepPx + 14f * ctx.dp - portShift) else contentPx
     }
 
     /** How far down its line box the baseline is, px, before GeckoView snaps it to the screen. */
@@ -326,8 +326,8 @@ internal class BubbleTextLine(
 /** The most of its font size a letter takes from top to bottom, Roboto's ascent and descent. */
 private const val TALLEST = 1.18f
 
-/** The marquee's separator between the text and its copy. */
-private const val SEP = " | "
+/** The marquee's separator between the text and its copy: `" | "` in an inline block (`.scrolling-container span`), whose spaces take no room. */
+private const val SEP = "|"
 
 /**
  * [lineBox] with GeckoView's split of the line ([CssLineBoxSpan.geckoAbove]): Bubble's 13 px name on its 18 px line
