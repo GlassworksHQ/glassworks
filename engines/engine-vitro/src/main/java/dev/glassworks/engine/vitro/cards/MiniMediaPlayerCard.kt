@@ -127,8 +127,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     init {
         if (c.group) dropSurface()
         nameView.cssTypeface = VitroFonts.typeface(ctx.context, look.nameWeight, fontCss)
-        // main.ts:271-277: loaded once, as the art is.
-        c.background?.let { url -> ctx.loadImage(url, this) { bmp -> runGuarded("art") { art.backdrop = bmp; render(last) } } }
+        art.backdropUrl = c.background
         addView(art)
         addView(progress)
         addView(iconView)
@@ -218,7 +217,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val iconColor = if (onArt) text else themeColor("mini-media-player-icon-color") ?: themeColor("mini-media-player-base-color") ?: themeColor("paper-item-icon-color") ?: ctx.theme.stateIconColor
         val iconActive = if (onArt) text else themeColor("paper-item-icon-active-color") ?: text
 
-        art.visibility = if (backgroundArt || art.backdrop != null) VISIBLE else GONE
+        art.visibility = if (backgroundArt || c.background != null) VISIBLE else GONE
         art.bitmap = if (backgroundArt) bitmap else null
         art.opacity = if (onArt) look.artworkOpacity else look.backgroundOpacity
         val surface = look.surface(onArt)

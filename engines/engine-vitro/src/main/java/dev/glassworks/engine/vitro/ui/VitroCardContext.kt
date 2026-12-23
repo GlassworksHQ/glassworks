@@ -398,10 +398,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * A [public] image (one of HA's static assets) goes without the panel's token. A [fullColor] one is decoded as
      * ARGB_8888 instead: RGB_565 keeps 5 or 6 bits a channel, which bands a smooth gradient (an album cover's sky
      * the media control card scales up and draws big) into steps a browser's picture doesn't have. [dropped]: the
-     * [owner] left before it showed, so nothing was fetched and [done] never runs.
+     * [owner] left before it showed, so nothing was fetched and [done] never runs. [maxDim]: another cap on the long
+     * edge, for a picture drawn larger than half of [MAX_IMAGE_DIM].
      */
-    fun loadImage(rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, dropped: (() -> Unit)? = null, done: (Bitmap?) -> Unit) {
-        if (owner == null) fetchImage(rawUrl, public, fullColor, done) else whenShown(owner, dropped) { fetchImage(rawUrl, public, fullColor, done) }
+    fun loadImage(
+        rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, dropped: (() -> Unit)? = null, maxDim: Int = MAX_IMAGE_DIM,
+        done: (Bitmap?) -> Unit,
+    ) {
+        if (owner == null) fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim) else whenShown(owner, dropped) { fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim) }
     }
 
     /**
@@ -451,7 +455,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
         if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(this, trimmed, fullColor = fullColor, snapshot = snapshot, done = done)
-        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, done)
+        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, maxDim, done)
         // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
         val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(null) }; return }
         // An SVG this session found Vitro doesn't draw (#1804), by its full URL whatever spelling named it: its view is
@@ -461,8 +465,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             return
         }
         val cacheable = snapshot == null && !LIVE_PARAM.containsMatchIn(fullUrl)
-        // The same picture at the two depths is two cache entries.
-        val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
+        // The same picture at the two depths is two cache entries, and at another size one more.
+        val cacheKey = fullUrl + (if (fullColor) "#argb8888" else "") + (if (maxDim != MAX_IMAGE_DIM) "#$maxDim" else "")
         val load = ImageLoads.start("image", fullUrl)
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card; a critical memory trim keeps it out of the cache while delivering.
@@ -538,10 +542,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
-    private fun fetchDataImage(uri: String, fullColor: Boolean, done: (Bitmap?) -> Unit) {
+    private fun fetchDataImage(uri: String, fullColor: Boolean, maxDim: Int, done: (Bitmap?) -> Unit) {
         val load = ImageLoads.start("data image", uri)
         val generation = VitroImageCache.generation
-        DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context) { bmp ->
+        DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context, maxDim) { bmp ->
             try { done(bmp?.takeIf { generation == VitroImageCache.generation }) } finally { ImageLoads.end(load) }
         }
     }

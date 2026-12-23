@@ -324,6 +324,24 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         set(v) { if (field !== v) { field = v; invalidate() } }
     var backdrop: Bitmap? = null
         set(v) { if (field !== v) { field = v; invalidate() } }
+    /** Where [backdrop] is (main.ts:271-277): loaded once, when the card's size is known, sharp at that size. */
+    var backdropUrl: String? = null
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = loadBackdrop()
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        loadBackdrop()
+    }
+
+    private fun loadBackdrop() {
+        val url = backdropUrl ?: return
+        if (width <= 0 || height <= 0) return
+        backdropUrl = null
+        // A picture is decoded at a half, a quarter, ... of its size: under twice the card's, never under the card's own.
+        ctx.loadImage(url, this, fullColor = true, dropped = { backdropUrl = url }, maxDim = 2 * maxOf(width, height)) { backdrop = it }
+    }
+
     /** `.mmp__bg`'s opacity: the pictures' and the veil's, not the gradient's, which is the player's own. */
     var opacity = 1f
         set(v) { if (field != v) { field = v; invalidate() } }

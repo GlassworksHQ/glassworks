@@ -124,6 +124,22 @@ class ImageCoalescingTest {
         assertEquals(11, got.count { it != null })
     }
 
+    /** A card's background is decoded for the card's size: cards of one size share it, another size is a picture of its own. */
+    @Test
+    fun aPictureIsDecodedOnceForEachSizeItIsDrawnAt() {
+        val wide = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(1000, 40, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        server.createContext("/wide") { ex -> requests += ex.requestURI.toString(); ex.sendResponseHeaders(200, wide.size.toLong()); ex.responseBody.use { it.write(wide) } }
+        val c = ctx()
+        val path = "/wide/$unique.png"
+        val got = ArrayList<Int?>()
+        c.loadImage(path) { got += it?.width }
+        settle()
+        repeat(2) { c.loadImage(path, maxDim = 1000) { got += it?.width } }
+        settle()
+        assertEquals(listOf<Int?>(500, 1000, 1000), got)
+        assertEquals(2, requests.size)
+    }
+
     @Test
     fun theTwoDepthsOfOnePictureAreTwoFetches() {
         val c = ctx()
