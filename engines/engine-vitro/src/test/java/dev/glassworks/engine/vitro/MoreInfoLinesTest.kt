@@ -44,7 +44,7 @@ class MoreInfoLinesTest {
         val t = all(root).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == text }
         val fm = t.paint.fontMetrics
         val at = IntArray(2).also(t::getLocationInWindow)
-        return at[1] + t.baseline + ((t as? GeckoCutText)?.lineBoxShiftPx ?: 0) - CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, t.textSize).first
+        return at[1] + t.baseline + ((t as? GeckoCutText)?.lineBoxShiftPx ?: 0) - CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, t.textSize)[0]
     }
 
     private fun show(view: View) {

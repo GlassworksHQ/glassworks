@@ -386,7 +386,7 @@ class EntityRowControlsTest {
         layout(c, 324)
         /** The top of the text's own box in the field: its ascent over the baseline. */
         fun top(text: String) = (button(c, text)).let { t ->
-            t.top + t.baseline - CssLineBoxSpan.geckoAscentDescent(-t.paint.fontMetrics.ascent, t.paint.fontMetrics.descent, t.textSize).first
+            t.top + t.baseline - CssLineBoxSpan.geckoAscentDescent(-t.paint.fontMetrics.ascent, t.paint.fontMetrics.descent, t.textSize)[0]
         }
         assertEquals("the label, 13.1 px down on a 24.2 px line", 16, top("House mode"))
         assertEquals("the value, on the 33.6 px line under it", 41, top("Evening"))

@@ -216,7 +216,7 @@ class TodoRowGeometryTest {
         fun box(start: String): Int {
             val t = descendants(list).filterIsInstance<TextView>().first { it.visibility == View.VISIBLE && it.text.toString().trimStart().startsWith(start) }
             val fm = t.paint.fontMetrics
-            return GeckoSnap.topIn(t, list) + t.baseline - CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, t.textSize).first
+            return GeckoSnap.topIn(t, list) + t.baseline - CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, t.textSize)[0]
         }
         val gecko = linkedMapOf("Order" to 106, "Pack" to 193, "Towels" to 246, "Sunscreen" to 278, "Games" to 311, "Paint the" to 382,
             "Sand" to 416, "Paint it" to 447, "Call" to 564, "About" to 597)
