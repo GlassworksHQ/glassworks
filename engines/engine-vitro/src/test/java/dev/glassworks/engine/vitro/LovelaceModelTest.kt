@@ -1173,6 +1173,22 @@ class LovelaceModelTest {
         assertFalse(conditional.conditionalConditions().all { it.evaluate(states("light.a" to "on")) })
     }
 
+    /** `dropInvalidConditions` (HA 2026.12): one condition as a mapping is a list of it, wherever `visibility` is read. */
+    @Test
+    fun oneConditionAsAMappingIsAListOfIt() {
+        val on = """{"condition": "state", "entity": "light.a", "state": "on"}"""
+        for (raw in listOf("""{"type": "tile", "entity": "light.a", "visibility": $on}""", """{"type": "entity", "entity": "light.a", "visibility": {"state": "on"}}""")) {
+            assertTrue(raw, shown(raw, "light.a" to "on"))
+            assertFalse(raw, shown(raw, "light.a" to "off"))
+        }
+        val view = LovelaceParser.parse(JSONObject("""{"views": [{"type": "sections", "badges": [{"type": "entity", "entity": "light.a", "visibility": {"state": "on"}}],
+            "sidebar": {"visibility": $on, "sections": []}, "sections": [{"type": "grid", "visibility": $on, "cards": []}]}]}""")).views.single()
+        val read = listOf(VisibilityCondition.State("light.a", "on", null))
+        assertEquals(listOf(read, read, read), listOf(view.badges.single().visibility, view.sidebar!!.visibility, view.sections.single().visibility))
+        // What isn't a condition at all hides nothing, as in HA.
+        assertTrue(shown("""{"type": "tile", "entity": "light.a", "visibility": "on"}""", "light.a" to "off"))
+    }
+
     @Test
     fun conditionsReadHaCoreEntityIdAndEntityBounds() {
         val byEntityId = VisibilityCondition.parse(JSONObject("""{"condition": "state", "entity_id": "light.desk", "state": "on"}"""))

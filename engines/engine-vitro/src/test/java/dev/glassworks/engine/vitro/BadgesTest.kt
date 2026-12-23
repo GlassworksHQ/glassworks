@@ -92,12 +92,12 @@ class BadgesTest {
         return ViewBadge.lines(CardConfig("entity", JSONObject().put("entity", id)), store[id], NOW, ctx.haConfig()).second
     }
 
-    /** A heading's badge whose condition names no entity shows by its own. */
+    /** A heading's badge whose condition names no entity shows by its own; one condition may be a mapping (HA 2026.12). */
     @Test fun aHeadingsBadgeShowsByItsOwnEntity() {
         put("light.hall", "on")
         val card = HeadingCardView(ctx, CardConfig("heading", JSONObject("""{"type": "heading", "heading": "Hall", "badges": [
             {"type": "entity", "entity": "light.hall", "visibility": [{"condition": "state", "state": "on"}]},
-            {"type": "entity", "entity": "light.hall", "visibility": [{"state": "off"}]}]}""")))
+            {"type": "entity", "entity": "light.hall", "visibility": {"state": "off"}}]}""")))
         show(card)
         assertEquals(listOf("Hall", "On"), texts(card))
         put("light.hall", "off")
