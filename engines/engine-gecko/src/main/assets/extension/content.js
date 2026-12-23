@@ -1,4 +1,4 @@
-/* global browser */
+/* global browser, cloneInto, exportFunction */
 /* Glassworks helper content script (MIT).
  *
  * - Kiosk mode for Home Assistant: hides the dashboard header (toolbar) and the sidebar.
