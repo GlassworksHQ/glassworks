@@ -60,18 +60,26 @@ While the heavy page is being built, the main thread is never busy for more than
 
 It would save about 2 points on one panel, cost more on the other, and need special handling for web cards and live cameras: a layer draws the hole their picture shows through as pixels of its own.
 
-**4. Stalls while a page opens** (2026-12-23, verified, three rounds, S1 Plus). The longest time the main thread didn't answer:
+**4. Stalls while a page opens** (2026-12-23, verified, three rounds). The longest time the main thread didn't answer:
 
-| | Longest wait |
-|---|---:|
-| Energy view with the last 7 days, first time ([#3601](https://github.com/GlassworksHQ/glassworks/issues/3601)) | 313 ms |
-| The same view opened again | 176 and 183 ms |
-| A legend tap on its power chart | 53–98 ms |
-| Sections view with about 120 cards ([#1549](https://github.com/GlassworksHQ/glassworks/issues/1549)) | 102–107 ms, then steps of about 50 ms |
+| | S1 Plus | Shelly XL |
+|---|---:|---:|
+| Energy view with the last 7 days, first time ([#3601](https://github.com/GlassworksHQ/glassworks/issues/3601)) | 313 ms | 254 ms |
+| The same view opened again | 176 and 183 ms | 141 and 124 ms |
+| A tap on the power chart's legend | 53–98 ms | 43–67 ms |
+| Sections view with about 120 cards ([#1549](https://github.com/GlassworksHQ/glassworks/issues/1549)) | 102–107 ms | 224–247 ms |
 
-The energy home had six power sources with 2,016 points each. Over a third of the main thread's time went into the charts: adding up the sources, making their lines and drawing them.
+The energy home had six power sources with 2,016 points each. On the S1, over a third of the main thread's time went into the charts: adding up the sources, making their lines and drawing them. The sections view goes on in steps of about 50 ms after its first one, for about a second. We leave that as it is: smaller steps would make scrolling smoother in that second, and the view complete later.
 
-**5. What a kept view takes** (2026-12-23, verified, one run, S1 Plus). Vitro keeps up to three views built. One that isn't on screen takes about 45 MB when it's the heavy page (16 of them graphics memory), 21 MB for the typical one and 17 MB for the energy view. Android's low-memory signal (`RUNNING_LOW`) freed nothing in this test: only the picture cache listens to it (read from the code).
+**5. What a kept view takes** (2026-12-23, verified, one run). Vitro keeps up to three views built, so that a tab comes back at once. One that isn't on screen takes:
+
+| | S1 Plus | Shelly XL |
+|---|---:|---:|
+| Heavy page | 45 MB (16 of them graphics memory) | 37 MB |
+| Typical page | 21 MB | 13 MB |
+| Energy view | 17 MB | 7 MB |
+
+Android reports no graphics memory for apps on the XL, so its numbers may be too low. Android's low-memory signal (`RUNNING_LOW`) freed nothing in this test: only the picture cache listens to it (read from the code).
 
 ## Result
 
