@@ -36,8 +36,6 @@ import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaChange
-import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.VisibilityCondition
@@ -494,23 +492,6 @@ internal fun VitroView.contain(card: CardConfig, built: View, ctx: VitroCardCont
  */
 internal fun VitroView.shownNow(card: CardConfig, ctx: VitroCardContext): Boolean =
     ctx.holds(card.visibility + card.conditionalConditions())
-
-/** HA's screen query follows the window, even when the card occupies just one narrow column. */
-internal fun VitroCardContext.windowWidthDp(): Int = with(context.resources) {
-    configuration.screenWidthDp.takeIf { it > 0 } ?: (displayMetrics.widthPixels / displayMetrics.density).toInt()
-}
-
-/** The whole window's height, as the page of a full-screen kiosk has it. */
-private fun VitroCardContext.windowHeightDp(): Int = context.resources.displayMetrics.let { (it.heightPixels / it.density).toInt() }
-
-/** Whether every one of [conds] holds now: for the store's states, the time, the window's size and the signed-in user. */
-internal fun VitroCardContext.holds(conds: List<VisibilityCondition>, by: VisibilityCondition.By = VisibilityCondition.By.CORE): Boolean {
-    if (conds.isEmpty()) return true
-    return VisibilityCondition.allHold(
-        conds, now(), store::get, windowWidthDp(), windowHeightDp(), haUser().optString("id", "").ifEmpty { null }, scope.viewColumns, by,
-        anErrorHides = !HaRelease.has(HaChange.CONDITION_ERROR_SIBLINGS, haConfig()),
-    )
-}
 
 internal fun VitroView.wrapVisibility(
     card: CardConfig,

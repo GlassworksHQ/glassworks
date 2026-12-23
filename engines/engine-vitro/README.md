@@ -403,7 +403,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `CAMERA_STREAM_STATE` | 2026.12 | A camera's badge says whether the stream is live (Live, Connecting, Unavailable, Disconnected) and stays over the picture only while it isn't; before, it names the protocol and, while a faster one loads, that one after a spinner. The stream info dialog explains an unavailable or disconnected camera | `cards/CameraStreamBadge.kt`, `cards/CameraStreamInfo.kt`, `cards/LiveCameraFeed.kt` |
 | `CAMERA_PLACEHOLDER` | 2026.12 | An unavailable camera's picture card shows HA's camera placeholder and asks for no picture until the camera is back | `cards/PictureCard.kt` |
 | `CAMERA_MORE_INFO_FILL` | 2026.12 | A camera's More Info in the bottom sheet fills the sheet with its player; before, the picture's ratio sizes the player there too | `cards/MoreInfoCamera.kt` |
-| `CONDITION_ERROR_SIBLINGS` | 2026.12 | A visibility condition that Home Assistant answers with an error (its entity is gone) leaves the card to the other branch of an `or`; before, it hid the card | `ui/VitroCardBuilder.kt`, `model/VisibilityCondition.kt` |
+| `CONDITION_ERROR_SIBLINGS` | 2026.12 | A visibility condition that Home Assistant answers with an error (its entity is gone) leaves the card to the other branch of an `or`; before, it hid the card | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 
