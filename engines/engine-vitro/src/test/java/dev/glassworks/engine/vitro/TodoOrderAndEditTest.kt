@@ -429,7 +429,7 @@ class TodoOrderAndEditTest {
         val texts = descendants(confirm).filterIsInstance<android.widget.TextView>().map { it.text.toString() }.toList()
         assertTrue("shows delete_confirm_title: $texts", texts.any { "Remove completed items?" in it })
         assertTrue("shows delete_confirm_text with count 2: $texts", texts.any { "2 items" in it })
-        assertTrue("no remove_completed_items before confirm", wsCalls.isEmpty())
+        assertTrue("no remove_item before confirm", wsCalls.isEmpty())
 
         // Cancel leaves completed items untouched.
         confirm.dismissButton.performClick()

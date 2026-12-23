@@ -306,7 +306,7 @@ class CardDropdownTest {
         assertTrue(services.isEmpty())
         assertTrue(HaConfirmDialog.lastView!!.confirmButton.performClick())
         idleMainLooper()
-        assertEquals(listOf("remove_completed_items"), services)
+        assertEquals(listOf("remove_item"), services)
     }
 
     @Test fun aLongMenuStillScrollsWhenItsTriggerMovesOffScreen() {
@@ -456,6 +456,6 @@ class CardDropdownTest {
         assertTrue(services.isEmpty())
         assertTrue(HaConfirmDialog.lastView!!.confirmButton.performClick())
         idleMainLooper()
-        assertEquals(listOf("remove_completed_items"), services)
+        assertEquals(listOf("remove_item"), services)
     }
 }
