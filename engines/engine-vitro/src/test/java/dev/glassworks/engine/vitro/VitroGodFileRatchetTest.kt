@@ -256,7 +256,7 @@ class VitroGodFileRatchetTest {
             "cards/MoreInfoSheet.kt" to 1515,
             "cards/MarkdownRenderer.kt" to 1739,
             "VitroEngine.kt" to 1886,
-            "cards/ThermostatDial.kt" to 1781,
+            "cards/ThermostatDial.kt" to 1479,
             "theme/ThemeResolver.kt" to 1745,
             "model/LovelaceModel.kt" to 1544, // lowered from 1691: EntityRowConfig moved to EntityRowConfig.kt
             "cards/CalendarCard.kt" to 1417, // lowered from 1481: its header moved to CalendarHeader.kt (#1860)
