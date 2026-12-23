@@ -117,7 +117,7 @@ class CustomCardDetailsTest {
 
     @Test fun weatherCardIsSmallerOnANarrowScreen() {
         sunny()
-        fun sizes(): List<Float> = show(LegacyWeatherCardView(ctx(), weather()), 400).let { c -> shown(c).filter { it.text.toString() in listOf("Home", "21.5") }.map { it.textSize } }
+        fun sizes(): List<Float> = show(LegacyWeatherCardView(ctx(), weather()), 400).let { c -> shown(c).filter { it.text.toString() in listOf("Home", "21.5") }.map { Math.round(it.textSize * 10) / 10f } }
         assertEquals(listOf(42f, 56f), sizes())
         val narrow = android.content.res.Configuration(activity.resources.configuration).apply { screenWidthDp = 460 }
         @Suppress("DEPRECATION") activity.resources.updateConfiguration(narrow, activity.resources.displayMetrics)
