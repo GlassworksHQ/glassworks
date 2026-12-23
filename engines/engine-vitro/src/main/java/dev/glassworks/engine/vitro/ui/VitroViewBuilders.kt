@@ -94,7 +94,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
     }, LinearLayout.LayoutParams(px(48f), px(48f)))
     val size = if (panel) 20f else theme.headerSize(true)
     val title = TextView(context).apply {
-        text = view.title.orEmpty()
+        text = view.title
         textSize = size
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(context, 400, size, fontFamily = VitroFonts.familyFor(theme))
