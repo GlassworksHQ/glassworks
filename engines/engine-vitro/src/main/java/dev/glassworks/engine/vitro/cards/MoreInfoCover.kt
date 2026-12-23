@@ -60,7 +60,7 @@ internal object MoreInfoCoverPresenter : MoreInfoPresenter {
             host.pad(MoreInfoPadding.CONTROL)
             return MoreInfoSheet.Presenters.COVER.mount(host, entityId, initial)
         }
-        val view = MoreInfoCoverView(ctx, entityId) { host.inFrontend(entityId, "info", "a cover's favorite positions (edit mode)") }
+        val view = MoreInfoCoverView(ctx, entityId) { host.inFrontend(entityId, "info", EDITS_FAVORITES) }
         MoreInfoFlex.mount(host, view)
         host.onResize { view.resize(host.contentWidthPx, host.controlHeightPx) }
         return MoreInfoBinding(view::update)
