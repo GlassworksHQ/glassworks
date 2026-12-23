@@ -715,7 +715,8 @@ internal data class LightCaps(val brightness: Boolean, val color: Boolean, val c
 
 /**
  * HA's color temperature slider: a 36 dp rounded pill running from warm amber at the top (the light's minimum
- * Kelvin) to cool sky blue at the bottom (its maximum), with a white 44×5 dp bar at the current temperature.
+ * Kelvin) to cool sky blue at the bottom (its maximum), with a white 44×5 dp bar at the current temperature. Without
+ * one ([setKelvin] with null: the light is off, or shows a color) there's no bar, as `ha-control-slider` draws no cursor.
  */
 internal class ColorTempSliderView(context: Context, private val minK: Int, private val maxK: Int) : View(context) {
     private val dp = resources.displayMetrics.density
@@ -729,10 +730,12 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
         color = 0x33000000
     }
     private val barRect = RectF()
-    private var kelvin = (minK + maxK) / 2
+    private var kelvin: Int? = null
+    private val lowest = minOf(minK, maxK)
+    private val highest = maxOf(minK, maxK)
 
     /** Where the bar is drawn (0 = top), animated towards [kelvin]'s place. */
-    private var shown = fractionOf(kelvin, minK, maxK)
+    private var shown = 0f
     private var animator: ValueAnimator? = null
 
     var dragging = false
@@ -749,12 +752,12 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
      */
     var onPreview: ((Int) -> Unit)? = null
     private var previewed: Int? = null
-    private val live = LivePick(this) { if (dragging && isEnabled) onPreview?.invoke(kelvin) }
+    private val live = LivePick(this) { if (dragging && isEnabled) kelvin?.let { onPreview?.invoke(it) } }
 
     /** TalkBack and keys: a Kelvin slider; an arrow moves it 1 K, `ha-control-slider`'s step here. */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
-        min = { minOf(minK, maxK) }, max = { maxOf(minK, maxK) }, step = { 1 },
-        value = { kelvin },
+        min = { lowest }, max = { highest }, step = { 1 },
+        value = { kelvin ?: lowest },
         preview = { k ->
             animator?.cancel()
             kelvin = k
@@ -765,9 +768,9 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
         },
         commit = { k -> onRelease?.invoke(k) },
         // Back to HA's value, caption included (onChange), as a cancelled drag does: nothing is sent.
-        restore = { bound?.let { kelvin = Int.MIN_VALUE; setKelvin(it); onChange?.invoke(it) } },
+        restore = ::restore,
         // In Kelvin, as the caption reads it, not as a percentage of the range.
-        valueText = { k -> "$k K" },
+        valueText = { k -> if (kelvin == null) HaText.ui("state.default.unknown") else "$k K" },
     )
 
     init {
@@ -777,6 +780,11 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
         access.onInitialize(info)
+        // `ha-control-slider`: an unknown value isn't announced as the lowest one.
+        if (kelvin == null) {
+            info.rangeInfo = null
+            if (!dev.glassworks.platform.Platform.hasStateDescription) info.text = HaText.ui("state.default.unknown")
+        }
     }
 
     // `ha-control-slider`'s `disabled` (an unavailable entity): no drag, key or TalkBack edit.
@@ -794,20 +802,40 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
         if (!gainFocus) access.cancel()
     }
 
-    /** Moves the bar to [k]: animated over 180 ms on screen, snapped before attach. Ignored mid-drag. */
     /** The temperature bound last, kept during a drag so a cancelled one goes back to it. */
     private var bound: Int? = null
 
-    fun setKelvin(k: Int) {
+    /**
+     * Moves the bar to [k]: animated over 180 ms on screen, snapped before attach and where there was none. Null takes
+     * it away. Ignored mid-drag.
+     */
+    fun setKelvin(k: Int?) {
         bound = k
         // A drag or a key edit keeps what it shows until it ends.
         if (dragging || access.editing) return
-        val c = k.coerceIn(minOf(minK, maxK), maxOf(minK, maxK))
-        if (c == kelvin) return
+        show(k)
+    }
+
+    /** Back to HA's value after a dropped edit, caption included (onChange): nothing is sent. */
+    private fun restore() {
+        show(bound)
+        bound?.let { onChange?.invoke(it) }
+    }
+
+    private fun show(k: Int?) {
+        val c = k?.coerceIn(lowest, highest)
+        val was = kelvin
+        if (c == was) return
         kelvin = c
         // A new value from HA: TalkBack reads it, as it would a SeekBar's.
         dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
         animator?.cancel()
+        animator = null
+        if (c == null || was == null) {
+            if (c != null) shown = fractionOf(c, minK, maxK)
+            invalidate()
+            return
+        }
         val from = shown
         val to = fractionOf(c, minK, maxK)
         animator = HaMotion.run(this, MOTION_MS) { t ->
@@ -822,7 +850,7 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
         live.end()
         dragging = false
         parent?.requestDisallowInterceptTouchEvent(false)
-        bound?.let { kelvin = Int.MIN_VALUE; setKelvin(it); onChange?.invoke(it) }
+        restore()
     }
 
     override fun setEnabled(enabled: Boolean) {
@@ -834,7 +862,7 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
         cancelDrag()
         animator?.cancel()
         animator = null
-        shown = fractionOf(kelvin, minK, maxK)
+        kelvin?.let { shown = fractionOf(it, minK, maxK) }
         super.onDetachedFromWindow()
     }
 
@@ -854,6 +882,7 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
         canvas.clipPath(clip)
         canvas.drawRect(rect, fill)
         canvas.restore()
+        if (kelvin == null) return
         val y = (shown * h).coerceIn(minOf(14f * dp, h / 2f), h - minOf(14f * dp, h / 2f))
         val hw = 22f * dp
         val hh = 2.5f * dp
@@ -886,7 +915,7 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
                 live.end()
                 dragging = false
                 parent?.requestDisallowInterceptTouchEvent(false)
-                onRelease?.invoke(kelvin)
+                kelvin?.let { onRelease?.invoke(it) }
                 // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
                 dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
                 performClick()
@@ -901,10 +930,11 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
     private fun track(y: Float) {
         animator?.cancel()
         animator = null
-        kelvin = kelvinAt(y / height.toFloat().coerceAtLeast(1f), minK, maxK)
-        shown = fractionOf(kelvin, minK, maxK)
+        val k = kelvinAt(y / height.toFloat().coerceAtLeast(1f), minK, maxK)
+        kelvin = k
+        shown = fractionOf(k, minK, maxK)
         invalidate()
-        onChange?.invoke(kelvin)
+        onChange?.invoke(k)
     }
 
     companion object {

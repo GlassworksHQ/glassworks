@@ -369,6 +369,72 @@ class MoreInfoLightTest {
         drag { activity.setContentView(View(activity)) }
     }
 
+    private fun ColorTempSliderView.said(): Pair<Boolean, String?> {
+        val info = android.view.accessibility.AccessibilityNodeInfo.obtain()
+        onInitializeAccessibilityNodeInfo(info)
+        return (info.rangeInfo != null) to info.stateDescription?.toString()
+    }
+
+    /** Whether the slider draws its white bar: some row's middle isn't the gradient its edge shows. */
+    private fun ColorTempSliderView.barRow(): Int? {
+        val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        draw(Canvas(image))
+        // Under the bar's top edge and above its bottom one, past the warm half where white stands out.
+        return (0 until height).firstOrNull { image.getPixel(width / 2, it) == Color.WHITE && image.getPixel(width / 6, it) != Color.WHITE }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun theColorTemperatureHasNoBarWithoutATemperature() {
+        val temp = temperature()
+        fun put(state: String, mode: String?, kelvin: Int?) {
+            store.putLocal(store[ID]!!.let { it.copy(state = state, attributes = it.attributes + ("color_mode" to mode) + ("color_temp_kelvin" to kelvin)) })
+            ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        assertEquals(true to "4000 K", temp.said())
+        assertTrue(temp.barRow() != null)
+        // Showing a color, with or without a temperature beside it.
+        put("on", "hs", 4000)
+        assertEquals(false to "Unknown", temp.said())
+        assertEquals(null, temp.barRow())
+        put("on", "color_temp", 2500)
+        assertEquals(true to "2500 K", temp.said())
+        val row = temp.barRow()!!
+        assertTrue("$row", kotlin.math.abs(row - temp.height / 9f) < 8 * temp.resources.displayMetrics.density)
+        put("off", null, null)
+        assertEquals(false to "Unknown", temp.said())
+        assertEquals(null, temp.barRow())
+        // A drag starts where the finger is, and a cancelled one takes the bar away again.
+        temp.finger(MotionEvent.ACTION_DOWN, 3000)
+        assertEquals("3000 K", temp.said().second)
+        assertTrue(temp.barRow()!! in 1 until temp.height / 3)
+        temp.finger(MotionEvent.ACTION_CANCEL, 3000)
+        assertEquals(false to "Unknown", temp.said())
+        assertTrue(services.isEmpty())
+        temp.finger(MotionEvent.ACTION_DOWN, 3000)
+        temp.finger(MotionEvent.ACTION_UP, 3000)
+        assertEquals(listOf(3000), kelvins())
+        assertEquals("on", store[ID]!!.state)
+        assertEquals("3000 K", temp.said().second)
+    }
+
+    @Test fun theWheelMarksTheColorOfTheLightsOwnModeAndNothingWhenItsOff() {
+        // rgbw: `rgbw_color`'s first three, not `rgb_color` with the white mixed in.
+        val wheel = wheel("on", "rgbw", listOf(0, 0, 255, 128))
+        assertTrue(wheel.marked)
+        assertEquals(240f to 1f, wheel.hueSat)
+        store.putLocal(store[ID]!!.copy(state = "off"))
+        ShadowLooper.idleMainLooper()
+        assertFalse(wheel.marked)
+        // The color input starts from black then, as an empty `<input type="color">`.
+        assertEquals(Color.BLACK, wheel.inputColor)
+        wheel.touch(MotionEvent.ACTION_DOWN, 200f, 100f)
+        assertTrue(wheel.marked)
+        assertEquals(0f to 1f, wheel.hueSat)
+        wheel.touch(MotionEvent.ACTION_CANCEL, 200f, 100f)
+        assertFalse(wheel.marked)
+        assertTrue(services.isEmpty())
+    }
+
     @Test fun aHeldKeySendsTheColorTemperatureOnRelease() {
         val temp = temperature()
         fun key(action: Int, repeat: Int = 0) = temp.dispatchKeyEvent(android.view.KeyEvent(0, 0, action, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, repeat))

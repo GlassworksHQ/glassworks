@@ -326,11 +326,10 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         // `.showHandle=${stateActive(stateObj)}`.
         slider.showHandle = s.isActive
         if (!slider.adjusting) slider.setPercent(if (s.state == "on") s.brightnessPct ?: 0 else 0)
-        (s.attributes["rgb_color"] as? List<*>)?.let { rgb ->
-            val c = rgb.take(3).map { (it as? Number)?.toInt() ?: 0 }
-            if (c.size == 3 && !wheel.dragging) wheel.setColor(LightColor.pack(c[0], c[1], c[2]))
-        }
-        (s.attributes["color_temp_kelvin"] as? Number)?.toInt()?.let { k -> temp?.takeIf { !it.adjusting }?.setKelvin(k) }
+        // `_updateSliderValues`: a light that's off has no color to mark, and only one in `color_temp` mode a temperature.
+        val on = s.state == "on"
+        wheel.setColor(currentRgb(s)?.takeIf { on }?.let { (r, g, b) -> LightColor.pack(r, g, b) })
+        temp?.setKelvin((s.attributes["color_temp_kelvin"] as? Number)?.toInt()?.takeIf { on && s.attributes["color_mode"] == "color_temp" })
         bindFavorites(s, caps, unavailable)
         bindEffect(s, unavailable)
     }
@@ -431,15 +430,17 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         else ctx.callOptimistic(cur.copy(state = "on", attributes = attrs), "light", "turn_on", data)
     }
 
-    private fun currentRgbPeak(s: EntityState): Int {
+    /** `getLightCurrentModeRgbColor`: the color in the light's own mode, its white channels after the first three. */
+    private fun currentRgb(s: EntityState): List<Int>? {
         val key = when (s.attributes["color_mode"]) {
             "rgbww" -> "rgbww_color"
             "rgbw" -> "rgbw_color"
             else -> "rgb_color"
         }
-        val channels = s.attributes[key] as? List<*> ?: return 0
-        return channels.take(3).mapNotNull { (it as? Number)?.toInt() }.maxOrNull() ?: 0
+        return (s.attributes[key] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }?.takeIf { it.size >= 3 }
     }
+
+    private fun currentRgbPeak(s: EntityState): Int = currentRgb(s)?.take(3)?.maxOrNull() ?: 0
 
     private fun channels(color: Int) = listOf(LightColor.red(color), LightColor.green(color), LightColor.blue(color))
 

@@ -37,6 +37,10 @@ internal class RgbColorWheelView(context: Context) : View(context) {
     private var hue = 0f
     private var sat = 0f
 
+    /** `_cursorPosition`: whether there's a color to mark. A light that's off has none. */
+    var marked = false
+        private set
+
     var dragging = false
         private set
     var onRelease: ((Int) -> Unit)? = null
@@ -54,7 +58,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
     fun cancelDrag() {
         if (!dragging) return
         endDrag()
-        bound?.let { setColor(it) }
+        setColor(bound)
     }
 
     override fun onDetachedFromWindow() {
@@ -68,13 +72,20 @@ internal class RgbColorWheelView(context: Context) : View(context) {
 
     /** The color bound last, kept during a drag so a cancelled one goes back to it. */
     private var bound: Int? = null
-    val inputColor: Int get() = bound ?: color
 
-    fun setColor(argb: Int) {
+    /** What the color input starts from: black without a color, as `<input type="color">` does with an empty value. */
+    val inputColor: Int get() = bound ?: Color.BLACK
+
+    /** Marks [argb], or nothing (null). */
+    fun setColor(argb: Int?) {
         bound = argb
         if (dragging) return
+        if (argb == null) {
+            if (marked) { marked = false; invalidate() }
+            return
+        }
         val (h, s) = LightColor.argbToHueSat(argb)
-        if (h != hue || s != sat) { hue = h; sat = s; invalidate() }
+        if (!marked || h != hue || s != sat) { marked = true; hue = h; sat = s; invalidate() }
     }
 
     // ha-hs-color-picker draws overlapping two-degree wedges on a transparent 400 CSS px
@@ -109,6 +120,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         transform.postTranslate(cx - r, cy - r)
         shader.setLocalMatrix(transform)
         canvas.drawCircle(cx, cy, r, spectrum)
+        if (!marked) return
         val (dx, dy) = offsetOf(hue, sat, r)
         // ha-hs-color-picker.ts draws r=16 with a 2-unit white stroke on a 400-unit view box.
         val scale = 2f * r / 400f
@@ -153,6 +165,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         val (h, s) = hueSatAt(x - width / 2f, y - height / 2f, radius())
         hue = h
         sat = s
+        marked = true
         invalidate()
     }
 
