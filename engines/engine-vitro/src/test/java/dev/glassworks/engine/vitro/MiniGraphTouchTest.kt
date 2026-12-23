@@ -64,7 +64,7 @@ class MiniGraphTouchTest {
     @Before fun chicago() { HaLocale.deviceTimeZone = { TimeZone.getTimeZone("America/Chicago") } }
     @After fun zone() { HaLocale.deviceTimeZone = savedZone; HaLocale.reset() }
 
-    private fun state(id: String, state: String, vararg attributes: Pair<String, Any>) = store.putLocal(EntityState(id, state, mapOf(*attributes)))
+    private fun state(id: String, state: String, vararg attributes: Pair<String, Any>) = store.putLocal(EntityState(id, state, attributes.toMap()))
 
     /** An hour-by-hour history that climbs from [from] by [step]. */
     private fun climb(id: String, from: Double, step: Double, hours: Int = 24) {
