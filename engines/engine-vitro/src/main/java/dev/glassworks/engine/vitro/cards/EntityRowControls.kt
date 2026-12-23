@@ -767,7 +767,7 @@ internal object EntityRowControls {
         val slider = HaRowSlider(ctx) { v -> setValue(ctx, entityId, v) }
 
         init {
-            addView(slider)
+            addView(slider.also { if (stateCardFlex != null) SliderAccess.lockSheet(it) })
             addView(state)
         }
 
