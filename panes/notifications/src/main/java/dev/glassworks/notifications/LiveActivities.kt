@@ -213,6 +213,8 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         val l = e.notification.live!!
         val title = e.notification.title.ifEmpty { e.notification.message }
         val value = valueText(e)
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
         onPill(l.progress)
         addView(if (value == null) g.text(TITLE_ALONE_SP, weight = Inter.MEDIUM).apply { text = title; maxWidth = px(TITLE_ALONE_MAX_DP); oneLine() }
         else g.text(GlassPill.NAME_SP, g.colors.mu, Inter.MEDIUM).apply {
@@ -240,22 +242,22 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         }
     }
 
-    private fun plus(n: Int) = LinearLayout(context).apply {
+    private fun plus(n: Int) = valueView("+$n", GlassPill.VALUE_LONG_SP).apply {
+        gravity = Gravity.CENTER
+        minWidth = px(GlassPill.HEIGHT_DP)
         onPill(null)
-        addView(valueView("+$n", GlassPill.VALUE_LONG_SP))
         if (!o.touch) return@apply
         contentDescription = "+$n, " + notificationText("notifications.showAll").trim(' ', '·')
         setOnClickListener { o.openList() }
     }
 
-    /** Dresses the row as a timer's pill, with [progress] along its bottom when there is some. */
-    private fun LinearLayout.onPill(progress: Float?) {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER
+    /** Makes this a timer's pill, with [progress] along its bottom when there is some: the words are centred above it. */
+    private fun View.onPill(progress: Float?) {
         minimumHeight = px(GlassPill.HEIGHT_DP)
         background = Pill(dp, o.look, progress)
         elevation = 6 * dp
-        setPadding(px(GlassPill.PAD_H_DP), 0, px(GlassPill.PAD_H_DP), if (progress != null) px(GlassPill.BAR_RESERVE_DP) else 0)
+        val side = px(GlassPill.PAD_H_DP)
+        if (progress == null) setPadding(side, 0, side, 0) else setPadding(side, px(2f), side, px(GlassPill.BAR_RESERVE_DP))
     }
 
     // ------------------------------------------------------------------ the card
