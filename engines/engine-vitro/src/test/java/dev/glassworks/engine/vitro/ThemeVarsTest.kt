@@ -49,7 +49,7 @@ class ThemeVarsTest {
     }
 
     @Test fun aFontSizeIsWhatTheThemeSaysWhateverTheFontScale() {
-        for ((value, want) in listOf("20px" to 20f, "1.5em" to 21f, "150%" to 21f, "calc(10px * 2)" to 20f)) {
+        for ((value, want) in listOf("20px" to 20f, "1.5em" to 21f, "150%" to 21f, "calc(10px * 2)" to 20f, "calc(var(--ha-font-size-m) * 2)" to 28f)) {
             assertEquals(value, want, ctx(mapOf("s" to value)).cssVarFontSize("s")!!, 0.01f)
         }
         val scaled = ctx(mapOf("s" to "20px", "ha-font-size-m" to "28px"))
