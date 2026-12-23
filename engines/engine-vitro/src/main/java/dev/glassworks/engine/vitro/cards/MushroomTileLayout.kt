@@ -493,7 +493,8 @@ private fun manyLines(ctx: VitroCardContext, color: Int, centered: Boolean) = Ge
 private fun geckoLines(tv: TextView, linePx: Float): CssLineBoxSpan {
     val fm = tv.paint.fontMetrics
     val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, linePx, tv.typeface)
-    return CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, linePx - above), cumulative = true, baselineAbove = above)
+    // The browser rounds a half px down the page; a Float's sum of lines can be a hair short of the half.
+    return CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, linePx - above), cumulative = true, baselineAbove = above + 0.001f)
 }
 
 /**
