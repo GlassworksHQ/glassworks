@@ -14,6 +14,8 @@ internal object LocalInk {
     // Two RGB levels per channel allow for dithering. Three consecutive samples distinguish
     // a patch of background from an antialiased edge or a single noisy pixel.
     private const val FLAT = 3 * 2 * 2
+    /** How much further from its paper one side's core may be for both to be the text's own color. #3603's tint: 1.13. */
+    private const val SAME_STRENGTH = 1.2
     private const val MIN_SQUARED = 3 * (NO_INK * 255) * (NO_INK * 255)
     private fun r(p: Int) = p shr 16 and 255
     private fun g(p: Int) = p shr 8 and 255
@@ -254,11 +256,19 @@ internal object LocalInk {
     /**
      * The core to weigh both sides against when each chose another one, or null when they chose the same or share neither.
      * A graph line that shows through a stem tints a few of its pixels, and two levels decide whether they support each
-     * other: the tint was then the core on one side only, and the same digits weighed 12% apart.
+     * other: the tint was then the core on one side only, and the same digits weighed 12% apart. Two tints of one text stand
+     * out about as much from their paper. A core that stands out far less is a thinner or fainter stroke, which the other
+     * side can have too, as the soft edge of a full one. Weighed against that edge its full strokes would count for nothing.
      */
     fun sharedCore(web: ParityGates.Cores, vitro: ParityGates.Cores, color: Int): Int? =
-        if (same(web.chosen, vitro.chosen)) null
+        if (same(web.chosen, vitro.chosen) || !equallyStrong(web, vitro)) null
         else listOf(web.chosen, vitro.chosen).filter { web.has(it) && vitro.has(it) }.minByOrNull { distance(it, color) }
+
+    private fun equallyStrong(a: ParityGates.Cores, b: ParityGates.Cores): Boolean {
+        val first = distance(a.paper, a.chosen).toDouble()
+        val second = distance(b.paper, b.chosen).toDouble()
+        return maxOf(first, second) <= SAME_STRENGTH * SAME_STRENGTH * minOf(first, second)
+    }
 
     /** Use the observed core, even if it is only one pixel wide. Check its direction against the dump. */
     fun profile(
@@ -271,12 +281,12 @@ internal object LocalInk {
                 i % w > 0 && distance(px[i], px[i - 1]) <= FLAT)
         }.mapTo(LinkedHashSet()) { px[it] }
         val core = sharedCore ?: strokes.minByOrNull { distance(it, color) } ?: return null
-        val cores = ParityGates.Cores(core, strokes)
         // A tinted stroke can have a flat center. Paper must be at least halfway
         // back toward the background (one quarter of the squared distance). A lone interior patch cannot support both ends of a row.
         // Cap this test by the usual paper contrast: on a two-tone row the farther
         // color must not cause us to erase the paper closer to the text.
         val paper = ParityGates.background(px)
+        val cores = ParityGates.Cores(core, strokes, paper)
         val reference = distance(paper, core)
         val rows = List(px.size / w) { y ->
             val candidates = spans(px, w, y, core)

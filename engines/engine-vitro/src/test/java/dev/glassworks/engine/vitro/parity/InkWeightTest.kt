@@ -188,11 +188,22 @@ class InkWeightTest {
         val tint = 0xffb6cede.toInt()
         val red = 0xffd04030.toInt()
         val declared = 0xffe1e1e1.toInt()
-        fun cores(chosen: Int, vararg all: Int) = ParityGates.Cores(chosen, all.toSet())
+        fun cores(chosen: Int, vararg all: Int) = ParityGates.Cores(chosen, all.toSet(), 0xff1c1c1c.toInt())
         assertEquals(white, LocalInk.sharedCore(cores(tint, tint, white), cores(white, white), declared))
         assertEquals("both have both: the nearer to the text's", tint, LocalInk.sharedCore(cores(tint, tint, white), cores(white, white, tint), declared))
         assertEquals(null, LocalInk.sharedCore(cores(white, white), cores(red, red), declared))
         assertEquals("the same already", null, LocalInk.sharedCore(cores(white, white, red), cores(0xffb8b8b7.toInt(), 0xffb8b8b7.toInt()), declared))
+    }
+
+    /** A stroke too thin to reach the text's color has the shade of a full stroke's soft edge: that shade is no color of both. */
+    @Test fun aFullStrokesSoftEdgeIsNotSharedWithAThinStroke() {
+        val white = 0xffe1e1e1.toInt()
+        for (edge in listOf(0xff7f7f7f, 0xffa6a6a6)) {
+            val full = ParityGates.Cores(white, setOf(white, edge.toInt()), 0xff1c1c1c.toInt())
+            val thin = ParityGates.Cores(edge.toInt(), setOf(edge.toInt()), 0xff1c1c1c.toInt())
+            assertEquals(null, LocalInk.sharedCore(full, thin, white))
+            assertEquals(null, LocalInk.sharedCore(thin, full, white))
+        }
     }
 
     @Test fun aThickerHorizontalStrokeShowsOnLightAndColoredFields() {

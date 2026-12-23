@@ -445,8 +445,8 @@ object ParityGates {
             ?: profile.copy(unjudged = "insufficient paper or stroke contrast")
     }
 
-    /** The color a run was weighed against ([chosen]), and every supported color in its box ([LocalInk.profile]). */
-    data class Cores(val chosen: Int, private val supported: Set<Int>) {
+    /** The color a run was weighed against ([chosen]), every supported color in its box and its [paper] ([LocalInk.profile]). */
+    data class Cores(val chosen: Int, private val supported: Set<Int>, val paper: Int) {
         fun has(color: Int) = supported.any { LocalInk.same(it, color) }
     }
 
