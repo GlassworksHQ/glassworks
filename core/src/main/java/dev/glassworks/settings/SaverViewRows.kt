@@ -61,10 +61,16 @@ internal class SaverViewRows(
     private fun view() = SettingsItem.Text(
         settingsText("settings.saverView.view"), settingsText("settings.saverView.viewHint"), SettingsItem.TextKind.PLAIN, value = { prefs.saverView },
     ) { typed, done ->
-        val path = SaverView.viewIn(typed) ?: return@Text done(settingsText("settings.saverView.viewError"))
-        SaverView.problem = null
-        prefs.saverView = path
-        done(null)
+        when (val view = SaverView.viewIn(typed, prefs.saverDashboard)) {
+            is SaverView.Typed.View -> {
+                SaverView.problem = null
+                prefs.saverView = view.path
+                done(null)
+            }
+            SaverView.Typed.OtherDashboard -> done(settingsText("settings.saverView.otherDashboard"))
+            SaverView.Typed.NoView -> done(settingsText("settings.saverView.noView"))
+            SaverView.Typed.Unreadable -> done(settingsText("settings.saverView.viewError"))
+        }
     }.keyed("view")
 
     private fun problem(): SettingsItem? {
@@ -72,6 +78,8 @@ internal class SaverViewRows(
             null -> return null
             ViewProblem.MISSING -> settingsText("settings.saverView.missing")
             ViewProblem.NEEDS_WEB -> settingsText("settings.saverView.web")
+            ViewProblem.PICKS_ENTITIES -> settingsText("settings.saverView.picks")
+            ViewProblem.GENERATED -> settingsText("settings.saverView.generated")
             ViewProblem.OFFLINE -> settingsText("settings.saverView.offline")
         }
         return SettingsItem.Info(title = { settingsText("settings.saverView.problem") }, detail = { why }, fixable = { true })

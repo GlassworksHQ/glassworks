@@ -48,10 +48,34 @@ object SaverView {
 
     private val VIEW = Regex("^[A-Za-z0-9_.-]{1,100}$")
 
-    /** The view [typed] names: its path or number, or its whole address as copied from a browser. Null when it's neither. */
-    fun viewIn(typed: String): String? {
-        val path = typed.trim().substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/')
-        return path.takeIf { it.isEmpty() || VIEW.matches(it) }
+    /** What someone typed for a view of a dashboard ([viewIn]). */
+    sealed interface Typed {
+        /** The view's path or number; empty for the first one. */
+        data class View(val path: String) : Typed
+
+        /** An address on another dashboard. */
+        data object OtherDashboard : Typed
+
+        /** The dashboard's address, with no view in it. */
+        data object NoView : Typed
+
+        /** Nothing a view can be called. */
+        data object Unreadable : Typed
+    }
+
+    /** The view of [dashboard] (its id here) that [typed] names: its path or number, or its whole address as copied from a browser. */
+    fun viewIn(typed: String, dashboard: String): Typed {
+        val text = typed.trim().substringBefore('?').substringBefore('#')
+        val address = "://" in text
+        val parts = (if (address) text.substringAfter("://").substringAfter('/', "") else text).split('/').filter { it.isNotEmpty() }
+        return when {
+            text.isEmpty() -> Typed.View("")
+            parts.any { !VIEW.matches(it) } || parts.size > 2 -> Typed.Unreadable
+            parts.size == 2 -> if (parts[0] == dashboard) Typed.View(parts[1]) else Typed.OtherDashboard
+            parts.isEmpty() || parts[0] == dashboard -> Typed.NoView
+            address -> Typed.OtherDashboard
+            else -> Typed.View(parts[0])
+        }
     }
 
     /** The block [prefs] ask for on a screen [screenDp] wide, or null for none. */

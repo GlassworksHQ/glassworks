@@ -50,6 +50,15 @@ class IdleBlockTest {
     private lateinit var page: Page
     private val host = RecordingHost()
 
+    /** Views whose layout isn't masonry, and cards that find their own entities or are pinned. */
+    private val others = """{"views": [
+        {"title": "Side", "path": "side", "type": "sidebar", "cards": [{"type": "entities", "entities": ["sensor.garden"]}, {"type": "entities", "entities": ["sensor.garden"], "view_layout": {"position": "sidebar"}}]},
+        {"title": "Grid", "path": "grid", "type": "custom:grid-layout", "layout": {"grid-template-columns": "50% 50%"}, "cards": [{"type": "entities", "entities": ["sensor.garden"]}, {"type": "entities", "entities": ["sensor.garden"]}]},
+        {"title": "Auto", "path": "auto", "cards": [{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}]},
+        {"title": "Pinned", "path": "pinned", "cards": [{"type": "entities", "entities": ["sensor.garden"]},
+            {"type": "entities", "entities": ["sensor.garden"], "card_mod": {"style": "ha-card { position: fixed; right: 24px; bottom: 24px; width: 160px; }"}}]},
+        {"title": "Made up", "path": "made-up", "strategy": {"type": "original-states"}}]}"""
+
     /** Every view of it hidden from the panel's user. */
     private val hidden = """{"views": [{"title": "Theirs", "path": "theirs", "visible": [{"user": "someone-else"}], "cards": [{"type": "entities", "entities": ["sensor.garden"]}]}]}"""
 
@@ -64,12 +73,12 @@ class IdleBlockTest {
     fun setUp() {
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         server.dashboardConfigs = mapOf(
-            "idle" to JSONObject(idle), "admin-only" to JSONObject(idle), "hidden" to JSONObject(hidden),
+            "idle" to JSONObject(idle), "admin-only" to JSONObject(idle), "hidden" to JSONObject(hidden), "others" to JSONObject(others),
             // What the page shows: it follows this one's entity, and only a block asks for the garden's.
             "wall-test" to JSONObject("""{"views": [{"title": "Living", "path": "living", "cards": [{"type": "entities", "entities": ["sensor.living"]}]}]}"""),
         )
         server.dashboards = org.json.JSONArray("""[{"url_path": "wall-test", "title": "Wall", "require_admin": false}, {"url_path": "idle", "title": "Idle", "require_admin": false},
-            {"url_path": "hidden", "title": "Hidden", "require_admin": false}, {"url_path": "admin-only", "title": "Admin", "require_admin": true}]""")
+            {"url_path": "hidden", "title": "Hidden", "require_admin": false}, {"url_path": "others", "title": "Others", "require_admin": false}, {"url_path": "admin-only", "title": "Admin", "require_admin": true}]""")
         server.initialEntities.put("camera.gate", JSONObject("""{"s": "idle", "a": {"friendly_name": "Gate", "supported_features": 2}}"""))
         server.initialEntities.put("sensor.living", JSONObject("""{"s": "21.5", "a": {"friendly_name": "Living", "unit_of_measurement": "°C"}}"""))
         server.initialEntities.put("sensor.garden", JSONObject("""{"s": "8.5", "a": {"friendly_name": "Garden", "unit_of_measurement": "°C"}}"""))
@@ -175,6 +184,60 @@ class IdleBlockTest {
         ready()
         assertEquals(ViewProblem.MISSING, open(null, dashboard = "hidden").problem)
         assertNotNull(open("theirs", dashboard = "hidden").view)
+    }
+
+    @Test
+    fun aCardThatFindsItsEntitiesAndAMadeUpDashboardHaveReasonsOfTheirOwn() {
+        ready()
+        assertEquals(ViewProblem.PICKS_ENTITIES, open("auto", dashboard = "others").problem)
+        assertEquals(ViewProblem.GENERATED, open("made-up", dashboard = "others").problem)
+        // Home Assistant has no config for a default dashboard nobody took over: it makes one up as it's opened.
+        server.missingDashboards += "lovelace"
+        assertEquals(ViewProblem.GENERATED, open(null, dashboard = null).problem)
+    }
+
+    @Test
+    fun aSidebarViewAndALayoutCardViewKeepTheirLayout() {
+        ready()
+        fun at(view: String): List<Int> {
+            val block = open(view, dashboard = "others").view!!
+            block.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            block.layout(0, 0, block.measuredWidth, block.measuredHeight)
+            return all(block).filterIsInstance<EntitiesCardView>().map { it.width }
+        }
+        val grid = at("grid")
+        assertEquals(2, grid.size)
+        assertTrue("side by side: $grid", grid.all { it in 100..480 })
+        assertEquals("both parts", 2, at("side").size)
+        assertTrue(all(open("grid", dashboard = "others").view!!).any { it is dev.glassworks.engine.vitro.cards.LayoutCardView })
+    }
+
+    @Test
+    fun aPinnedCardIsLeftOut() {
+        ready()
+        assertEquals(1, all(open("pinned", dashboard = "others").view!!).count { it is EntitiesCardView })
+    }
+
+    /** The second line behind the frame's: a card that acts anyway reaches nothing. */
+    @Test
+    fun whatACardAsksForThereGoesNowhere() {
+        ready()
+        val card = all(open("glance").view!!).filterIsInstance<CardSurface>().first()
+        val ctx = org.robolectric.util.ReflectionHelpers.getField<dev.glassworks.engine.vitro.ui.VitroCardContext>(card, "ctx")
+        val answers = ArrayList<Boolean>()
+        val at = main.currentViewIndex
+        ctx.callService("light", "turn_on", null, null)
+        ctx.callServiceThen("light", "turn_on", null, null) { answers += it }
+        ctx.callServiceWithOutcome("light", "turn_on", null, null) { answers += it == dev.glassworks.engine.vitro.data.ServiceCallOutcome.ACCEPTED }
+        ctx.navigate("/idle/web")
+        ctx.navigateReplace("/idle/web")
+        ctx.openMoreInfo("sensor.garden")
+        ctx.performAction(dev.glassworks.engine.vitro.model.ActionConfig("toggle"), "light.desk")
+        later(1_000)
+        assertEquals(emptyList<JSONObject>(), server.commands("call_service"))
+        assertEquals("told it didn't happen", listOf(false, false), answers)
+        assertNull(main.openSheet)
+        assertEquals(at, main.currentViewIndex)
     }
 
     @Test

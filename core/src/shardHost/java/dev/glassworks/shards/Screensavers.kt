@@ -42,6 +42,9 @@ internal class IdleHost(
         val layer = FrameLayout(root.context).apply {
             elevation = 6f * resources.displayMetrics.density
             setBackgroundColor(android.graphics.Color.BLACK)
+            // Core takes a gesture that starts here ([WakeTouch]). One that began on the dashboard goes on, and a second finger
+            // that joins it stops at this layer: what it would hit is out of sight.
+            isClickable = true
         }
         frame = layer
         access = reader

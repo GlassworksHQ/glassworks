@@ -108,9 +108,20 @@ With a screensaver such as [Photos](../shards/photos/README.md), Vitro can draw 
 | **Width** | Small, Medium or Large. The view is as tall as its cards, and shrinks if they don't fit |
 | **Transparent cards** | On by default. Shows the cards without their backgrounds, with one soft shade behind them so the text stays readable on a bright photo |
 
-The view is only for looking at. The first touch closes the screensaver and does nothing else, wherever it lands. The view always uses your theme's dark mode, so its text is light. Anyone in the room can read it, calendar included.
+The view is only for looking at. The first touch closes the screensaver and does nothing else, wherever it lands. The view always uses your theme's dark mode, so its text is light. It moves by a few pixels each minute, so bright text doesn't stay in one place all night. Anyone in the room can read it, calendar included.
 
-**Which views work:** those where Vitro draws every card itself. A view with a card that needs a browser won't show, and neither will one that uses auto-entities. The photos stay up, and the Screen page says why. The same goes for a view that was deleted, or a dashboard only administrators may open. A camera shows a still picture that refreshes every 10 seconds, even if its card is set to live. The view's badges, its header and footer, and cards pinned with card-mod are left out. These settings don't appear while Vitro is off.
+An edit you make in Home Assistant shows on the panel right away. If Home Assistant is away for more than 15 seconds, the view goes too, so the panel never shows a door as locked when it can't know. It comes back by itself.
+
+**Which views work:** those where Vitro draws every card itself. If yours can't show, the photos stay up and the Screen page says why:
+
+| What's in the way | What to do |
+|---|---|
+| A card that needs a browser | Use a view without it |
+| A card that finds its entities by itself, such as auto-entities or an area card | Name the entities in a card of their own |
+| A dashboard Home Assistant puts together by itself | Choose one you made |
+| The view was deleted, or only administrators may open the dashboard | Choose another one |
+
+Some things are left out: the view's badges, sidebar, header and footer, and cards pinned with card-mod. In a panel view, only the first card shows, as in Home Assistant. A camera shows a still picture that refreshes every 10 seconds, even if its card is set to live. These settings don't appear while Vitro is off.
 
 ### Coming from WallPanel
 

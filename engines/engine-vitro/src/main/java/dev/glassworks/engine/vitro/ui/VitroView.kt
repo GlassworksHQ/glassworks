@@ -406,7 +406,7 @@ class VitroView(
      * meanwhile draws again, as the browser swaps a `font-display: swap` font in. Weakly held: the font loader lives
      * as long as the process.
      */
-    private val fontListener: () -> Unit = run {
+    internal val fontListener: () -> Unit = run {
         val self = java.lang.ref.WeakReference(this)
         lateinit var listener: () -> Unit
         listener = {

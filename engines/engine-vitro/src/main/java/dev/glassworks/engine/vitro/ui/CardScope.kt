@@ -73,7 +73,7 @@ data class CardScope(
      * 1.6. It shows in cards whose text sets none itself: Markdown and glance.
      */
     val normalLines: Boolean = false,
-    /** Nobody can touch the card: it's in a view over the screensaver ([IdleBlock]). Controls that only move it around go, and cameras show stills: a stream would run all night. */
+    /** Nobody can use the card: it's in a view over the screensaver ([IdleBlock]), where it acts on nothing ([VitroCardContext]). Controls that only move it around go, and cameras show stills: a stream would run all night. */
     val lookOnly: Boolean = false,
 ) {
     /** The screen's density, read once for [context] (a font copy reads its own). */

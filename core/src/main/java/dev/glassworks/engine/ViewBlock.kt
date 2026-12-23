@@ -27,6 +27,12 @@ enum class ViewProblem {
     /** Some of its cards need Home Assistant's own page. */
     NEEDS_WEB,
 
+    /** A card on it finds its entities by itself (auto-entities, an area card), so the page would follow every entity. */
+    PICKS_ENTITIES,
+
+    /** Home Assistant makes the dashboard or view up as it's opened: there are no cards to read. */
+    GENERATED,
+
     /** Home Assistant isn't there now. */
     OFFLINE,
 }

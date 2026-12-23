@@ -138,7 +138,7 @@ internal fun VitroView.buildCard(
     // A closed pop-up: no place in the layout, whatever its conditions say ([wrapVisibility]).
     if (card.drawsNothing) return View(context).apply { visibility = GONE }
     // While Clarity opens a view, each card type's own build time ([BuildSplit]).
-    val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
+    val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod).also { scheduler.made?.add(it) }
     split.cardStart()
     try {
         return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)

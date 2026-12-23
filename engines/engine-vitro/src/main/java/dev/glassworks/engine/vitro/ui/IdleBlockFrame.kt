@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 
@@ -20,7 +21,13 @@ import android.view.ViewGroup
  * text readable on a bright photo: one small picture, made once per size and stretched, so a still block costs nothing.
  */
 @SuppressLint("ViewConstructor") // made in code only
-internal class IdleBlockFrame(private val cards: View, private val insetPx: Int, private val shaded: Boolean) : ViewGroup(cards.context) {
+internal class IdleBlockFrame(
+    private val cards: View,
+    private val insetPx: Int,
+    private val shaded: Boolean,
+    /** What it is, for TalkBack: the view's name in Home Assistant. */
+    about: CharSequence?,
+) : ViewGroup(cards.context) {
     private var shade: Bitmap? = null
     private val area = RectF()
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = SHADE }
@@ -28,7 +35,18 @@ internal class IdleBlockFrame(private val cards: View, private val insetPx: Int,
     init {
         setWillNotDraw(!shaded)
         addView(cards)
+        // Nobody uses the cards here. Core takes a gesture that starts on the screensaver, but a second finger, a key and
+        // TalkBack come other ways: all stop at this frame, whatever the cards do with them on a dashboard.
+        descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+        cards.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        contentDescription = about
     }
+
+    @SuppressLint("ClickableViewAccessibility") // nothing here to click
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = true
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean = true
+    override fun onInterceptHoverEvent(event: MotionEvent): Boolean = true
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -47,7 +65,9 @@ internal class IdleBlockFrame(private val cards: View, private val insetPx: Int,
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         cards.pivotY = 0f
-        cards.pivotX = if (left == 0) 0f else if (right == (parent as View).width) cards.measuredWidth.toFloat() else cards.measuredWidth / 2f
+        val atLeft = left == 0
+        val atRight = right == (parent as? View)?.width
+        cards.pivotX = if (atLeft == atRight) cards.measuredWidth / 2f else if (atLeft) 0f else cards.measuredWidth.toFloat()
         cards.layout(insetPx, insetPx, insetPx + cards.measuredWidth, insetPx + cards.measuredHeight)
         if (!shaded) return
         // As wide as the cards are drawn: narrower than the block when they're shrunk.

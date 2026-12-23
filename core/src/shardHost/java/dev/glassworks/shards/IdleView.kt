@@ -30,18 +30,33 @@ internal class IdleView(private val prefs: KioskPrefs, private val page: PanelEx
             private var opened: AutoCloseable? = null
             private var shown: View? = null
             private val retry = Runnable { ask() }
+            private var step = 0
+            private val drift = Runnable { move() }
+
+            /** Bright text in one place all night can stay on some screens as a shadow, so the view never stands long in one. */
+            private fun move() {
+                val (x, y) = DRIFT[step++ % DRIFT.size]
+                shown?.apply { translationX = x * dp; translationY = y * dp }
+                layer.postDelayed(drift, DRIFT_MS)
+            }
 
             fun ask() {
+                layer.removeCallbacks(retry)
                 opened?.close()
                 opened = page.openBlock(block) { view, problem ->
                     if (closed) return@openBlock
                     if (problem != SaverView.problem) Log.i(TAG, "The view over the screensaver: ${problem ?: "shown"}")
                     SaverView.problem = problem
+                    layer.removeCallbacks(retry)
+                    layer.removeCallbacks(drift)
+                    shown?.let(layer::removeView)
+                    shown = null
                     if (view != null) {
                         shown = view
                         // The block has room of its own round the cards.
                         val width = if (at == SaverView.At.FULL) -1 else ((block.widthDp + 2 * INSET_DP) * dp).toInt()
                         layer.addView(view, FrameLayout.LayoutParams(width, WRAP_CONTENT, at.gravity))
+                        move()
                     } else if (problem == ViewProblem.OFFLINE) {
                         // Home Assistant may be starting again.
                         layer.postDelayed(retry, RETRY_MS)
@@ -52,6 +67,7 @@ internal class IdleView(private val prefs: KioskPrefs, private val page: PanelEx
             override fun close() {
                 closed = true
                 layer.removeCallbacks(retry)
+                layer.removeCallbacks(drift)
                 shown?.let(layer::removeView)
                 opened?.close()
             }
@@ -61,6 +77,10 @@ internal class IdleView(private val prefs: KioskPrefs, private val page: PanelEx
     companion object {
         private const val TAG = "Glassworks.IdleView"
         const val RETRY_MS = 30_000L
+
+        /** How long the view stands in one place, and its places round its own, in dp: well inside the room it keeps ([INSET_DP]). */
+        const val DRIFT_MS = 60_000L
+        private val DRIFT = listOf(0f to 0f, 4f to 0f, 4f to 4f, 0f to 4f, -4f to 4f, -4f to 0f, -4f to -4f, 0f to -4f, 4f to -4f)
 
         /** The room a block keeps round its cards ([dev.glassworks.engine.Page.openBlock]'s view). */
         const val INSET_DP = 24

@@ -12,11 +12,17 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.ViewProblem
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CardTier
+import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.ViewFooter
+import dev.glassworks.engine.vitro.model.ViewHeader
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -27,76 +33,145 @@ import org.json.JSONObject
  *
  * The view's cards are built by a second, bare [VitroView] that shares [page]'s [VitroSession] (states, sign-in, the
  * socket), so there's no second connection and [page] keeps its dashboard. The block has a set width and is as tall as
- * its cards. No header, badges, footer, pop-ups or pinned cards. Native cards only: a web card is a surface of its own,
- * which can't be see-through over a picture. One block, opened once. Main thread.
+ * its cards. No badges, sidebar, header, footer, pop-ups or pinned cards. Native cards only: a web card is a surface of
+ * its own, which can't be see-through over a picture.
+ *
+ * It's up for hours with nobody there to notice, so it never shows what may no longer be so: it goes when Home Assistant
+ * stays away for [AWAY_MS], and it's read again when Home Assistant is back, changes a dashboard, or changes who may open
+ * one. [done] hears of each change. Main thread.
  */
 internal class IdleBlock(
     private val page: VitroView,
     private val block: ViewBlock,
-    /** Whether Home Assistant's own page opens a dashboard for the page's user: its config comes to anyone who asks. */
-    private val mayOpen: (dashboard: String?) -> Boolean,
+    /**
+     * Whether Home Assistant's own page opens a dashboard for the page's user: its config comes to anyone who asks. Null
+     * while Home Assistant hasn't said who that is and what they may open.
+     */
+    private val mayOpen: (dashboard: String?) -> Boolean?,
     private val done: (View?, ViewProblem?) -> Unit,
 ) : AutoCloseable {
-    private var host: VitroView? = null
+    /** What's on screen: the view it was made from, the bare [VitroView] that holds its cards, and all it made. */
+    private class Shown(val from: String, val host: VitroView, val cards: List<View>)
+
+    private var shown: Shown? = null
+
+    /** The reason last given, while nothing shows. */
+    private var said: ViewProblem? = null
     private var unfollow: (() -> Unit)? = null
+    private val endings = ArrayList<() -> Unit>()
     private var closed = false
 
+    /** Counts the times it was read: an answer, or a wait for states, from before the last one is dropped. */
+    private var reading = 0
+    private val readAgain = Runnable { read() }
+    private val away = Runnable { gone(ViewProblem.OFFLINE) }
+
     fun open() {
-        val session = page.session ?: return answer(null, ViewProblem.OFFLINE)
-        if (!mayOpen(block.dashboard)) return answer(null, ViewProblem.MISSING)
+        page.session?.let { session ->
+            endings += session.watchConnection { up -> page.mainHandler.post { if (!closed) connection(up) } }
+            listen(session, "lovelace_updated") { data -> named(data.opt("url_path") as? String) == named(block.dashboard) }
+            listen(session, "panels_updated") { true }
+        }
+        read()
+    }
+
+    /** Reads the view again each time Home Assistant tells of an [event] that [concerns] it. */
+    private fun listen(session: VitroSession, event: String, concerns: (data: JSONObject) -> Boolean) {
+        val ask = JSONObject().put("type", "subscribe_events").put("event_type", event)
+        endings += session.subscribeWs(ask, { e -> if (concerns(e.optJSONObject("data") ?: JSONObject())) page.mainHandler.post(::soon) }, {})
+    }
+
+    private fun connection(up: Boolean) {
+        page.mainHandler.removeCallbacks(away)
+        // What changed while it was down was never heard of.
+        if (up) soon() else if (shown != null) page.mainHandler.postDelayed(away, AWAY_MS)
+    }
+
+    /** One read for a burst of changes, after the page has heard of them too: it knows who may open what. */
+    private fun soon() {
+        if (closed) return
+        page.mainHandler.removeCallbacks(readAgain)
+        page.mainHandler.postDelayed(readAgain, SOON_MS)
+    }
+
+    private fun read() {
+        if (closed) return
+        val session = page.session ?: return gone(ViewProblem.OFFLINE)
+        when (mayOpen(block.dashboard)) {
+            null -> return if (shown == null) gone(ViewProblem.OFFLINE) else soon()
+            false -> return gone(ViewProblem.MISSING)
+            true -> Unit
+        }
+        val mine = ++reading
         val ask = JSONObject().put("type", "lovelace/config").put("force", false)
         if (block.dashboard != null) ask.put("url_path", block.dashboard)
         // Answered and parsed on the socket's thread.
         session.callWs(ask) { ok, result, error ->
             val config = (result as? JSONObject)?.takeIf { ok }?.let { runCatching { LovelaceParser.parseDashboard(it) }.getOrNull() }
-            // Anything else it says no with is Home Assistant still starting, or nobody answering.
-            val missing = ok || error?.opt("code") in setOf("config_not_found", "unauthorized")
+            val refused = error?.opt("code")
             page.mainHandler.post {
-                if (closed) return@post
-                val view = config?.let { c ->
-                    val index = c.viewIndex(block.view, page.currentUserId())
-                    // An unknown path opens the first view on a dashboard; here that would be the wrong one, all night.
-                    // Without one, it's the first the user sees; a view hidden from them opens by its address, as in Home Assistant.
-                    c.views.getOrNull(index)?.takeIf {
-                        if (block.view == null) it.visibleTo(page.currentUserId()) else it.path == block.view || block.view == index.toString()
-                    }
-                }
+                if (closed || mine != reading) return@post
                 when {
-                    view == null -> answer(null, if (missing) ViewProblem.MISSING else ViewProblem.OFFLINE)
-                    needsWeb(view) -> answer(null, ViewProblem.NEEDS_WEB)
-                    else -> follow(session, view)
+                    config != null -> show(config)
+                    // The default dashboard with no config is the one Home Assistant makes up.
+                    refused == "config_not_found" -> gone(if (block.dashboard == null) ViewProblem.GENERATED else ViewProblem.MISSING)
+                    ok || refused == "unauthorized" -> gone(ViewProblem.MISSING)
+                    // Home Assistant still starting, or gone, which [connection] tells.
+                    else -> if (shown == null) gone(ViewProblem.OFFLINE)
                 }
             }
         }
     }
 
-    private fun answer(view: View?, problem: ViewProblem?) {
-        page.mainHandler.post { if (!closed) done(view, problem) }
+    private fun show(config: DashboardConfig) {
+        if (config.strategy) return gone(ViewProblem.GENERATED)
+        val index = config.viewIndex(block.view, page.currentUserId())
+        // An unknown path opens the first view on a dashboard; here that would be the wrong one, all night. Without one it's
+        // the first the user sees; a view hidden from them opens by its address, as in Home Assistant.
+        val view = config.views.getOrNull(index)?.takeIf {
+            if (block.view == null) it.visibleTo(page.currentUserId()) else it.path == block.view || block.view == index.toString()
+        }?.let(::drawn) ?: return gone(ViewProblem.MISSING)
+        problem(view)?.let { return gone(it) }
+        if (shown?.from == view.raw.toString()) return
+        follow(view)
     }
 
-    private fun needsWeb(view: ViewConfig): Boolean =
-        (CardRouter.tierCounts(view, IslandScripts.of(page.resourcesList))[CardTier.WEB_ISLAND] ?: 0) > 0 ||
-            CardRouter.followsAllEntities(view) || page.fallbackReason(view) != null
+    /** [view] with only what the block draws of it, so that what's checked and followed is what's built. */
+    private fun drawn(view: ViewConfig): ViewConfig = view.copy(
+        cards = if (view.type == "panel") view.cards.take(1) else view.cards,
+        badges = emptyList(), sidebar = null, header = ViewHeader.NONE, footer = ViewFooter.NONE,
+    )
+
+    private fun problem(view: ViewConfig): ViewProblem? = when {
+        view.strategy -> ViewProblem.GENERATED
+        CardRouter.followsAllEntities(view) -> ViewProblem.PICKS_ENTITIES
+        (CardRouter.tierCounts(view, IslandScripts.of(page.resourcesList))[CardTier.WEB_ISLAND] ?: 0) > 0 -> ViewProblem.NEEDS_WEB
+        page.fallbackReason(view) != null -> ViewProblem.NEEDS_WEB
+        else -> null
+    }
 
     /** Follows the view's entities beside the page's, and builds once they're here (or after [STATES_WAIT_MS]). */
-    private fun follow(session: VitroSession, view: ViewConfig) {
+    private fun follow(view: ViewConfig) {
+        val session = page.session ?: return gone(ViewProblem.OFFLINE)
+        val mine = reading
         val ids = CardRouter.referencedEntities(view)
+        val before = unfollow
         unfollow = session.followWhile(ids)
+        before?.invoke()
         session.loadDisplay(ids)
         var waited = 0L
         fun check() {
-            if (closed) return
+            if (closed || mine != reading) return
             if (waited < STATES_WAIT_MS && ids.any { page.store[it] == null && !page.store.isMissing(it) }) {
                 waited += STATES_CHECK_MS
                 page.mainHandler.postDelayed(::check, STATES_CHECK_MS)
                 return
             }
-            // A card that throws is HA's error card in its place ([buildCard]); this guards the layout round them.
-            val made = try { build(view) } catch (e: Exception) {
-                VitroFailures.report("build", null, e)
-                return done(null, ViewProblem.NEEDS_WEB)
-            }
-            done(made, if (made == null) ViewProblem.OFFLINE else null)
+            val last = shown
+            val made = build(view) ?: return gone(ViewProblem.NEEDS_WEB)
+            said = null
+            done(made, null)
+            last?.let(::release)
         }
         check()
     }
@@ -112,28 +187,84 @@ internal class IdleBlock(
         if (page.resourcesKnown) h.resourcesList = page.resourcesList
         h.setThemes(page.themeCatalog)
         h.setUserTheme(ProfileTheme(page.userThemeName, dark = true)) // light text, whatever the photo
-        val resolved = ThemeResolver.resolve(h.themeCatalog, h.darkMode, view.theme ?: h.userThemeName)
-        val theme = if (block.clearCards) resolved.withoutCardSurface() else resolved
-        val ctx = h.cardContext(theme, viewIndex = -1, viewType = view.type)
-            ?.let { VitroCardContext(it.session, it.scope.copy(lookOnly = true)) }?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
-        val cards = if (view.isSectionsLayout) h.buildSectionsLayout(view, ctx, block.widthDp) else h.buildMasonryLayout(view.cards, ctx, block.widthDp)
-        cards.layoutDirection = page.layoutDirection
-        h.addView(cards, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        host = h
-        return IdleBlockFrame(h, h.px(INSET_DP.toFloat()), shaded = block.clearCards)
+        val made = ArrayList<View>()
+        val now = Shown(view.raw.toString(), h, made)
+        h.scheduler.made = made
+        val pinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
+        h.scheduler.pendingPinned = pinned // card-mod's `position: fixed` cards go here, not into the layout
+        try {
+            val resolved = ThemeResolver.resolve(h.themeCatalog, h.darkMode, view.theme ?: h.userThemeName)
+            val theme = if (block.clearCards) resolved.withoutCardSurface() else resolved
+            val ctx = h.cardContext(theme, viewIndex = -1, viewType = view.type)!!
+                .let { VitroCardContext(it.session, it.scope.copy(lookOnly = true)) }.withFontFamily(VitroFonts.familyFor(theme))
+            val cards = h.layOut(view, ctx)
+            cards.layoutDirection = page.layoutDirection
+            h.addView(cards, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        } catch (e: Exception) {
+            // A card that throws is HA's error card in its place ([buildCard]): this is the layout round them.
+            VitroFailures.report("build", null, e)
+            release(now)
+            return null
+        } finally {
+            h.scheduler.made = null
+            h.scheduler.pendingPinned = null
+        }
+        pinned.forEach { (card, _) -> releaseBuildListeners(card) }
+        shown = now
+        return IdleBlockFrame(h, h.px(INSET_DP.toFloat()), shaded = block.clearCards, about = view.title.ifEmpty { null })
+    }
+
+    /** [VitroView.buildViewTree]'s layouts, for a block [ViewBlock.widthDp] wide that doesn't scroll. */
+    private fun VitroView.layOut(view: ViewConfig, ctx: VitroCardContext): View {
+        fun card(card: CardConfig, on: VitroCardContext = ctx) = wrapVisibility(card, buildCard(card, on, fillViewport = false), ctx)
+        val only = view.cards.firstOrNull()
+        return when {
+            view.type == "panel" && only != null -> FrameLayout(context).apply {
+                addView(card(only, ctx.forPanel(only.type)), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+            view.isSectionsLayout -> buildSectionsLayout(view, ctx, block.widthDp)
+            view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, block.widthDp)
+            view.layoutCardType != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->
+                if (pinIfFixed(child, ctx)) wrapVisibility(child, LayoutCardView.PinnedSlot(context), ctx) else card(child)
+            }, block.widthDp)
+            else -> buildMasonryLayout(view.cards, ctx, block.widthDp)
+        }
+    }
+
+    /** Nothing shows any more, for [problem]. Said once for each. */
+    private fun gone(problem: ViewProblem) {
+        page.mainHandler.removeCallbacks(away)
+        page.mainHandler.removeCallbacks(readAgain)
+        reading++
+        val last = shown
+        shown = null
+        unfollow?.invoke()
+        unfollow = null
+        if (last == null && said == problem) return
+        said = problem
+        // Never from inside [open]: its caller has nothing to close yet.
+        page.mainHandler.post { if (!closed && said == problem) done(null, problem) }
+        last?.let { page.mainHandler.post { release(it) } }
+    }
+
+    private fun release(it: Shown) {
+        it.cards.forEach(::releaseBuildListeners)
+        releaseBuildListeners(it.host)
+        it.host.cancelPendingBuilds()
+        WebFonts.removeListener(it.host.fontListener)
+        it.host.session = null
     }
 
     /** Ends its cards and stops following its entities. */
     override fun close() {
         if (closed) return
         closed = true
+        page.mainHandler.removeCallbacks(away)
+        page.mainHandler.removeCallbacks(readAgain)
+        endings.forEach { it() }
         unfollow?.invoke()
-        host?.let { h ->
-            releaseBuildListeners(h)
-            h.cancelPendingBuilds()
-            h.session = null
-        }
-        host = null
+        shown?.let(::release)
+        shown = null
     }
 
     companion object {
@@ -141,6 +272,13 @@ internal class IdleBlock(
         const val INSET_DP = 24
         const val STATES_WAIT_MS = 1_500L
         private const val STATES_CHECK_MS = 50L
+
+        /** How long Home Assistant may be away before what shows is too old to trust: a restart of the Wi-Fi is no reason to blink. */
+        const val AWAY_MS = 15_000L
+        private const val SOON_MS = 500L
+
+        /** The default dashboard's name in Home Assistant's events: `lovelace` or none. */
+        private fun named(path: String?): String = path?.takeIf { it.isNotEmpty() } ?: "lovelace"
     }
 }
 

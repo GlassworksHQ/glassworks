@@ -98,6 +98,41 @@ class IdleViewTest {
         assertNull("it showed", SaverView.problem)
     }
 
+    @Test fun `an edited view takes the last one's place, and one that's gone leaves the photos`() {
+        prefs.saverDashboard = "panels"
+        val open = open()!!
+        val first = View(app)
+        val second = View(app)
+        page.answer(first, null)
+        page.answer(second, null)
+        assertNull(first.parent)
+        assertTrue(second.parent === layer)
+        page.answer(null, ViewProblem.MISSING)
+        assertEquals(1, layer.childCount)
+        assertEquals(ViewProblem.MISSING, SaverView.problem)
+        assertEquals("the same block: it hears of the next edit", 1, page.asked.size)
+        open.close()
+    }
+
+    /** Bright text that never moves can stay on some screens as a shadow. */
+    @Test fun `the view moves a little each minute, within the room round its cards`() {
+        prefs.saverDashboard = "panels"
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        activity.setContentView(layer)
+        val open = open()!!
+        val view = View(app)
+        page.answer(view, null)
+        val places = (0 until 9).map {
+            (view.translationX to view.translationY).also { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(IdleView.DRIFT_MS)) }
+        }
+        assertEquals("nine places", 9, places.toSet().size)
+        assertTrue(places.toString(), places.all { (x, y) -> maxOf(kotlin.math.abs(x), kotlin.math.abs(y)) in 0f..6f })
+        open.close()
+        val last = view.translationX to view.translationY
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5 * IdleView.DRIFT_MS))
+        assertEquals("and stops with the screensaver", last, view.translationX to view.translationY)
+    }
+
     @Test fun `without Home Assistant it's asked for again until the screensaver goes`() {
         prefs.saverDashboard = "panels"
         // The retry is posted to the layer, which runs it once it's in a window.

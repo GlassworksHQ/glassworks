@@ -847,7 +847,7 @@ class VitroEngine(
         }
         override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
         override fun openBlock(block: ViewBlock, done: (View?, ViewProblem?) -> Unit) =
-            IdleBlock(vitroView, block, mayOpen = { client?.mayOpen(it) == true }, done).also { it.open() }
+            IdleBlock(vitroView, block, mayOpen = { path -> client?.takeIf { it.accessKnown() }?.mayOpen(path) }, done).also { it.open() }
 
         init {
             // HA's own theme variables, read off the main thread before the first view resolves its theme.

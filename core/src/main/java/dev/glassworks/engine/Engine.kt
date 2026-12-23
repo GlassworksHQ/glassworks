@@ -166,8 +166,10 @@ interface Page {
 
     /**
      * Makes [block] beside the page, on the page's own connection, and gives [done] the view to place, or null and why
-     * not: once, on the main thread, never after the block closed. Closing what this returns ends the block; take its
-     * view off the screen too. Null, and [done] never called, when the engine draws no cards itself.
+     * not. On the main thread, never after the block closed. [done] is called again when that changes: with a new view to
+     * put in the last one's place (it was edited), or with null (it was deleted, the user may not open it any more, Home
+     * Assistant is gone). After [ViewProblem.OFFLINE] ask again with a new block. Closing what this returns ends the
+     * block; take its view off the screen too. Null, and [done] never called, when the engine draws no cards itself.
      */
     fun openBlock(block: ViewBlock, done: (view: View?, problem: ViewProblem?) -> Unit): AutoCloseable? = null
 
