@@ -148,6 +148,12 @@ class PrefsPinTest {
         panes.camera.use = dev.glassworks.camera.CameraUse.PRESENCE_AND_SNAPSHOTS
         panes.camera.signIn = "pin-user" to "pin-pass"
         panes.camera.signIn = null
+        val relayNames = dev.glassworks.pane.RelayNames({ panes.paneFile("wall-base") }, {}, key = "base_relay_name_") // as WallBasePane makes it
+        for (ch in 1..3) { // the wall base's relays, named and back to their numbers
+            relayNames[ch] = "pin relay"
+            relayNames[ch]
+            relayNames[ch] = ""
+        }
         // A listener reads no key and writes none.
         panes.camera.onPrivacyChanged {}
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> }

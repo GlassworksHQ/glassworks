@@ -10,6 +10,9 @@ kiosk|assist_look|String|null
 kiosk|auto_brightness|Boolean|true
 kiosk|base_backend|String|"auto"
 kiosk|base_layout|String|""
+kiosk|base_relay_name_1|String|null
+kiosk|base_relay_name_2|String|null
+kiosk|base_relay_name_3|String|null
 kiosk|base_transport|String|""
 kiosk|block_aqara_cloud|Boolean|true
 kiosk|bluetooth_proxy_adapter_mac|String|null

@@ -61,7 +61,7 @@ class NsPanelGen2RelayPaneTest {
         var published = 0
         val pane = NsPanelGen2RelayPane(context { published++ }, listOf(d1, d2), poll = null)
 
-        assertEquals(listOf("relay_1", "relay_2"), pane.entities().map { it.objectId })
+        assertEquals(listOf("relay_1", "relay_2", "relay_1_name", "relay_2_name"), pane.entities().map { it.objectId })
         pane.start()
         assertEquals(true, pane.relayOn(1))
         assertEquals(false, pane.relayOn(2))
@@ -208,7 +208,7 @@ class NsPanelGen2RelayPaneTest {
         val pane = def.pane(context {}, Executors.newSingleThreadScheduledExecutor())
         pane.start()
         val section = def.settings(pane).single()
-        assertEquals(setOf("relay_1", "relay_2"), section.covers)
+        assertEquals(setOf("relay_1", "relay_2", "relay_1_name", "relay_2_name"), section.covers)
         val rows = section.items.filterIsInstance<SettingsItem.Switch>()
         assertEquals(listOf("Relay 1" to true, "Relay 2" to false), rows.map { it.title to it.value() })
         assertTrue("copying another panel's settings never switches this one's relays", rows.all { it.perPanel })
@@ -218,5 +218,7 @@ class NsPanelGen2RelayPaneTest {
         pane.localRelays[0].set(false)
         assertEquals("0", File(dir, "relay1").readText().trim())
         assertEquals(listOf(1, 2), pane.localRelays.map { it.number })
+        pane.names[2] = "Hall"
+        assertEquals("the names the outage screen shows", listOf(null, "Hall"), pane.localRelays.map { it.name() })
     }
 }
