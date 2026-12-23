@@ -226,6 +226,25 @@ class PopUpHostTest {
         assertNull(vv.popUps.sheet)
     }
 
+    /** A theme can make web cards of what's in it (#3545): more than the page has room for, or with no script to draw them. */
+    @Test fun aThemeThatTakesItsCardsAwayClosesIt() {
+        val glow = """{"type": "custom:bubble-card", "card_type": "separator", "name": "Den", "styles": ".bubble-line { background: var(--my-glow) }"}"""
+        fun theme(glow: String) = vv.setThemes(ThemeCatalog("mine", themes = mapOf("mine" to ThemeCatalog.ThemeDefinition(mapOf("my-glow" to glow)))))
+        val script = vv.resourcesList
+        for (scripted in listOf(true, false)) {
+            url = url.substringBefore('#')
+            vv.resourcesList = if (scripted) script else emptyList()
+            theme("#123456")
+            show(dashboard(new(List(if (scripted) dev.glassworks.engine.vitro.compat.IslandBudget.LARGE + 1 else 1) { glow }.joinToString())))
+            follow("#kitchen")
+            assertTrue("Den" in texts(sheet()))
+            theme("linear-gradient(red, blue)")
+            settle()
+            assertNull("scripted $scripted", vv.popUps.sheet)
+            assertTrue("the dashboard is there", "On the dashboard" in texts())
+        }
+    }
+
     /** One Vitro can't draw whole goes to HA's frontend for its visit; the view stays Vitro's. */
     @Test fun whatVitroCannotDrawOpensInTheFrontend() {
         val island = """{"type": "custom:some-card"}"""

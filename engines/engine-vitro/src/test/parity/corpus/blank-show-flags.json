@@ -1,0 +1,57 @@
+{
+  "title": "Glance and button cards with a blank show_name, show_state or show_icon: that part is hidden",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "grid",
+    "columns": 2,
+    "square": false,
+    "cards": [
+      {
+        "type": "glance",
+        "entities": [
+          "light.hall",
+          "light.desk"
+        ],
+        "show_name": null
+      },
+      {
+        "type": "glance",
+        "entities": [
+          "light.hall",
+          "light.desk"
+        ],
+        "show_state": null
+      },
+      {
+        "type": "button",
+        "entity": "light.hall",
+        "show_name": null
+      },
+      {
+        "type": "button",
+        "entity": "light.desk",
+        "show_icon": null
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "light.hall": {
+        "state": "on",
+        "last_changed": "-40m",
+        "attributes": {
+          "friendly_name": "Hall lamp"
+        }
+      },
+      "light.desk": {
+        "state": "off",
+        "last_changed": "-40m",
+        "attributes": {
+          "friendly_name": "Desk lamp"
+        }
+      }
+    }
+  }
+}

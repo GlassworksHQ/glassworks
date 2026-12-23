@@ -1347,9 +1347,39 @@
         "button_action": {
           "keys": {"tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}
         },
+        "styles": "@bubbleStyles",
         "modules": "any"
       }
     },
+    "bubblePaint": {"paint": "color", "why": "a color Vitro doesn't read in a Bubble Card's styles"},
+    "bubblePx": {"pattern": "^[ \\t\\n\\r\\f]*(?:0|(?:[0-9]{1,2}(?:\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]*(?![\\s\\S])", "why": "Vitro reads these lengths in px, under 100"},
+    "bubbleIconPx": {"pattern": "^[ \\t\\n\\r\\f]*(?:0|(?:[12]?[0-9](?:\\.[0-9]+)?|3[0-7](?:\\.[0-9]+)?|38|\\.[0-9]+)px)[ \\t\\n\\r\\f]*(?![\\s\\S])", "why": "Vitro reads an icon's size in px, up to 38: a larger one makes its circle larger"},
+    "bubbleOpacity": {"pattern": "^[ \\t\\n\\r\\f]*(?:0(?:\\.[0-9]+)?|\\.[0-9]+|1(?:\\.0+)?)[ \\t\\n\\r\\f]*(?![\\s\\S])", "why": "Vitro reads an opacity from 0 to 1"},
+    "bubbleTextStyle": {"keys": {
+      "color": "@bubblePaint", "opacity": "@bubbleOpacity", "font-size": "@bubblePx", "font-weight": {"values": ["normal", "bold", "100", "200", "300", "400", "500", "600", "700", "800", "900"]},
+      "letter-spacing": {"pattern": "^[ \\t\\n\\r\\f]*(?:normal|0|-?(?:[0-9]{1,2}(?:\\.[0-9]+)?|\\.[0-9]+)(?:px|em))[ \\t\\n\\r\\f]*(?![\\s\\S])"}, "text-transform": {"values": ["none", "uppercase", "lowercase", "capitalize"]}
+    }},
+    "bubbleCardVars": {"keys": {
+      "--bubble-main-background-color": "@bubblePaint", "--bubble-button-main-background-color": "@bubblePaint", "--bubble-secondary-background-color": "@bubblePaint",
+      "--bubble-icon-background-color": "@bubblePaint", "--bubble-button-icon-background-color": "@bubblePaint", "--bubble-line-background-color": "@bubblePaint",
+      "--bubble-accent-color": "@bubblePaint", "--bubble-button-accent-color": "@bubblePaint", "--bubble-icon-color": "@bubblePaint", "--bubble-light-color": "@bubblePaint", "--bubble-light-white-color": "@bubblePaint",
+      "--bubble-border-radius": "@bubblePx", "--bubble-button-border-radius": "@bubblePx", "--bubble-icon-border-radius": "@bubblePx", "--bubble-button-icon-border-radius": "@bubblePx"
+    }},
+    "bubbleStyles": {
+      "why": "Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles",
+      "note": "#3545. BubbleStyles applies them; docs/research/vitro-bubble-styles.md says what of Bubble's own each has to beat. The first step's list: pop-ups, sizes and margins that move the layout come later.",
+      "sheet": {
+        ".bubble-icon": {"keys": {"color": "@bubblePaint", "opacity": "@bubbleOpacity", "--mdc-icon-size": "@bubbleIconPx"}},
+        ".bubble-name": "@bubbleTextStyle", ".bubble-state": "@bubbleTextStyle",
+        ".bubble-line": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "height": "@bubblePx", "border-radius": "@bubblePx"}},
+        ".bubble-button-card-container": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "border": "@bubbleBorder", "border-radius": "@bubblePx", "box-shadow": {"values": ["none"]}}},
+        ".bubble-icon-container": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": "@bubbleOpacity"}},
+        ".bubble-button-background": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity"}},
+        "ha-card": "@bubbleCardVars", ":host": "@bubbleCardVars"
+      }
+    },
+    "bubbleBackground": {"paint": "background", "why": "Vitro draws a plain color as a background in a Bubble Card's styles"},
+    "bubbleBorder": {"paint": "border", "why": "Vitro draws a solid border in px"},
     "bubbleSlider": {
       "note": "BubbleSliderFrame and BubbleSlider, from components/slider (create.js, changes.js, helpers.js, styles.css)",
       "keys": {
@@ -1398,6 +1428,7 @@
         "button_action": {
           "keys": {"tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}
         },
+        "styles": "@bubbleStyles",
         "modules": "any"
       }
     },
@@ -2258,39 +2289,87 @@
       }
     },
     "picture-entity": {
-      "keys": {
-        "entity": {"entity": ["*"]},
-        "name": "@name",
-        "image": "@mediaImageUrl",
-        "camera_image": {"entity": ["camera"]},
-        "camera_view": {"values": ["auto", "live"]},
-        "state_filter": "any",
-        "aspect_ratio": "@aspectRatio",
-        "fit_mode": {"values": ["cover", "contain", "fill"]},
-        "show_name": "@displayFlag",
-        "show_state": "@displayFlag",
-        "show_entity_picture": {"values": [false]},
-        "tap_action": "@action",
-        "hold_action": "@action",
-        "double_tap_action": "@action"
+      "by": "camera_view",
+      "default": "auto",
+      "cases": {
+        "auto": {
+          "keys": {
+            "entity": {"entity": ["*"]},
+            "name": "@name",
+            "image": "@mediaImageUrl",
+            "camera_image": {"entity": ["camera"]},
+            "camera_view": {"values": ["auto"]},
+            "state_filter": {"anyOf": [{"keys": {}, "others": "@cssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
+            "aspect_ratio": "@aspectRatio",
+            "fit_mode": {"values": ["cover", "contain", "fill"]},
+            "show_name": "@displayFlag",
+            "show_state": "@displayFlag",
+            "show_entity_picture": {"values": [false]},
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        },
+        "live": {
+          "keys": {
+            "entity": {"entity": ["*"]},
+            "name": "@name",
+            "image": "@mediaImageUrl",
+            "camera_image": {"entity": ["camera"]},
+            "camera_view": {"values": ["live"]},
+            "state_filter": {"anyOf": [{"keys": {}, "others": "@safeCssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
+            "aspect_ratio": "@aspectRatio",
+            "fit_mode": {"values": ["cover", "contain", "fill"]},
+            "show_name": "@displayFlag",
+            "show_state": "@displayFlag",
+            "show_entity_picture": {"values": [false]},
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        }
       }
     },
     "picture-glance": {
-      "keys": {
-        "title": "text",
-        "entities": {"list": "@pictureGlanceEntity"},
-        "image": "@mediaImageUrl",
-        "camera_image": {"entity": ["camera"]},
-        "camera_view": {"values": ["auto", "live"]},
-        "entity": {"entity": ["*"]},
-        "state_filter": "any",
-        "aspect_ratio": "@aspectRatio",
-        "fit_mode": {"values": ["cover", "contain", "fill"]},
-        "show_state": {"values": [true, false]},
-        "force_dialog": "@displayFlag",
-        "tap_action": "@action",
-        "hold_action": "@action",
-        "double_tap_action": "@action"
+      "by": "camera_view",
+      "default": "auto",
+      "cases": {
+        "auto": {
+          "keys": {
+            "title": "text",
+            "entities": {"list": "@pictureGlanceEntity"},
+            "image": "@mediaImageUrl",
+            "camera_image": {"entity": ["camera"]},
+            "camera_view": {"values": ["auto"]},
+            "entity": {"entity": ["*"]},
+            "state_filter": {"anyOf": [{"keys": {}, "others": "@cssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
+            "aspect_ratio": "@aspectRatio",
+            "fit_mode": {"values": ["cover", "contain", "fill"]},
+            "show_state": {"values": [true, false]},
+            "force_dialog": "@displayFlag",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        },
+        "live": {
+          "keys": {
+            "title": "text",
+            "entities": {"list": "@pictureGlanceEntity"},
+            "image": "@mediaImageUrl",
+            "camera_image": {"entity": ["camera"]},
+            "camera_view": {"values": ["live"]},
+            "entity": {"entity": ["*"]},
+            "state_filter": {"anyOf": [{"keys": {}, "others": "@safeCssFilter"}, {"list": {"values": []}}], "note": "an empty list filters nothing in HA"},
+            "aspect_ratio": "@aspectRatio",
+            "fit_mode": {"values": ["cover", "contain", "fill"]},
+            "show_state": {"values": [true, false]},
+            "force_dialog": "@displayFlag",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        }
       }
     },
     "picture-elements": {"keys": {"image": "@mediaImageUrl", "aspect_ratio": "@aspectRatio", "elements": {"list": "@pictureElement"}}},
@@ -2403,6 +2482,10 @@
     "energy-devices-detail-graph": {"keys": {"expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
     "energy-devices-graph": {"keys": {"modes": {"list": {"values": ["bar", "pie"]}}, "hide_compound_stats": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "title": "text", "collection_key": "@energyKey"}},
     "power-sources-graph": {"keys": {"show_legend": {"values": [true, false]}, "expand_legend": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-sources-table": {"keys": {"types": {"list": {"values": ["grid", "solar", "battery", "home", "gas", "water"]}}, "show_only_totals": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "energy-grid-balance": {"keys": {"title": "text", "collection_key": "@energyKey"}},
+    "energy-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
+    "power-sankey": {"keys": {"layout": {"values": ["auto", "vertical", "horizontal"]}, "group_by_floor": {"values": [true, false]}, "group_by_area": {"values": [true, false]}, "max_devices": {"range": [1, null]}, "show_values": {"values": [true, false]}, "combine_sources": {"values": [true, false]}, "title": "text", "collection_key": "@energyKey"}},
     "home-summary": {
       "keys": {
         "summary": {"values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "energy", "persons"]},
@@ -2737,7 +2820,7 @@
       "by": "card_type",
       "default": "button",
       "why": "a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does",
-      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons are drawn unless one is a menu or a slider. Styles, a card's own state_content and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
+      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons are drawn unless one is a menu or a slider. A card's own state_content, styles beyond bubbleStyles and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
       "cases": {
         "button": {
           "by": "button_type",
@@ -2759,6 +2842,7 @@
             "card_layout": "@bubbleLayouts",
             "rows": "@bubbleRows",
             "grid_options": "@bubbleGridOptions",
+            "styles": "@bubbleStyles",
             "modules": "any"
           }
         },

@@ -771,11 +771,14 @@ object ThemeResolver {
     }
 
     /** True when [value] substitutes a name outside [scope] through a `var()` (or fallback chain) with no fallback. */
-    private fun needsMissing(value: String, scope: Set<String>, depth: Int = 0): Boolean {
+    private fun needsMissing(value: String, scope: Set<String>): Boolean = needsMissing(value, 0, scope::contains)
+
+    /** [needsMissing] with [known] saying which names there are. */
+    internal fun needsMissing(value: String, depth: Int = 0, known: (String) -> Boolean): Boolean {
         if ("var(" !in value || depth >= 8) return false
         var missing = false
         substituteVars(value, Int.MAX_VALUE) { key, fallback, hasFallback ->
-            if (key !in scope && (!hasFallback || needsMissing(fallback, scope, depth + 1))) missing = true
+            if (!known(key) && (!hasFallback || needsMissing(fallback, depth + 1, known))) missing = true
             ""
         }
         return missing

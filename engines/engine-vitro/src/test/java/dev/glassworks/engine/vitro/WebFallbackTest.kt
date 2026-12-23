@@ -1095,7 +1095,7 @@ class WebFallbackTest {
     @Test fun aBuiltInCardNestedInAStackOrAutoEntitiesCounts() {
         fun reason(card: String) = WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject("""{"cards": [$card]}""")))
         assertEquals("the built-in `map` card", reason("""{"type": "vertical-stack", "cards": [{"type": "tile"}, {"type": "map"}]}"""))
-        assertEquals("the built-in `energy-sources-table` card", reason("""{"type": "conditional", "conditions": [], "card": {"type": "energy-sources-table"}}"""))
+        assertEquals("the built-in `gas-sankey` card", reason("""{"type": "conditional", "conditions": [], "card": {"type": "gas-sankey"}}"""))
         assertEquals("the built-in `map` card", reason("""{"type": "custom:auto-entities", "card": {"type": "map"}, "filter": {"include": [{"domain": "person"}]}}"""))
         assertEquals("the built-in `water-sankey` card", reason("""{"type": "custom:layout-card", "layout_type": "masonry", "cards": [{"type": "water-sankey"}]}"""))
         assertNull("a custom card goes to its island", reason("""{"type": "custom:acme-card"}"""))
@@ -1981,7 +1981,8 @@ class WebFallbackTest {
         "energy-distribution", "energy-grid-neutrality-gauge", "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge",
         "energy-carbon-consumed-gauge", "energy-date-selection", "energy-compare",
         "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-graph",
-        "energy-devices-detail-graph", "power-sources-graph" -> """{"type": "$type"}"""
+        "energy-devices-detail-graph", "power-sources-graph",
+        "energy-sources-table", "energy-grid-balance", "energy-sankey", "power-sankey" -> """{"type": "$type"}"""
         "empty-state" -> """{"type": "$type", "title": "Welcome"}"""
         "toggle-group" -> """{"type": "$type", "entities": ["light.lounge_lamp"]}"""
         "iframe" -> """{"type": "$type", "url": "https://example.com/"}"""

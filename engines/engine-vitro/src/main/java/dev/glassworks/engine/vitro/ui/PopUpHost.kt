@@ -63,14 +63,19 @@ internal class PopUpHost(private val owner: VitroView) {
     /** Whether Vitro itself opens the pop-up [url] names on [view]. */
     fun draws(view: ViewConfig, url: String?): Boolean = named(view, url)?.let { reason(view, it) == null } == true
 
+    /** Each pop-up's cards the theme has a say in, whose last answer is kept with them: a pop-up lives as long as its view's config. */
+    private val themedIn = java.util.WeakHashMap<BubblePopUp, Pair<IslandScripts, ThemedBubbles>>()
+
     /** Why [popUp] opens in Home Assistant's frontend, or null when Vitro draws it with everything in it. */
     fun reason(view: ViewConfig, popUp: BubblePopUp): String? {
         val scripts = IslandScripts.of(owner.resourcesList)
         BubbleFallback.popUpReason(popUp, scripts, BubblePopUps.hashes(view))?.let { return it }
         // The view's own web cards stay open under the pop-up: both count.
-        return IslandBudget.reason(
-            IslandBudget.islandCount(view, scripts) + popUp.content.sumOf { IslandBudget.islandsIn(it, scripts) }, owner.islandBudget,
-        )
+        val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp.content, view.theme, scripts)).also { themedIn[popUp] = it }).second
+        return owner.webCardReason(
+            IslandBudget.islandCount(view, scripts) + popUp.content.sumOf { IslandBudget.islandsIn(it, scripts) },
+            owner.bubbleWebCards(view).size + owner.bubbleWebCards(view, inside).size, scripts,
+        )?.reason
     }
 
     /** The page is about to show [view] at [url]: its pop-up opens with it, and any other closes. */

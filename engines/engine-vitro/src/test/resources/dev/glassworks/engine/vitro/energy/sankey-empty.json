@@ -1,0 +1,150 @@
+{
+ "about": "A home with nothing measured yet.",
+ "local_time_zone": "UTC",
+ "locale": {"language":"en","number_format":"language","time_format":"language","date_format":"language","first_weekday":"language","time_zone":"local"},
+ "dark": true,
+ "theme": {"--energy-solar-color":"#ff9800","--energy-grid-consumption-color":"#488fc2","--energy-grid-consumption-color-1":"#123456","--energy-grid-return-color":"#8353d1","--energy-battery-in-color":"#f06292","--energy-battery-out-color":"#4db6ac","--primary-color":"#009ac7","--state-unavailable-color":"#6f6f6f","--color-1":"#4269d0","--color-2":"#f4bd4a","--color-3":"#ff725c","--color-4":"#6cc5b0","--color-5":"#a463f2","--color-6":"#ff8ab7","--color-7":"#9c6b4e","--color-8":"#97bbf5","--color-9":"#20e728","--color-10":"#24e44d","--color-11":"#28e172","--color-12":"#2cde97","--color-13":"#30dbbc","--color-14":"#34d8e1","--color-15":"#38d506","--color-16":"#3cd22b","--color-17":"#40cf50","--color-18":"#44cc75","--color-19":"#48c99a","--color-20":"#4cc6bf","--color-21":"#50c3e4","--color-22":"#54c009","--color-23":"#58bd2e","--color-24":"#5cba53","--color-25":"#60b778","--color-26":"#64b49d","--color-27":"#68b1c2","--color-28":"#6caee7","--color-29":"#70ab0c","--color-30":"#74a831","--color-31":"#78a556","--color-32":"#7ca27b","--color-33":"#809fa0","--color-34":"#849cc5","--color-35":"#8899ea","--color-36":"#8c960f","--color-37":"#909334","--color-38":"#949059","--color-39":"#988d7e","--color-40":"#9c8aa3","--color-41":"#a087c8","--color-42":"#a484ed","--color-43":"#a88112","--color-44":"#ac7e37","--color-45":"#b07b5c","--color-46":"#b47881","--color-47":"#b875a6","--color-48":"#bc72cb","--color-49":"#c06ff0","--color-50":"#c46c15","--color-51":"#c8693a","--color-52":"#cc665f","--color-53":"#d06384","--color-54":"#d460a9"},
+ "prefs": {
+  "energy_sources": [
+   {"type":"grid","stat_energy_from":"sensor.grid_0","stat_energy_to":"sensor.export_0","stat_cost":null,"stat_rate":"sensor.grid_0_power"},
+   {"type":"battery","stat_energy_from":"sensor.bat_0_out","stat_energy_to":"sensor.bat_0_in","stat_rate":"sensor.bat_0_power"},
+   {"type":"solar","stat_energy_from":"sensor.roof_0","config_entry_solar_forecast":null,"stat_rate":"sensor.roof_0_power","name":"South"}
+  ],
+  "device_consumption": [
+   {"stat_consumption":"sensor.dev_1","stat_rate":"sensor.dev_1_power"},
+   {"stat_consumption":"sensor.dev_0","stat_rate":"sensor.dev_0_power","name":"Oven"}
+  ],
+  "device_consumption_water": [],
+  "device_consumption_gas": []
+ },
+ "metadata": {},
+ "states": {
+  "sensor.grid_0": {
+   "entity_id": "sensor.grid_0",
+   "state": "1",
+   "name": "Grid 0",
+   "device": "",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Grid 0"}
+  },
+  "sensor.export_0": {
+   "entity_id": "sensor.export_0",
+   "state": "1",
+   "name": "Export 0",
+   "device": "Export",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":""}
+  },
+  "sensor.grid_0_power": {
+   "entity_id": "sensor.grid_0_power",
+   "state": "0",
+   "name": "Grid 0 power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W","friendly_name":"Grid 0 Power"}
+  },
+  "sensor.bat_0_out": {
+   "entity_id": "sensor.bat_0_out",
+   "state": "1",
+   "name": "Bat 0 out",
+   "device": "",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Bat 0 Out"}
+  },
+  "sensor.bat_0_in": {
+   "entity_id": "sensor.bat_0_in",
+   "state": "1",
+   "name": "Bat 0 in",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Bat 0 In"}
+  },
+  "sensor.bat_0_power": {
+   "entity_id": "sensor.bat_0_power",
+   "state": "0",
+   "name": "Bat 0 power",
+   "device": "",
+   "attributes": {"unit_of_measurement":"W","friendly_name":""}
+  },
+  "sensor.roof_0_power": {
+   "entity_id": "sensor.roof_0_power",
+   "state": "0",
+   "name": "Roof 0 power",
+   "device": null,
+   "attributes": {"unit_of_measurement":"W","friendly_name":"Roof 0 Power"}
+  },
+  "sensor.dev_1": {
+   "entity_id": "sensor.dev_1",
+   "state": "1",
+   "name": "Dev 1",
+   "device": "",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Dev 1"}
+  },
+  "sensor.dev_1_power": {
+   "entity_id": "sensor.dev_1_power",
+   "state": "0",
+   "name": "Dev 1 power",
+   "device": "Dev",
+   "attributes": {"unit_of_measurement":"W","friendly_name":"Dev 1 Power"}
+  },
+  "sensor.dev_0": {
+   "entity_id": "sensor.dev_0",
+   "state": "1",
+   "name": "Dev 0",
+   "device": "Dev",
+   "attributes": {"unit_of_measurement":"kWh","friendly_name":"Dev 0"}
+  },
+  "sensor.dev_0_power": {
+   "entity_id": "sensor.dev_0_power",
+   "state": "0",
+   "name": "Dev 0 power",
+   "device": "Dev",
+   "attributes": {"unit_of_measurement":"W","friendly_name":"Dev 0 Power"}
+  }
+ },
+ "registries": {
+  "entities": {
+   "sensor.export_0": {"entity_id":"sensor.export_0","area_id":null,"device_id":"dev3"},
+   "sensor.grid_0_power": {"entity_id":"sensor.grid_0_power","area_id":"shed","device_id":null},
+   "sensor.bat_0_out": {"entity_id":"sensor.bat_0_out","area_id":"garden","device_id":null},
+   "sensor.bat_0_in": {"entity_id":"sensor.bat_0_in","area_id":null,"device_id":"dev5"},
+   "sensor.bat_0_power": {"entity_id":"sensor.bat_0_power","area_id":null,"device_id":"dev2"},
+   "sensor.dev_1": {"entity_id":"sensor.dev_1","area_id":null,"device_id":null},
+   "sensor.dev_1_power": {"entity_id":"sensor.dev_1_power","area_id":null,"device_id":"dev2"},
+   "sensor.dev_0": {"entity_id":"sensor.dev_0","area_id":"shed","device_id":null}
+  },
+  "devices": {
+   "dev3": {"id":"dev3","area_id":"garden","parent_device_id":null},
+   "dev5": {"id":"dev5","area_id":"attic","parent_device_id":null},
+   "dev2": {"id":"dev2","area_id":"kitchen","parent_device_id":null}
+  },
+  "areas": {
+   "kitchen": {"area_id":"kitchen","name":"Kitchen","floor_id":"ground"},
+   "garage": {"area_id":"garage","name":"Garage","floor_id":"ground"},
+   "bedroom": {"area_id":"bedroom","name":"Bedroom","floor_id":"first"},
+   "attic": {"area_id":"attic","name":"Attic","floor_id":"top"},
+   "garden": {"area_id":"garden","name":"Garden","floor_id":null},
+   "shed": {"area_id":"shed","name":"Shed","floor_id":null}
+  },
+  "floors": {
+   "ground": {"floor_id":"ground","name":"Ground floor","level":0},
+   "first": {"floor_id":"first","name":"First floor","level":1},
+   "top": {"floor_id":"top","name":"Top floor","level":null}
+  }
+ },
+ "boxes": [
+  [312.5,368],
+  [428,468]
+ ],
+ "configs": [
+  {}
+ ],
+ "stats": {
+  "sensor.grid_0": [],
+  "sensor.export_0": [],
+  "sensor.bat_0_out": [],
+  "sensor.bat_0_in": [],
+  "sensor.roof_0": [],
+  "sensor.dev_1": [],
+  "sensor.dev_0": []
+ },
+ "expected": [
+  {"energy":null,"power":null}
+ ],
+ "frontend": "20261125.5"
+}

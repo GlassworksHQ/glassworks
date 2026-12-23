@@ -33,7 +33,6 @@ import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.compat.IslandScripts
-import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
@@ -241,15 +240,7 @@ internal fun VitroView.makeCard(
     // inside it, as they do through the browser's shadow roots; `var()` in them sees the inherited ones.
     val outerVars = themedCtx.cardVars
     // With nothing inherited, the theme's own map: the same scope, and the parse is shared with the card's surface.
-    // Inside custom:mod-card, HA creates the direct child via createCardElement with no hui-card wrapper, so any direct
-    // child without its own ha-card (stacks, swipe-card, layout-card, auto-entities, mushroom-empty-card) has its own
-    // card_mod ignored by card-mod (only cards with their own ha-card keep it).
-    // The compare card has none either, wherever it is: its card_mod's `ha-card { }` matches nothing.
-    val stackMod = if (ignoreStackCardMod && card.type in NO_HA_CARD_MOD_CHILD_TYPES || card.type == "energy-compare") {
-        CardModStyle()
-    } else {
-        ThemeResolver.cardStyleForLayout(card.raw, themedCtx.styleVars())
-    }
+    val stackMod = cardModAround(card, themedCtx.styleVars(), ignoreStackCardMod)
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
     val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
     val scope = if (stackMod.customProperties.isEmpty()) outerVars else outerVars + stackMod.customProperties
@@ -460,11 +451,6 @@ internal fun VitroView.buildCardWithVars(
         addView(contained, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 }
-
-/** Direct children of `custom:mod-card` that have no `ha-card` of their own (HA skips `hui-card`, so card-mod ignores them). */
-private val NO_HA_CARD_MOD_CHILD_TYPES = VitroSupport.STACK_TYPES + setOf(
-    "entity-filter", "custom:swipe-card", "custom:layout-card", "custom:auto-entities", "custom:mushroom-empty-card",
-)
 
 /** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
 internal class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)

@@ -1,0 +1,94 @@
+{
+ "title": "Bubble Card styles: --bubble-* on ha-card and :host, with sub-buttons, a light and a slider, dark (#3545)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "show_state": true,
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     },
+     {
+      "entity": "switch.pump",
+      "icon": "mdi:pump"
+     },
+     {
+      "entity": "light.hall_lamp",
+      "icon": "mdi:lightbulb"
+     }
+    ],
+    "styles": "ha-card { --bubble-accent-color: #2e7d32; --bubble-icon-background-color: rgba(var(--rgb-primary-color), .3); --bubble-main-background-color: #263238; --bubble-border-radius: 14px; --bubble-icon-border-radius: 8px; --bubble-light-color: #ffb300 } :host { --bubble-accent-color: #b71c1c !important; --bubble-icon-color: #ffeb3b }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "show_state": true,
+    "styles": "ha-card { --bubble-accent-color: #2e7d32; --bubble-icon-background-color: rgba(var(--rgb-primary-color), .3); --bubble-main-background-color: #263238; --bubble-border-radius: 14px; --bubble-icon-border-radius: 8px; --bubble-light-color: #ffb300 } :host { --bubble-accent-color: #b71c1c !important; --bubble-icon-color: #ffeb3b }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "show_state": true,
+    "button_type": "slider",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     }
+    ],
+    "styles": "ha-card { --bubble-accent-color: #2e7d32; --bubble-icon-background-color: rgba(var(--rgb-primary-color), .3); --bubble-main-background-color: #263238; --bubble-border-radius: 14px; --bubble-icon-border-radius: 8px; --bubble-light-color: #ffb300 }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.pump",
+    "show_state": true,
+    "button_type": "state",
+    "styles": "ha-card { --bubble-accent-color: #2e7d32; --bubble-icon-background-color: rgba(var(--rgb-primary-color), .3); --bubble-main-background-color: #263238; --bubble-border-radius: 14px; --bubble-icon-border-radius: 8px; --bubble-light-color: #ffb300 } :host { --bubble-accent-color: #b71c1c !important; --bubble-icon-color: #ffeb3b }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "rgb",
+     "rgb_color": [
+      90,
+      140,
+      250
+     ],
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "supported_features": 40
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   }
+  }
+ }
+}
