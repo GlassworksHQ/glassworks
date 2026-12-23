@@ -1,0 +1,66 @@
+{
+ "title": "Picture glance: per-entity show_state with formatted state and attribute prefix/suffix",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-glance",
+  "title": "Living room",
+  "image": "/static/icons/favicon-192x192.png",
+  "entities": [
+   {
+    "entity": "sensor.living_room_temperature",
+    "show_state": true,
+    "attribute": "calibration_offset",
+    "prefix": "+",
+    "suffix": "°"
+   },
+   {
+    "entity": "light.bedroom_accent",
+    "show_state": true
+   },
+   "light.reading_lamp"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.living_room_temperature": {
+    "state": "21.5",
+    "last_changed": "-10m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "calibration_offset": 0.5,
+     "friendly_name": "Living Room Temperature"
+    }
+   },
+   "light.bedroom_accent": {
+    "state": "on",
+    "last_changed": "-50m",
+    "attributes": {
+     "supported_color_modes": [
+      "xy"
+     ],
+     "color_mode": "xy",
+     "brightness": 200,
+     "icon": "mdi:led-strip-variant",
+     "friendly_name": "Bedroom Strip Accent",
+     "supported_features": 40
+    }
+   },
+   "light.reading_lamp": {
+    "state": "off",
+    "last_changed": "-192m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "icon": "mdi:floor-lamp",
+     "friendly_name": "Reading Lamp Reading",
+     "supported_features": 8
+    }
+   }
+  }
+ }
+}

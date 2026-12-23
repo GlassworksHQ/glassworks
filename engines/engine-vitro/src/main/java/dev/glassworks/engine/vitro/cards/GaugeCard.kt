@@ -242,9 +242,10 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         else -> null
     }
 
-    /** HA's `computeCssColor`: a theme color name is its `--<name>-color`, anything else a CSS color. */
+    /** HA 2026.12+: `computeCssColor` (theme color names + CSS colors); before 2026.12: raw CSS color (`var()` included). */
     private fun cssColor(c: String): Int? =
-        ThemeResolver.parseColor(ctx.theme.vars["$c-color"]) ?: MushroomColors.parse(c, ctx.theme)
+        if (HaRelease.has(HaChange.GAUGE_SEGMENT_THEME_COLOR, ctx.haConfig())) HaStateColor.cssColor(ctx, c)
+        else HaStateColor.rawCssColor(ctx, c)
 
 
     private fun parseSegments(arr: JSONArray?): List<Segment>? {
@@ -321,7 +322,7 @@ internal class GaugeLevel(val level: Double, val color: Int, val label: String?)
  * `ha-gauge`: the 100 x 55 SVG box (radius 40, stroke 12, centered at 50, 50), as wide as the card allows up to 250
  * px, plus the 6.4 px the inline SVG's line box adds under it; the value text fitted over it.
  */
-private class GaugeCanvasView(
+internal class GaugeCanvasView(
     context: Context,
     private val track: Int,
     textColor: Int,
@@ -358,7 +359,7 @@ private class GaugeCanvasView(
         close()
     }
 
-    /** The value text's width at 16 px, " $text " ([measuredText]): measured as the text changes, not each frame of the sweep. */
+    /** The value text's width at 16 px ([measuredText]): measured as the text changes, not each frame of the sweep. */
     private var measuredText: String? = null
     private var measured16 = 0f
     private var levels: List<GaugeLevel>? = null
@@ -464,20 +465,20 @@ private class GaugeCanvasView(
             canvas.drawPath(needlePath, needleLine)
             canvas.restore()
         }
-        // The value: HA measures it at 16 px and scales that box into 55% x 40% of the gauge, its bottom at 90%. The
-        // box (getBBox) holds the space ha-gauge's template leaves on each side of the value (its line breaks, and
-        // the " ${label}" after it, collapse to one space each), so the glyphs fill less than the 55%.
+        // The value: HA measures it at 16 px (getBBox, no space around it) and scales that box to 40% of the gauge's
+        // height or, if that's less, to half its width: the box starts at `left: 50%` before its transform, so what's
+        // right of the middle is all it's given, under its own `max-width: 55%`. Its bottom is at 90%.
         val h = height.toFloat()
         textPaint.textSize = 16f * dp
         if (text.isBlank()) return
         if (text != measuredText) {
-            measured16 = textPaint.measureText(" $text ")
+            measured16 = textPaint.measureText(text)
             measuredText = text
         }
         val w16 = measured16
         if (w16 <= 0f) return
         val h16 = BOX_EM * 16f * dp
-        val k = minOf(0.55f * gw / w16, 0.4f * h / h16)
+        val k = minOf(0.5f * gw / w16, 0.4f * h / h16)
         textPaint.textSize = 16f * dp * k
         canvas.drawText(text, width / 2f, 0.9f * h - DESCENT_EM * textPaint.textSize, textPaint)
     }

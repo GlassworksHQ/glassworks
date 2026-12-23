@@ -65,6 +65,39 @@ export const BUILT_KEYS = [
     source: 'dev/glassworks/engine/vitro/cards/MediaPlayerRow.kt',
     literals: ['"ui.card.media_player.$label"', '"media_play_pause"'],
   },
+  // The energy cards' words: `word("…")` after each card's own part of `ui.panel.lovelace.cards.energy.`.
+  ...['solar', 'grid', 'gas', 'water', 'battery', 'low_carbon'].map((id) => ({
+    key: `ui.panel.lovelace.cards.energy.energy_distribution.${id}`,
+    source: 'dev/glassworks/engine/vitro/cards/EnergyDistributionCard.kt',
+    literals: ['"ui.panel.lovelace.cards.energy.energy_distribution.$key"', `word("${id}")`],
+  })),
+  ...Object.entries({
+    grid_neutrality_gauge: ['energy_dependency', 'color_explain', 'net_returned_grid', 'net_consumed_grid'],
+    self_sufficiency_gauge: ['card_indicates_self_sufficiency_quota', 'self_sufficiency_quota', 'self_sufficiency_could_not_calc'],
+    solar_consumed_gauge: ['card_indicates_solar_energy_used', 'card_indicates_solar_energy_used_charge_home_bat', 'self_consumed_solar_energy',
+      'self_consumed_solar_could_not_calc', 'not_produced_solar_energy'],
+    carbon_consumed_gauge: ['card_indicates_energy_used', 'low_carbon_energy_consumed', 'low_carbon_energy_not_calculated'],
+  }).flatMap(([gauge, ids]) => ids.map((id) => ({
+    key: `ui.panel.lovelace.cards.energy.${gauge}.${id}`,
+    source: 'dev/glassworks/engine/vitro/cards/EnergyGaugeCards.kt',
+    literals: ['"ui.panel.lovelace.cards.energy." + kind.words', `"${gauge}"`, `"${id}"`],
+  }))),
+  // The energy date picker's presets, by HA's keys, and the two energy cards' words after their own prefix.
+  ...['today', 'yesterday', 'this_week', 'this_month', 'this_quarter', 'this_year', 'now-7d', 'now-30d', 'now-365d', 'now-12m'].map((id) => ({
+    key: `ui.components.date-range-picker.ranges.${id}`,
+    source: 'dev/glassworks/engine/vitro/cards/EnergyDateSelectionCard.kt',
+    literals: ['"ui.components.date-range-picker.ranges." + it.key'],
+  })),
+  ...['previous', 'next', 'now', 'compare', 'download_data'].map((id) => ({
+    key: `ui.panel.lovelace.components.energy_period_selector.${id}`,
+    source: 'dev/glassworks/engine/vitro/cards/EnergyDateSelectionCard.kt',
+    literals: ['"ui.panel.lovelace.components.energy_period_selector."', `"${id}"`],
+  })),
+  ...['info', 'compare_previous_year', 'compare_previous_period'].map((id) => ({
+    key: `ui.panel.lovelace.cards.energy.energy_compare.${id}`,
+    source: 'dev/glassworks/engine/vitro/cards/EnergyCompareCard.kt',
+    literals: ['"ui.panel.lovelace.cards.energy.energy_compare."', `"${id}"`],
+  })),
   // The Lights panel's area badge: `"ui.panel.lovelace.strategy.light.$state"` and `…turn_${turn}_area`.
   { key: 'ui.panel.lovelace.strategy.light.on', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', ON] },
   { key: 'ui.panel.lovelace.strategy.light.off', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', OFF] },

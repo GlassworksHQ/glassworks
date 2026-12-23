@@ -192,7 +192,12 @@ def bases():
         "card:picture": "picture", "card:picture-entity": "picture-entity", "card:picture-glance": "picture-glance",
         "card:picture-elements": "picture-elements", "card:area": "area", "card:plant-status": "plant-status",
         "card:shortcut": "shortcut", "card:alert": "alert", "card:home-summary": "home-summary", "card:custom:auto-entities": "auto-entities",
-        "card:custom:layout-card": "layout-card",
+        "card:custom:layout-card": "layout-card", "card:energy-distribution": "energy-distribution-grid",
+        "card:energy-grid-neutrality-gauge": "energy-grid-neutrality-gauge",
+        "card:energy-self-sufficiency-gauge": "energy-self-sufficiency-gauge",
+        "card:energy-solar-consumed-gauge": "energy-solar-consumed-gauge",
+        "card:energy-carbon-consumed-gauge": "energy-carbon-consumed-gauge",
+        "card:energy-date-selection": "energy-date-selection",
     }.items():
         card, fx, expect = hand(case_id)
         if target == "card:shopping-list":
@@ -332,6 +337,9 @@ FIELD_SAMPLES = {
     ("card:custom:bubble-card", "scrolling_effect"): False,
     ("card:custom:bubble-card", "use_accent_color"): True,
     ("card:custom:bubble-card", "force_icon"): True,
+    # components/slider: read with no literal to compare with (FIELD_CONTEXT makes the button a slider)
+    ("card:custom:bubble-card", "invert_slider_value"): True,
+    ("card:custom:bubble-card", "slider_fill_orientation"): "right",
     # hui-entity-filter-card.ts: the card the matching entities go to, over its `entities` base
     ("card:entity-filter", "card"): {"type": "glance"},
     # hui-image.ts: a picture per state and a CSS filter per state, keyed by the state of the card's `entity`
@@ -438,12 +446,12 @@ SUB_SAMPLES = {
     ("card:custom:layout-card", "layout", "reflow"): True,
     ("card:custom:layout-card", "layout", "rtl"): True,
     ("card:custom:layout-card", "layout", "width"): 200,
-    # the picture cards: an image given as a media selection ({media_content_id}) rather than a path; the base's own
-    # picture, so it draws as the base does, and the album for the dark theme's picture the base doesn't set
-    ("card:picture", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
-    ("card:picture-entity", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
-    ("card:picture-glance", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
-    ("card:picture-elements", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
+    # the picture cards: an image given as a media selection ({media_content_id}) rather than a path; use album.png so
+    # the rendered image differs from each card's favicon base and proves the object form is loaded (#3353)
+    ("card:picture", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
+    ("card:picture-entity", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
+    ("card:picture-glance", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
+    ("card:picture-elements", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
     ("card:picture-elements", "dark_mode_image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
 }
 
@@ -479,6 +487,8 @@ FIELD_WITH = {
     ("card:area", "exclude_entities", None): {"alert_classes": ["motion"]},
 }
 
+BUBBLE_SLIDER = {"button_type": "slider", "show_state": True}
+
 # Other fields every arm of a field is drawn with, by (target, field), where the field changes the drawing only in their
 # presence: its arm left out, drawn with them too, is then the case its other arms compare with (unchanged_drawings).
 FIELD_CONTEXT = {
@@ -494,6 +504,11 @@ FIELD_CONTEXT = {
     },
     # icon.js getImage: force_icon draws the icon instead of the entity's picture, and the base light has none
     ("card:custom:bubble-card", "force_icon"): {"entity": E("person", "picture")},
+    # components/slider: only a slider reads these, on a light that has a color and a white, or on a cover
+    **{("card:custom:bubble-card", f): dict(BUBBLE_SLIDER, entity=E("light", "on-color")) for f in (
+        "allow_light_slider_to_0", "hue_force_saturation", "invert_slider_value", "light_slider_type", "light_transition_time", "max_value",
+        "min_value", "slider_fill_orientation", "slider_value_position", "step", "tap_to_slide")},
+    ("card:custom:bubble-card", "cover_slider_type"): dict(BUBBLE_SLIDER, entity=E("cover", "open-position")),
     # hui-sensor-card.ts: limits are read only for `graph: line`
     ("card:sensor", "limits"): {"graph": "line"},
     # hui-image.ts: the state keys are the card's `entity`'s state (FIELD_SAMPLES)
@@ -645,6 +660,7 @@ def null_arm(target, field, spec, claimed):
 # Cases whose HA render the capture couldn't take, by id, with why: their arms have no case.
 UNCAPTURED = {
     "s-bubble-card_type-pop-up": "a Bubble Card pop-up draws nothing until it opens",
+    "s-layout-layout_type-unset": "HA 2026.11 and later draw it blank, and Vitro draws HA 2026.10's masonry columns (#3369)",
 }
 
 
@@ -663,6 +679,16 @@ def join_fixture(fx, expect, pairs, area=None):
     for k in ("entities", "devices"):
         cfx[k] = cfx.get(k, []) + [x for x in sfx.get(k, []) if x not in cfx.get(k, [])]
     return cfx, dict(expect or {}, **{e: sfx["states"][e]["state"] for e in eids})
+
+
+def read_by_other_bubble_card(target, card, spec):
+    """The Bubble Card types that alone read a field ("pop-up"), or None when the base's own type or shared code reads it
+    too. `custom:bubble-card` is one element for all of them, each `card_type` with its files in src/cards/<type>, so such
+    a field changes nothing on the base. The open pop-up is drawn by the device run's `bubble-pop-up-*` cases."""
+    if target != "card:custom:bubble-card":
+        return None
+    types = {m.group(1) if (m := re.match(r"src/cards/([\w-]+)/", r)) else None for r in spec.get("reads") or [None]}
+    return None if None in types or card.get("card_type") in types else " and ".join(sorted(types))
 
 
 def draws_nothing(target, card):
@@ -753,6 +779,11 @@ def plan(native=None):
                 rec = {"target": target, "field": f, "arm": a["value"], "claimed": f in claimed}
                 if BEHAVIOR.search(f) or spec["kind"] == "action" or ((target, f) in BEHAVIOR_FIELDS and a["value"] != "$unset"):
                     rec["skip"] = "behavior: changes what a tap does, not the drawing"
+                    arms.append(rec)
+                    continue
+                other = read_by_other_bubble_card(target, card, spec)
+                if other:
+                    rec["skip"] = f"only Bubble's {other} reads it, and the base is a {card['card_type']}: it would draw the base"
                     arms.append(rec)
                     continue
                 obj = inner(target, card)

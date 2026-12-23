@@ -64,6 +64,13 @@ data class CardScope(
      * Baked into web islands so plain `<a href="#popup">` links hand off to HA while in-card anchors stay local.
      */
     val popUpHashes: Set<String> = emptySet(),
+    /** Whether Home Assistant's sidebar is open beside the view now: layout-card's default column count depends on it. */
+    val sidebarOpen: () -> Boolean = { false },
+    /**
+     * The cards of an open Bubble Card pop-up (its format since 3.2.0) inherit `line-height: normal`, where HA's pages set
+     * 1.6. It shows in cards whose text sets none itself: Markdown and glance.
+     */
+    val normalLines: Boolean = false,
 ) {
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density

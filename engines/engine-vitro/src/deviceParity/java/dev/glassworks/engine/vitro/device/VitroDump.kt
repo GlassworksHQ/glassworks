@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -143,6 +144,20 @@ object VitroDump {
         }
         return out
     }
+
+    /**
+     * The width of [slot]'s box, device px: its own, or its grid cell's for a card that runs out of it (`ha-card`'s
+     * `min-width` in the energy distribution). HA's box is the card's element, as wide as the cell whatever runs out of it,
+     * so both sides measure what runs out from the same edge ([CardOverflow]'s, in the report). Up to 2 px is rounding.
+     */
+    fun slotWidth(slot: View): Int {
+        val cell = (slot.layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss ?: return slot.width
+        val px = cell * slot.resources.displayMetrics.density
+        return if (slot.width > px + 2f) Math.round(px) else slot.width
+    }
+
+    /** The left edge of [slotWidth]'s box, for a [slot] that starts at [left]: its cell's, also where the card runs out of it at the left. */
+    fun slotLeft(slot: View, left: Int): Int = left + ((slot as? CardSurface)?.cellShift ?: 0)
 
     private fun otherViewSlots(viewRoot: View): List<View>? {
         fun kids(g: ViewGroup) = (0 until g.childCount).map { g.getChildAt(it) }
@@ -516,6 +531,7 @@ object VitroDump {
         wantSidebar: Boolean = false,
         toast: Boolean = false,
         toastId: String? = null,
+        popup: Boolean = false,
         captureStatistics: Boolean = false,
         handedOff: Boolean = false,
     ): JSONObject {
@@ -689,7 +705,16 @@ object VitroDump {
                 appendTextsAndDescribed(t, 0, density, texts, described)
             }
         }
-        if (vv != null && !dialog && !panel && !chrome && !toast) {
+        if (popup && vv != null) {
+            PopUpStep.surface(vv)?.let { p ->
+                val at = screen(p)
+                slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", p.width).put("h", p.height)
+                    .put("type", p.javaClass.simpleName).put("section", -1).put("island", false).put("islandIds", JSONArray()))
+                addViewRegion(regions, "popup", p, false)
+                emitSurfaceContent(p, density, texts, charts, described)
+            }
+        }
+        if (vv != null && !dialog && !panel && !chrome && !toast && !popup) {
             val columns = masonryColumns(vv)
             viewHeaderCard(vv)?.let { addViewRegion(regions, "view-header", it, color = true) }
             for ((i, pair) in slots(vv).withIndex()) {
@@ -703,7 +728,7 @@ object VitroDump {
                 val shownIslands = islands.filter { it.isShown }
                 val islandIds = JSONArray().also { a -> shownIslands.mapNotNull { it.islandSlotId }.forEach { a.put(it) } }
                 // How many of them are on screen: a slot whose islands a condition all hides has none to wait for.
-                slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", v.width).put("h", v.height)
+                slots.put(JSONObject().put("x", slotLeft(v, at[0])).put("y", at[1]).put("w", slotWidth(v)).put("h", v.height)
                     .put("type", v.javaClass.simpleName).put("section", section).put("island", island).put("islandIds", islandIds)
                     .put("islandsShown", shownIslands.size)
                     // Each shown island's card type, in the order of [islandIds]: a missed island's report line names it.

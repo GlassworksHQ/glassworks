@@ -1,0 +1,46 @@
+{
+ "title": "Energy distribution: configured meters that have no statistics, one of them missing and one unavailable",
+ "card": {
+  "type": "energy-distribution"
+ },
+ "fixture": {
+  "states": {
+   "sensor.grid_import": {
+    "state": "unavailable",
+    "last_changed": 0,
+    "attributes": {
+     "friendly_name": "Grid import"
+    }
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_import",
+     "stat_energy_to": "sensor.grid_export",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null
+    },
+    {
+     "type": "solar",
+     "stat_energy_from": "sensor.solar",
+     "config_entry_solar_forecast": null
+    },
+    {
+     "type": "battery",
+     "stat_energy_from": "sensor.battery_discharge",
+     "stat_energy_to": "sensor.battery_charge",
+     "stat_soc": "sensor.battery_level"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

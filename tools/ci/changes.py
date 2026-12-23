@@ -75,7 +75,7 @@ with open(os.path.join(ROOT, 'tools/vitro-parity/device-wide.json'), encoding='u
 # The capture and device probe suites run in the engine-vitro-parity shard's Chromium.
 # Select that shard even for a test-only change, since the scripts job skips browser tests.
 CHROMIUM_E2E = tuple(f'tools/vitro-parity/test/{n}.e2e.test.mjs' for n in (
-    'capture-env', 'apexsettle', 'confighold', 'devicepage', 'graphsettle', 'hassettle', 'masonry', 'texts'))
+    'capture-env', 'apexsettle', 'confighold', 'devicepage', 'graphsettle', 'hassettle', 'masonry', 'popup', 'texts'))
 
 # Vitro's unit tests and host parity harness (:engine-vitro:testDebugUnitTest, app-tests-vitro and
 # vitro-parity-generated): only Vitro itself, its transitive Gradle dependencies (core, pane-api,

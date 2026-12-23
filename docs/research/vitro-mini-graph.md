@@ -7,8 +7,8 @@ evidence: verified
 
 **Status (2026-12-06): working for the line graph.** Vitro draws `custom:mini-graph-card` 0.13.0 natively for the
 options most dashboards use: the smoothed, filled line, the header and states, the legend, the bound labels, the
-extrema, `color_thresholds` and several entities on one or two axes. Bars, `group_by: date`/`hour`, `state_map`,
-`logarithmic`, attributes, the alignments, more than one secondary state and any `card_mod` or `style` sheet still go to
+extrema, `color_thresholds` and several entities on one or two axes. Since 2026-12-22 also bars and `group_by: date`/`hour`
+(#3365). `state_map`, `logarithmic`, attributes, the alignments, more than one secondary state and any `card_mod` or `style` sheet still go to
 the card's island, option by option.
 
 Tools: mini-graph-card v0.13.0's source (`gh api repos/kalkih/mini-graph-card/contents/src?ref=v0.13.0`) and its pinned
@@ -115,7 +115,7 @@ as text (so Vitro claims only text names), and a state that isn't a number shows
 
 | Area | Native | Falls back (island) |
 |---|---|---|
-| Graph | `show.graph: line`, `smoothing`, `fill` (true, false, `fade`), `points`, `line_width`, `line_color`, `height`, `hours_to_show` (whole hours), `points_per_hour`, `aggregate_func` (all nine), `group_by: interval` | `show.graph: bar`, `group_by: date`/`hour`, `logarithmic`, `state_map`, `value_factor`, an entity's `attribute` |
+| Graph | `show.graph: line`, `smoothing`, `fill` (true, false, `fade`), `points`, `line_width`, `line_color`, `height`, `hours_to_show` (whole hours), `points_per_hour`, `aggregate_func` (all nine), `group_by` (interval, date, hour), `show.graph: bar` with `bar_spacing` | `logarithmic`, `state_map`, `value_factor`, an entity's `attribute` |
 | Header and states | `name`, `icon`, `unit`, `decimals`, `font_size`, `font_size_header`, `show.name`/`icon`/`state`, `name_adaptive_color`, `icon_adaptive_color`, one secondary `show_state`, `show_indicator`, `state_adaptive_color` | `align_header`, `align_icon`, `align_state`, two or more secondary states, `show.state: last` |
 | Axes | `lower_bound`, `upper_bound` (fixed or `~` soft), the `_secondary` ones, `min_bound_range` both axes, `y_axis`, `show.labels`, `show.labels_secondary` | |
 | Extras | `show.extrema`, `show.average` up to 24 hours, `show.legend`, `color_thresholds` (smooth or hard), entity `color`, `show_line`/`fill`/`points`/`legend`/`graph`, `fixed_value`, `hour24`, `animate` (drawn where it ends), `tap_action` (more-info, navigate, url, call-service, none) | extrema over more than 24 hours (their times gain a day), `card_mod`, `style`, a color that isn't a CSS color or the theme's accent or primary |
@@ -127,6 +127,17 @@ from its own cache).
 `double_tap_action` (and `hold_action`) do nothing in mini-graph-card (`handleClick.js` runs the `tap_action` only),
 so Vitro runs none either. `native-options.json` still gives `double_tap_action` the `tap_action`'s spec, as every
 card's is (`DoubleTapRoutingTest`), which only narrows what Vitro claims.
+
+**Bars and `group_by`** (2026-12-22, read from the source and run in Node; the captures are in the parity corpus):
+`getBars` (`graph.js:195-205`) stands the entities' bars side by side in each interval and draws them down to the SVG's
+bottom, so the lowest value still has a bar 2 `line_width`s tall. `MAX_BARS` holds a graph to 96 of them
+(`buildConfig.js:172-179`). A group by date or hour sets one interval a day or an hour and ends the window at the next
+midnight or full hour in the browser's zone (`main.js:1048-1063`), so today's bar grows until midnight. The expected
+numbers in `MiniGraphCardMathTest` come from the card's own `graph.js`, fed the references' recorded history in Node.
+A tap on a bar shows its value and time in the card (`setTooltip`), which Vitro doesn't do, for a line's points neither.
+
+An entity whose state isn't a number has nothing to graph without a `state_map`: the card leaves such states out
+(`main.js:968`) and shows its spinner. Of the 141 cards in the 57 census dashboards still online, none uses `state_map`.
 
 ## How to reproduce
 

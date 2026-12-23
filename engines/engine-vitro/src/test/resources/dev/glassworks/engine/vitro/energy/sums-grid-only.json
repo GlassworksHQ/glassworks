@@ -138,7 +138,20 @@
    }
   },
   "compare_consumption": null,
-  "formatted": "1.82 kWh"
+  "formatted": "1.82 kWh",
+  "solar_consumed": null,
+  "solar_consumed_no_battery": null,
+  "growth": 1.8199999999999998,
+  "home_circle": [
+   {
+    "grid": 238.76104
+   },
+   {
+    "highCarbon": 95.504416,
+    "lowCarbon": 143.256624,
+    "grid": 95.504416
+   }
+  ]
  },
  "frontend": "20261125.5"
 }

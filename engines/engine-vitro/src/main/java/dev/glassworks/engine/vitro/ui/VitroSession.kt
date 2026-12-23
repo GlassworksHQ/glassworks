@@ -15,6 +15,8 @@ import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.energy.EnergyZones
 import dev.glassworks.engine.vitro.island.VitroIslandServer
@@ -47,6 +49,9 @@ class VitroSession(
     val navigate: (path: String) -> Unit,
     val openMoreInfo: (entityId: String) -> Unit,
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit,
+    /** [fetchHistory] for a window of `hours` that ends at `endMs` rather than now. Without one (tests) it ends now. */
+    val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
+        { ids, hours, _, done -> fetchHistory(ids, hours, done) },
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
     /** Loopback micro-host server + GeckoView [Page] factory for Tier 3 Custom Card Islands (zero WebView). */
     val islandServer: VitroIslandServer? = null,
@@ -223,6 +228,8 @@ class VitroSession(
     val openAssist: (startListening: Boolean, pipelineId: String) -> Unit = { _, _ -> },
 ) {
     internal var cameraTalk: dev.glassworks.engine.vitro.camera.CameraTalkPage? = null
+    /** Unique per-session identifier used to scope unsigned `media-source://` bitmap cache keys without retaining the session. */
+    internal val id: Long = nextSessionId.incrementAndGet()
     /** The page the cards are on ([PageControls]), or null without one. */
     internal var page: PageControls? = null
     internal val canTalk: Boolean get() = cameraTalk != null && cameraPlayers?.supportsTalk == true
@@ -237,9 +244,10 @@ class VitroSession(
 
     /**
      * The energy collection [key], made on first use: every card that reads it shares its fetches, as HA's do. Its
-     * dates follow the user's `time_zone` setting, Home Assistant's zone (`get_config`) and the panel's. Main thread.
+     * dates follow the user's `time_zone` setting, Home Assistant's zone (`get_config`) and the panel's. [savedPreset]
+     * gives the period a new one starts from, today without one. Main thread.
      */
-    fun energyCollection(key: String): EnergyCollection = energyCollections.getOrPut(key) {
+    fun energyCollection(key: String, savedPreset: () -> String? = { null }): EnergyCollection = energyCollections.getOrPut(key) {
         EnergyCollection(
             key, callWs, watchConnection,
             zones = {
@@ -257,6 +265,52 @@ class VitroSession(
             stateUnit = { id -> store[id]?.attributes?.get("unit_of_measurement") as? String },
             // `config.unit_system.length === "km"`: a config without one is HA's imperial default.
             metricLength = { haConfig().optJSONObject("unit_system")?.optString("length") == "km" },
+            withStates = ::withStates,
+            co2Entities = { HaDisplay.registry.filterValues { it.platform == "co2signal" }.keys.toList() },
+            // HA counts from Sunday, java.time from Monday.
+            firstWeekday = { java.time.DayOfWeek.of((HaFormat.firstWeekdayIndex() + 6) % 7 + 1) },
+            savedPreset = savedPreset(),
         )
+    }
+
+    /**
+     * Runs [then] on the main thread once the store has each of [ids]' states or Home Assistant has said it has none:
+     * they join the entity subscription ([watchEntity]). A state that hasn't come in [STATES_WAIT_MS] is done without, and
+     * [late] runs once they're all there after all. The returned handle ends the wait: neither runs after it. Main thread.
+     */
+    private fun withStates(ids: Set<String>, then: () -> Unit, late: () -> Unit): () -> Unit {
+        fun waiting() = ids.any { store[it] == null && !store.isMissing(it) }
+        if (!waiting()) {
+            then()
+            return { }
+        }
+        val handles = ArrayList<() -> Unit>()
+        var ran = false
+        var over = false
+        fun end() {
+            over = true
+            handles.forEach { it() }
+        }
+        fun check(timedOut: Boolean) {
+            if (over) return
+            if (!waiting()) {
+                end()
+                if (ran) late() else then()
+            } else if (timedOut) {
+                ran = true
+                then()
+            }
+        }
+        handles += store.subscribeSnapshot { main.post { check(false) } }
+        for (id in ids) handles += store.subscribe(id) { main.post { check(false) } }
+        ids.forEach(watchEntity)
+        main.postDelayed({ check(true) }, STATES_WAIT_MS)
+        main.post { check(false) }
+        return ::end
+    }
+
+    private companion object {
+        const val STATES_WAIT_MS = 3_000L
+        val nextSessionId = java.util.concurrent.atomic.AtomicLong()
     }
 }

@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -65,7 +66,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     /** The header temperature's unit: `${temperature}${unit}` is two text nodes in HA's segment, read as two runs. */
     internal val temperatureUnitView: TextView
     internal val conditionView: TextView
-    private val headerIcon = MeteoconView(ctx.context)
+    private val headerIcon = MeteoconView(ctx.context) { paused }
     private val header: HeaderGrid?
     private val stripSection = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val listSection = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
@@ -338,8 +339,16 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        Attention.here()
         running = true
         redraw("attach")
+    }
+
+    // The screen on, or the dashboard back in front: somebody is there. The card says so and not its icons, which it makes
+    // again as the temperature changes with nobody there.
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) Attention.here()
     }
 
     override fun onDetachedFromWindow() {
@@ -366,6 +375,15 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     override fun onPausedChanged(paused: Boolean) {
         if (!running) return
         if (!paused) redraw("resume") else schedule()
+        if (!paused) {
+            Attention.here()
+            restartIcons(this)
+        }
+    }
+
+    /** An animated icon asks for no frame while the card is paused. */
+    private fun restartIcons(v: View) {
+        if (v is MeteoconView) v.start() else if (v is ViewGroup) for (i in 0 until v.childCount) restartIcons(v.getChildAt(i))
     }
 
     /** Whether the minute timer is waiting to fire (tests). */
@@ -399,7 +417,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         }
         val night = model.isNight(sun)
         if (header != null) {
-            headerIcon.set(model.headerIconType, ClockWeatherCardModel.iconFile(weather?.state.orEmpty(), night))
+            headerIcon.set(model.headerIconType, ClockWeatherCardModel.iconFile(weather?.state.orEmpty(), night), model.headerAnimated)
             val temperature = model.currentTemperature(weather)
             temperatureView.text = temperature?.let { model.formatTemperature(it, model.headerRound) }.orEmpty()
             temperatureUnitView.text = if (temperature == null) "" else model.temperatureUnit
@@ -476,7 +494,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             ellipsize = TextUtils.TruncateAt.END
             lined(this, rem * 0.8f, 1f)
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        addView(MeteoconView(ctx.context).apply { set(model.stripIconType, ClockWeatherCardModel.iconFile(item.condition, item.isNight)) },
+        addView(MeteoconView(ctx.context, besideHeader = true) { paused }.apply { set(model.stripIconType, ClockWeatherCardModel.iconFile(item.condition, item.isNight), model.stripAnimated) },
             LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
         if (item.sunrise != null) {
             // `.label` (inline-flex, 14 px, line-height 1) holds an `ha-icon`: its line is taller than 14 px ([iconLine]).

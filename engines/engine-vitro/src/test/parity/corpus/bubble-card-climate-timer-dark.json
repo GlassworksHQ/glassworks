@@ -1,0 +1,361 @@
+{
+ "title": "Bubble Card buttons for a climate in each mode, a humidifier, a water heater, timers and the sun, dark (#3363)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "view_config": {
+  "title": "Climate",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "climate.hall"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "climate.office"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "climate.bedroom"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "climate.cellar"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "climate.kitchen"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "climate.garage"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "climate.bedroom",
+    "state_color": true,
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "climate.attic",
+    "state_color": true,
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "climate.living_room",
+    "state_color": true,
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "climate.hall",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "climate.garage"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "humidifier.nursery"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "water_heater.boiler",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "timer.oven"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "timer.tea"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "timer.laundry"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "timer.oven",
+    "sub_button": [
+     {
+      "entity": "timer.tea",
+      "show_state": true
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "sun.sun",
+    "show_state": true,
+    "show_attribute": true,
+    "attribute": "next_rising"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall",
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385
+    }
+   },
+   "climate.office": {
+    "state": "cool",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Office",
+     "hvac_modes": [
+      "off",
+      "cool"
+     ],
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "cooling",
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385
+    }
+   },
+   "climate.bedroom": {
+    "state": "heat",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Bedroom",
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "idle",
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385
+    }
+   },
+   "climate.attic": {
+    "state": "auto",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Attic",
+     "hvac_modes": [
+      "off",
+      "auto"
+     ],
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "idle",
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385
+    }
+   },
+   "climate.living_room": {
+    "state": "heat_cool",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Living room",
+     "hvac_modes": [
+      "off",
+      "heat_cool"
+     ],
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "idle",
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385
+    }
+   },
+   "climate.cellar": {
+    "state": "dry",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Cellar",
+     "hvac_modes": [
+      "off",
+      "dry"
+     ],
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "drying",
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385
+    }
+   },
+   "climate.kitchen": {
+    "state": "fan_only",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Kitchen",
+     "hvac_modes": [
+      "off",
+      "fan_only"
+     ],
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "fan",
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385
+    }
+   },
+   "climate.garage": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Garage",
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "current_temperature": 19.5,
+     "temperature": null,
+     "hvac_action": "off",
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385
+    }
+   },
+   "humidifier.nursery": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Nursery",
+     "min_humidity": 30,
+     "max_humidity": 80,
+     "current_humidity": 41,
+     "humidity": 45,
+     "action": "humidifying",
+     "device_class": "humidifier",
+     "supported_features": 0
+    }
+   },
+   "water_heater.boiler": {
+    "state": "eco",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Boiler",
+     "min_temp": 40,
+     "max_temp": 65,
+     "current_temperature": 52,
+     "temperature": 55,
+     "operation_list": [
+      "off",
+      "eco"
+     ],
+     "operation_mode": "eco",
+     "supported_features": 3
+    }
+   },
+   "timer.oven": {
+    "state": "active",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Oven",
+     "duration": "0:20:00",
+     "remaining": "0:20:00",
+     "finishes_at": "@+12m34s",
+     "editable": true
+    }
+   },
+   "timer.tea": {
+    "state": "paused",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Tea",
+     "duration": "0:05:00",
+     "remaining": "0:02:30",
+     "editable": true
+    }
+   },
+   "timer.laundry": {
+    "state": "idle",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Laundry",
+     "duration": "1:00:00",
+     "editable": true
+    }
+   },
+   "sun.sun": {
+    "state": "below_horizon",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Sun",
+     "next_rising": "@+14h",
+     "next_setting": "@+1h",
+     "elevation": -20,
+     "azimuth": 280,
+     "rising": false
+    }
+   }
+  }
+ }
+}

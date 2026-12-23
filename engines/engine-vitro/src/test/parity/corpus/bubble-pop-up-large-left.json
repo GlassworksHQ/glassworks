@@ -1,0 +1,64 @@
+{
+ "title": "A pop-up with a large header: an entity with its state, the close button on the left, and a Bubble button inside (#3362)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "popup": "#kitchen",
+ "view_config": {
+  "title": "Pop-up",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "pop-up",
+    "hash": "#kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:fridge",
+    "entity": "light.hall_lamp",
+    "show_state": true,
+    "card_layout": "large",
+    "buttons_position": "left",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "In the pop-up"
+     },
+     {
+      "type": "markdown",
+      "content": "Kitchen notes"
+     },
+     {
+      "type": "custom:bubble-card",
+      "card_type": "button",
+      "entity": "light.hall_lamp"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

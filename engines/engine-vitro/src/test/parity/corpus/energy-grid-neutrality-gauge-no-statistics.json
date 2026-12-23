@@ -1,0 +1,31 @@
+{
+ "title": "Energy: the grid neutrality gauge with no statistics for its meters",
+ "card": {
+  "type": "energy-grid-neutrality-gauge"
+ },
+ "fixture": {
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_import",
+     "stat_energy_to": "sensor.grid_export",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null
+    },
+    {
+     "type": "solar",
+     "stat_energy_from": "sensor.solar",
+     "config_entry_solar_forecast": null
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

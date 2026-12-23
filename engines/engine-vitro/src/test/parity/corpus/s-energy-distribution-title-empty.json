@@ -1,0 +1,99 @@
+{
+ "title": "card:energy-distribution: title = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "title",
+   "arm": "empty"
+  }
+ ],
+ "card": {
+  "type": "energy-distribution",
+  "title": ""
+ },
+ "fixture": {
+  "states": {
+   "sensor.grid_import": {
+    "state": "1208.70",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid import"
+    }
+   }
+  },
+  "history": {
+   "sensor.grid_import": {
+    "points": [
+     [
+      "-20h",
+      "1204.00"
+     ],
+     [
+      "-578m",
+      "1204.60"
+     ],
+     [
+      "-518m",
+      "1205.15"
+     ],
+     [
+      "-458m",
+      "1205.65"
+     ],
+     [
+      "-398m",
+      "1206.15"
+     ],
+     [
+      "-338m",
+      "1206.75"
+     ],
+     [
+      "-278m",
+      "1207.55"
+     ],
+     [
+      "-218m",
+      "1208.25"
+     ],
+     [
+      "-158m",
+      "1208.55"
+     ],
+     [
+      "-98m",
+      "1208.65"
+     ],
+     [
+      "-38m",
+      "1208.70"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_import",
+     "stat_energy_to": null,
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

@@ -870,7 +870,7 @@ class WebFallbackTest {
 
     private val bubbleSubButtons = """{"title": "Bubble", "path": "bubble", "cards": [
         {"type": "vertical-stack", "cards": [{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lounge_lamp",
-          "sub_button": [{"entity": "light.lounge_lamp", "tap_action": {"action": "toggle"}}]}]}]}"""
+          "sub_button": [{"entity": "light.lounge_lamp", "sub_button_type": "slider"}]}]}]}"""
     private val bubblePlain = """{"title": "Plain", "path": "plain", "cards": [
         {"type": "custom:bubble-card", "card_type": "button", "entity": "light.lounge_lamp"}]}"""
 
@@ -1023,7 +1023,7 @@ class WebFallbackTest {
 
     @Test fun bubbleFallbackFollowsTheIslandsScriptsAndBubblesModules() {
         fun view(card: String) = LovelaceParser.parseView(0, JSONObject("""{"cards": [$card]}"""))
-        val sub = view("""{"type": "custom:bubble-card", "entity": "switch.fan", "sub_button": [{"entity": "switch.fan"}]}""")
+        val sub = view("""{"type": "custom:bubble-card", "entity": "switch.fan", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""")
         val plain = view("""{"type": "custom:bubble-card", "entity": "switch.fan"}""")
         fun scripts(bubble: Boolean, modules: Boolean) = IslandScripts.of(LovelaceResourceList(
             if (bubble) listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js?hacstag=343", "module")) else emptyList(), modules,
@@ -1095,7 +1095,7 @@ class WebFallbackTest {
     @Test fun aBuiltInCardNestedInAStackOrAutoEntitiesCounts() {
         fun reason(card: String) = WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject("""{"cards": [$card]}""")))
         assertEquals("the built-in `map` card", reason("""{"type": "vertical-stack", "cards": [{"type": "tile"}, {"type": "map"}]}"""))
-        assertEquals("the built-in `energy-distribution` card", reason("""{"type": "conditional", "conditions": [], "card": {"type": "energy-distribution"}}"""))
+        assertEquals("the built-in `energy-usage-graph` card", reason("""{"type": "conditional", "conditions": [], "card": {"type": "energy-usage-graph"}}"""))
         assertEquals("the built-in `map` card", reason("""{"type": "custom:auto-entities", "card": {"type": "map"}, "filter": {"include": [{"domain": "person"}]}}"""))
         assertEquals("the built-in `water-sankey` card", reason("""{"type": "custom:layout-card", "layout_type": "masonry", "cards": [{"type": "water-sankey"}]}"""))
         assertNull("a custom card goes to its island", reason("""{"type": "custom:acme-card"}"""))
@@ -1978,18 +1978,19 @@ class WebFallbackTest {
         "alert" -> """{"type": "$type", "entity": "binary_sensor.door"}"""
         "home-summary" -> """{"type": "$type", "summary": "light"}"""
         "updates", "repairs", "discovered-devices", "starting" -> """{"type": "$type"}"""
+        "energy-distribution", "energy-grid-neutrality-gauge", "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge",
+        "energy-carbon-consumed-gauge", "energy-date-selection", "energy-compare" -> """{"type": "$type"}"""
         "empty-state" -> """{"type": "$type", "title": "Welcome"}"""
         "toggle-group" -> """{"type": "$type", "entities": ["light.lounge_lamp"]}"""
         "iframe" -> """{"type": "$type", "url": "https://example.com/"}"""
         "date", "shortcut", "section" -> """{"type": "$type"}"""
-        "shopping-list" -> """{"type": "$type", "item_tap_action": "toggle"}"""
+        "shopping-list" -> """{"type": "$type"}"""
         "markdown" -> """{"type": "$type", "content": "Hello"}"""
         "heading" -> """{"type": "$type", "heading": "Lights"}"""
         "clock" -> """{"type": "$type"}"""
         "calendar" -> """{"type": "$type", "entities": ["calendar.home"]}"""
         "area" -> """{"type": "$type", "area": "lounge"}"""
-        // Only a list whose rows toggle is drawn natively: HA's default tap opens its item dialog.
-        "todo-list" -> """{"type": "$type", "entity": "todo.shopping", "item_tap_action": "toggle"}"""
+        "todo-list" -> """{"type": "$type", "entity": "todo.shopping"}"""
         "sensor" -> """{"type": "$type", "entity": "sensor.power"}"""
         "thermostat" -> """{"type": "$type", "entity": "climate.lounge"}"""
         "humidifier" -> """{"type": "$type", "entity": "humidifier.lounge"}"""

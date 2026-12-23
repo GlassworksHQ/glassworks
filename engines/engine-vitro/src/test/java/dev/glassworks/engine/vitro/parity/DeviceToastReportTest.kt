@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -156,6 +157,8 @@ class DeviceToastReportTest {
         dropVitroToast: Boolean = false,
         dropWebToast: Boolean = false,
         knownJson: String? = null,
+        /** Which overlay the screen holds: a `toast`, or a `popup` (a Bubble pop-up, #3362), whose color no region checks. */
+        overlay: String = "toast",
     ) {
         val dir = tmp.newFolder()
         val outDir = tmp.newFolder()
@@ -194,20 +197,20 @@ class DeviceToastReportTest {
             .put("cases", JSONArray().put(caseId))
             .put("viewport", viewport)
             .put("canvas", JSONObject().put("width", cssW).put("height", cssH).put("density", d))
-            .put("toast", JSONObject().put("message", "Automation reloaded").put("dismissable", false))
+            .put(overlay, if (overlay == "popup") "#kitchen" else JSONObject().put("message", "Automation reloaded").put("dismissable", false))
         File(bDir, "batch.json").writeText(batch.toString())
 
         val webSlots = JSONArray()
         val webRegs = JSONArray()
         if (!dropWebToast) {
             webSlots.put(JSONObject().put("x", txCss).put("y", tyCss).put("w", twCss).put("h", thCss).put("type", "ha-toast").put("section", -1))
-            webRegs.put(JSONObject().put("name", "toast").put("box", JSONObject().put("x", txCss).put("y", tyCss).put("w", twCss).put("h", thCss)).put("color", true))
+            webRegs.put(JSONObject().put("name", overlay).put("box", JSONObject().put("x", txCss).put("y", tyCss).put("w", twCss).put("h", thCss)).put("color", overlay == "toast"))
         }
         val vitSlots = JSONArray()
         val vitRegs = JSONArray()
         if (!dropVitroToast) {
             vitSlots.put(JSONObject().put("x", tx).put("y", ty + vitroShiftY).put("w", tw).put("h", th).put("type", "HaToast").put("section", -1))
-            vitRegs.put(JSONObject().put("name", "toast").put("box", JSONObject().put("x", tx).put("y", ty + vitroShiftY).put("w", tw).put("h", th)).put("color", true))
+            vitRegs.put(JSONObject().put("name", overlay).put("box", JSONObject().put("x", tx).put("y", ty + vitroShiftY).put("w", tw).put("h", th)).put("color", overlay == "toast"))
         }
 
         val webJson = JSONObject()
@@ -321,5 +324,27 @@ class DeviceToastReportTest {
             val msg = e.message.orEmpty()
             assertTrue("expected HA toast missing error, got: $msg", msg.contains("HA's toast didn't show"))
         }
+    }
+
+    /** A pop-up opened over the view (`popup`, #3362) is the screen's one slot, judged as a toast is. */
+    @Test
+    fun aPopUpScreenIsJudgedAsItsOneSlot() {
+        runReport(overlay = "popup")
+        fun failure(run: () -> Unit) = assertThrows(AssertionError::class.java) { run() }.message.orEmpty()
+        val shifted = failure { runReport(overlay = "popup", vitroShiftY = 12) }
+        assertTrue(shifted, "chrome pos" in shifted && "popup" in shifted)
+        assertTrue("region color" in failure { runReport(overlay = "popup", vitroRecolor = true) })
+        assertTrue("HA shows a pop-up and Vitro's pop-up didn't show" in failure { runReport(overlay = "popup", dropVitroToast = true) })
+        assertTrue("Vitro shows a pop-up where HA's pop-up didn't show" in failure { runReport(overlay = "popup", dropWebToast = true) })
+        assertTrue("neither side showed the pop-up" in failure { runReport(overlay = "popup", dropWebToast = true, dropVitroToast = true) })
+    }
+
+    /** With no pop-up open, a pop-up screen's dump has no slot, and never the cards of the view under it. */
+    @Test
+    fun aPopUpDumpHoldsNothingOfTheViewUnderIt() {
+        val (host, _) = layoutVitro()
+        val dump = VitroDump.dump(host, density = 1f, popup = true)
+        assertEquals(0, dump.getJSONArray("slots").length())
+        assertEquals(0, dump.getJSONArray("texts").length())
     }
 }

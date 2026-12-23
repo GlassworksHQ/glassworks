@@ -161,7 +161,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
             s.inactiveColor = bgColor
             s.isEnabled = !disabled
             s.contentDescription = HaDisplay.attributeName(st, attribute)
-            s.scale = SliderScale(min, max, ClimateTargets.stepOf(st.attributes, unit), unit) { pick(handle, it) }
+            s.scale = SliderScale(min, max, ClimateTargets.stepOf(st.attributes, unit), unit, v) { pick(handle, it) }
             val frac = if (v != null && max > min) ((v.coerceIn(min, max) - min) / (max - min)).toFloat() else 0f
             s.setValue(frac, active = v != null && !disabled)
         }
@@ -309,7 +309,7 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
                 val frac = if (v != null && hi > lo) ((v.coerceIn(lo, hi) - lo) / (hi - lo)).toFloat() else 0f
                 slider.setValue(frac, active = v != null && s.state != "unavailable")
                 // TalkBack hears the number with its unit, and an arrow moves it one step (#3460).
-                slider.scale = SliderScale(lo, hi, stepOf(s), s.unit.orEmpty()) { next ->
+                slider.scale = SliderScale(lo, hi, stepOf(s), s.unit.orEmpty(), v) { next ->
                     if (ctx.store[entityId]?.state != "unavailable") setValue(next)
                 }
             }

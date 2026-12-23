@@ -2,6 +2,17 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+/*
+ * Parts are ported to Kotlin from Apache ECharts 6.1.0 (https://github.com/apache/echarts), Copyright 2017-2026 The Apache
+ * Software Foundation, under the Apache License 2.0 (LICENSES/Apache-2.0.txt): `src/util/number.ts` (not its `quantile`),
+ * `src/coord/axisNiceTicks.ts`, `src/coord/scaleRawExtentInfo.ts`, `src/scale/Time.ts`, `src/chart/line/helper.ts`,
+ * `src/chart/line/poly.ts` and `src/chart/helper/createClipPathFromCoordSys.ts`. The time axis' levels in `scale/Time.ts`
+ * were copied from d3.js, Copyright 2010-2016 Mike Bostock, under the BSD 3-Clause License. And from zrender 6.1.0
+ * (https://github.com/ecomfe/zrender), Copyright (c) 2017, Baidu Inc., under the BSD 3-Clause License
+ * (LICENSES/BSD-3-Clause.txt): `src/graphic/helper/subPixelOptimize.ts` and `src/canvas/helper.ts`. Changed: only what
+ * Home Assistant's charts use, on Android's own canvas.
+ */
+
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -156,7 +167,7 @@ object ECharts {
         var upper: List<Long> = emptyList()
         val levels = ArrayList<List<Long>>()
         var count = 0
-        for (level in 0..bottom) {
+        for (level in 0..5) {
             val starts = if (upper.isEmpty()) listOf(firstOfUnit(min, level, cal), max) else upper + max
             val out = ArrayList<Long>()
             for (i in 0 until starts.size - 1) {
@@ -187,7 +198,9 @@ object ECharts {
             if (count > target * 1.5 && previous > target / 1.5) break
             levels += merged
             upper = merged
-            if (count > target) break
+            // Stop at the min-interval unit once ticks exist; if an extent shorter than minInterval yielded none at
+            // coarse levels, keep descending (as ECharts' TimeScale.getTicks does when minLevelUnit is "week").
+            if (count > target || (level >= bottom && count > 0)) break
         }
         val all = levels.lastOrNull().orEmpty()
         val maxLevel = levels.size - 1
@@ -384,12 +397,12 @@ object HaChartFormat {
     fun month(t: Long): String = HaFormat.formatDateMonth(t)
     fun monthYear(t: Long): String = HaFormat.formatDateMonthYear(t)
 
-    /** `formatTimeLabel`: the label of a time tick, and whether it's bold (`{bold|…}`), for an axis [minutes] wide. */
-    fun timeLabel(t: Long, minutes: Double): Pair<String, Boolean> {
+    /** `formatTimeLabel` / `getAxisLabel("month")`: the label of a time tick, and whether it's bold (`{bold|…}`). */
+    fun timeLabel(t: Long, minutes: Double, period: String? = null): Pair<String, Boolean> {
         val days = minutes / 60 / 24
         val cal = Calendar.getInstance(HaLocale.timeZone()).apply { timeInMillis = t }
         return when {
-            days > 88 -> if (cal.get(Calendar.MONTH) == 0) monthYear(t) to true else month(t) to false
+            period == "month" || days > 88 -> if (cal.get(Calendar.MONTH) == 0) monthYear(t) to true else month(t) to false
             days > 35 -> dateVeryShort(t) to (cal.get(Calendar.DAY_OF_MONTH) == 1)
             days > 7 -> dateVeryShort(t) to (cal.get(Calendar.DAY_OF_MONTH) == 1)
             days > 2 -> weekdayShort(t) to false

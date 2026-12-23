@@ -187,6 +187,13 @@ export function cardOptionReasons(schema: NativeOptionsSchema, type: string, car
   return [...w.reasons];
 }
 
+/** Why `key` of a `type` card isn't drawn, as the declaration's `defs[def]` says it (NativeOptions.gapReason). */
+export function gapReason(schema: NativeOptionsSchema, type: string, key: string, def: string): string {
+  const w = new Walk(schema, `\`${type}\``, null);
+  w.check("", `@${def}`, key, null);
+  return [...w.reasons][0];
+}
+
 /** Why a view's own config (its keys, sections and badges) isn't drawn exactly natively (NativeOptions.viewReasons). */
 export function viewOptionReasons(schema: NativeOptionsSchema, view: Obj, reads?: HaReads): string[] {
   const w = new Walk(schema, "the view", reads?.view ? new Set(reads.view) : null);

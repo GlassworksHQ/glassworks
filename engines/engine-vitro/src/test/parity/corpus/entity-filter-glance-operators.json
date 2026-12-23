@@ -1,0 +1,118 @@
+{
+ "title": "Entity filter: show_empty false with other-entity condition collapses above a glance card filtered by numeric attribute operator (#3351)",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "sun.sun": "above_horizon",
+  "light.kitchen_pendant": "on",
+  "light.desk_lamp": "on",
+  "light.night_light": "on",
+  "light.porch_light": "off"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "entity-filter",
+    "show_empty": false,
+    "entities": [
+     "light.porch_light"
+    ],
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "sun.sun",
+      "state": "below_horizon"
+     }
+    ],
+    "card": {
+     "title": "Night lights"
+    }
+   },
+   {
+    "type": "entity-filter",
+    "entities": [
+     "light.kitchen_pendant",
+     "light.desk_lamp",
+     "light.night_light",
+     "light.porch_light"
+    ],
+    "state_filter": [
+     {
+      "operator": ">",
+      "attribute": "brightness",
+      "value": 100
+     }
+    ],
+    "card": {
+     "type": "glance",
+     "title": "Bright lights"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sun.sun": {
+    "state": "above_horizon",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Sun"
+    }
+   },
+   "light.kitchen_pendant": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 220,
+     "friendly_name": "Kitchen Pendant",
+     "supported_features": 40
+    }
+   },
+   "light.desk_lamp": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 160,
+     "friendly_name": "Desk Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.night_light": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 40,
+     "friendly_name": "Night Light",
+     "supported_features": 40
+    }
+   },
+   "light.porch_light": {
+    "state": "off",
+    "last_changed": "-3h",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Porch Light",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

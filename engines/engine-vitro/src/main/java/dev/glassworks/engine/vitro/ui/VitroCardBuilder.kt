@@ -60,7 +60,7 @@ import dev.glassworks.engine.vitro.VitroFailures
  * [LayerPool.BIG_CARD_SHARE] of the dashboard's area), which holds most of what a frame draws, decided once the card has a
  * size and again when it changes. Never for a card that casts a shadow ([cardLayerWanted]), which the layer's
  * bounds would clip, nor for one that plays a live camera ([playsLiveVideo]): each video frame would draw its whole
- * layer again. Sections, masonry and sidebar views alike.
+ * layer again, nor for one that never stands still ([VitroView.keepsMoving]). Sections, masonry and sidebar views alike.
  *
  * Never for a card that holds an island ([IslandCard]: a custom card's page, an iframe) either: the island is a
  * browser's SurfaceView, whose picture shows through the hole its window leaves for it, and a layer draws that
@@ -73,7 +73,8 @@ import dev.glassworks.engine.vitro.VitroFailures
  * layers): the path-mask cache went and issuing a scrolling frame's draw commands took 18 ms instead of 6.7.
  */
 internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext) {
-    if (!cardLayerWanted(ctx.theme.cardElevationDp, cardView.elevation) || playsLiveVideo(card) || spillsPastCard(cardView)) return
+    if (!cardLayerWanted(ctx.theme.cardElevationDp, cardView.elevation) || playsLiveVideo(card) ||
+        VitroView.keepsMoving(card, context) || spillsPastCard(cardView)) return
     val budget = layerPool.buildingLayers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
         when {
@@ -133,6 +134,8 @@ internal fun VitroView.buildCard(
     islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid? = null,
     ignoreStackCardMod: Boolean = false,
 ): View {
+    // A closed pop-up: no place in the layout, whatever its conditions say ([wrapVisibility]).
+    if (card.drawsNothing) return View(context).apply { visibility = GONE }
     // While Clarity opens a view, each card type's own build time ([BuildSplit]).
     val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
     split.cardStart()
@@ -151,8 +154,8 @@ private const val CARD_SHADOW_VAR = "ha-card-box-shadow"
  * hui-panel-view sets these properties on its one hui-card. Only that card gets layout="panel":
  * a direct hui-stack-card (including a grid) restores the theme on #root. A stack inside mod-card
  * has no panel layout, so its children still inherit the panel's shape (#3232). A conditional
- * does not forward layout. An entity-filter does, but native-options.json's filterCard admits
- * only entities. HA's frontend handles an entity-filter with a stack or grid inside.
+ * does not forward layout. An entity-filter does, but its inner card receives `entities`, which
+ * stacks and grids do not accept, so HA's frontend still handles an entity-filter wrapping one.
  */
 internal fun VitroCardContext.forPanel(rootType: String): VitroCardContext {
     if (rootType == "horizontal-stack" || rootType == "vertical-stack" || rootType == "grid") return this
@@ -241,7 +244,8 @@ internal fun VitroView.makeCard(
     // Inside custom:mod-card, HA creates the direct child via createCardElement with no hui-card wrapper, so any direct
     // child without its own ha-card (stacks, swipe-card, layout-card, auto-entities, mushroom-empty-card) has its own
     // card_mod ignored by card-mod (only cards with their own ha-card keep it).
-    val stackMod = if (ignoreStackCardMod && card.type in NO_HA_CARD_MOD_CHILD_TYPES) {
+    // The compare card has none either, wherever it is: its card_mod's `ha-card { }` matches nothing.
+    val stackMod = if (ignoreStackCardMod && card.type in NO_HA_CARD_MOD_CHILD_TYPES || card.type == "energy-compare") {
         CardModStyle()
     } else {
         ThemeResolver.cardStyleForLayout(card.raw, themedCtx.styleVars())
@@ -443,7 +447,7 @@ internal fun VitroView.buildCardWithVars(
     // the island's ha-card does: with the theme's fill and border left on it, `background: none; border: none`
     // showed a card HA doesn't draw (#1042).
     val islandStyles = built is WebIslandCardView && built.config === card && WebIslandCardView.stylesOwnCardMod(ctx, card)
-    (built as? CardSurface)?.applyCardMod(card, surfaceOnly = islandStyles)
+    (built as? CardSurface)?.takeIf { it !is HidesItself }?.applyCardMod(card, surfaceOnly = islandStyles)
     // swipe-card has no card of its own (no background to restyle): its `:host` opacity still applies to the pager.
     // Its guard ([contain]) is what a visibility change fades, so the pager keeps this opacity throughout.
     if (built is SwipeCardView) stackMod.opacity?.let { built.alpha = it.coerceIn(0f, 1f) }
@@ -459,7 +463,7 @@ internal fun VitroView.buildCardWithVars(
 
 /** Direct children of `custom:mod-card` that have no `ha-card` of their own (HA skips `hui-card`, so card-mod ignores them). */
 private val NO_HA_CARD_MOD_CHILD_TYPES = VitroSupport.STACK_TYPES + setOf(
-    "custom:swipe-card", "custom:layout-card", "custom:auto-entities", "custom:mushroom-empty-card",
+    "entity-filter", "custom:swipe-card", "custom:layout-card", "custom:auto-entities", "custom:mushroom-empty-card",
 )
 
 /** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
@@ -513,9 +517,21 @@ internal fun VitroView.wrapVisibility(
     extra: List<VisibilityCondition> = emptyList(),
 ): View {
     val conds = extra + card.visibility + card.conditionalConditions()
-    if (conds.isEmpty()) return view
+    if (conds.isEmpty() || card.drawsNothing) return view
     val transitionMs = layoutStyle(card, ctx).transitionOpacityMs
-    return wrapConditions(conds, view, ctx, transitionMs)
+    if (view !is HidesItself) return wrapConditions(conds, view, ctx, transitionMs)
+    return wrapConditions(conds, view, ctx, transitionMs, contentShown = { view.wantsToShow }, onRecheck = { view.onWantsToShow = it })
+}
+
+/**
+ * A card that isn't always there, whatever its conditions say (HA's `hidden` on the card's own element): it shows only
+ * while both let it ([wrapVisibility]). Without conditions it shows and hides itself.
+ */
+internal interface HidesItself {
+    val wantsToShow: Boolean
+
+    /** Set by its conditions: looks at both again, with no fade when `snap`. */
+    var onWantsToShow: ((snap: Boolean) -> Unit)?
 }
 
 /**

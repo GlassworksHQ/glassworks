@@ -6,7 +6,9 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
+import java.math.BigDecimal
 import kotlin.math.ceil
+import kotlin.math.pow
 
 /**
  * An `ha-control-slider`'s values as its entity has them (`min`, `max`, `step`, `unit`), for TalkBack and keys: a
@@ -18,35 +20,55 @@ internal class SliderScale(
     private val max: Double,
     private val step: Double,
     private val unit: String,
+    /** The value the entity has, as it has it: the track's fraction is a float, a whole step off on a range of 65,535. */
+    val value: Double?,
     val set: (Double) -> Unit,
 ) {
-    /** How many steps the range has, the last one cut short where the range isn't a whole number of them. */
-    val steps: Int = if (max > min && step > 0) ceil((max - min) / step - 1e-9).toInt().coerceAtLeast(1) else 0
+    /** The decimals its values are kept to, enough for its step, its value and where the range starts. */
+    private val decimals = 10.0.pow(maxOf(3, places(step), places(min), value?.let(::places) ?: 0))
 
-    /** The value at [fraction] of the track, without the float's noise. */
-    fun valueAt(fraction: Float): Double = Math.round((min + fraction * (max - min)) * 1000) / 1000.0
+    private fun places(d: Double): Int = if (d.isFinite()) BigDecimal(d.toString()).stripTrailingZeros().scale().coerceIn(0, 9) else 0
 
-    fun fractionOf(value: Double): Float = if (max > min) ((value - min) / (max - min)).toFloat() else 0f
+    /** [value] without the float's noise. */
+    private fun clean(value: Double): Double = Math.round(value * decimals) / decimals
 
-    /** [value]'s step, only a range's ends being its first and last, so a value between two steps can still reach them. */
-    fun index(value: Double): Int = when {
-        value <= min || steps < 2 -> 0
-        value >= max -> steps
-        else -> Math.round((value - min) / step).toInt().coerceIn(1, steps - 1)
-    }
+    /** How many steps [distance] is, the last one cut short where it isn't a whole number of them. [MOST] stands for more. */
+    private fun count(distance: Double): Int = if (max > min && step > 0) ceil(distance / step - 1e-9).coerceIn(0.0, MOST).toInt() else 0
 
-    /** [value] (null: HA has none, and counts from 0) moved to step [to]. */
+    /** The value at [fraction] of the track. */
+    fun valueAt(fraction: Float): Double = clean(min + fraction * (max - min))
+
+    fun fractionOf(value: Double): Float = if (max > min) ((value.coerceIn(min, max) - min) / (max - min)).toFloat() else 0f
+
+    /** How many steps [value] is from the range's start. */
+    fun index(value: Double): Int = count(value - min)
+
+    /** The steps from the range's start to its end by way of [value], which needn't be on one: 7 of 0–10 by twos is 7, 9, 10. */
+    fun steps(value: Double): Int = index(value) + count(max - value)
+
+    /** [value] (null: HA has none, and counts from 0) moved to step [to]: `boundedValue(value + step)`, or an end. */
     fun moved(value: Double?, to: Int): Double = when {
         to <= 0 -> min
-        to >= steps -> max
+        to >= steps(value ?: min) -> max
         value == null -> step.coerceIn(min, max)
-        else -> (value + (to - index(value)) * step).coerceIn(min, max)
+        else -> clean(value + (to - index(value)) * step).coerceIn(min, max)
     }
 
-    /** `aria-valuetext`: the value on its step with its unit, or HA's "Unknown" for none. */
+    /** [value] within the range. */
+    fun bounded(value: Double): Double = value.coerceIn(min, maxOf(min, max))
+
+    /** `aria-valuetext`: the value on its step (`steppedValue`: a multiple of it, wherever the range starts) with its unit, or HA's "Unknown" for none. */
     fun text(value: Double?): String {
         if (value == null) return HaText.ui("state.default.unknown")
         val stepped = if (step > 0) ClimateTargets.roundToStep(Math.round(value / step) * step, step) else value
-        return HaFormat.formatNumberWithUnit(stepped.coerceIn(min, maxOf(min, max)), unit)
+        return HaFormat.formatNumberWithUnit(bounded(stepped), unit)
+    }
+
+    private companion object {
+        /**
+         * The most steps counted on either side of a value: both sides and a tenth of them fit an `Int`. A value with more
+         * still moves by one step either way, since [moved] goes by how far a step is from [index].
+         */
+        const val MOST = 500_000_000.0
     }
 }

@@ -2,8 +2,9 @@
   "version": 1,
   "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
   "defs": {
-    "navigationPath": {"pattern": "^(?:/(?!/)[^\\\\\\x00-\\x1f\\x7f]*|(?![A-Za-z][A-Za-z0-9+.-]*:|[/ ]|[^?]*//|.*[?&](?:edit|conversation|more-info-entity-id)=)[^#\\\\\\x00-\\x1f\\x7f]+)$", "why": "Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment (only its page tells a pop-up card that the hash changed) or a query its page acts on (Assist, More Info, the editor)"},
+    "navigationPath": {"pattern": "^(?:#[^\\\\\\x00-\\x1f\\x7f]*|/(?!/)[^\\\\\\x00-\\x1f\\x7f]*|(?![A-Za-z][A-Za-z0-9+.-]*:|[/ ]|[^?]*//|.*[?&](?:edit|conversation|more-info-entity-id)=)[^#\\\\\\x00-\\x1f\\x7f]+)$", "why": "Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment after a relative path or a query its page acts on (Assist, More Info, the editor)"},
     "configString": {"pattern": "^", "why": "HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it"},
+    "energyKey": {"pattern": "^(energy_|$)", "why": "HA shows an error for an energy collection key that doesn't start with energy_"},
     "action": {
       "by": "action",
       "default": "(default)",
@@ -75,12 +76,6 @@
         "perform-action": {"keys": {"action": "any", "perform_action": "any", "service": "any", "data": "any", "service_data": "any", "target": "any", "confirmation": "@confirmation"}},
         "call-service": {"keys": {"action": "any", "perform_action": "any", "service": "any", "data": "any", "service_data": "any", "target": "any", "confirmation": "@confirmation"}}
       }
-    },
-    "noAction": {
-      "by": "action",
-      "default": "none",
-      "why": "Vitro doesn't run this action on this card",
-      "cases": {"none": {"keys": {"action": "any"}}}
     },
     "miniGraphAction": {
       "by": "action",
@@ -369,17 +364,17 @@
     },
     "buttonColor": {
       "anyOf": ["@cssColor", {"values": ["", "none"]}],
-      "why": "HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only",
+      "why": "HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), HA color var(), none, or empty",
       "note": "hui-button-card (frontend 20261125.1) sets --state-color from computeCssColor(color) while the entity is active or there is none; `none` (also what state_color: false means) leaves --state-icon-color, and an empty color is no color"
     },
     "buttonIconHeight": {
       "anyOf": [
-        {"pattern": "^\\s*\\d+(\\.\\d+)?[pP][xX]\\s*$"},
+        {"pattern": "^\\s*(?:\\+?0(?:\\.0+)?|\\+?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))\\s*$"},
         {"values": [""]},
         {"pattern": "^\\s*(?![Ii][Nn][Hh][Ee][Rr][Ii][Tt]\\s*$|[Ss][Tt][Rr][Ee][Tt][Cc][Hh]\\s*$)[A-Za-z]+\\s*$"}
       ],
-      "why": "Vitro reads icon_height in px only",
-      "note": "hui-button-card puts icon_height in ha-state-icon's `height` through styleMap. A px length is drawn; an empty one sets nothing; a bare word CSS rejects for `height` (`Lounge`, `none`) or one that computes to auto (`auto`, `initial`, `unset`, `revert`) leaves the default. `inherit`, `stretch`, other units and calc() fall back"
+      "why": "Vitro reads icon_height in px, em, rem, % and 0",
+      "note": "hui-button-card puts icon_height in ha-state-icon's `height` through styleMap. px, em, rem, % (against a definite content box) and 0 are drawn; an empty one sets nothing; a bare word CSS rejects for `height` (`Lounge`, `none`) or one that computes to auto (`auto`, `initial`, `unset`, `revert`) leaves the default. `inherit`, `stretch`, viewport units and calc() fall back"
     },
     "buttonCard": {
       "by": "show_state",
@@ -421,9 +416,9 @@
       }
     },
     "stateContent": {
-      "pattern": "^(?!(device_name|parent_device_name|floor_name)$)[\\s\\S]+$",
-      "why": "Vitro doesn't show a device's or a floor's name as a state",
-      "note": "HA's state-display (frontend 20261125.1): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), or any attribute formatted by formatEntityAttributeValue. The area's name (`area_name`: HaEntityName's area, the entity's own, else its device's, else its parent device's) is drawn, and device_class as the integration's name for the class; the other name contents aren't"
+      "pattern": "^[\\s\\S]+$",
+      "why": "an empty state_content entry",
+      "note": "HA's state-display (frontend 20261125.6): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), name parts (`area_name`, `device_name`, `parent_device_name`, `floor_name`, resolved through HaEntityName from the entity/device/area/floor registries), or any attribute formatted by formatEntityAttributeValue (including device_class as the integration's name for the class)"
     },
     "humidifierFeature": {
       "by": "type",
@@ -518,38 +513,67 @@
         }
       }
     },
-    "filterEntity": {"anyOf": ["@rowEntity", "@plainRow"]},
+    "filterEntity": {
+      "anyOf": [
+        {"entity": ["*"]},
+        {
+          "keys": {
+            "state_filter": {"list": "@stateFilter"},
+            "conditions": {"list": "@filterCondition"}
+          },
+          "others": "any"
+        }
+      ],
+      "note": "Each entity-filter entry's own state_filter / conditions are checked here; its remaining row keys are stripped of those two and validated against the inner card's own NativeOptions via CardRouter.producedCards"
+    },
     "filterCondition": {
       "by": "condition",
       "default": "state",
-      "why": "only state and numeric_state conditions on the row's own entity are drawn",
-      "note": "hui-entity-filter-card aims each entity-less state or numeric_state condition at the row's entity (addEntityToCondition) and checks them with checkConditionsMet; EntitiesCardView's filter does the same. One that names another entity, or a value that names one, would need that entity's changes too",
+      "why": "only state, numeric_state and logical conditions are drawn in entity-filter",
+      "note": "hui-entity-filter-card aims each entity-less state or numeric_state condition at the row's entity (addEntityToCondition) and re-evaluates on changes to every entity referenced by the conditions (extractConditionEntityIds)",
       "cases": {
-        "state": {"keys": {"condition": "any", "state": "@filterConditionValue", "state_not": "@filterConditionValue", "attribute": "text"}},
-        "numeric_state": {"keys": {"condition": "any", "above": {"range": [null, null]}, "below": {"range": [null, null]}, "attribute": "text"}},
+        "state": {
+          "keys": {
+            "condition": "any",
+            "entity": "any",
+            "entity_id": "any",
+            "state": "any",
+            "state_not": "any",
+            "attribute": "text"
+          }
+        },
+        "numeric_state": {
+          "keys": {
+            "condition": "any",
+            "entity": "any",
+            "entity_id": "any",
+            "above": "any",
+            "below": "any",
+            "attribute": "text"
+          }
+        },
         "and": {"keys": {"condition": "any", "conditions": {"list": "@filterCondition"}}},
         "or": {"keys": {"condition": "any", "conditions": {"list": "@filterCondition"}}},
         "not": {"keys": {"condition": "any", "conditions": {"list": "@filterCondition"}}}
       }
     },
-    "filterConditionValue": {"list": {"pattern": "^(?!\\w+\\.\\w+$)", "why": "a value that is an entity id also matches that entity's state"}},
     "stateFilter": {
       "anyOf": [
-        {
-          "pattern": "^(?!\\s*[-+]?(\\.?\\d|Infinity))",
-          "why": "a number compares as a number in HA; Vitro compares the text"
-        },
+        "text",
         {
           "by": "operator",
           "default": "(unset)",
-          "why": "Vitro compares the state with the value only: other operators and attributes aren't evaluated",
+          "why": "only HA's evaluateStateFilter operators are drawn",
           "cases": {
-            "==": {
-              "keys": {
-                "operator": "any",
-                "value": {"pattern": "^(?!\\s*[-+]?(\\.?\\d|Infinity))", "why": "a number compares as a number in HA"}
-              }
-            }
+            "==": {"keys": {"operator": "any", "value": "any", "attribute": "text"}},
+            "!=": {"keys": {"operator": "any", "value": "any", "attribute": "text"}},
+            "<=": {"keys": {"operator": "any", "value": "any", "attribute": "text"}},
+            "<": {"keys": {"operator": "any", "value": "any", "attribute": "text"}},
+            ">=": {"keys": {"operator": "any", "value": "any", "attribute": "text"}},
+            ">": {"keys": {"operator": "any", "value": "any", "attribute": "text"}},
+            "in": {"keys": {"operator": "any", "value": "any", "attribute": "text"}},
+            "not in": {"keys": {"operator": "any", "value": "any", "attribute": "text"}},
+            "regex": {"keys": {"operator": "any", "value": "text", "attribute": "text"}}
           }
         }
       ]
@@ -557,17 +581,22 @@
     "filterCard": {
       "by": "type",
       "default": "entities",
-      "why": "Vitro draws the filtered entities as an entities card only",
+      "why": "entity-filter passes an entities list to its inner card, which Vitro draws only for cards that take entities",
+      "note": "Each listed card type accepts `entities`; its own options and stripped entities are validated via CardRouter.producedCards. Stacks and grids (which take `cards`, and in a panel view receive layout forwarding) stay on HA's frontend",
       "cases": {
-        "entities": {
-          "keys": {
-            "type": "any",
-            "title": "text",
-            "show_header_toggle": {"values": [false]},
-            "state_color": {"values": [true]},
-            "color": {"values": ["state"]}
-          }
-        }
+        "entities": {"keys": {}, "others": "any"},
+        "glance": {"keys": {}, "others": "any"},
+        "picture-glance": {"keys": {}, "others": "any"},
+        "history-graph": {"keys": {}, "others": "any"},
+        "statistics-graph": {"keys": {}, "others": "any"},
+        "logbook": {"keys": {}, "others": "any"},
+        "calendar": {"keys": {}, "others": "any"},
+        "heading": {"keys": {}, "others": "any"},
+        "toggle-group": {"keys": {}, "others": "any"},
+        "entity-filter": {"keys": {}, "others": "any"},
+        "custom:mini-graph-card": {"keys": {}, "others": "any"},
+        "custom:bar-card": {"keys": {}, "others": "any"},
+        "custom:auto-entities": {"keys": {}, "others": "any"}
       }
     },
     "headingBadge": {
@@ -607,12 +636,22 @@
       }
     },
     "hexColor": {
-      "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
-      "why": "only a plain hex color is read the same as HA's theme2hex"
+      "anyOf": [
+        {
+          "values": [
+            "primary", "accent", "red", "pink", "purple", "deep-purple", "indigo", "blue", "light-blue", "cyan",
+            "teal", "green", "light-green", "lime", "yellow", "amber", "orange", "deep-orange", "brown", "light-grey",
+            "grey", "dark-grey", "blue-grey", "black", "white", "primary-text", "secondary-text", "disabled"
+          ]
+        },
+        "@cssNamedOpaque",
+        {"pattern": "^[ \\t\\n\\r\\f]*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[0-9]{1,3}(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*$"}
+      ],
+      "why": "HA's theme2hex: hex, theme color name, CSS named color, or comma integer rgb()/rgba()"
     },
     "cssHexColor": {
-      "pattern": "^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-      "why": "a CSS name, var() or theme color name is resolved differently from HA's raw CSS"
+      "anyOf": ["@cssColor"],
+      "why": "HA's gauge segment color: theme color name, CSS named color, hex, rgb()/hsl()/hwb(), or HA color var()"
     },
     "graphHeaderFooter": {
       "keys": {
@@ -641,11 +680,10 @@
         "hide_completed": {"values": [true, false]},
         "hide_create": {"values": [true, false]},
         "hide_section_headers": {"values": [false]},
-        "display_order": {"values": ["none"], "why": "Vitro doesn't sort the items"},
-        "item_tap_action": {"values": ["toggle"], "why": "a row tap toggles in Vitro; HA's edit dialog isn't there"}
+        "display_order": {"values": ["none", "alpha_asc", "alpha_desc", "duedate_asc", "duedate_desc"]},
+        "item_tap_action": {"values": ["edit", "toggle"]}
       },
-      "required": ["item_tap_action"],
-      "note": "HA's default (no item_tap_action, or edit) opens the item's edit dialog (hui-todo-list-card.ts:901-906), which Vitro doesn't draw: only `item_tap_action: toggle` is claimed, so a list without it falls back"
+      "note": "HA's default (`item_tap_action` omitted or `edit`) opens Vitro's item edit dialog (`TodoItemEditDialog`); `toggle` toggles completion. Documented `display_order` values are sorted natively; unknown values fall back to HA's frontend."
     },
     "displayFlag": {
       "values": [true, false, "true", "", 0],
@@ -654,6 +692,39 @@
     "bool": {
       "values": [true, false],
       "why": "Vitro reads a YAML boolean; HA treats any non-empty string (even \"false\") as true"
+    },
+    "cssNamedOpaque": {
+      "values": [
+        "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black",
+        "blanchedalmond", "blue", "blueviolet", "brown", "burlywood", "cadetblue", "chartreuse", "chocolate",
+        "coral", "cornflowerblue", "cornsilk", "crimson", "cyan", "darkblue", "darkcyan", "darkgoldenrod",
+        "darkgray", "darkgreen", "darkgrey", "darkkhaki", "darkmagenta", "darkolivegreen", "darkorange",
+        "darkorchid", "darkred", "darksalmon", "darkseagreen", "darkslateblue", "darkslategray",
+        "darkslategrey", "darkturquoise", "darkviolet", "deeppink", "deepskyblue", "dimgray", "dimgrey",
+        "dodgerblue", "firebrick", "floralwhite", "forestgreen", "fuchsia", "gainsboro", "ghostwhite", "gold",
+        "goldenrod", "gray", "green", "greenyellow", "grey", "honeydew", "hotpink", "indianred", "indigo",
+        "ivory", "khaki", "lavender", "lavenderblush", "lawngreen", "lemonchiffon", "lightblue", "lightcoral",
+        "lightcyan", "lightgoldenrodyellow", "lightgray", "lightgreen", "lightgrey", "lightpink",
+        "lightsalmon", "lightseagreen", "lightskyblue", "lightslategray", "lightslategrey", "lightsteelblue",
+        "lightyellow", "lime", "limegreen", "linen", "magenta", "maroon", "mediumaquamarine", "mediumblue",
+        "mediumorchid", "mediumpurple", "mediumseagreen", "mediumslateblue", "mediumspringgreen",
+        "mediumturquoise", "mediumvioletred", "midnightblue", "mintcream", "mistyrose", "moccasin",
+        "navajowhite", "navy", "oldlace", "olive", "olivedrab", "orange", "orangered", "orchid",
+        "palegoldenrod", "palegreen", "paleturquoise", "palevioletred", "papayawhip", "peachpuff", "peru",
+        "pink", "plum", "powderblue", "purple", "rebeccapurple", "red", "rosybrown", "royalblue",
+        "saddlebrown", "salmon", "sandybrown", "seagreen", "seashell", "sienna", "silver", "skyblue",
+        "slateblue", "slategray", "slategrey", "snow", "springgreen", "steelblue", "tan", "teal", "thistle",
+        "tomato", "turquoise", "violet", "wheat", "white", "whitesmoke", "yellow", "yellowgreen"
+      ],
+      "why": "CSS Color 4 named colors"
+    },
+    "cssColorFunction": {
+      "pattern": "^[ \\t\\n\\r\\f]*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\)|[hH][sS][lL][aA]?\\([ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|[hH][sS][lL][aA]?\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\)|[hH][wW][bB]\\([ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)(?:[dD][eE][gG]|[rR][aA][dD]|[gG][rR][aA][dD]|[tT][uU][rR][nN])?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])[ \\t\\n\\r\\f]+(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE])(?:[ \\t\\n\\r\\f]*/[ \\t\\n\\r\\f]*(?:[+-]?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)%?|[nN][oO][nN][eE]))?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*$",
+      "why": "Vitro parses CSS colors in hex, comma or space rgb()/hsl(), and hwb()"
+    },
+    "haColorVar": {
+      "pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--(?:primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled-text|disabled|info|success|warning|error|state-[a-z0-9_-]+)-color[ \\t\\n\\r\\f]*\\)[ \\t\\n\\r\\f]*$",
+      "why": "Home Assistant theme and state color variables"
     },
     "cssColor": {
       "anyOf": [
@@ -664,11 +735,12 @@
             "grey", "dark-grey", "blue-grey", "black", "white", "primary-text", "secondary-text", "disabled"
           ]
         },
-        {
-          "pattern": "^\\s*(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\\(\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*([,/]\\s*[\\d.]+%?\\s*)?\\)|hsla?\\(\\s*[\\d.]+(deg)?\\s*,\\s*[\\d.]+%\\s*,\\s*[\\d.]+%\\s*([,/]\\s*[\\d.]+%?\\s*)?\\))\\s*$"
-        }
+        "@cssNamedOpaque",
+        {"values": ["transparent"]},
+        "@cssColorFunction",
+        "@haColorVar"
       ],
-      "why": "HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only"
+      "why": "HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), or HA color var()"
     },
     "imageUrl": {
       "dataImage": {
@@ -844,27 +916,27 @@
           }
         },
         "otherwise": {
-          "pattern": "^(?![\\x00-\\x20]|[/\\\\][\\t\\n\\r]*[/\\\\]|media-source://|data:)[^\\x00-\\x20]",
-          "why": "a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\\\host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804)"
+          "pattern": "^(?![\\x00-\\x20]*(?:media-source://|data:))[\\x00-\\x20]*[^\\x00-\\x20]",
+          "why": "only URLs resolved by ImageBody.resolve (paths, http(s), protocol-relative //host, leading whitespace) are drawn here; media-source:// images require a card or view with HA's media resolver, and unsupported data: URIs stay on HA's frontend. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804, #3353)"
         }
       },
       "why": "Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly",
       "note": "MdSvg (cards/MarkdownSvg.kt) draws the svg subset; DataImagesTest holds this list to it. HA's generated person initials (generate-lovelace-config.ts) are such an SVG."
     },
-    "viewBackgroundImage": {
+    "mediaImageUrl": {
       "anyOf": [
         "@imageUrl",
-        {"pattern": "^media-source://\\S+$"},
+        {"pattern": "^[\\x00-\\x20]*media-source://\\S+[\\x00-\\x20]*$"},
         {
           "keys": {
-            "media_content_id": {"anyOf": ["@imageUrl", {"pattern": "^media-source://\\S+$"}]},
+            "media_content_id": {"anyOf": ["@imageUrl", {"pattern": "^[\\x00-\\x20]*media-source://\\S+[\\x00-\\x20]*$"}]},
             "media_content_type": "text",
             "metadata": "any"
           },
           "required": ["media_content_id"]
         }
       ],
-      "why": "a view background image must be a URL, supported data: image, or media-source:// id"
+      "why": "Vitro draws URLs, supported data: images, and media-source:// images (string or { media_content_id } object)"
     },
     "aspectRatio": {
       "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$",
@@ -882,7 +954,10 @@
       "pattern": "^[ \\t\\n\\r\\f]*(none|((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn|grad))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)+|((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn|grad))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)*(scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\)|scale[XY]\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|scale[XY]\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)*)$",
       "why": "Vitro draws none and non-shearing 2D translate/rotate/scale transforms (px/% lengths, deg/rad/turn/grad angles) only"
     },
-    "cssColorLiteral": {"pattern": "^[ \\t\\n\\r\\f]*(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*(,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*)?\\)|hsla?\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg)?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*(,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*)?\\))[ \\t\\n\\r\\f]*$", "why": "Vitro parses a CSS color in hex, or rgb()/hsl() with commas and an optional comma alpha, only"},
+    "cssColorLiteral": {
+      "anyOf": ["@cssNamedOpaque", {"values": ["transparent"]}, "@cssColorFunction"],
+      "why": "Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), or hwb()"
+    },
     "elementStyle": {"keys": {"left": "@elementPosition", "top": "@elementPosition", "opacity": {"range": [0, 1]}, "width": "@elementSize", "height": "@elementSize", "transform": "@elementTransform"}, "why": "Vitro reads only the element's left, top, width, height, opacity and 2D transform"},
     "stateIconStyle": {
       "keys": {"left": "@elementPosition", "top": "@elementPosition", "opacity": {"range": [0, 1]}, "--mdc-icon-size": "@cssPx", "color": "text", "width": "@elementSize", "height": "@elementSize", "transform": "@elementTransform"},
@@ -897,12 +972,6 @@
       "keys": {"left": "@elementPosition", "top": "@elementPosition", "opacity": {"range": [0, 1]}, "font-size": "@cssPx", "color": "@cssColorLiteral", "width": "@elementSize", "height": "@elementSize", "transform": "@elementTransform"},
       "why": "Vitro reads only a state label's left, top, width, height, opacity, font-size, color and 2D transform"
     },
-    "unboundAction": {
-      "by": "action",
-      "default": "none",
-      "why": "the picture card binds no actions natively (it has no entity to bind them to)",
-      "cases": {"none": {"keys": {"action": "any"}}}
-    },
     "pictureGlanceEntity": {
       "anyOf": [
         {"entity": ["*"]},
@@ -911,7 +980,7 @@
             "entity": {"entity": ["*"]},
             "name": "@name",
             "icon": "any",
-            "show_state": {"values": [false], "why": "Vitro draws no state under the icons"},
+            "show_state": {"values": [true, false]},
             "attribute": "text",
             "prefix": "text",
             "suffix": "text",
@@ -995,10 +1064,10 @@
               "keys": {
                 "type": "any",
                 "entity": {"entity": ["*"]},
-                "image": "@imageUrl",
-                "dark_mode_image": "@imageUrl",
+                "image": "@mediaImageUrl",
+                "dark_mode_image": "@mediaImageUrl",
                 "image_entity": {"entity": ["image"]},
-                "state_image": {"keys": {}, "others": "@imageUrl"},
+                "state_image": {"keys": {}, "others": "@mediaImageUrl"},
                 "camera_image": {"entity": ["camera"]},
                 "camera_view": {"values": ["auto"]},
                 "filter": "@cssFilter",
@@ -1016,10 +1085,10 @@
               "keys": {
                 "type": "any",
                 "entity": {"entity": ["*"]},
-                "image": "@imageUrl",
-                "dark_mode_image": "@imageUrl",
+                "image": "@mediaImageUrl",
+                "dark_mode_image": "@mediaImageUrl",
                 "image_entity": {"entity": ["image"]},
-                "state_image": {"keys": {}, "others": "@imageUrl"},
+                "state_image": {"keys": {}, "others": "@mediaImageUrl"},
                 "camera_image": {"entity": ["camera"]},
                 "camera_view": {"values": ["live"]},
                 "filter": "@safeCssFilter",
@@ -1096,16 +1165,12 @@
       "why": "Bubble renders templates (Jinja or its JavaScript) itself"
     },
     "bubbleIcon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
-    "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws Bubble's normal and large layouts"},
+    "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws a pop-up's header in Bubble's normal and large layouts"},
+    "bubbleLayouts": {"values": ["normal", "large", "large-2-rows", "large-sub-buttons-grid"]},
     "bubbleRows": {
-      "range": [1, 24],
-      "why": "a row size Vitro doesn't lay out",
-      "note": "Below one row a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
-    },
-    "bubbleSeparatorRows": {
       "range": [0.8, 24],
       "why": "a row size Vitro doesn't lay out",
-      "note": "Bubble's own separator default is 0.8; BubbleCardView's BUBBLE_MIN_ROWS_SEPARATOR"
+      "note": "A separator's own default is 0.8. Below it a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
     },
     "bubbleGridOptions": {
       "keys": {
@@ -1117,30 +1182,37 @@
         "rows": {"anyOf": ["@bubbleRows", {"values": ["auto"]}], "why": "a row size Vitro doesn't lay out"}
       }
     },
-    "bubbleSeparatorGridOptions": {
-      "keys": {
-        "columns": "any",
-        "min_columns": "any",
-        "max_columns": "any",
-        "min_rows": "any",
-        "max_rows": "any",
-        "rows": {"anyOf": ["@bubbleSeparatorRows", {"values": ["auto"]}], "why": "a row size Vitro doesn't lay out"}
-      }
+    "bubbleEntity": {
+      "entity": [
+        "alarm_control_panel", "automation", "binary_sensor", "button", "calendar", "camera", "climate", "counter", "cover",
+        "date", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean", "input_button",
+        "input_datetime", "input_number", "input_select", "input_text", "lawn_mower", "light", "lock", "media_player",
+        "number", "person", "remote", "scene", "schedule", "script", "select", "sensor", "siren", "sun", "switch",
+        "text", "time", "timer", "todo", "update", "vacuum", "valve", "water_heater", "weather", "zone"
+      ],
+      "why": "a kind of entity Vitro hasn't checked on a Bubble Card"
     },
-    "bubbleButton": {
+    "bubbleAttribute": {
+      "pattern": "^(?![\\s\\S]*forecast)[A-Za-z0-9_]+$",
+      "why": "Bubble formats a forecast or a nested attribute its own way"
+    },
+    "bubblePopUpLength": {
+      "anyOf": [{"pattern": "^\\s*-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|vh|vw)\\s*$"}, {"values": [0, "0"]}],
+      "why": "Vitro reads px, vh and vw here"
+    },
+    "bubblePlainSubButton": {
+      "note": "handleDefaultSubButton (components/sub-button/types/default). With a select or input_select entity Bubble makes it a menu; one that takes its card's select entity is checked by BubbleSubButtons.menuReason",
       "keys": {
-        "card_type": "any",
-        "button_type": "any",
+        "sub_button_type": "any",
         "entity": {
           "entity": [
-            "alarm_control_panel", "automation", "binary_sensor", "button", "calendar", "camera", "counter", "cover",
-            "date", "datetime", "device_tracker", "event", "fan", "group", "image", "input_boolean", "input_button",
-            "input_datetime", "input_number", "input_select", "input_text", "lawn_mower", "light", "lock", "media_player",
-            "number", "person", "remote", "scene", "schedule", "script", "select", "sensor", "siren", "sun", "switch",
-            "text", "time", "todo", "update", "vacuum", "valve", "weather", "zone"
+            "alarm_control_panel", "automation", "binary_sensor", "button", "calendar", "camera", "climate", "counter", "cover",
+            "date", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean", "input_button",
+            "input_datetime", "input_number", "input_text", "lawn_mower", "light", "lock", "media_player", "number", "person",
+            "remote", "scene", "schedule", "script", "sensor", "siren", "sun", "switch", "text", "time", "timer", "todo", "update",
+            "vacuum", "valve", "water_heater", "weather", "zone"
           ],
-          "why": "Bubble colors a climate, humidifier or water heater icon by its mode and counts a timer down its own way",
-          "note": "getClimateColor (cards/climate/helpers.js) and computeDisplayTimer aren't ported"
+          "why": "Bubble makes a select entity's sub-button a menu"
         },
         "name": "@bubbleText",
         "icon": "@bubbleIcon",
@@ -1149,16 +1221,163 @@
         "show_icon": "@bool",
         "show_state": "@bool",
         "show_attribute": "@bool",
-        "attribute": {
-          "pattern": "^(?![\\s\\S]*forecast)(?!(start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)$)[A-Za-z0-9_]+$",
-          "why": "Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way",
-          "note": "TIMESTAMP_DOMAIN_CONTENTS (tools/state-content.js): Bubble writes these as relative times and keeps them current; BubbleStateLine doesn't"
-        },
+        "attribute": "@bubbleSubAttribute",
+        "show_last_changed": "@bool",
+        "show_last_updated": "@bool",
+        "state_content": {"list": "@bubbleSubContent"},
+        "show_background": "@bool",
+        "state_background": "@bool",
+        "light_background": "@bool",
+        "show_arrow": "any",
+        "scrolling_effect": "@bool",
+        "content_layout": {"values": ["icon-left", "icon-right", "icon-top", "icon-bottom"]},
+        "fill_width": "@bool",
+        "width": {"range": [0, null], "exclusive": ["min"], "why": "Vitro reads a sub-button's width as a number"},
+        "custom_height": {"range": [0, null], "exclusive": ["min"]},
+        "hide_when_parent_unavailable": "@bool",
+        "visibility": {"list": "@bubbleSubCondition"},
+        "css_class": "any",
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
+    "bubbleSubAttribute": {
+      "pattern": "^(?![\\s\\S]*forecast)(?!fan_modes$)[A-Za-z0-9_]+$",
+      "why": "Bubble formats a forecast or a nested attribute its own way"
+    },
+    "bubbleSubContent": {
+      "anyOf": [
+        {"values": ["last-changed", "last-updated", "last-triggered"]},
+        {"pattern": "^\\s*(?![\\s\\S]*forecast)(?!(fan_modes|device_name|area_name|floor_name)\\s*$)[A-Za-z0-9_]+\\s*$"}
+      ],
+      "why": "Bubble writes a template, a nested attribute, a forecast or a device's, area's or floor's name its own way"
+    },
+    "bubbleSubConditions": {"list": "@bubbleSubCondition"},
+    "bubbleSubCondition": {
+      "by": "condition",
+      "default": "state",
+      "why": "a visibility condition Vitro doesn't check on a Bubble Card sub-button",
+      "note": "validate-condition.js follows HA's own for these; its time, location and template conditions, and `enabled`, aren't followed here",
+      "cases": {
+        "state": {"keys": {"condition": "any", "entity": "any", "entity_id": "any", "state": "any", "state_not": "any", "attribute": "any"}},
+        "numeric_state": {"keys": {"condition": "any", "entity": "text", "entity_id": "text", "above": "any", "below": "any", "attribute": "any"}},
+        "screen": {"keys": {"condition": "any", "media_query": {"pattern": "^\\s*((screen|all)\\s+and\\s+)?\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\)(\\s+and\\s+\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\))*\\s*$", "why": "Vitro reads a minimum and a maximum width in px here"}}},
+        "view_columns": {"keys": {"condition": "any", "min": {"range": [null, null]}, "max": {"range": [null, null]}}},
+        "user": {"keys": {"condition": "any", "users": "any"}},
+        "and": {"keys": {"condition": "any", "conditions": "@bubbleSubConditions"}},
+        "or": {"keys": {"condition": "any", "conditions": "@bubbleSubConditions"}},
+        "not": {"keys": {"condition": "any", "conditions": "@bubbleSubConditions"}}
+      }
+    },
+    "bubbleSubButton": {
+      "by": "sub_button_type",
+      "default": "default",
+      "why": "Vitro draws Bubble's plain sub-buttons, not its menus and sliders",
+      "cases": {"default": "@bubblePlainSubButton"}
+    },
+    "bubbleSubItem": {
+      "anyOf": [
+        "@bubbleSubButton",
+        {
+          "keys": {
+            "group": {"list": "@bubbleSubButton", "array": true},
+            "name": "any",
+            "buttons_layout": {"values": ["inline", "column"]},
+            "justify_content": "text"
+          },
+          "required": ["group"]
+        }
+      ]
+    },
+    "bubbleSubMenu": {"gap": "a sub-button on a select entity, which opens a menu"},
+    "bubbleShortStack": {"gap": "a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both"},
+    "bubbleSubLayout": {"values": ["inline", "rows"]},
+    "bubbleSubButtons": {
+      "note": "BubbleSubButtons and BubbleSubLayout, from components/sub-button (create.js, changes.js, styles.css)",
+      "anyOf": [
+        {"list": "@bubbleSubButton", "array": true},
+        {
+          "keys": {
+            "main": {"list": "@bubbleSubItem", "array": true},
+            "bottom": {"list": "@bubbleSubItem", "array": true},
+            "main_layout": "@bubbleSubLayout",
+            "bottom_layout": "@bubbleSubLayout"
+          }
+        }
+      ]
+    },
+    "bubbleButton": {
+      "keys": {
+        "sub_button": "@bubbleSubButtons",
+        "card_type": "any",
+        "button_type": "any",
+        "entity": "@bubbleEntity",
+        "name": "@bubbleText",
+        "icon": "@bubbleIcon",
+        "force_icon": "@bool",
+        "show_name": "@bool",
+        "show_icon": "@bool",
+        "show_state": "@bool",
+        "show_attribute": "@bool",
+        "attribute": "@bubbleAttribute",
         "show_last_changed": "@bool",
         "show_last_updated": "@bool",
         "use_accent_color": "@bool",
+        "state_color": "@bool",
         "scrolling_effect": "@bool",
-        "card_layout": "@bubbleLayout",
+        "card_layout": "@bubbleLayouts",
+        "rows": "@bubbleRows",
+        "grid_options": "@bubbleGridOptions",
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action",
+        "button_action": {
+          "keys": {"tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}
+        },
+        "modules": "any"
+      }
+    },
+    "bubbleSlider": {
+      "note": "BubbleSliderFrame and BubbleSlider, from components/slider (create.js, changes.js, helpers.js, styles.css)",
+      "keys": {
+        "light_slider_type": {"values": ["brightness", "hue", "saturation", "white_temp"]},
+        "cover_slider_type": {"values": ["position", "tilt_position"]},
+        "min_value": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+        "max_value": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+        "min_volume": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+        "max_volume": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+        "hue_force_saturation_value": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+        "step": {"range": [0, null], "exclusive": ["min"]},
+        "light_transition_time": {"range": [0, null]},
+        "tap_to_slide": "@bool",
+        "relative_slide": "@bool",
+        "read_only_slider": "@bool",
+        "slider_live_update": "@bool",
+        "allow_light_slider_to_0": "@bool",
+        "light_transition": "@bool",
+        "invert_slider_value": "@bool",
+        "hue_force_saturation": "@bool",
+        "slider_fill_orientation": {"values": ["left", "right", "top", "bottom"]},
+        "slider_value_position": {"values": ["right", "left", "center", "hidden", "inline-end", "inline-start"]},
+        "sub_button": "@bubbleSubButtons",
+        "card_type": "any",
+        "button_type": "any",
+        "entity": "@bubbleEntity",
+        "name": "@bubbleText",
+        "icon": "@bubbleIcon",
+        "force_icon": "@bool",
+        "show_name": "@bool",
+        "show_icon": "@bool",
+        "show_state": "@bool",
+        "show_attribute": "@bool",
+        "attribute": "@bubbleAttribute",
+        "show_last_changed": "@bool",
+        "show_last_updated": "@bool",
+        "use_accent_color": "@bool",
+        "state_color": "@bool",
+        "scrolling_effect": "@bool",
+        "card_layout": "@bubbleLayouts",
         "rows": "@bubbleRows",
         "grid_options": "@bubbleGridOptions",
         "tap_action": "@action",
@@ -1171,34 +1390,29 @@
       }
     },
     "mushroomRgbColor": {
-      "why": "Vitro reads Mushroom's color names and #hex only",
+      "why": "Mushroom's computeRgbColor: its color names, #hex, or an R, G, B triplet",
       "anyOf": [
         {
           "values": [
             "primary", "accent", "red", "pink", "purple", "deep-purple", "indigo", "blue", "light-blue", "cyan",
-            "teal", "green", "light-green", "lime", "yellow", "amber", "orange", "deep-orange", "brown", "grey",
-            "blue-grey", "black", "white"
+            "teal", "green", "light-green", "lime", "yellow", "amber", "orange", "deep-orange", "brown", "light-grey",
+            "grey", "dark-grey", "blue-grey", "black", "white", "disabled"
           ]
         },
-        {"pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"}
+        {"pattern": "^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"},
+        {"pattern": "^[ \\t\\n\\r\\f]*(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})[ \\t\\n\\r\\f]*$"}
       ],
-      "note": "Mushroom's computeRgbColor: a name from its COLORS or #hex; anything else (rgba(), CSS names) is invalid there and Mushroom keeps its default, where Vitro would draw it. light-grey/dark-grey aren't in Vitro's table; `disabled` is theme-dependent in Mushroom"
+      "note": "Mushroom's computeRgbColor: a name from its COLORS (including light-grey, dark-grey and disabled), #hex (3/4/6/8 digits), or a bare R, G, B triplet; anything else (rgba(), CSS names) makes rgb(...) invalid CSS in Mushroom"
     },
     "mushroomTemplateRgbColor": {
       "anyOf": ["@mushroomRgbColor", {"pattern": "^[\\s\\S]*(\\{\\{|\\{%)[\\s\\S]*$"}]
     },
     "mushroomCssColor": {
-      "why": "the template card (Mushroom 5) uses HA's computeCssColor: a theme color name or any CSS color",
+      "why": "the template card (Mushroom 5) uses HA's computeCssColor: a theme color name, R, G, B triplet, or CSS color",
       "anyOf": [
-        {
-          "values": [
-            "primary", "accent", "red", "pink", "purple", "deep-purple", "indigo", "blue", "light-blue", "cyan",
-            "teal", "green", "light-green", "lime", "yellow", "amber", "orange", "deep-orange", "brown", "grey",
-            "blue-grey", "black", "white"
-          ]
-        },
-        {"pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},
-        {"pattern": "^rgba?\\(\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*(,\\s*(0|1|0?\\.\\d+)\\s*)?\\)$"}
+        "@cssColor",
+        {"values": ["disabled-text"]},
+        {"pattern": "^[ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*$"}
       ]
     },
     "mushroomTemplateCssColor": {
@@ -1582,14 +1796,21 @@
         {"list": "@namePart"}
       ]
     },
-    "cwcHeader": {"keys": {"hide": "@bool", "animated_icons": "@bool", "weather_icon_type": {"values": ["fill", "flat", "line", "monochrome"]}, "round_temperatures": "@bool"}, "note": "The default rows only: `rows` and `weather_icon_size` go to the island. `animated_icons` (true by default) goes to the island through ClockWeatherCardSpec.optionCheck unless the header is hidden: a hidden header draws no icon"},
-    "cwcStrip": {"keys": {"hide": "@bool", "forecast_type": {"values": ["hourly", "daily"]}, "count": {"range": [1, 1000]}, "animated_icons": {"values": [false], "why": "Vitro draws clock-weather-card's still icons, not its animated ones"}, "round_temperatures": "@bool", "weather_icon_type": {"values": ["fill", "flat", "line", "monochrome"]}, "hide_sunrise_sunset": "@bool", "hide_attribute": "@bool"}, "note": "The default attribute (the precipitation chance), time pattern and font size only"},
-    "cwcList": {"keys": {"hide": "@bool", "forecast_type": {"values": ["daily", "hourly"]}, "count": {"range": [1, 1000]}, "animated_icons": {"values": [false], "why": "Vitro draws clock-weather-card's still icons, not its animated ones"}, "round_temperatures": "@bool", "weather_icon_type": {"values": ["fill", "flat", "line", "monochrome"]}, "hide_current_temp_indicator": "@bool", "gradient": "any"}, "note": "The temperature bars at the default row height, bar thickness, font size and time pattern. `gradient`'s keys and colors are checked by ClockWeatherCardSpec.optionCheck"},
-    "barCardColor": {"pattern": "^\\s*(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\\(\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*(,\\s*[\\d.]+%?\\s*)?\\)|hsla?\\(\\s*[\\d.]+(deg)?\\s*,\\s*[\\d.]+%\\s*,\\s*[\\d.]+%\\s*(,\\s*[\\d.]+%?\\s*)?\\)|[a-zA-Z]+|var\\(\\s*--[A-Za-z0-9_-]+\\s*(,\\s*(#[0-9a-fA-F]{3,8}|[a-zA-Z]+|var\\(\\s*--[A-Za-z0-9_-]+\\s*\\))\\s*)?\\))\\s*$", "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma rgb()/hsl(), CSS names and a var() of the theme"},
+    "cwcHeader": {"keys": {"hide": "@bool", "animated_icons": "@bool", "weather_icon_type": {"values": ["fill", "flat", "line", "monochrome"]}, "round_temperatures": "@bool"}, "note": "The default rows only: `rows` and `weather_icon_size` go to the island."},
+    "cwcStrip": {"keys": {"hide": "@bool", "forecast_type": {"values": ["hourly", "daily"]}, "count": {"range": [1, 1000]}, "animated_icons": "@bool", "round_temperatures": "@bool", "weather_icon_type": {"values": ["fill", "flat", "line", "monochrome"]}, "hide_sunrise_sunset": "@bool", "hide_attribute": "@bool"}, "note": "The default attribute (the precipitation chance), time pattern and font size only"},
+    "cwcList": {"keys": {"hide": "@bool", "forecast_type": {"values": ["daily", "hourly"]}, "count": {"range": [1, 1000]}, "animated_icons": "@bool", "round_temperatures": "@bool", "weather_icon_type": {"values": ["fill", "flat", "line", "monochrome"]}, "hide_current_temp_indicator": "@bool", "gradient": "any"}, "note": "The temperature bars at the default row height, bar thickness, font size and time pattern. `gradient`'s keys and colors are checked by ClockWeatherCardSpec.optionCheck"},
+    "barCardColor": {
+      "anyOf": [
+        "@cssColorFunction",
+        {"pattern": "^[ \\t\\n\\r\\f]*[a-zA-Z]+[ \\t\\n\\r\\f]*$"},
+        {"pattern": "^[ \\t\\n\\r\\f]*var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*(?:,[ \\t\\n\\r\\f]*(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]+|var\\([ \\t\\n\\r\\f]*--[A-Za-z0-9_-]+[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)?\\)[ \\t\\n\\r\\f]*$"}
+      ],
+      "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme"
+    },
     "barCardHeight": {"anyOf": [{"range": [0, null]}, {"pattern": "^\\s*\\d+(\\.\\d+)?px\\s*$"}], "why": "a bar's height as a number or in px"},
     "barCardSeverity": {"note": "bar-card 3.2.0's severity range: `from`, `to`, `color`, `icon`, `hide`, and `text` for a state that isn't a number. The last range that matches wins. `value` is bar-card 1.x's key, which 3.2.0 doesn't read: such a range never matches", "keys": {"from": {"range": [null, null]}, "to": {"range": [null, null]}, "color": "@barCardColor", "icon": "@icon", "hide": "any", "text": "text", "value": "any"}},
-    "barCardPositions": {"keys": {"icon": {"values": ["outside", "inside", "off"]}, "indicator": {"values": ["outside", "inside", "off"]}, "name": {"values": ["outside", "inside", "off"]}, "value": {"values": ["outside", "inside", "off"]}, "minmax": {"values": ["off"], "why": "Vitro doesn't draw bar-card's min and max"}}},
-    "barCardEntity": {"anyOf": [{"entity": ["*"]}, {"keys": {"entity": {"entity": ["*"]}, "name": "text", "icon": "@icon", "color": "@barCardColor", "min": {"range": [null, null]}, "max": {"range": [null, null]}, "unit_of_measurement": "text", "decimal": {"range": [0, 20]}, "height": "@barCardHeight", "severity": {"list": "@barCardSeverity", "array": true, "why": "bar-card calls severity.forEach: a single range isn't a list"}, "positions": "@barCardPositions", "direction": {"values": ["right", "right-reverse", "left-reverse", "up-reverse", "down-reverse"], "why": "Vitro draws bar-card's horizontal bars only (`direction: up` stands them up)"}, "attribute": "text", "limit_value": "any", "complementary": "any", "animation": {"keys": {"state": {"values": ["off"], "why": "Vitro doesn't run bar-card's change animation"}, "speed": "any"}}, "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action", "title": "any"}, "required": ["entity"]}]},
+    "barCardPositions": {"keys": {"icon": {"values": ["outside", "inside", "off"]}, "indicator": {"values": ["outside", "inside", "off"]}, "name": {"values": ["outside", "inside", "off"]}, "value": {"values": ["outside", "inside", "off"]}, "minmax": {"values": ["outside", "inside", "off"]}}},
+    "barCardEntity": {"anyOf": [{"entity": ["*"]}, {"keys": {"entity": {"entity": ["*"]}, "name": "text", "icon": "@icon", "color": "@barCardColor", "min": {"range": [null, null]}, "max": {"range": [null, null]}, "unit_of_measurement": "text", "decimal": {"range": [0, 20]}, "height": "@barCardHeight", "severity": {"list": "@barCardSeverity", "array": true, "why": "bar-card calls severity.forEach: a single range isn't a list"}, "positions": "@barCardPositions", "direction": {"values": ["right", "up", "right-reverse", "left-reverse", "up-reverse", "down-reverse"]}, "attribute": "text", "limit_value": "any", "complementary": "any", "animation": {"keys": {"state": {"values": ["on", "off"]}, "speed": "any"}}, "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action", "title": "any"}, "required": ["entity"]}]},
     "modCardChild": {
       "note": "A card mod-card 4.2.1 holds: built with helpers.createCardElement, not hui-card (src/mod-card.ts:46), so HA reads no `visibility` on it; the card's own keys are its own spec's",
       "keys": {
@@ -1652,8 +1873,12 @@
       }
     },
     "cssBox": {
-      "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)(?:\\s+(?:0|\\d+(?:\\.\\d+)?px)){0,3}\\s*$",
-      "why": "paddingDp reads em/rem as 16 px, unitless numbers as px, and drops negatives; only px and 0 behave as CSS does"
+      "pattern": "^\\s*(?:\\+?0(?:\\.0+)?|\\+?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))(?:\\s+(?:\\+?0(?:\\.0+)?|\\+?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))){0,3}\\s*$",
+      "why": "Vitro reads CSS padding shorthands in px, em, rem, % and 0"
+    },
+    "cssMarginBox": {
+      "pattern": "^\\s*(?:[+-]?0(?:\\.0+)?|[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))(?:\\s+(?:[+-]?0(?:\\.0+)?|[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))){0,3}\\s*$",
+      "why": "Vitro reads CSS margin shorthands in px, em, rem, % and 0 (including negative lengths)"
     },
     "layoutCardGrid": {
       "keys": {
@@ -1663,10 +1888,10 @@
           "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, …). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
         },
         "grid-gap": {
-          "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)\\s*$",
-          "why": "one px value; Vitro uses the first number for both row and column gap"
+          "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)(?:\\s+(?:0|\\d+(?:\\.\\d+)?px))?\\s*$",
+          "why": "one px value, or two (the rows' gap, then the columns')"
         },
-        "margin": "@cssBox",
+        "margin": "@cssMarginBox",
         "padding": "@cssBox"
       }
     },
@@ -1676,12 +1901,13 @@
         "width": {"range": [1, null]},
         "max_width": {"range": [1, null]},
         "max_cols": {
-          "range": [1, null],
-          "why": "0 is falsy in layout-card (default 4, or 3 with a docked sidebar); Vitro clamps it to 1"
+          "range": [0, null],
+          "integer": true,
+          "why": "a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open)"
         },
-        "min_height": {"range": [1, null], "why": "0 is falsy in layout-card (default 5); Vitro uses 0"},
-        "card_margin": "@cssBox",
-        "margin": "@cssBox",
+        "min_height": {"range": [0, null], "integer": true, "why": "a whole number of card-size units (0 is layout-card's default, 5)"},
+        "card_margin": "@cssMarginBox",
+        "margin": "@cssMarginBox",
         "padding": "@cssBox"
       }
     }
@@ -1758,7 +1984,7 @@
         "state_filter": {"list": "@stateFilter"},
         "conditions": {"list": "@filterCondition"},
         "card": "@filterCard",
-        "show_empty": {"values": [true], "why": "Vitro shows the card when no entity passes"}
+        "show_empty": {"values": [true, false]}
       }
     },
     "heading": {
@@ -1831,7 +2057,7 @@
         },
         "title": "text",
         "days_to_show": {"range": [0, null]},
-        "period": {"values": ["5minute", "hour", "day", "week", "auto"], "why": "the month axis isn't drawn"},
+        "period": {"values": ["5minute", "hour", "day", "week", "month", "auto"]},
         "stat_types": {"list": {"values": ["change", "state", "sum", "min", "max", "mean"]}},
         "chart_type": {"values": ["line"]},
         "unit": "text",
@@ -1841,7 +2067,7 @@
         "hide_legend": {"values": [true, false]},
         "expand_legend": {"values": [true, false]},
         "logarithmic_scale": {"values": [false]},
-        "energy_date_selection": {"values": [false]}
+        "energy_date_selection": {"values": [false], "why": "the graph over a picked period isn't drawn"}
       }
     },
     "gauge": {
@@ -1972,9 +2198,9 @@
         "card_size": {"range": [null, null], "numberOnly": true},
         "entity_id": "any",
         "entity_ids": "any",
-        "tap_action": "@noAction",
-        "hold_action": "@noAction",
-        "double_tap_action": "@noAction"
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
       }
     },
     "todo-list": "@todoOptions",
@@ -2017,29 +2243,30 @@
             "rolling_window": {"keys": {"duration": "any", "offset": "any"}}
           }
         },
-        "energy_date_selection": {"values": [false]}
+        "energy_date_selection": {"values": [true, false]},
+        "collection_key": "@energyKey"
       }
     },
     "picture": {
       "keys": {
-        "image": "@imageUrl",
+        "image": "@mediaImageUrl",
         "image_entity": {"entity": ["*"]},
         "alt_text": "text",
-        "tap_action": "@unboundAction",
-        "hold_action": "@unboundAction",
-        "double_tap_action": "@unboundAction"
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
       }
     },
     "picture-entity": {
       "keys": {
         "entity": {"entity": ["*"]},
         "name": "@name",
-        "image": "@imageUrl",
+        "image": "@mediaImageUrl",
         "camera_image": {"entity": ["camera"]},
         "camera_view": {"values": ["auto", "live"]},
         "state_filter": "any",
         "aspect_ratio": "@aspectRatio",
-        "fit_mode": {"values": ["cover"], "why": "stills are always cropped to cover"},
+        "fit_mode": {"values": ["cover", "contain", "fill"]},
         "show_name": "@displayFlag",
         "show_state": "@displayFlag",
         "show_entity_picture": {"values": [false]},
@@ -2052,21 +2279,21 @@
       "keys": {
         "title": "text",
         "entities": {"list": "@pictureGlanceEntity"},
-        "image": "@imageUrl",
+        "image": "@mediaImageUrl",
         "camera_image": {"entity": ["camera"]},
         "camera_view": {"values": ["auto", "live"]},
         "entity": {"entity": ["*"]},
         "state_filter": "any",
         "aspect_ratio": "@aspectRatio",
-        "fit_mode": {"values": ["cover"], "why": "stills are always cropped to cover"},
-        "show_state": {"values": [false], "why": "Vitro draws no state under the icons"},
+        "fit_mode": {"values": ["cover", "contain", "fill"]},
+        "show_state": {"values": [true, false]},
         "force_dialog": "@displayFlag",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"
       }
     },
-    "picture-elements": {"keys": {"image": "@imageUrl", "aspect_ratio": "@aspectRatio", "elements": {"list": "@pictureElement"}}},
+    "picture-elements": {"keys": {"image": "@mediaImageUrl", "aspect_ratio": "@aspectRatio", "elements": {"list": "@pictureElement"}}},
     "area": {
       "keys": {
         "area": "text",
@@ -2148,6 +2375,27 @@
       }
     },
     "starting": {"keys": {}},
+    "energy-distribution": {
+      "keys": {
+        "title": "text",
+        "link_dashboard": {"values": [true, false]},
+        "collection_key": "@energyKey"
+      }
+    },
+    "energy-grid-neutrality-gauge": {"keys": {"collection_key": "@energyKey"}},
+    "energy-self-sufficiency-gauge": {"keys": {"collection_key": "@energyKey"}},
+    "energy-solar-consumed-gauge": {"keys": {"collection_key": "@energyKey"}},
+    "energy-carbon-consumed-gauge": {"keys": {"collection_key": "@energyKey"}},
+    "energy-date-selection": {
+      "keys": {
+        "collection_key": "@energyKey",
+        "disable_compare": {"values": [true, false]},
+        "show_combine_sources": {"values": [false], "why": "the energy graphs, which it combines, aren't drawn yet"},
+        "opening_direction": {"values": ["auto", "right", "left", "center", "inline"]},
+        "vertical_opening_direction": {"values": ["auto", "up", "down"]}
+      }
+    },
+    "energy-compare": {"keys": {"collection_key": "@energyKey"}},
     "home-summary": {
       "keys": {
         "summary": {"values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "energy", "persons"]},
@@ -2482,14 +2730,15 @@
       "by": "card_type",
       "default": "button",
       "why": "a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does",
-      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator and the switch, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons, styles, state_content, the slider and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
+      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons are drawn unless one is a menu or a slider. Styles, a card's own state_content and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
       "cases": {
         "button": {
           "by": "button_type",
           "default": "switch",
-          "why": "Vitro draws Bubble's switch, state and name buttons, not its slider",
+          "why": "Vitro draws Bubble's switch, slider, state and name buttons",
           "cases": {
             "switch": "@bubbleButton",
+            "slider": "@bubbleSlider",
             "state": "@bubbleButton",
             "name": "@bubbleButton"
           }
@@ -2497,12 +2746,64 @@
         "separator": {
           "keys": {
             "card_type": "any",
+            "sub_button": "@bubbleSubButtons",
             "name": "@bubbleText",
             "icon": "@bubbleIcon",
-            "card_layout": "@bubbleLayout",
-            "rows": "@bubbleSeparatorRows",
-            "grid_options": "@bubbleSeparatorGridOptions",
+            "card_layout": "@bubbleLayouts",
+            "rows": "@bubbleRows",
+            "grid_options": "@bubbleGridOptions",
             "modules": "any"
+          }
+        },
+        "pop-up": {
+          "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. Not here: popup_mode, popup_style, triggers, auto_close, open and close actions, the previous button, sub-buttons along the bottom and styles. Its `cards` are checked as it opens (PopUpHost)",
+          "keys": {
+            "card_type": "any",
+            "button_type": {"values": ["switch", "state", "name"]},
+            "sub_button": {
+              "anyOf": [
+                {"list": "@bubbleSubButton", "array": true},
+                {"keys": {"main": {"list": "@bubbleSubItem", "array": true}, "bottom": {"list": {"values": [], "why": "Vitro draws a pop-up header's sub-buttons at its end only"}, "array": true}, "main_layout": "@bubbleSubLayout", "bottom_layout": "any"}}
+              ]
+            },
+            "entity": "@bubbleEntity",
+            "name": "@bubbleText",
+            "icon": "@bubbleIcon",
+            "force_icon": "@bool",
+            "show_name": "@bool",
+            "show_icon": "@bool",
+            "show_state": "@bool",
+            "show_attribute": "@bool",
+            "attribute": "@bubbleAttribute",
+            "show_last_changed": "@bool",
+            "show_last_updated": "@bool",
+            "use_accent_color": "@bool",
+            "state_color": "@bool",
+            "scrolling_effect": "@bool",
+            "card_layout": "@bubbleLayout",
+            "rows": "@bubbleRows",
+            "grid_options": "@bubbleGridOptions",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action",
+            "button_action": {"keys": {"tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}},
+            "modules": "any",
+            "hash": "any",
+            "cards": "any",
+            "width_desktop": "@bubblePopUpLength",
+            "margin": "@bubblePopUpLength",
+            "margin_top_mobile": "@bubblePopUpLength",
+            "margin_top_desktop": "@bubblePopUpLength",
+            "bg_color": "text",
+            "bg_opacity": {"range": [0, 100]},
+            "bg_blur": "any",
+            "backdrop_blur": "any",
+            "show_header": "@bool",
+            "show_close_button": "@bool",
+            "buttons_position": {"values": ["left", "right"]},
+            "hide_backdrop": "@bool",
+            "close_by_clicking_outside": "@bool",
+            "slide_to_close": {"values": [true, false, "header"]}
           }
         }
       }
@@ -2548,7 +2849,8 @@
         "hours_to_show": {"range": [1, 744]},
         "points_per_hour": {"range": [0.001, 120]},
         "aggregate_func": "@miniGraphAggregate",
-        "group_by": {"values": ["interval"], "why": "a `date` or `hour` group ends the window at the next midnight or hour"},
+        "group_by": {"values": ["interval", "date", "hour"], "why": "Vitro groups by interval, date or hour"},
+        "bar_spacing": {"range": [0, 500]},
         "line_width": {"range": [0, 100]},
         "line_color": {"anyOf": ["text", {"list": "text"}]},
         "height": {"range": [1, 2000]},
@@ -2572,7 +2874,7 @@
             "name": {"values": [true, false]},
             "icon": {"values": [true, false]},
             "state": {"values": [true, false]},
-            "graph": {"values": ["line"], "why": "Vitro draws the line graph only"},
+            "graph": {"values": ["line", "bar"], "why": "Vitro draws a line or bars; `false` leaves the graph out"},
             "fill": {"values": [true, false, "fade"]},
             "points": {"values": [true, false, "hover"]},
             "labels": {"values": [true, false, "hover"]},
@@ -2644,7 +2946,7 @@
       }
     },
     "custom:bar-card": {
-      "note": "bar-card 3.2.0 (BarCardView, cards/BarCard.kt and cards/BarCardModel.kt, ported from its source at the 3.2.0 tag): the header, the bars in rows of `columns`, each with its icon, indicator, name and value inside, outside or off, the value as bar-card keeps it (the state's own digits, `decimal`'s toFixed, `limit_value`, `complementary`, a space before the unit), the last matching severity range's color, icon and `hide`, and a full bar for a state that isn't a number. Parity cases bar-card*. `animation`, `target`, `minmax`, `width`, `stack`, `entity_row` and `direction: up` go to the island. `align`, `title_position`, `padding`, `show_icon`, `rounding` and `entity_config` are bar-card 1.x keys 3.2.0 doesn't read",
+      "note": "bar-card 3.2.0 (BarCardView, cards/BarCard.kt and cards/BarCardModel.kt, ported from its source at the 3.2.0 tag): the header, the bars in rows of `columns`, horizontal or vertical (`direction: up`), each with its icon, indicator, name, min/max and value inside, outside or off, the value as bar-card keeps it (the state's own digits, `decimal`'s toFixed, `limit_value`, `complementary`, a space before the unit), the last matching severity range's color, icon and `hide`, change animation (`animation.state: on`, throttled for low panel CPU), and a full bar for a state that isn't a number. Parity cases bar-card*. `target`, `width`, `stack` and `entity_row` go to the island. `align`, `title_position`, `padding`, `show_icon`, `rounding` and `entity_config` are bar-card 1.x keys 3.2.0 doesn't read",
       "keys": {
         "entity": {"entity": ["*"]},
         "name": "text",
@@ -2657,11 +2959,11 @@
         "height": "@barCardHeight",
         "severity": {"list": "@barCardSeverity", "array": true, "why": "bar-card calls severity.forEach: a single range isn't a list"},
         "positions": "@barCardPositions",
-        "direction": {"values": ["right", "right-reverse", "left-reverse", "up-reverse", "down-reverse"], "why": "Vitro draws bar-card's horizontal bars only (`direction: up` stands them up)"},
+        "direction": {"values": ["right", "up", "right-reverse", "left-reverse", "up-reverse", "down-reverse"]},
         "attribute": "text",
         "limit_value": "any",
         "complementary": "any",
-        "animation": {"keys": {"state": {"values": ["off"], "why": "Vitro doesn't run bar-card's change animation"}, "speed": "any"}},
+        "animation": {"keys": {"state": {"values": ["on", "off"]}, "speed": "any"}},
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action",
@@ -2693,7 +2995,7 @@
         "jump_amount": {"range": [null, null]},
         "toggle_power": {"values": [true, false]},
         "source": {"values": ["default", "icon", "full"]},
-        "scale": {"range": [1, 1.25], "why": "a larger unit grows HA's icon buttons past 48 px, which Vitro doesn't follow yet"},
+        "scale": {"range": [0, null], "exclusive": ["min"], "why": "mini-media-player's `scale` must be a positive number"},
         "hide": {
           "keys": {
             "repeat": {"values": [true, false]},
@@ -2731,7 +3033,8 @@
           "cases": {
             "more-info": {"keys": {"action": "any", "entity": {"entity": ["*"]}, "haptic": "any"}},
             "navigate": {"keys": {"action": "any", "navigation_path": "@navigationPath", "haptic": "any"}},
-            "url": {"keys": {"action": "any", "url": "any", "haptic": "any"}},
+            "call-service": {"keys": {"action": "any", "service": "text", "service_data": "any", "haptic": "any"}},
+            "url": {"keys": {"action": "any", "url": "any", "new_tab": "any", "haptic": "any"}},
             "none": {"keys": {"action": "any", "haptic": "any"}}
           }
         },
@@ -2791,8 +3094,9 @@
     "custom:layout-card": {
       "by": "layout_type",
       "default": "(unset)",
-      "why": "a layout Vitro doesn't draw (without a layout_type, layout-card uses HA's own masonry view)",
+      "why": "a layout Vitro doesn't draw",
       "cases": {
+        "(unset)": {"keys": {"cards": "any", "layout": "any", "layout_options": "any", "column_width": "any"}},
         "grid-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardGrid"}},
         "custom:grid-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardGrid"}},
         "grid": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardGrid"}},
@@ -2810,7 +3114,7 @@
         "vertical": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
         "custom:vertical": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}}
       },
-      "note": "with no layout_type, layout-card uses HA's own hui-masonry-view, whose columns differ; Vitro draws layout-card masonry"
+      "note": "with no layout_type, layout-card uses HA's own hui-masonry-view, which reads no layout (nor layout-card 1's column_width). HA 2026.11 and later draw that card blank (layout-card gives the view no path); Vitro draws HA 2026.10's columns"
     },
     "custom:swipe-card": {
       "keys": {
@@ -2856,7 +3160,7 @@
           },
           {
             "keys": {
-              "image": "@viewBackgroundImage",
+              "image": "@mediaImageUrl",
               "size": {
                 "anyOf": [
                   {"values": ["auto", "cover", "contain"]},

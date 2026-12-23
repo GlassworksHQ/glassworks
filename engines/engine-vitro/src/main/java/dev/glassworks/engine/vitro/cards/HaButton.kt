@@ -23,13 +23,13 @@ import dev.glassworks.ui.Inter
  * variants ([Variant]: `brand` → primary, `neutral`, `success`, `warning`, `danger`). [small] is `size="s"` (32 px,
  * 12 px inside the border), as a timer's actions are. Disabled, each takes HA's disabled colors; loading, the label
  * hides behind a spinner. With [wraps] the label wraps (ha-button's `.button { text-wrap: wrap; line-height: 1 }`) and
- * the pill stays `--wa-form-control-height` (40 px) tall: a button its row narrows below its text keeps its height,
+ * the pill stays `--wa-form-control-height` (40 px, 32 for a [small] one) tall: a button its row narrows below its text keeps its height,
  * and its lines spill out of it above and below, as HA's do (GeckoView, device parity).
  */
 internal class HaButton(
     private val ctx: VitroCardContext,
     private val accent: Boolean,
-    small: Boolean = false,
+    private val small: Boolean = false,
     private val filled: Boolean = false,
     wraps: Boolean = false,
     private val outlined: Boolean = false,
@@ -75,9 +75,9 @@ internal class HaButton(
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             return roundStartSlotPill(widthMeasureSpec)
         }
-        // The label as tall as its lines; the pill 40 px, the label centered on it (overflowing it, unclipped).
+        // The label as tall as its lines; the pill as tall as always, the label centered on it (overflowing it, unclipped).
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        setMeasuredDimension(measuredWidth, ctx.px(40f))
+        setMeasuredDimension(measuredWidth, ctx.px(if (small) 32f else 40f))
     }
     /**
      * A content-sized pill with a start icon or spinner, as GeckoView sizes it (#2267): its borders, paddings, icon and

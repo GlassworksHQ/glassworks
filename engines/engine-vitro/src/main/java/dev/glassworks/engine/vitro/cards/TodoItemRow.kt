@@ -11,16 +11,25 @@ import android.graphics.Rect
 import android.text.SpannableString
 import android.text.Spanned
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.jsDateMs
+import dev.glassworks.engine.vitro.model.HaStringCompare
 import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** One item of a `todo.*` list, as `todo/item/subscribe` sends it. */
 /** [pending]: added here and not yet listed by Home Assistant (its [uid] is made up; a real one can look alike). */
-/** [due]: a date (`2026-11-26`) or a date and time; [description] as HA keeps it. */
+/** [due]: a date (`2026-11-26`) or a date and time; [description] and [completedTime] as HA keeps them. */
 data class TodoItem(
     val uid: String,
     val summary: String,
@@ -28,7 +37,83 @@ data class TodoItem(
     val pending: Boolean = false,
     val due: String? = null,
     val description: String? = null,
+    val completedTime: String? = null,
 )
+
+/**
+ * HA's `_getDueDate` (`hui-todo-list-card.ts:713-719`): a date-only string is due at the end of that day in the device
+ * time zone (`endOfDay(new Date("${due}T00:00:00"))`); a date-time string at that instant. Null when absent or invalid.
+ */
+internal fun todoDueMs(raw: String?): Long? {
+    if (raw == null) return null
+    val tz = HaLocale.deviceTimeZone()
+    return if ('T' !in raw) {
+        val parts = raw.split('-').mapNotNull { it.toIntOrNull() }
+        if (parts.size < 3) return null
+        Calendar.getInstance(tz).apply {
+            clear()
+            set(parts[0], parts[1] - 1, parts[2], 23, 59, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
+    } else {
+        jsDateMs(raw)
+    }
+}
+
+/**
+ * HA's due line: "Today" for a date due today, else the relative time ("In 2 days", "Last week"), and whether
+ * it's past. A date is due at the end of its day; a date and time at that instant.
+ */
+internal fun todoDueText(item: TodoItem, now: Long): Pair<String, Boolean>? {
+    val raw = item.due ?: return null
+    val dueMs = todoDueMs(raw) ?: return null
+    val tz = HaLocale.deviceTimeZone()
+    val today = 'T' !in raw && Calendar.getInstance(tz).run {
+        timeInMillis = now
+        val d = get(Calendar.YEAR) * 400 + get(Calendar.DAY_OF_YEAR)
+        timeInMillis = dueMs
+        d == get(Calendar.YEAR) * 400 + get(Calendar.DAY_OF_YEAR)
+    }
+    val label = if (today) HaText.ui("ui.panel.lovelace.cards.todo-list.today")
+    else HaFormat.capitalize(HaFormat.relativeTime(dueMs, now, zone = tz))
+    return label to (dueMs < now)
+}
+
+/**
+ * HA's `_sortItems` (`hui-todo-list-card.ts:228-256`):
+ * - `alpha_asc` / `alpha_desc`: `caseInsensitiveStringCompare` in `hass.locale.language` (accent-sensitive, numeric).
+ * - `duedate_asc` / `duedate_desc`: `_getDueDate(item) ?? Infinity`, so undated items sort last in `duedate_asc` and
+ *   first in `duedate_desc`, preserving original order on ties.
+ *   Note on equal due timestamps: HA compares two freshly constructed `Date` instances with `===` (`s === o ? 0 : s < o ? -order : order`),
+ *   which is never true for two `Date` objects, yielding `+order` for every equal pair (an inconsistent comparator under
+ *   ECMA-262 23.1.3.30 whose tie order is engine-defined: V8 TimSort reverses same-day ties in `duedate_desc` while
+ *   SpiderMonkey/Gecko MergeSort reverses them in `duedate_asc`). Vitro intentionally compares timestamps (`aDue == bDue -> 0`)
+ *   so same-day ties keep stable server order deterministically across host and panel.
+ * - `none`: server order unchanged.
+ */
+internal fun sortTodoItems(items: List<TodoItem>, sortMode: String): List<TodoItem> {
+    if (items.size < 2) return items
+    return when (sortMode) {
+        "alpha_asc", "alpha_desc" -> {
+            val order = if (sortMode == "alpha_asc") 1 else -1
+            val cmp = HaStringCompare(Locale.forLanguageTag(HaLocale.current.language), caseInsensitive = true)
+            items.sortedWith { a, b -> order * cmp.compare(a.summary, b.summary) }
+        }
+        "duedate_asc", "duedate_desc" -> {
+            val order = if (sortMode == "duedate_asc") 1 else -1
+            items.map { it to (todoDueMs(it.due) ?: Long.MAX_VALUE) }
+                .sortedWith { (_, aDue), (_, bDue) ->
+                    when {
+                        aDue == bDue -> 0
+                        aDue < bDue -> -order
+                        else -> order
+                    }
+                }
+                .map { it.first }
+        }
+        else -> items
+    }
+}
 
 internal const val TODO_LIST_TOP = 8f
 
@@ -182,5 +267,51 @@ internal class TodoItemRow(context: Context, completed: Boolean) : TodoRow(conte
             canvas.drawRect(layout.getLineLeft(line), y, layout.getLineRight(line), y + thickness, ink)
         }
         canvas.restore()
+    }
+}
+
+/**
+ * A todo item's `.due` line: a flex row centered on its items, a clock of [iconPx] (4 px of margin after it) and the
+ * time. Both shrink (`flex-shrink: 1`, each by its share of its width) when they don't fit the column, the clock
+ * down to nothing and the time down to its longest word, so a clock in a narrow card is smaller and its time
+ * gets the room (HA's "10 hours ago" keeps "10 hours" on a line in a 61 px column; a fixed 14 px clock wraps it).
+ * [nowrap]: the time's text doesn't wrap (before 2026.12), so its least width is its whole width.
+ */
+internal class DueRow(context: Context, private val iconPx: Int, private val gapPx: Int, private val nowrap: Boolean = false) :
+    ViewGroup(context) {
+    private var iconW = iconPx
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val icon = getChildAt(0)
+        val time = getChildAt(1) as TextView
+        val basis = floatArrayOf(iconPx.toFloat(), PlantReadingsRow.maxContent(time))
+        val min = floatArrayOf(0f, if (nowrap) basis[1] else PlantReadingsRow.minContent(time).coerceAtMost(basis[1]))
+        val widths = PlantReadingsRow.flexShrink(basis, min, (width - gapPx).toFloat())
+        iconW = Math.round(widths[0])
+        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        icon.measure(MeasureSpec.makeMeasureSpec(iconW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(iconPx, MeasureSpec.EXACTLY))
+        time.measure(MeasureSpec.makeMeasureSpec(ceil(widths[1]).toInt(), MeasureSpec.EXACTLY), unspecified)
+        // A line of its own height (2026.12: wrap content); before 2026.12 the column gives each line 21 px (#2936).
+        setMeasuredDimension(width, resolveSize(maxOf(iconPx, time.measuredHeight), heightMeasureSpec))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val h = b - t
+        val icon = getChildAt(0)
+        val time = getChildAt(1)
+        val iconTop = (h - icon.measuredHeight) / 2
+        val timeTop = (h - time.measuredHeight) / 2
+        // Right to left the flex row runs from the end: the clock at the right edge, the time to its left (#2936).
+        if (pageRtl(this)) {
+            val w = r - l
+            icon.layout(w - icon.measuredWidth, iconTop, w, iconTop + icon.measuredHeight)
+            val timeRight = w - icon.measuredWidth - gapPx
+            time.layout(timeRight - time.measuredWidth, timeTop, timeRight, timeTop + time.measuredHeight)
+            return
+        }
+        icon.layout(0, iconTop, icon.measuredWidth, iconTop + icon.measuredHeight)
+        val timeLeft = icon.measuredWidth + gapPx
+        time.layout(timeLeft, timeTop, timeLeft + time.measuredWidth, timeTop + time.measuredHeight)
     }
 }

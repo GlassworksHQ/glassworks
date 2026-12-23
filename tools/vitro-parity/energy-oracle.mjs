@@ -4,7 +4,8 @@
 // the build frontend_pin.py pins) on Vitro's energy fixtures, and writes what they give next to each fixture as the
 // answer Vitro's port must give (`EnergyOracleTest`):
 //   - `sums-*.json`: the energy preferences' referenced statistics, `getSummedData`, `computeConsumptionData` and the
-//     Home overview energy summary's `formatConsumptionShort(locale, used_total, "kWh")`;
+//     Home overview energy summary's `formatConsumptionShort(locale, used_total, "kWh")`, the solar consumed gauge, the
+//     statistics' growth and the energy distribution card's home ring;
 //   - `format-*.json`: `formatConsumptionShort` on its own;
 //   - `period-*.json`: the energy collection's day period (`getEnergyLiveDayPeriod`, `getNextEnergyPeriodStart`, …),
 //     `getSuggestedPeriod` and `shiftToServerTimeZone`, in a fixture's time zones.
@@ -45,7 +46,7 @@ if (!fs.existsSync(path.join(SRC, ".glassworks-complete"))) {
   console.error(`HA's frontend ${PIN} isn't fetched: node tools/vitro-parity/branches.mjs fetch`);
   process.exit(2);
 }
-for (const dir of ["src/data/", "src/common/"]) {
+for (const dir of ["src/data/", "src/common/", "src/panels/lovelace/cards/energy/"]) {
   if (!fs.existsSync(path.join(SRC, dir))) execFileSync("git", ["-C", SRC, "sparse-checkout", "add", dir], { stdio: "inherit" });
 }
 
@@ -127,6 +128,9 @@ globalThis.customElements = { get: () => undefined, define: () => {}, whenDefine
 const energy = await import(pathToFileURL(path.join(SRC, "src/data/energy.ts")).href);
 const { shiftToServerTimeZone } = await import(pathToFileURL(path.join(SRC, "src/common/datetime/calc_date.ts")).href);
 
+const { calculateStatisticsSumGrowth } = await import(pathToFileURL(path.join(SRC, "src/data/recorder.ts")).href);
+const { computeEnergyDistributionHomeCircleArcs } = await import(pathToFileURL(path.join(SRC, "src/panels/lovelace/cards/energy/energy-distribution-home-circle.ts")).href);
+
 const file = path.join(FIXTURES, one);
 const fx = JSON.parse(fs.readFileSync(file, "utf8"));
 const t = (iso) => (iso === undefined || iso === null ? undefined : new Date(iso));
@@ -155,6 +159,19 @@ function sums() {
     consumption,
     compare_consumption: compareConsumption ?? null,
     formatted: energy.formatConsumptionShort(fx.locale, consumption.total.used_total, "kWh"),
+    // The solar consumed gauge, as its card asks for it and as a home without a battery would.
+    solar_consumed: energy.calculateSolarConsumedGauge(!!summedData.to_battery || !!summedData.from_battery, summedData) ?? null,
+    solar_consumed_no_battery: energy.calculateSolarConsumedGauge(false, summedData) ?? null,
+    growth: calculateStatisticsSumGrowth(data.stats, energy.getReferencedStatisticIds(prefs, info)),
+    // The energy distribution card's ring round the home, with no carbon signal and with 40% of the grid's from fossil fuel.
+    home_circle: [undefined, 0.4].map((share) => {
+      const grid = Math.max(consumption.total.used_grid, 0);
+      return computeEnergyDistributionHomeCircleArcs({
+        usedSolar: consumption.total.used_solar, usedBattery: Math.max(consumption.total.used_battery, 0), usedGrid: grid,
+        hasSolar: bySource.solar !== undefined, hasGrid: !!bySource.grid?.some((g) => g.stat_energy_from || g.stat_energy_to),
+        highCarbonConsumption: share === undefined ? undefined : grid * share,
+      });
+    }),
   };
 }
 
@@ -187,10 +204,76 @@ function period() {
   });
 }
 
+/**
+ * The date picker's periods and what they're compared with. `calcDateRange` and `shiftDateRange` are HA's own; what the
+ * period selector (`_simpleRange`, `_pickNow`) and `getEnergyData` (`compare`) keep to themselves is written out here as
+ * their source has it, on HA's date functions.
+ */
+async function ranges() {
+  const at = (p) => import(pathToFileURL(path.join(SRC, p)).href);
+  const { calcDateRange } = await at("src/common/datetime/calc_date_range.ts");
+  const { calcDate, calcDateProperty: prop, calcDateDifferenceProperty: diff, shiftDateRange } = await at("src/common/datetime/calc_date.ts");
+  const { firstWeekdayIndex } = await at("src/common/datetime/first_weekday.ts");
+  const f = await import(pathToFileURL(path.join(HERE, "node_modules/date-fns/index.js")).href);
+  const config = { time_zone: fx.server_time_zone };
+  const pair = ([start, end]) => ({ start: ms(start), end: ms(end) });
+  const RealDate = globalThis.Date;
+  return fx.cases.map((c) => {
+    const locale = { ...fx.locale, time_zone: c.time_zone ?? fx.locale.time_zone };
+    const now = t(c.now);
+    // HA reads the clock itself (`new Date()`).
+    globalThis.Date = new Proxy(RealDate, { construct: (D, args, target) => Reflect.construct(D, args.length ? args : [now.getTime()], target === globalThis.Date ? D : target) });
+    try {
+      const l = [locale, config];
+      const start = t(c.start), end = t(c.end);
+      const kind = () => {
+        if (f.differenceInDays(end, start) === 0) return "day";
+        if (prop(start, f.isFirstDayOfMonth, ...l) && prop(end, f.isLastDayOfMonth, ...l)) {
+          const months = diff(end, start, f.differenceInMonths, ...l);
+          if (months === 0) return "month";
+          if (months === 2 && start.getMonth() % 3 === 0) return "quarter";
+          if (months === 11) return diff(end, start, f.differenceInCalendarYears, ...l) === 0 ? "year" : "12month";
+          return "months";
+        }
+        return "other";
+      };
+      const today = new Date();
+      const pickNow = () => {
+        const preset = { month: "this_month", quarter: "this_quarter", year: "this_year", "12month": "now-12m" }[kind()];
+        if (preset) return calcDateRange(...l, preset);
+        if (kind() === "months") {
+          const months = diff(end, start, f.differenceInCalendarMonths, ...l);
+          return [calcDate(calcDate(today, f.startOfMonth, ...l), f.subMonths, ...l, months), calcDate(today, f.endOfMonth, ...l)];
+        }
+        const weekStartsOn = firstWeekdayIndex(locale);
+        const weekStart = calcDate(end, f.startOfWeek, ...l, { weekStartsOn }), weekEnd = calcDate(end, f.endOfWeek, ...l, { weekStartsOn });
+        if (start.getTime() === weekStart.getTime() && end.getTime() === weekEnd.getTime()) return calcDateRange(...l, "this_week");
+        const days = diff(end, start, f.differenceInDays, ...l);
+        return [calcDate(calcDate(today, f.subDays, ...l, days), f.startOfDay, ...l, { weekStartsOn }), calcDate(today, f.endOfDay, ...l, { weekStartsOn })];
+      };
+      const previous = () => [
+        prop(start, f.isFirstDayOfMonth, ...l) && prop(end, f.isLastDayOfMonth, ...l)
+          ? calcDate(start, f.addMonths, ...l, -diff(end, start, f.differenceInMonths, ...l) - 1)
+          : calcDate(start, f.addDays, ...l, (f.differenceInDays(end, start) + 1) * -1),
+        f.addMilliseconds(start, -1),
+      ];
+      const shifted = (forward) => { const r = shiftDateRange(start, end, forward, ...l); return pair([r.start, r.end]); };
+      return {
+        presets: Object.fromEntries(["today", "yesterday", "this_week", "this_month", "this_quarter", "this_year", "now-7d", "now-30d", "now-365d", "now-12m"]
+          .map((key) => [key, pair(calcDateRange(...l, key))])),
+        kind: kind(), next: shifted(true), before: shifted(false), now: pair(pickNow()), previous: pair(previous()),
+        yoy: pair([calcDate(start, f.addYears, ...l, -1), calcDate(end, f.addYears, ...l, -1)]),
+      };
+    } finally {
+      globalThis.Date = RealDate;
+    }
+  });
+}
+
 const kind = one.split("-")[0];
-const expected = kind === "sums" ? sums() : kind === "format" ? format() : kind === "period" ? period() : null;
+const expected = kind === "sums" ? sums() : kind === "format" ? format() : kind === "period" ? period() : kind === "ranges" ? await ranges() : null;
 if (expected === null) {
-  console.error(`${one}: a fixture's name starts with sums-, format- or period-`);
+  console.error(`${one}: a fixture's name starts with sums-, format-, period- or ranges-`);
   process.exit(3);
 }
 const json = JSON.parse(JSON.stringify(expected));

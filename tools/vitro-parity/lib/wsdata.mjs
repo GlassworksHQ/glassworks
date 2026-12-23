@@ -44,6 +44,8 @@ export const RECORDED_TYPES = new Set([
   // statistics above.
   'energy/get_prefs',
   'energy/info',
+  // The grid energy made from fossil fuel (the energy distribution card's and the low-carbon gauge's).
+  'energy/fossil_energy_consumption',
   // What HA's page reads for the History panel's add-target picker (#1736), kept only for a panel case
   // (keepCall, PICKER_TYPES): the registries, the labels, the config entries and the integrations' titles.
   ...PICKER_TYPES_LIST,
@@ -143,11 +145,11 @@ export function wsRecorder({ fake = false } = {}) {
 }
 
 /** The commands answered by one result (everything recorded but the subscriptions). */
-const ONE_SHOT = new Set([...PICKER_TYPES_LIST, 'history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'update/release_notes', 'repairs/list_issues', 'energy/get_prefs', 'energy/info']);
+const ONE_SHOT = new Set([...PICKER_TYPES_LIST, 'history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'update/release_notes', 'repairs/list_issues', 'energy/get_prefs', 'energy/info', 'energy/fossil_energy_consumption']);
 
 /** The calls whose answers describe the home itself (its repairs, its discovered devices): only the fake HA's are kept. */
 // A home's energy preferences and `energy/info` name its meters: as private as its repairs.
-const PRIVATE_TYPES = new Set(['render_template', 'repairs/list_issues', 'config_entries/flow/subscribe', 'energy/get_prefs', 'energy/info']);
+const PRIVATE_TYPES = new Set(['render_template', 'repairs/list_issues', 'config_entries/flow/subscribe', 'energy/get_prefs', 'energy/info', 'energy/fossil_energy_consumption']);
 const PRIVATE_EVENTS = new Set(['repairs_issue_registry_updated']);
 
 /**
@@ -167,6 +169,23 @@ export function keepCall(call, fake, config, moreInfo) {
   if (type !== 'config/auth/list') return true;
   return Boolean(fake) && (Boolean(moreInfo) || /^\/logbook(?:[/?#]|$)/.test(config?.panel) ||
     JSON.stringify(config ?? null).includes('"logbook"'));
+}
+
+/**
+ * The entities the page's energy collection read by the home's energy preferences, not the card's config: its meters, its
+ * batteries' charge and the CO2 signal. A card shows their states and registry entries (a battery's charge, a unit).
+ */
+export function energyEntities(calls) {
+  const ids = new Set();
+  const walk = (v) => {
+    if (typeof v === 'string') { if (/^[a-z0-9_]+\.[a-z0-9_]+$/.test(v)) ids.add(v); }
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  for (const c of calls) {
+    if (c.request?.type === 'energy/get_prefs') walk(c.result);
+    if (c.request?.type === 'energy/fossil_energy_consumption') walk(c.request.co2_statistic_id);
+  }
+  return ids;
 }
 
 /**

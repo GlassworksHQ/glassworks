@@ -40,7 +40,6 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
-import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CardModStyle
@@ -278,6 +277,9 @@ class VitroView(
     var onWebView: ((ViewConfig, WebFallback.Decision) -> Unit)? = null
     internal var onViewLink: ((ViewConfig) -> Boolean)? = null
 
+    /** The Bubble Card pop-up open over the view, if any. */
+    internal val popUps = PopUpHost(this)
+
     /** The engine knows when a panel needs HA's editor. Prefer that reason over a generic strategy handoff. */
     internal var panelFrontendReason: ((ViewConfig) -> String?)? = null
 
@@ -375,7 +377,7 @@ class VitroView(
     internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
         val s = session ?: return null
         val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration)
-        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType))
+        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebarOpen = { sidebar.docked }))
     }
 
     private val screenChecks = LinkedHashSet<Runnable>()
@@ -511,7 +513,7 @@ class VitroView(
      * came from. False when there is nothing to go back to.
      */
     fun goBack(): Boolean {
-        if (header.menu.close() || backFromMoreInfo()) return true
+        if (header.menu.close() || backFromMoreInfo() || popUps.close()) return true
         if (viewBackStack.isEmpty()) return false
         val prev = viewBackStack.removeLast()
         renderView(prev, forceRebuild = false, pushHistory = false)
@@ -536,6 +538,7 @@ class VitroView(
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         closeMoreInfo()
+        popUps.reset()
         dashboard = null
         viewBackStack.clear()
         viewCache.forgetViewState()
@@ -700,27 +703,12 @@ class VitroView(
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.here()
+        popUps.onTouch(ev)
         val c = clarity ?: return super.dispatchTouchEvent(ev)
         val handled = super.dispatchTouchEvent(ev)
         c.touched(ev)
         return handled
-    }
-
-    /**
-     * Keep keyboard and TalkBack focus off the page behind a modal drawer, menu or More Info sheet.
-     */
-    internal fun blockDashboardFocus(block: Boolean) {
-        val mode = if (block) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
-        val a11y = if (block) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        for (v in listOfNotNull(shell, overlayLayer, nativePanel)) {
-            v.descendantFocusability = mode
-            v.importantForAccessibility = a11y
-        }
-        val coverDock = block && !sidebar.open
-        sidebar.descendantFocusability = if (coverDock) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
-        sidebar.importantForAccessibility = if (coverDock) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
-        backdrop.importantForAccessibility = a11y
-        statusLabel.importantForAccessibility = a11y
     }
 
     /**
@@ -1216,6 +1204,18 @@ class VitroView(
         /** [card] or a card inside it (a stack, a grid) plays a camera live (`camera_view: live`). */
         internal fun playsLiveVideo(card: CardConfig): Boolean =
             card.raw.optString("camera_view") == "live" || card.childCards.any(::playsLiveVideo)
+
+        /**
+         * A card something moves in for as long as it shows (the energy distribution's dots, clock-weather-card's icons),
+         * unless Android's animations are off. On a layer of its own the whole card would be drawn into it again for each frame: such a card keeps
+         * what stands still in it on a layer instead ([dev.glassworks.engine.vitro.cards.EnergyFlowView]).
+         */
+        internal fun keepsMoving(card: CardConfig, context: Context): Boolean =
+            movesInside(card, context) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
+
+        private fun movesInside(card: CardConfig, context: Context): Boolean = card.type == "energy-distribution" ||
+            (card.type == "custom:clock-weather-card" && dev.glassworks.engine.vitro.cards.ClockWeatherCardModel.moves(card.raw, dev.glassworks.engine.vitro.cards.MeteoconView.allMove(context))) ||
+            card.childCards.any { movesInside(it, context) }
 
         /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
         internal const val TAG = "Glassworks.Vitro"

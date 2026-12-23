@@ -730,10 +730,19 @@ test('a fixture picture is served to the capture with its image type', async () 
 test('keepCall keeps the energy preferences and info only from the fake HA', async () => {
   // They name a home's meters: a real Home Assistant's never go into a reference.
   const { keepCall } = await import('../lib/wsdata.mjs');
-  for (const type of ['energy/get_prefs', 'energy/info']) {
+  for (const type of ['energy/get_prefs', 'energy/info', 'energy/fossil_energy_consumption']) {
     assert.equal(keepCall({ request: { type } }, true, { type: 'home-summary' }), true, type);
     assert.equal(keepCall({ request: { type } }, false, { type: 'home-summary' }), false, type);
   }
+});
+
+test('energyEntities names what the energy preferences and the CO2 signal do', async () => {
+  const { energyEntities } = await import('../lib/wsdata.mjs');
+  const prefs = { energy_sources: [{ type: 'battery', stat_energy_from: 'sensor.out', stat_soc: 'sensor.charge', stat_cost: null, name: 'Garage 2.0' }], device_consumption: [] };
+  const calls = [{ request: { type: 'energy/get_prefs' }, result: prefs },
+    { request: { type: 'energy/fossil_energy_consumption', co2_statistic_id: 'sensor.fossil', energy_statistic_ids: ['sensor.in'] }, result: {} },
+    { request: { type: 'todo/item/subscribe', entity_id: 'todo.list' } }];
+  assert.deepEqual([...energyEntities(calls)], ['sensor.out', 'sensor.charge', 'sensor.fossil']);
 });
 
 test("keepCall keeps the add-target picker's registry reads only from the fake HA and only on a panel's page", async () => {

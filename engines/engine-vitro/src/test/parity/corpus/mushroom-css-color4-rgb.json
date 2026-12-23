@@ -1,0 +1,98 @@
+{
+ "title": "Mushroom chips, number and tile with RGB triplets and CSS Color 4 (#3373)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "template",
+      "icon": "mdi:thermometer",
+      "icon_color": "255, 128, 0",
+      "content": "{{ states('sensor.living_room_temperature') }} °C"
+     },
+     {
+      "type": "action",
+      "icon": "mdi:water-percent",
+      "icon_color": "40, 160, 80"
+     }
+    ]
+   },
+   {
+    "type": "custom:mushroom-number-card",
+    "entity": "input_number.target_temperature",
+    "icon_color": "40, 160, 80"
+   },
+   {
+    "type": "tile",
+    "entity": "sensor.living_room_temperature",
+    "color": "hwb(20 10% 10%)"
+   },
+   {
+    "type": "tile",
+    "entity": "sensor.living_room_humidity",
+    "color": "hsl(200 75% 50%)"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.living_room_temperature": {
+    "state": "21.4",
+    "last_changed": "-131m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   },
+   "sensor.living_room_humidity": {
+    "state": "47",
+    "last_changed": "-148m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Living Room Humidity"
+    }
+   },
+   "input_number.target_temperature": {
+    "state": "22.0",
+    "last_changed": "-190m",
+    "attributes": {
+     "min": 18,
+     "max": 26,
+     "step": 0.5,
+     "mode": "box",
+     "unit_of_measurement": "°C",
+     "icon": "mdi:thermometer",
+     "friendly_name": "Target temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "en": "Temperature"
+   },
+   {
+    "ei": "sensor.living_room_humidity",
+    "pl": "esphome",
+    "dp": 0,
+    "en": "Humidity"
+   },
+   {
+    "ei": "input_number.target_temperature",
+    "pl": "input_number",
+    "en": "Target temperature"
+   }
+  ]
+ }
+}

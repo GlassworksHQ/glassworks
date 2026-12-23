@@ -5,9 +5,9 @@
 // public/vitro-compat.json (also served at /vitro-compat.json), which a test keeps equal to
 // VitroSupport.kt in the engine and to the audit script's lists.
 import manifest from "../../public/vitro-compat.json";
-import { buttonCardReasons } from "./vitroButtonCard";
+import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
-import { type HaReads, type NativeOptionsSchema, cardOptionReasons, viewOptionReasons } from "./vitroNativeOptions";
+import { type HaReads, type NativeOptionsSchema, cardOptionReasons, gapReason, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
 
@@ -593,6 +593,21 @@ function generatedParam(card: Obj): string | undefined {
 function producedCards(card: Obj, perEntity: boolean): [number, Obj][] {
   const type = cardType(card);
   const out = builtChildren(card, type);
+  if (type === "entity-filter") {
+    const inner: Obj = isObj(card.card) ? { ...card.card } : {};
+    if (!("type" in inner)) inner.type = "entities";
+    if (Array.isArray(card.entities)) {
+      inner.entities = card.entities.map((e) => {
+        if (!isObj(e) || (!("state_filter" in e) && !("conditions" in e))) return e;
+        const copy: Obj = { ...e };
+        delete copy.state_filter;
+        delete copy.conditions;
+        return copy;
+      });
+    }
+    out.push([out.length, inner]);
+    return out;
+  }
   if (type !== "custom:auto-entities") return out;
   // Only top-level fields change, so a shallow copy keeps the config as written.
   const inner: Obj = isObj(card.card) ? { ...card.card } : {};
@@ -653,18 +668,128 @@ function wrappedBuiltIn(card: Obj, depth = 0): string | null {
   return null;
 }
 
-/**
- * A stack Vitro draws that holds a Bubble Card pop-up without `cards` of its own (the format before 3.2.0) beside other
- * cards: its content, which only Bubble hides until the pop-up opens (WebFallback.holdsOldPopUp).
- */
-const holdsOldPopUp = (card: Obj): boolean =>
-  Array.isArray(card.cards) &&
-  card.cards.length > 1 &&
-  card.cards.some((c) => isObj(c) && c.type === "custom:bubble-card" && c.card_type === "pop-up" && !Array.isArray(c.cards));
+// ---- Bubble Card's pop-ups (BubblePopUps) ----
 
-/** The same in a card Vitro draws, or in any card it builds: WebFallback looks there before an island takes the card whole. */
-const buildsOldPopUp = (card: Obj): boolean =>
-  ((CORE.has(cardType(card)) || HACS.has(cardType(card))) && holdsOldPopUp(card)) || producedCards(card, true).some(([, c]) => buildsOldPopUp(c));
+const BUBBLE = "custom:bubble-card";
+const isPopUp = (card: unknown): boolean => isObj(card) && card.type === BUBBLE && card.card_type === "pop-up";
+/** The format before 3.2.0: a card of the stack that holds its content. */
+const isOldPopUp = (card: unknown): boolean => isObj(card) && isPopUp(card) && !Array.isArray(card.cards);
+const POP_UP_STACKS = new Set(["vertical-stack", "horizontal-stack", "grid", "custom:stack-in-card", "custom:vertical-stack-in-card"]);
+const isOldStack = (card: Obj): boolean => POP_UP_STACKS.has(cardType(card)) && Array.isArray(card.cards) && card.cards.some(isOldPopUp);
+
+/** Closed, a pop-up (and an old one's whole stack) draws nothing: what's in it counts only once its link opens it. */
+const drawsNothing = (card: Obj): boolean => isPopUp(card) || isOldStack(card);
+
+/** A Bubble card's sub-buttons, in groups or not. */
+function subButtons(card: Obj): Obj[] {
+  const given = card.sub_button;
+  const items: unknown[] = Array.isArray(given) ? given : isObj(given) ? [given.main, given.bottom].flatMap((s) => (Array.isArray(s) ? s : [])) : [];
+  return items.flatMap((b) => (isObj(b) && Array.isArray(b.group) ? (b.group as unknown[]) : [b])).filter(isObj);
+}
+
+/**
+ * What no option says alone (BubbleSubButtons.menuReason and shortReason): a sub-button that takes its card's `select` or `input_select`
+ * entity is a menu, and one in `large-2-rows` is too short for an icon over or under its text.
+ */
+function bubbleSubReasons(card: Obj): string[] {
+  const buttons = subButtons(card);
+  const menu = /^(input_)?select\./.test(typeof card.entity === "string" ? card.entity : "") && buttons.some((b) => b.entity == null && b.sub_button_type == null);
+  const short = card.card_layout === "large-2-rows" && buttons.some((b) => b.content_layout === "icon-top" || b.content_layout === "icon-bottom");
+  return [menu && "bubbleSubMenu", short && "bubbleShortStack"].flatMap((name) => (name ? [gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", name)] : []));
+}
+
+/** A pop-up with a `trigger` opens by itself, which needs Bubble's own script. */
+function opensItself(card: Obj): boolean {
+  const popUps: Obj[] = isPopUp(card) ? [card] : Array.isArray(card.cards) ? card.cards.filter(isObj).filter(isOldPopUp) : [];
+  // Without a `trigger`, the older `trigger_entity` with its `trigger_state`.
+  return popUps.some(({ trigger, trigger_entity, trigger_state }) => (Array.isArray(trigger) ? trigger.length > 0 : trigger ? true : !!trigger_entity && !!trigger_state));
+}
+
+const buildsOneThatOpensItself = (card: Obj): boolean => (drawsNothing(card) ? opensItself(card) : producedCards(card, true).some(([, c]) => buildsOneThatOpensItself(c)));
+
+/** The hashes of the pop-ups in a card, or in any card it builds, that a link can open. */
+function popUpHashes(card: Obj): string[] {
+  const popUps = isPopUp(card) ? [card] : isOldStack(card) && Array.isArray(card.cards) ? card.cards.filter(isObj).filter(isOldPopUp) : null;
+  if (!popUps) return producedCards(card, false).flatMap(([, c]) => popUpHashes(c));
+  return popUps.map((p) => p.hash).filter((h): h is string => typeof h === "string" && h.length > 1 && h.startsWith("#"));
+}
+
+const MISSING_POP_UP = "a link to a `#…` address that no Bubble Card pop-up on the view answers";
+
+/** Whether a card Vitro draws has a `#…` link none of `hashes` answers (BubblePopUps.hasStrayLink). A bare `#` closes the open one. */
+function hasStrayLink(value: unknown, hashes: Set<string>): boolean {
+  if (Array.isArray(value)) return value.some((v) => hasStrayLink(v, hashes));
+  if (!isObj(value) || isPopUp(value) || isOldStack(value)) return false;
+  const type = typeof value.type === "string" ? value.type : "";
+  if (type === "custom:button-card" || (type.startsWith("custom:") && !HACS.has(type))) return false;
+  const to = value.navigation_path;
+  if (typeof to === "string" && to.length > 1 && to.startsWith("#") && !hashes.has(to) && (value.action === undefined || value.action === "navigate")) return true;
+  return Object.values(value).some((v) => hasStrayLink(v, hashes));
+}
+
+/** Why a pop-up opens in Home Assistant's frontend, or null when Vitro draws it and all its cards (PopUpHost.reason). */
+function popUpReason(card: Obj): string | null {
+  const cards = Array.isArray(card.cards) ? card.cards.filter(isObj) : [];
+  const popUps = isPopUp(card) ? [card] : cards.filter(isOldPopUp);
+  for (const p of popUps) {
+    const own = cardOptionReasons(NATIVE_OPTIONS, BUBBLE, p, HA_READS)[0] ?? bubbleSubReasons(p)[0];
+    if (own) return own;
+  }
+  const needsFrontend = (c: Obj): string | null => {
+    const v = verdict(c);
+    if (v.frontend) return v.reasons[0] ?? null;
+    if (!v.native) return null;
+    for (const [, inner] of producedCards(c, true)) {
+      const why = needsFrontend(inner);
+      if (why) return why;
+    }
+    return null;
+  };
+  for (const c of cards) {
+    const why = isPopUp(c) ? null : needsFrontend(c);
+    if (why) return why;
+  }
+  return null;
+}
+
+const ENERGY_FOLLOWERS: Record<string, string> = manifest.energyFollowers;
+
+/**
+ * The first custom card in `card`, itself or anywhere inside it, that takes its period from Home Assistant's energy
+ * collection, which an island's page doesn't have (WebFallback.energyFollower).
+ */
+function energyFollower(raw: Obj, depth = 0, enclosing: string[] = []): string | null {
+  if (depth > 32) return null;
+  let card = raw;
+  const type = typeof raw.type === "string" ? raw.type.trim() : "";
+  if (type === "custom:button-card" && raw.template) {
+    // The engine merges a button-card's templates before it looks (ButtonCardTemplates), but not one inside itself again.
+    const config = JSON.stringify(raw);
+    if (!enclosing.includes(config) && enclosing.length < 16) {
+      card = expandTemplates(raw, buttonCardTemplates) ?? raw;
+      enclosing = [...enclosing, config];
+    }
+  }
+  if (type.startsWith("custom:") && !HACS.has(type)) {
+    const off = Object.hasOwn(ENERGY_FOLLOWERS, type) ? ENERGY_FOLLOWERS[type] : undefined;
+    if (card.energy_date_selection || card.collection_key || (off !== undefined && card[off] !== false)) return type;
+  }
+  const walk = (value: unknown, d: number): string | null => {
+    if (d > 32) return null;
+    if (isObj(value)) return energyFollower(value, d, enclosing);
+    if (!Array.isArray(value)) return null;
+    for (const item of value) {
+      const hit = walk(item, d + 1);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  for (const v of Object.values(card)) {
+    const hit = walk(v, depth + 1);
+    if (hit) return hit;
+  }
+  return null;
+}
 
 /** True when a card is built in or produces one at any depth: the island can only draw those as summaries. */
 function needsHaFrontend(card: Obj): boolean {
@@ -692,20 +817,28 @@ function verdict(card: Obj): Verdict {
   const type = cardType(card);
   const reasons = new Set<string>();
   const notes = new Set<string>();
-  // A built-in card Vitro has no renderer for (`map`, the energy cards): the island can't draw it, so its view opens in
+  // A built-in card Vitro has no renderer for (`map`, the energy graphs): the island can't draw it, so its view opens in
   // HA's frontend (WebFallback). A custom card goes to its island.
   if (!type.startsWith("custom:") && !CORE.has(type)) return { native: false, frontend: true, reasons: [`the built-in \`${type}\` card`], notes: [] };
   // A shortcut whose default label or icon only HA's frontend knows, and an iframe of HA's own pages (WebFallback).
   const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && card.url && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;
-  if (own) return { native: false, frontend: true, reasons: [own], notes: [] };
   if (!CORE.has(type) && !HACS.has(type)) {
     const builtIn = wrappedBuiltIn(card);
     if (builtIn) return { native: false, frontend: true, reasons: [`a \`${type}\` card wrapping the built-in \`${builtIn}\` card`], notes: [] };
+  }
+  const follower = energyFollower(card);
+  if (follower) return { native: false, frontend: true, reasons: [`a \`${follower}\` card that follows Home Assistant's energy date picker`], notes: [] };
+  if (own) return { native: false, frontend: true, reasons: [own], notes: [] };
+  if (!CORE.has(type) && !HACS.has(type)) {
     reasons.add(`\`${type}\` is a custom card with no native renderer`);
     return { native: false, reasons: [...reasons], notes: [...notes] };
   }
-  const oldPopUp: Verdict = { native: false, frontend: true, reasons: ["an older Bubble Card pop-up (the rest of its stack is its content, which only Bubble hides)"], notes: [] };
-  if (holdsOldPopUp(card)) return oldPopUp;
+  const opens: Verdict = { native: false, frontend: true, reasons: ["a Bubble Card pop-up that opens itself (`trigger`)"], notes: [] };
+  if (drawsNothing(card)) {
+    if (opensItself(card)) return opens;
+    const why = popUpReason(card);
+    return { native: true, reasons: [], notes: why ? [`the pop-up opens in Home Assistant's frontend: ${why}`] : [] };
+  }
   // The strict rule (NativeOptions): an option or value the native card doesn't draw as HA does. A card the island
   // can't draw sends its view to HA's frontend for it (WebFallback); any other card goes to its island.
   const options = cardOptionReasons(NATIVE_OPTIONS, type, card, HA_READS);
@@ -713,7 +846,12 @@ function verdict(card: Obj): Verdict {
   if (frontendOnly) {
     const modCardReasons = new Set<string>();
     if (type === "custom:mod-card") checkCardMod(card, type, modCardReasons, new Set());
-    const frontend = [...options, ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []), ...modCardReasons];
+    const frontend = [
+      ...options,
+      ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []),
+      ...(type === "entity-filter" && hasUnsafeEntityFilterRegex(card) ? ["an entity-filter regex with nested quantifiers"] : []),
+      ...modCardReasons,
+    ];
     if (frontend.length > 0) return { native: false, frontend: true, reasons: frontend, notes: [] };
   } else {
     for (const r of options) reasons.add(r);
@@ -728,8 +866,73 @@ function verdict(card: Obj): Verdict {
     for (const r of reasons) notes.add(`would fall back for ${r}, but ${why}`);
     return { native: true, reasons: [], notes: [...notes] };
   }
-  if (reasons.size > 0 && buildsOldPopUp(card)) return oldPopUp;
+  if (reasons.size > 0 && buildsOneThatOpensItself(card)) return opens;
   return { native: reasons.size === 0, reasons: [...reasons], notes: [...notes] };
+}
+
+/**
+ * Linear scan matching `EntityFilterConfig.hasNestedQuantifier`: true when `pattern` contains a nested quantifier
+ * (`(a+)+`, `(a*)*`, `(a{1,5})+`) or an alternation inside a repeated group (`(a|aa)+$`) that could backtrack
+ * catastrophically on Android's regex engine. `?` does not repeat, so `(a|b)?x` and `^(on|off)$` stay safe.
+ */
+function hasNestedQuantifier(pattern: string): boolean {
+  const groupHasRepeatOrAlt = new Array<boolean>(64).fill(false);
+  let depth = 0;
+  let inCharClass = false;
+  const isRepeatAt = (idx: number): boolean => {
+    if (idx >= pattern.length) return false;
+    const c = pattern[idx];
+    return c === "*" || c === "+" || c === "{";
+  };
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (c === "\\") {
+      i++;
+      continue;
+    }
+    if (inCharClass) {
+      if (c === "]") inCharClass = false;
+      continue;
+    }
+    if (c === "[") {
+      inCharClass = true;
+    } else if (c === "(") {
+      if (depth < groupHasRepeatOrAlt.length) groupHasRepeatOrAlt[depth] = false;
+      depth++;
+    } else if (c === ")") {
+      if (depth > 0) {
+        depth--;
+        const innerUnsafe = depth < groupHasRepeatOrAlt.length ? groupHasRepeatOrAlt[depth] : true;
+        const outerRepeat = isRepeatAt(i + 1);
+        if (innerUnsafe && outerRepeat) return true;
+        if ((innerUnsafe || outerRepeat) && depth > 0 && depth - 1 < groupHasRepeatOrAlt.length) {
+          groupHasRepeatOrAlt[depth - 1] = true;
+        }
+      }
+    } else if (c === "*" || c === "+" || c === "{" || c === "|") {
+      if (depth > 0 && depth - 1 < groupHasRepeatOrAlt.length) groupHasRepeatOrAlt[depth - 1] = true;
+    }
+  }
+  return false;
+}
+
+/** True when an `entity-filter` card has a `regex` `state_filter` with nested quantifiers (card-level or per-entry). */
+function hasUnsafeEntityFilterRegex(card: Obj): boolean {
+  const hasIn = (arr: unknown): boolean => {
+    if (!Array.isArray(arr)) return false;
+    for (const f of arr) {
+      if (isObj(f) && optString(f, "operator", "") === "regex" && typeof f.value === "string" && hasNestedQuantifier(f.value)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  if (hasIn(card.state_filter)) return true;
+  if (!Array.isArray(card.entities)) return false;
+  for (const e of card.entities) {
+    if (isObj(e) && hasIn(e.state_filter)) return true;
+  }
+  return false;
 }
 
 /**
@@ -773,6 +976,10 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
     case "custom:button-card":
       for (const r of buttonCardReasons(card, buttonCardTemplates)) reasons.add(`button-card ${r}`);
       break;
+    case BUBBLE: {
+      for (const reason of bubbleSubReasons(card)) reasons.add(reason);
+      break;
+    }
     case "custom:swipe-card": {
       const params = isObj(card.parameters) ? card.parameters : {};
       for (const k of Object.keys(params)) if (!SWIPE_PARAMETERS.has(k)) reasons.add("swipe-card has a Swiper parameter Vitro doesn't run natively");
@@ -792,8 +999,6 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
     // clock-weather-card: what its option lists can't say (ClockWeatherCardModel.optionReasons).
     case "custom:clock-weather-card": {
       const sections = isObj(card.sections) ? card.sections : {};
-      const header = isObj(sections.header) ? sections.header : {};
-      if (header.hide !== true && header.animated_icons !== false) reasons.add("clock-weather-card's header icon animates unless `animated_icons: false`, and Vitro draws still icons");
       for (const name of ["forecast_strip", "forecast_list"]) {
         const s = sections[name];
         // A null count is refused too (assertPositiveInteger skips only a missing key).
@@ -953,11 +1158,146 @@ const CSS_NAMED_COLORS = new Set(
 const KOTLIN_DOUBLE = /^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
 const KOTLIN_HEX_DOUBLE = /^([+-]?)0[xX]([0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP]([+-]?[0-9]+)[fFdD]?$/;
 const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
-// Java Pattern's \s is ASCII-only ([ \t\n\v\f\r]), so NBSP and other Unicode spaces do not match ThemeResolver.parseColor.
-// Capture one unambiguous [\d.]+ token per channel (matching ThemeResolver.RGBA_PATTERN / HSLA_PATTERN) and validate each with CSS_CHANNEL so invalid inputs never backtrack quadratically.
-const CSS_CHANNEL = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
-const CSS_RGB_COLOR = /^rgba?\([ \t\n\v\f\r]*([\d.]+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
-const CSS_HSL_COLOR = /^hsla?\([ \t\n\v\f\r]*([\d.]+)(?:deg)?[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)%[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)%(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
+const CSS_NUM_4 = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/;
+
+function isCssAsciiSpace(c: number): boolean {
+  return c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d || c === 0x0c;
+}
+
+function trimCssAscii(s: string): string {
+  let a = 0;
+  let b = s.length;
+  while (a < b && isCssAsciiSpace(s.charCodeAt(a))) a++;
+  while (b > a && isCssAsciiSpace(s.charCodeAt(b - 1))) b--;
+  return s.slice(a, b);
+}
+
+function splitCssAsciiSpaces(s: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < s.length) {
+    while (i < s.length && isCssAsciiSpace(s.charCodeAt(i))) i++;
+    if (i >= s.length) break;
+    const start = i;
+    while (i < s.length && !isCssAsciiSpace(s.charCodeAt(i))) i++;
+    out.push(s.slice(start, i));
+  }
+  return out;
+}
+
+function parseCss4Num(tok: string): boolean {
+  return CSS_NUM_4.test(tok) && Number.isFinite(Number(tok));
+}
+
+function parseCss4Hue(tok: string, allowNone: boolean): boolean {
+  if (allowNone && tok === "none") return true;
+  let num = tok;
+  let mult = 1;
+  if (tok.endsWith("grad")) {
+    num = tok.slice(0, -4);
+    mult = 0.9;
+  } else if (tok.endsWith("turn")) {
+    num = tok.slice(0, -4);
+    mult = 360;
+  } else if (tok.endsWith("deg")) {
+    num = tok.slice(0, -3);
+  } else if (tok.endsWith("rad")) {
+    num = tok.slice(0, -3);
+    mult = 180 / Math.PI;
+  }
+  return parseCss4Num(num) && Number.isFinite(Number(num) * mult);
+}
+
+function parseCss4PctOrNum(tok: string, requirePct: boolean, allowNone: boolean): boolean {
+  if (allowNone && tok === "none") return true;
+  const pct = tok.endsWith("%");
+  if (requirePct && !pct) return false;
+  return parseCss4Num(pct ? tok.slice(0, -1) : tok);
+}
+
+function splitCss4SpaceAlpha(inner: string): [string[], string | null] | null {
+  const slash = inner.indexOf("/");
+  let mainPart = inner;
+  let alpha: string | null = null;
+  if (slash >= 0) {
+    if (inner.indexOf("/", slash + 1) >= 0) return null;
+    mainPart = trimCssAscii(inner.slice(0, slash));
+    alpha = trimCssAscii(inner.slice(slash + 1));
+    if (!alpha) return null;
+    for (let i = 0; i < alpha.length; i++) if (isCssAsciiSpace(alpha.charCodeAt(i))) return null;
+  }
+  return [splitCssAsciiSpaces(mainPart), alpha];
+}
+
+function isCssColor4Function(s: string): boolean {
+  const open = s.indexOf("(");
+  if (open <= 0 || !s.endsWith(")")) return false;
+  const fn = s.slice(0, open);
+  const inner = trimCssAscii(s.slice(open + 1, -1));
+  if (!inner) return false;
+  if (fn === "rgb" || fn === "rgba") {
+    if (inner.includes(",")) {
+      if (inner.includes("/")) return false;
+      const parts = inner.split(",").map(trimCssAscii);
+      if (parts.length !== 3 && parts.length !== 4) return false;
+      const isPct = parts[0].endsWith("%");
+      if (parts[1].endsWith("%") !== isPct || parts[2].endsWith("%") !== isPct) return false;
+      return (
+        parseCss4PctOrNum(parts[0], false, false) &&
+        parseCss4PctOrNum(parts[1], false, false) &&
+        parseCss4PctOrNum(parts[2], false, false) &&
+        (parts.length === 3 || parseCss4PctOrNum(parts[3], false, false))
+      );
+    }
+    const split = splitCss4SpaceAlpha(inner);
+    if (!split) return false;
+    const [ch, alpha] = split;
+    if (ch.length !== 3) return false;
+    return (
+      parseCss4PctOrNum(ch[0], false, true) &&
+      parseCss4PctOrNum(ch[1], false, true) &&
+      parseCss4PctOrNum(ch[2], false, true) &&
+      (alpha === null || parseCss4PctOrNum(alpha, false, true))
+    );
+  }
+  if (fn === "hsl" || fn === "hsla") {
+    if (inner.includes(",")) {
+      if (inner.includes("/")) return false;
+      const parts = inner.split(",").map(trimCssAscii);
+      if (parts.length !== 3 && parts.length !== 4) return false;
+      return (
+        parseCss4Hue(parts[0], false) &&
+        parseCss4PctOrNum(parts[1], true, false) &&
+        parseCss4PctOrNum(parts[2], true, false) &&
+        (parts.length === 3 || parseCss4PctOrNum(parts[3], false, false))
+      );
+    }
+    const split = splitCss4SpaceAlpha(inner);
+    if (!split) return false;
+    const [ch, alpha] = split;
+    if (ch.length !== 3) return false;
+    return (
+      parseCss4Hue(ch[0], true) &&
+      parseCss4PctOrNum(ch[1], false, true) &&
+      parseCss4PctOrNum(ch[2], false, true) &&
+      (alpha === null || parseCss4PctOrNum(alpha, false, true))
+    );
+  }
+  if (fn === "hwb") {
+    if (inner.includes(",")) return false;
+    const split = splitCss4SpaceAlpha(inner);
+    if (!split) return false;
+    const [ch, alpha] = split;
+    if (ch.length !== 3) return false;
+    return (
+      parseCss4Hue(ch[0], true) &&
+      parseCss4PctOrNum(ch[1], false, true) &&
+      parseCss4PctOrNum(ch[2], false, true) &&
+      (alpha === null || parseCss4PctOrNum(alpha, false, true))
+    );
+  }
+  return false;
+}
 
 /** Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL. */
 function isKotlinWhitespace(c: number): boolean {
@@ -1043,8 +1383,7 @@ function isPlainCssColor(raw: string): boolean {
   const s = resolveVarFallback(raw).toLowerCase();
   if (!s) return false;
   if (CSS_NAMED_COLORS.has(s) || CSS_HEX_COLOR.test(s)) return true;
-  const m = CSS_RGB_COLOR.exec(s) ?? CSS_HSL_COLOR.exec(s);
-  return m !== null && CSS_CHANNEL.test(m[1]) && CSS_CHANNEL.test(m[2]) && CSS_CHANNEL.test(m[3]);
+  return isCssColor4Function(s);
 }
 
 const OPEN_TAG = /<([a-zA-Z][a-zA-Z0-9-]*)/g;
@@ -1755,6 +2094,11 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
+  // What a closed pop-up holds isn't part of its view.
+  if (drawsNothing(card)) {
+    view.tier2++;
+    return;
+  }
   if (type === "iframe" && card.url) {
     // The view stays native, but the frame's own page runs in a GeckoView island: it isn't browser-free.
     view.tier3++;
@@ -1800,7 +2144,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.warnings.push(`${loc}: ${MATCHED_ROWS_NOTE}`);
   }
   for (const [i, child] of children) {
-    const where = type === "custom:auto-entities" ? `${loc}.card` : `${loc}.${type}[${i}]`;
+    const where = type === "custom:auto-entities" || type === "entity-filter" ? `${loc}.card` : `${loc}.${type}[${i}]`;
     walkCard(child, where, view, explicit);
   }
 }
@@ -1815,7 +2159,7 @@ export const AUTO_GENERATED_DASHBOARD_ERROR =
 
 /** What a view generated by `strategy: original-states` is native on (OriginalStatesStrategy / GeneratedDashboards). */
 export const ORIGINAL_STATES_NOTE =
-  "original-states generates its cards at run time from your Home Assistant entities: Vitro builds the view, but generated cards like energy-distribution or map open it in Home Assistant's frontend — check this view on the panel under Settings → Home Assistant & dashboard → Vitro details";
+  "original-states generates its cards at run time from your Home Assistant entities: Vitro builds the view, but a generated card like map opens it in Home Assistant's frontend — check this view on the panel under Settings → Home Assistant & dashboard → Vitro details";
 
 function isOriginalStates(v: Obj): boolean {
   return isObj(v.strategy) && v.strategy.type === "original-states";
@@ -1872,7 +2216,7 @@ export function auditDashboard(input: string): VitroAuditResult {
     // The view's own config (its header, sections, badges): what Vitro doesn't draw as HA does sends it to HA.
     // A view with `strategy: original-states` is expanded natively by the engine (OriginalStatesStrategy) before
     // view option checks run, replacing any saved `cards`. Generated cards can still send the view to HA's frontend
-    // (`energy-distribution` when energy is configured and `hide_energy` is off, `map` when a `geo_location` exists),
+    // (`map` when a `geo_location` exists),
     // so report it as "check on the panel" instead of PASS.
     const originalStates = isOriginalStates(v);
     let viewForCheck = v;
@@ -1886,9 +2230,14 @@ export function auditDashboard(input: string): VitroAuditResult {
       view.tier3++;
       view.triggers.push({ view: name, path: name, type: "view", reasons: own.map((r) => `${FRONTEND} ${r}`) });
     }
+    const roots: [Obj, string][] = [];
+    const root = (card: Obj, loc: string) => {
+      roots.push([card, loc]);
+      walkCard(card, loc, view);
+    };
     const each = (list: unknown, loc: (i: number) => string) => {
       (Array.isArray(list) ? list : []).forEach((card, i) => {
-        if (isObj(card)) walkCard(card, loc(i), view);
+        if (isObj(card)) root(card, loc(i));
         else view.warnings.push(`${loc(i)}: not a card (expected a map with a type), skipped`);
       });
     };
@@ -1900,7 +2249,7 @@ export function auditDashboard(input: string): VitroAuditResult {
     if (type === "panel" && cardObjects.length > 0) {
       // The engine parses only the objects in `cards:`, so a panel view's card is the first of those.
       const first = cards.indexOf(cardObjects[0]);
-      walkCard(cardObjects[0], `${name}/card[${first}]`, view);
+      root(cardObjects[0], `${name}/card[${first}]`);
       if (cardObjects.length > 1) {
         view.warnings.push(`${name}: a panel view shows only its first card, so the other ${cardObjects.length - 1} aren't checked`);
       }
@@ -1908,9 +2257,16 @@ export function auditDashboard(input: string): VitroAuditResult {
       sections.forEach((sec, si) => each(sec.cards, (ci) => `${name}/section[${si}]/card[${ci}]`));
       const sidebar = isObj(v.sidebar) ? objects(v.sidebar.sections) : [];
       sidebar.forEach((sec, si) => each(sec.cards, (ci) => `${name}/sidebar/section[${si}]/card[${ci}]`));
-      if (isObj(v.header) && isObj(v.header.card)) walkCard(v.header.card, `${name}/header/card`, view);
+      if (isObj(v.header) && isObj(v.header.card)) root(v.header.card, `${name}/header/card`);
     } else {
       each(cards, (ci) => `${name}/card[${ci}]`);
+    }
+    // A `#…` link is Vitro's when a pop-up anywhere on the view answers it (WebFallback.viewDecision).
+    const hashes = new Set(roots.flatMap(([card]) => popUpHashes(card)));
+    const stray = roots.find(([card]) => hasStrayLink(card, hashes));
+    if (stray) {
+      view.tier3++;
+      view.triggers.push({ view: name, path: stray[1], type: cardType(stray[0]), reasons: [`${FRONTEND} ${MISSING_POP_UP}`] });
     }
     view.checkOnPanel = view.tier3 === 0 && originalStates;
     view.native = view.tier3 === 0 && !originalStates;

@@ -120,12 +120,18 @@ export function hasBatchCamera(batch) {
   return !!(states && typeof states === 'object' && Object.keys(states).some((id) => id.startsWith('camera.')));
 }
 
+/** A pop-up's screen is only the open pop-up: one that something covered has no slot, or a card's behind it. */
+function hasItsPopUp(batch, webJson) {
+  const slots = webJson.dump.slots;
+  return !batch?.popup || (slots.length === 1 && slots[0]?.type === 'bubble-pop-up' && !webJson.dump.popUpCover);
+}
+
 /** Whether a completed `web` result may be stored in the cache. */
 export function isCacheableWebResult(batch, webJson) {
   if (!isWebCacheEligible(batch) || !webJson || typeof webJson !== 'object') return false;
   if (webJson.ready !== true || webJson.blank === true || webJson.loaded === false) return false;
   if (hasBatchCamera(batch)) return false;
-  if (!Array.isArray(webJson.dump?.slots)) return false;
+  if (!Array.isArray(webJson.dump?.slots) || !hasItsPopUp(batch, webJson)) return false;
   if (batch.overflow) return false;
   const dpr = webJson.dump.dpr ?? (batch.canvas || CANVAS).density;
   const bottom = Math.max(0, ...webJson.dump.slots.map((x) => (x.y + x.h) * dpr + (webJson.dump.viewY || 0)));
@@ -178,6 +184,7 @@ export function webScreenKey({ batch, casesById, release, fakeApp, dashboardTemp
     panel_search: batch.panel_search ?? null,
     recorder: batch.recorder ?? null,
     toast: batch.toast ?? null,
+    popup: batch.popup ?? null,
     more_info: batch.more_info ?? null,
     more_info_tab: batch.more_info_tab ?? null,
     more_info_clean_areas: batch.more_info_clean_areas ?? null,
@@ -229,14 +236,14 @@ function pathsFor(cacheDir, key) {
   return { png: join(cacheDir, `${key}.png`), json: join(cacheDir, `${key}.json`) };
 }
 
-/** Returns `{ pngPath, json }` if a valid cached `web` render exists for `key`, else null. */
-export function readWebCache(cacheDir, key) {
+/** Returns `{ pngPath, json }` if a valid cached `web` render of [batch] exists for `key`, else null. */
+export function readWebCache(cacheDir, key, batch) {
   if (!cacheDir || !key || !VALID_KEY.test(key)) return null;
   const { png, json } = pathsFor(cacheDir, key);
   if (!existsSync(png) || !existsSync(json)) return null;
   try {
     const parsed = JSON.parse(readFileSync(json, 'utf8'));
-    if (parsed?.ready !== true || parsed?.blank === true || parsed?.loaded === false || !Array.isArray(parsed?.dump?.slots)) {
+    if (parsed?.ready !== true || parsed?.blank === true || parsed?.loaded === false || !Array.isArray(parsed?.dump?.slots) || !hasItsPopUp(batch, parsed)) {
       return null;
     }
     return { pngPath: png, json: parsed };

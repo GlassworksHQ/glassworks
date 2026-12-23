@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.cards.ButtonCardTemplates
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -118,7 +119,9 @@ class NativeOptionsTest {
     @Test
     fun eachFindingFallsBackAndEachPlainConfigStaysNative() {
         for (c in objects(cases.getJSONArray("cards"))) {
-            checkCase(c.getString("what"), JSONObject().put("cards", JSONArray().put(c.getJSONObject("card"))), c)
+            // As the dashboard's parse merges them.
+            val dashboard = JSONObject().put("button_card_templates", c.optJSONObject("templates")).put("views", JSONArray().put(JSONObject().put("cards", JSONArray().put(c.getJSONObject("card")))))
+            checkCase(c.getString("what"), ButtonCardTemplates.expandDashboard(dashboard).getJSONArray("views").getJSONObject(0), c)
         }
         for (c in objects(cases.getJSONArray("views"))) checkCase(c.getString("what"), c.getJSONObject("view"), c)
     }

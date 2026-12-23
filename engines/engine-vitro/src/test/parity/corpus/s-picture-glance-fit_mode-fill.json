@@ -10,7 +10,6 @@
    "arm": "fill"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "picture-glance",
   "image": "/static/icons/favicon-192x192.png",

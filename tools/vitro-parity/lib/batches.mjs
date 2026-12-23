@@ -21,7 +21,8 @@
 //   - A screen holds at most [MAX_ISLANDS] island pages: Vitro draws each in its own GeckoView page, and hands a view
 //     with more than its budget to HA's frontend. And at most [MAX_ISLAND_AREA] of them, by their size: the emulator
 //     composites every island's surface in software, so a screen of twelve tall charts never finished drawing where
-//     twelve small Mushroom cards drew in seconds.
+//     twelve small Mushroom cards drew in seconds. And at most [MAX_ISLAND_LOAD] of them, by the work of their cards: a
+//     Bubble Card page takes the time of three others.
 //   - A transition (`t-*`) shares a screen with transitions only, and an entity its change touches with no other case
 //     on it: the screen draws every case's states before, then the fake pushes the changes of them all at once
 //     ([batch.transition]), and each card is captured after its own. A static case would see the change too.
@@ -42,19 +43,21 @@ import { oracleStamp } from './args.mjs';
 export const CANVAS = { width: 1080, height: 5400, density: 1.5 };
 
 /**
- * Panel-agnostic viewport profiles for native panels, pickers and bottom sheets (#2122). All three share [CANVAS]'s
+ * Panel-agnostic viewport profiles for native panels, pickers and bottom sheets (#2122). All four share [CANVAS]'s
  * density (1.5, 240 dpi) and fit inside the emulator's 1620x8100 skin so switching viewports needs only `wm size`:
+ *   - phone (480x1280): <= 500 wide, a small panel such as a 480 px NSPanel, for views whose styles change there (#3567);
  *   - narrow (720x1280): <= 870 wide, narrow panel layout and tall bottom sheets;
  *   - compact (960x480): > 870 wide and <= 500 tall, wide panel with bottom-sheet pickers and compact bottom sheets;
  *   - wide (1080x720): > 870 wide and > 500 tall, wide panel with popover pickers and centered dialogs.
  */
 export const VIEWPORTS = {
+  phone: { id: 'phone', width: 480, height: 1280, density: CANVAS.density },
   narrow: { id: 'narrow', width: 720, height: 1280, density: CANVAS.density },
   compact: { id: 'compact', width: 960, height: 480, density: CANVAS.density },
   wide: { id: 'wide', width: 1080, height: 720, density: CANVAS.density },
 };
 
-const VIEWPORT_ORDER = [null, 'wide', 'compact', 'narrow'];
+const VIEWPORT_ORDER = [null, 'wide', 'compact', 'narrow', 'phone'];
 
 /**
  * Which viewport profiles [c] runs at on the device (#2122):
@@ -116,7 +119,7 @@ export function caseViewports(c) {
 
 /**
  * Groups a shard's batches by viewport ([VIEWPORT_ORDER]), preserving order within each group, so the emulator
- * performs at most three `wm size` switches per shard.
+ * performs at most four `wm size` switches per shard.
  */
 export function sortByViewport(batches) {
   const rank = (b) => {
@@ -329,6 +332,8 @@ export function batchKey(c) {
   if (c.more_info) return `more-info:${c.id}`;
   if (c.dialog) return `dialog:${c.id}`;
   if (c.toast) return `toast:${c.id}`;
+  // A Bubble pop-up covers its whole screen too.
+  if (c.popup) return `popup:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
     dark: c.dark !== false, theme: viewThemeOf(c),
@@ -460,6 +465,27 @@ export const MAX_ISLANDS = 12;
 export const MAX_ISLAND_AREA = 450_000;
 
 /**
+ * The most island work a screen holds ([islandLoad] of its cases, summed), counted in ordinary island pages. What a page
+ * costs CI's emulator depends on the card in it (#3564): each page runs its card's whole script, and Bubble Card's and
+ * mini-media-player's are the work of three others. Over 538 island screens of six CI runs (2026-12-22, wait until every
+ * page had drawn, of the 57 s there are): twelve Mushroom pages took 8 s, while eight Bubble pages took 52 s and twelve
+ * 33 s, up to 58 with the CPU stalled for up to 83% of it, out of time on 7 of 26 screens, and six to eight
+ * mini-media-player pages took up to 51 s. Four of either never took over 16 s: that's what 12 leaves them.
+ */
+export const MAX_ISLAND_LOAD = 12;
+
+/** The cards whose island page is the work of several ordinary ones ([MAX_ISLAND_LOAD]). */
+const HEAVY_PAGES = { 'custom:bubble-card': 3, 'custom:mini-media-player': 3 };
+
+/** The island work of [c], in ordinary pages: [islandCards], each by its card. */
+export function islandLoad(c, onlyWidth) {
+  const pages = islandCards(c, onlyWidth);
+  const types = [...JSON.stringify(c.card || c.view_config || {}).matchAll(/"type":\s*"(custom:[^"]+)"/g)].map((m) => m[1]);
+  // A page holds one community card, those inside it included in the count: the average of what's there.
+  return types.length ? pages * types.reduce((n, type) => n + (HEAVY_PAGES[type] ?? 1), 0) / types.length : pages;
+}
+
+/**
  * How much island surface case [c] puts on a screen, in CSS px²: for a case Vitro draws in islands ([inIslands]), its
  * card at each width it's drawn at ([widthsOf]), [cardHeight] tall (the planned height of its card, the same at every
  * width: an estimate, as the screen's height is); 0 for a native case. A whole view is a screen of its own whatever
@@ -524,19 +550,19 @@ export function batchGroup(c) {
  * `transition` is its cases' changes merged, entity id to its new state (null: removed), for the run to push after
  * the screen drew its states before. [heightOf](case) is the CSS height
  * of the case's row (its tallest width), [budget] the screen's CSS height, [maxCards] the most cases on one screen,
- * [maxIslands] the most island pages ([islandCards]) and [maxIslandArea] the most island surface ([islandAreaOf]: by
+ * [maxIslands] the most island pages ([islandCards]), [maxIslandLoad] the most island work ([islandLoad]) and [maxIslandArea] the most island surface ([islandAreaOf]: by
  * default [islandArea] with the card's height read back from its row's, [heightOf] over [rowsOf]). A case taller than
- * the budget, or with more island surface than its budget, gets a screen of its own.
+ * the budget, or with more island work or surface than its budget, gets a screen of its own.
  */
 export function planBatches(cases, {
-  heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = MAX_ISLANDS, maxIslandArea = MAX_ISLAND_AREA,
+  heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = MAX_ISLANDS, maxIslandLoad = MAX_ISLAND_LOAD, maxIslandArea = MAX_ISLAND_AREA,
   islandAreaOf = (c) => islandArea(c, heightOf(c) / rowsOf(c)), gap = 24, prefix = 'b', groupBy = batchGroup,
 }) {
   // A limit that isn't a number would compare false with everything and let every case through.
-  for (const [k, v] of Object.entries({ budget, maxCards, maxIslands, maxIslandArea })) {
+  for (const [k, v] of Object.entries({ budget, maxCards, maxIslands, maxIslandLoad, maxIslandArea })) {
     if (!(v > 0)) throw new Error(`planBatches: ${k} ${v} isn't a number above 0`);
   }
-  const open = []; // {key, cases, fixture, height, islands, area, absent, transition, changed}
+  const open = []; // {key, cases, fixture, height, islands, load, area, absent, transition, changed}
   const out = [];
   const domains = new Set(cases.flatMap((c) => Object.keys(c.fixture?.states || {}).map((id) => id.split('.')[0])));
   const sorted = [...cases].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -545,6 +571,7 @@ export function planBatches(cases, {
     const group = groupBy ? groupBy(c) : '';
     const h = heightOf(c) + gap;
     const area = islandAreaOf(c);
+    const load = islandLoad(c);
     if (c.panel) {
       for (const vp of caseViewports(c)) {
         out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: 0, area: 0, transition: null, viewport: vp });
@@ -558,7 +585,7 @@ export function planBatches(cases, {
       }
       continue;
     }
-    if (c.toast) {
+    if (c.toast || c.popup) {
       const vps = caseViewports(c);
       for (const vp of (vps.length ? vps : ['wide'])) {
         out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: null, viewport: vp });
@@ -588,6 +615,7 @@ export function planBatches(cases, {
     for (const b of open) {
       if (b.key !== key || b.group !== group || b.cases.length >= maxCards || (b.height + h > budget && b.cases.length)) continue;
       if (b.islands + islandCards(c) > maxIslands && b.cases.length) continue;
+      if (load > 0 && b.load + load > maxIslandLoad && b.cases.length) continue;
       if (area > 0 && b.area + area > maxIslandArea && b.cases.length) continue;
       // A case that leaves an entity out must not find it in another case's fixture, either way round.
       const absent = absentEntities(c, domains);
@@ -605,13 +633,14 @@ export function planBatches(cases, {
       b.cases.push(c);
       b.height += h;
       b.islands += islandCards(c);
+      b.load += load;
       b.area += area;
       for (const id of absentEntities(c, domains)) b.absent.add(id);
       placed = true;
       break;
     }
     if (!placed) {
-      const b = { key, group, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, absent: absentEntities(c, domains),
+      const b = { key, group, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), load, area, absent: absentEntities(c, domains),
         transition: c.transition ? { ...c.transition.states } : null, changed: changedEntities(c) };
       open.push(b);
       out.push(b);
@@ -646,7 +675,8 @@ export function planBatches(cases, {
  * What a screen takes from its first case beyond its fixture (the batch key makes it every case's): its stylesheets
  * (`resources`, which the fake lists as Lovelace resources while it draws) and a More Info case's entity (`more_info`,
  * whose dialog the run opens once the cards have drawn), with the light group's color mode, the vacuum's area picks
- * (`more_info_clean_areas`, #1907) or the camera's Talk state (`more_info_camera_talk`, #2880).
+ * (`more_info_clean_areas`, #1907) or the camera's Talk state (`more_info_camera_talk`, #2880). `popup`: the `#hash` of a
+ * pop-up card on the view (Bubble Card's), which the run follows as a link once the cards have drawn (#3362).
  */
 export function screenExtras(c) {
   if (c.more_info && c.more_info_handoff === true) {
@@ -673,6 +703,7 @@ export function screenExtras(c) {
     ...(c.panel && c.recorder ? { recorder: c.recorder } : {}),
     ...(c.chrome ? { chrome: c.chrome } : {}),
     ...(c.toast ? { toast: c.toast } : {}),
+    ...(c.popup ? { popup: c.popup } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
 }
@@ -706,6 +737,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
     ...(batch.chrome ? { chrome: batch.chrome } : {}),
     ...(batch.toast ? { toast: batch.toast } : {}),
+    ...(batch.popup ? { popup: batch.popup } : {}),
     ...(batch.resources ? { resources: batch.resources } : {}),
     ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
     ...(batch.loads !== undefined ? { load: batch.loads } : {}),
@@ -909,7 +941,7 @@ export function batchView(id, cases, onlyWidth) {
  * DeviceParityReportTest pairs each side's slots by it.
  */
 export function batchSections(cases, onlyWidth) {
-  if (cases.length === 1 && (cases[0].view_config || cases[0].panel || cases[0].dialog || cases[0].toast)) return null;
+  if (cases.length === 1 && (cases[0].view_config || cases[0].panel || cases[0].dialog || cases[0].toast || cases[0].popup)) return null;
   return sectionOrder(cases, onlyWidth).map(({ case: id, width }) => ({ case: id, width }));
 }
 
@@ -926,7 +958,7 @@ export function screenCost(batch) {
   if (batch.camera_can_talk || batch.more_info_camera_talk) return 120;
   if (batch.more_info) return batch.viewport ? 32 : 40;
   if (batch.dialog) return 32;
-  if (batch.panel || batch.chrome || batch.toast) return 20;
+  if (batch.panel || batch.chrome || batch.toast || batch.popup) return 20;
   if (batch.transition) return 53;
   if (batch.key?.startsWith('view:')) return 48;
   return batch.cases.length > 1 ? Math.round(Math.min(110, 42 + batch.cases.length * 1.5)) : 32;

@@ -35,10 +35,31 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         }
     }
 
+    fun action(anchor: View, theme: ResolvedTheme, icon: String, label: String, action: () -> Unit) =
+        show(anchor, theme, Placement.End) { menu, window ->
+            menu.addItem(icon, label, danger = false).onPick(window, anchor, action)
+        }
+
     fun dangerAction(anchor: View, theme: ResolvedTheme, icon: String, label: String, action: () -> Unit) =
         show(anchor, theme, Placement.End) { menu, window ->
             menu.addItem(icon, label, danger = true).onPick(window, anchor, action)
         }
+
+    /** One `ha-dropdown-item` of an `ha-icon-button`'s menu; a disabled one is drawn faded and takes no tap. */
+    class Action(val icon: String, val label: String, val enabled: Boolean = true, val run: () -> Unit)
+
+    /** An `ha-dropdown` under an icon button, its default `bottom-start`. */
+    fun actions(anchor: View, theme: ResolvedTheme, actions: List<Action>) = show(anchor, theme, Placement.Start) { menu, window ->
+        for (a in actions) {
+            val item = menu.addItem(a.icon, a.label)
+            if (a.enabled) item.onPick(window, anchor, a.run) else {
+                item.isEnabled = false
+                item.alpha = HaButton.DISABLED_OPACITY
+            }
+        }
+        // `ha-dropdown` marks its icon button in the button's own color.
+        menu.selectTrigger(theme.primaryTextColor)
+    }
 
     private fun View.onPick(window: PopupWindow, anchor: View, action: () -> Unit) = setOnClickListener {
         // A stale click from a dismissed sheet must never act on a newly opened list.
@@ -70,7 +91,7 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         open = window
         anchor.addOnAttachStateChangeListener(this)
         // ha-dropdown selects only ha-icon-button triggers, in the button's current color.
-        when (placement) {
+        if (!menu.triggerSelected) when (placement) {
             Placement.Start -> menu.selectTrigger(theme.secondaryTextColor) // Media source and sound mode
             Placement.End -> menu.selectTrigger(theme.primaryTextColor) // Completed items
             else -> Unit

@@ -451,7 +451,7 @@
   "vitro.seo.title": "Vitro: paneles de Home Assistant nativos en Android",
   "vitro.seo.description": "Vitro dibuja de forma nativa las tarjetas compatibles de Home Assistant en tabletas Android y paneles de pared. Comprueba tu panel de control y compara la carga, el desplazamiento y el uso de memoria.",
   "vitro.hacs.weather": "iconos del tiempo estáticos",
-  "vitro.hacs.bubble": "separador y botones",
+  "vitro.hacs.bubble": "separador, botones y ventanas emergentes",
   "vitro.hacs.button": "sin plantillas JS",
   "vitro.cards": "Descubre {core} tarjetas integradas y {hacs} personalizadas",
   "vitro.cards.core": "Vitro admite los diseños de secciones, mampostería, panel y barra lateral. Las tarjetas de página web siguen abriendo sus páginas en una vista web.",

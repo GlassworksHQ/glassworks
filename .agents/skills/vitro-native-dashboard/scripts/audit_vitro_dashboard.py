@@ -63,6 +63,13 @@ NATIVE_CORE_TYPES = {
     "shortcut",
     "alert",
     "home-summary",
+    "energy-distribution",
+    "energy-grid-neutrality-gauge",
+    "energy-self-sufficiency-gauge",
+    "energy-solar-consumed-gauge",
+    "energy-carbon-consumed-gauge",
+    "energy-date-selection",
+    "energy-compare",
     "updates",
     "repairs",
     "discovered-devices",
@@ -527,6 +534,13 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
     return w.reasons
 
 
+def gap_reason(ctype: str, key: str, name: str) -> str:
+    """Why `key` of a card isn't drawn, as the declaration's `defs` say it (NativeOptions.gapReason)."""
+    w = _Walk(f"`{ctype}`", None)
+    w.check("", f"@{name}", key, None)
+    return w.reasons[0]
+
+
 def view_option_reasons(view: dict) -> list[str]:
     """What a view's own config holds that Vitro doesn't draw as HA does (NativeOptions.viewReasons)."""
     w = _Walk("the view", set(HA_READS["view"]) if "view" in HA_READS else None)
@@ -702,6 +716,20 @@ SWIPE_CARD_PARAMETERS = {
 }
 
 
+def bubble_sub_reasons(card: dict) -> list[str]:
+    """What no option says alone (BubbleSubButtons.menuReason and shortReason): a sub-button that takes its card's `select`
+    or `input_select` entity is a menu, and one in `large-2-rows` is too short for an icon over or under its text."""
+    given = card.get("sub_button")
+    sections = [given.get("main"), given.get("bottom")] if isinstance(given, dict) else [given]
+    items = [b for section in sections if isinstance(section, list) for b in section]
+    buttons = [b for i in items for b in (i["group"] if isinstance(i, dict) and isinstance(i.get("group"), list) else [i])]
+    buttons = [b for b in buttons if isinstance(b, dict)]
+    select = re.match(r"(input_)?select\.", card["entity"] if isinstance(card.get("entity"), str) else "")
+    menu = select and any(b.get("entity") is None and b.get("sub_button_type") is None for b in buttons)
+    short = card.get("card_layout") == "large-2-rows" and any(b.get("content_layout") in ("icon-top", "icon-bottom") for b in buttons)
+    return [gap_reason("custom:bubble-card", "sub_button", name) for name, given in (("bubbleSubMenu", menu), ("bubbleShortStack", short)) if given]
+
+
 def swipe_card_reason(card: dict) -> str | None:
     """What the engine's CardCompat doesn't run natively on a swipe-card: unknown parameters and the values it reads."""
     params = card.get("parameters") if isinstance(card.get("parameters"), dict) else {}
@@ -774,7 +802,6 @@ def clock_weather_card_reasons(card: dict) -> list[str]:
     """What clock-weather-card's option lists can't say (ClockWeatherCardModel.optionReasons, the site's checkOptions)."""
     out = []
     sections = card.get("sections") if isinstance(card.get("sections"), dict) else {}
-    header = sections.get("header") if isinstance(sections.get("header"), dict) else {}
     flags = ("hide", "animated_icons", "round_temperatures", "hide_sunrise_sunset", "hide_attribute",
              "hide_current_temp_indicator")
     null_flag = ("round_temperatures" in card and card["round_temperatures"] is None) or any(
@@ -782,8 +809,6 @@ def clock_weather_card_reasons(card: dict) -> list[str]:
         for n in ("header", "forecast_strip", "forecast_list"))
     if null_flag:
         out.append("clock-weather-card's on/off option is null (the card shows an error)")
-    if header.get("hide") is not True and header.get("animated_icons") is not False:
-        out.append("clock-weather-card's header icon animates unless `animated_icons: false`, and Vitro draws still icons")
     for name in ("forecast_strip", "forecast_list"):
         s = sections.get(name)
         if not isinstance(s, dict) or "count" not in s:
@@ -1340,6 +1365,8 @@ def option_reasons(card: dict, ctype: str) -> list[str]:
         reason = button_card_reason(card, TEMPLATES)
         if reason:
             out.append(f"button-card with {reason}")
+    if ctype == "custom:bubble-card":
+        out += bubble_sub_reasons(card)
     if ctype == "custom:swipe-card":
         reason = swipe_card_reason(card)
         if reason:
@@ -1384,6 +1411,17 @@ def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, 
         out = [(f"{ctype}[{i}]", i, c) for i, c in kids]
     elif ctype in ("conditional", "custom:mod-card") and isinstance(card.get("card"), dict):
         out = [(f"{ctype}[0]", 0, card["card"])]
+    if ctype == "entity-filter":
+        inner = dict(card["card"]) if isinstance(card.get("card"), dict) else {}
+        inner.setdefault("type", "entities")
+        if isinstance(card.get("entities"), list):
+            inner["entities"] = [
+                {k: v for k, v in e.items() if k not in ("state_filter", "conditions")}
+                if isinstance(e, dict) and ("state_filter" in e or "conditions" in e) else e
+                for e in card["entities"]
+            ]
+        out.append(("card", len(out), inner))
+        return out
     if ctype != "custom:auto-entities":
         return out
     # Only top-level keys change, so a shallow copy keeps the config (and its YAML aliases) as written.
@@ -1460,6 +1498,41 @@ def wrapped_built_in(card: dict, depth: int = 0) -> str | None:
     return None
 
 
+def js_truthy(value) -> bool:
+    """JavaScript's truthiness: an empty list or object is true."""
+    return isinstance(value, (list, dict)) or bool(value)
+
+
+def energy_follower(card: dict, depth: int = 0, enclosing: tuple[str, ...] = ()) -> str | None:
+    """The first custom card in `card`, itself or anywhere inside it, that takes its period from Home Assistant's energy
+    collection, which an island's page doesn't have (WebFallback.energyFollower)."""
+    if depth > 32:
+        return None
+    raw_type = card.get("type")
+    ctype = raw_type.strip() if isinstance(raw_type, str) else ""
+    if ctype == "custom:button-card" and card.get("template"):
+        # The engine merges a button-card's templates before it looks (ButtonCardTemplates), but not one inside itself again.
+        config = json.dumps(card, sort_keys=True, default=str)
+        if config not in enclosing and len(enclosing) < 16:
+            card = expand_button_card(card, TEMPLATES) or card
+            enclosing = (*enclosing, config)
+    if ctype.startswith("custom:") and ctype not in NATIVE_HACS_TYPES:
+        off = COMPAT["energyFollowers"].get(ctype)
+        if js_truthy(card.get("energy_date_selection")) or js_truthy(card.get("collection_key")) or (off is not None and card.get(off) is not False):
+            return ctype
+
+    def walk(value, d: int) -> str | None:
+        if d > 32:
+            return None
+        if isinstance(value, dict):
+            return energy_follower(value, d, enclosing)
+        if isinstance(value, list):
+            return next((hit for item in value if (hit := walk(item, d + 1))), None)
+        return None
+
+    return next((hit for v in card.values() if (hit := walk(v, depth + 1))), None)
+
+
 def needs_ha_frontend(card: dict) -> bool:
     """A built-in card, or a card that builds one at any depth: the island would draw those as plain summaries."""
     ctype = card_type_of(card)
@@ -1497,6 +1570,65 @@ def known_navigation(path: str) -> bool:
     return sub is not None and sub.startswith("areas-")
 
 
+def _has_nested_quantifier(pattern: str) -> bool:
+    """Linear scan matching EntityFilterConfig.hasNestedQuantifier: nested quantifiers like (a+)+ or an alternation
+    inside a repeated group like (a|aa)+$. `?` does not repeat, so (a|b)?x and ^(on|off)$ stay safe."""
+    group_unsafe = [False] * 64
+    depth = 0
+    in_char_class = False
+    n = len(pattern)
+    i = 0
+    while i < n:
+        c = pattern[i]
+        if c == "\\":
+            i += 2
+            continue
+        if in_char_class:
+            if c == "]":
+                in_char_class = False
+            i += 1
+            continue
+        if c == "[":
+            in_char_class = True
+        elif c == "(":
+            if depth < len(group_unsafe):
+                group_unsafe[depth] = False
+            depth += 1
+        elif c == ")":
+            if depth > 0:
+                depth -= 1
+                inner_unsafe = group_unsafe[depth] if depth < len(group_unsafe) else True
+                outer_repeat = (i + 1) < n and pattern[i + 1] in ("*", "+", "{")
+                if inner_unsafe and outer_repeat:
+                    return True
+                if (inner_unsafe or outer_repeat) and 0 < depth <= len(group_unsafe):
+                    group_unsafe[depth - 1] = True
+        elif c in ("*", "+", "{", "|"):
+            if 0 < depth <= len(group_unsafe):
+                group_unsafe[depth - 1] = True
+        i += 1
+    return False
+
+
+def _has_unsafe_entity_filter_regex(card: dict) -> bool:
+    """True when an entity-filter card has a regex state_filter with nested quantifiers (card-level or per-entry)."""
+    def has_in(arr) -> bool:
+        if not isinstance(arr, list):
+            return False
+        for f in arr:
+            if isinstance(f, dict) and _opt_string(f, "operator") == "regex" and isinstance(f.get("value"), str):
+                if _has_nested_quantifier(f["value"]):
+                    return True
+        return False
+
+    if has_in(card.get("state_filter")):
+        return True
+    entities = card.get("entities")
+    if not isinstance(entities, list):
+        return False
+    return any(isinstance(e, dict) and has_in(e.get("state_filter")) for e in entities)
+
+
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     """WebFallback's own card rules: a `shortcut` whose default label or icon only HA's frontend knows (a page's title,
     an action's name), and an `iframe` of HA's own pages, which a loopback island page can't frame."""
@@ -1516,20 +1648,80 @@ def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     return []
 
 
-def holds_old_pop_up(card: dict) -> bool:
-    """WebFallback.holdsOldPopUp: a stack with a Bubble Card pop-up that has no `cards` of its own (the format before
-    3.2.0) beside other cards: its content, which only Bubble hides until the pop-up opens."""
+# Bubble Card's pop-ups (the engine's BubblePopUps).
+POP_UP_STACKS = {"vertical-stack", "horizontal-stack", "grid", "custom:stack-in-card", "custom:vertical-stack-in-card"}
+
+
+def is_pop_up(card) -> bool:
+    return isinstance(card, dict) and card.get("type") == "custom:bubble-card" and card.get("card_type") == "pop-up"
+
+
+def is_old_pop_up(card) -> bool:
+    """The format before 3.2.0: a card of the stack that holds its content."""
+    return is_pop_up(card) and not isinstance(card.get("cards"), list)
+
+
+def pop_ups_of(card: dict) -> list[dict]:
+    """The pop-ups a card is (itself, or an old one's stack): closed, it draws nothing. None for any other card."""
+    if is_pop_up(card):
+        return [card]
     cards = card.get("cards")
-    return isinstance(cards, list) and len(cards) > 1 and any(
-        isinstance(c, dict) and c.get("type") == "custom:bubble-card" and c.get("card_type") == "pop-up"
-        and not isinstance(c.get("cards"), list) for c in cards)
+    return [c for c in cards if is_old_pop_up(c)] if card_type_of(card) in POP_UP_STACKS and isinstance(cards, list) else []
 
 
-def builds_old_pop_up(card: dict) -> bool:
-    """The same in a card Vitro draws, or in any card it builds: WebFallback looks there before an island takes the card whole."""
-    ctype = card_type_of(card)
-    return (ctype in NATIVE_CORE_TYPES | NATIVE_HACS_TYPES and holds_old_pop_up(card)) or any(
-        builds_old_pop_up(c) for _, _, c in produced_cards(card, ctype, True))
+def opens_itself(card: dict) -> bool:
+    """A pop-up with a `trigger` (or the older `trigger_entity`), which needs Bubble's own script, in this card or any it builds."""
+    pop_ups = pop_ups_of(card)
+    if pop_ups:
+        return any(
+            bool(p.get("trigger_entity") and p.get("trigger_state")) if p.get("trigger") in (None, False, "") else p["trigger"] != []
+            for p in pop_ups
+        )
+    return any(opens_itself(c) for _, _, c in produced_cards(card, card_type_of(card), True))
+
+
+def pop_up_hashes(card: dict) -> set[str]:
+    """The hashes of the pop-ups in a card, or in any card it builds, that a link can open."""
+    pop_ups = pop_ups_of(card)
+    if not pop_ups:
+        return set().union(*(pop_up_hashes(c) for _, _, c in produced_cards(card, card_type_of(card), False)))
+    return {p["hash"] for p in pop_ups if isinstance(p.get("hash"), str) and len(p["hash"]) > 1 and p["hash"].startswith("#")}
+
+
+MISSING_POP_UP = "a link to a `#…` address that no Bubble Card pop-up on the view answers"
+
+
+def has_stray_link(value, hashes: set[str]) -> bool:
+    """Whether a card Vitro draws has a `#…` link none of `hashes` answers (BubblePopUps.hasStrayLink)."""
+    if isinstance(value, list):
+        return any(has_stray_link(v, hashes) for v in value)
+    if not isinstance(value, dict) or (isinstance(value.get("type"), str) and pop_ups_of(value)):
+        return False
+    ctype = value["type"] if isinstance(value.get("type"), str) else ""
+    if ctype == "custom:button-card" or (ctype.startswith("custom:") and ctype not in NATIVE_HACS_TYPES):
+        return False
+    to = value.get("navigation_path")
+    if (isinstance(to, str) and len(to) > 1 and to.startswith("#") and to not in hashes
+            and value.get("action", "navigate") == "navigate"):
+        return True
+    return any(has_stray_link(v, hashes) for v in value.values())
+
+
+def pop_up_reason(card: dict) -> str | None:
+    """Why a pop-up opens in HA's frontend, or None when Vitro draws it and all its cards (PopUpHost.reason)."""
+    for p in pop_ups_of(card):
+        own = native_option_reasons(p, "custom:bubble-card") or bubble_sub_reasons(p)
+        if own:
+            return own[0]
+    for c in as_list(card.get("cards")):
+        if not isinstance(c, dict) or is_pop_up(c):
+            continue
+        found: list[str] = []
+        walk_card(c, "card", {"tier1": 0, "tier2": 0, "tier3": 0}, found, [])
+        frontend = next((t for t in found if "[HA FRONTEND]" in t), None)
+        if frontend:
+            return frontend.split("': ", 1)[-1]
+    return None
 
 
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
@@ -1539,11 +1731,23 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     if card.get("type") in (None, ""):
         warnings.append(f"  WARN  {loc}: no type, so Vitro draws it as an entities card")
 
-    old_pop_up = (f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': an older Bubble Card pop-up "
-                  "(the rest of its stack is its content, which only Bubble hides)")
-    if ctype in NATIVE_CORE_TYPES | NATIVE_HACS_TYPES and holds_old_pop_up(card):
+    trigger = f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a Bubble Card pop-up that opens itself (`trigger`)"
+    if pop_ups_of(card):
+        if opens_itself(card):
+            counts["tier3"] += 1
+            triggers.append(trigger)
+            return
+        # What a closed pop-up holds isn't part of its view.
+        counts["tier2"] += 1
+        why = pop_up_reason(card)
+        if why:
+            warnings.append(f"  WARN  {loc}: the pop-up opens in Home Assistant's frontend: {why}")
+        return
+
+    follower = energy_follower(card)
+    if follower:
         counts["tier3"] += 1
-        triggers.append(old_pop_up)
+        triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a `{follower}` card that follows Home Assistant's energy date picker")
         return
 
     if ctype in NATIVE_CORE_TYPES or (ctype in NATIVE_HACS_TYPES and needs_ha_frontend(card)):
@@ -1557,6 +1761,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             frontend += [f"Markdown <{t.lower()}> isn't drawn natively"
                          for t in re.findall(r"<([a-zA-Z][a-zA-Z0-9-]*)", str(card.get("content") or ""))
                          if t.lower() in UNDRAWN_MARKDOWN_TAGS]
+        if ctype == "entity-filter" and _has_unsafe_entity_filter_regex(card):
+            frontend.append("an entity-filter regex with nested quantifiers")
         if frontend:
             counts["tier3"] += 1
             triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': {'; '.join(dict.fromkeys(frontend))}")
@@ -1578,7 +1784,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             return
         reasons = ["a custom card with no native renderer"]
     else:
-        # A built-in card Vitro has no renderer for (`map`, the energy cards): the island can't draw it, so its view
+        # A built-in card Vitro has no renderer for (`map`, the energy graphs): the island can't draw it, so its view
         # opens in HA's frontend (WebFallback).
         counts["tier3"] += 1
         triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': the built-in `{ctype}` card")
@@ -1597,7 +1803,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             warnings.append(f"  WARN  {loc}: {r} (stays native: the island can't draw built-in cards)")
     elif reasons:
         counts["tier3"] += 1
-        triggers.append(old_pop_up if builds_old_pop_up(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
+        triggers.append(trigger if opens_itself(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
     children = produced_cards(card, ctype, False)
@@ -1657,7 +1863,7 @@ AUTO_GENERATED_DASHBOARD_ERROR = (
 # What a view generated by `strategy: original-states` is native on (OriginalStatesStrategy / GeneratedDashboards).
 ORIGINAL_STATES_NOTE = (
     "original-states generates its cards at run time from your Home Assistant entities: Vitro builds the view, "
-    "but generated cards like energy-distribution or map open it in Home Assistant's frontend — check this view "
+    "but a generated card like map opens it in Home Assistant's frontend — check this view "
     "on the panel under Settings → Home Assistant & dashboard → Vitro details"
 )
 
@@ -1732,8 +1938,15 @@ def audit(data: dict) -> int:
         if own:
             vcounts["tier3"] += 1
             vtriggers.append(f"  TIER 3 [HA FRONTEND]  {vname}: {'; '.join(own)}")
-        for loc, card in view_roots(view, vname):
+        roots = view_roots(view, vname)
+        for loc, card in roots:
             walk_card(card, loc, vcounts, vtriggers, vwarnings)
+        # A `#…` link is Vitro's when a pop-up anywhere on the view answers it (WebFallback.viewDecision).
+        hashes = set().union(*(pop_up_hashes(c) for _, c in roots if isinstance(c, dict)))
+        stray = next((loc for loc, c in roots if has_stray_link(c, hashes)), None)
+        if stray:
+            vcounts["tier3"] += 1
+            vtriggers.append(f"  TIER 3 [HA FRONTEND]  {stray}: {MISSING_POP_UP}")
 
         for k in total:
             total[k] += vcounts[k]

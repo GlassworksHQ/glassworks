@@ -38,7 +38,8 @@ describe("the published compatibility manifest", () => {
   it("lists the card types the Vitro engine draws natively, verbatim", () => {
     expect(published.nativeCoreTypes).toEqual(kotlinSet("CORE_CARD_TYPES"));
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
-    expect(published.nativeCoreTypes).toHaveLength(47);
+    expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
+    expect(published.nativeCoreTypes).toHaveLength(54);
     expect(published.nativeHacsTypes).toHaveLength(31);
   });
 
@@ -117,7 +118,7 @@ describe("the published compatibility manifest", () => {
 // the panel can't disagree about one, nor word its first reason differently.
 describe("the strict compat rule, case for case with the engine", () => {
   const FRONTEND = "Home Assistant's frontend draws this view: ";
-  type Case = { what: string; route: string; reason?: string };
+  type Case = { what: string; route: string; reason?: string; templates?: unknown };
   const routeOf = (input: unknown): [string, string | null] => {
     const r = auditDashboard(JSON.stringify(input));
     expect(r.ok, r.error).toBe(true);
@@ -134,7 +135,7 @@ describe("the strict compat rule, case for case with the engine", () => {
   };
 
   it("routes every card case as the engine does", () => {
-    for (const c of nativeOptionsCases.cards as (Case & { card: unknown })[]) check(c, { views: [{ cards: [c.card] }] });
+    for (const c of nativeOptionsCases.cards as (Case & { card: unknown })[]) check(c, { button_card_templates: c.templates, views: [{ cards: [c.card] }] });
   });
 
   it("routes every view case as the engine does", () => {
@@ -565,14 +566,14 @@ describe("auditDashboard and the cards built from a configuration", () => {
     const r = auditDashboard(
       JSON.stringify({
         views: [{ cards: [
-          { type: "custom:bubble-card", card_type: "pop-up" },
+          { type: "custom:bubble-card", card_type: "media-player" },
           { type: "custom:bubble-card", card_type: "separator" },
           { type: "custom:bubble-card" },
           { type: "custom:layout-card", layout_type: "custom:grid-layout", cards: [{ type: "tile", entity: "light.a" }] },
         ] }],
       }),
     );
-    // Vitro draws Bubble Card 3.4.3's separator and its switch, state and name buttons; a pop-up goes to the island.
+    // Vitro draws Bubble Card 3.4.3's separator and its switch, state and name buttons; a media player goes to the island.
     expect(r.triggers.map((t) => [t.type, t.reasons[0].split(": ")[0]])).toEqual([
       ["custom:bubble-card", "`custom:bubble-card` `card_type"],
     ]);
@@ -582,7 +583,7 @@ describe("auditDashboard and the cards built from a configuration", () => {
       JSON.stringify({ views: [{ cards: [{ type: "custom:layout-card", layout_type: "custom:my-layout", cards: [{ type: "tile", entity: "light.a" }] }] }] }),
     );
     expect(builtIn.triggers.map((t) => t.reasons)).toEqual([
-      ["Home Assistant's frontend draws this view: `custom:layout-card` `layout_type: custom:my-layout` isn't drawn natively: a layout Vitro doesn't draw (without a layout_type, layout-card uses HA's own masonry view)"],
+      ["Home Assistant's frontend draws this view: `custom:layout-card` `layout_type: custom:my-layout` isn't drawn natively: a layout Vitro doesn't draw"],
     ]);
     const custom = auditDashboard(
       JSON.stringify({ views: [{ cards: [{ type: "custom:layout-card", layout_type: "my-layout", cards: [{ type: "custom:mushroom-entity-card", entity: "light.a" }] }] }] }),
@@ -922,6 +923,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "markdown", content: "x", card_mod: { style: "ha-card { color: red; font-size: 18px }" } })).toEqual([]);
   });
 
+  it("names both reasons of a Bubble card's sub-buttons", () => {
+    const card = { type: "custom:bubble-card", card_type: "button", button_type: "state", entity: "select.mode", card_layout: "large-2-rows", sub_button: [{ icon: "mdi:cog", content_layout: "icon-top" }] };
+    island(card, "opens a menu");
+    island(card, "too short for both");
+  });
+
   it("sends the view of a built-in card with an option or content Vitro doesn't draw to HA's frontend", () => {
     frontend({ type: "tile", entity: "light.a", features: [{ type: "light-color-favorites" }] }, "`features[0].type: light-color-favorites`");
     frontend({ type: "entities", entities: [{ type: "custom:slider-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:slider-entity-row`");
@@ -947,7 +954,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   it("routes the options of the custom cards Vitro draws", () => {
     island({ type: "custom:mushroom-chips-card", chips: [{ type: "quickbar" }] }, "`chips[0].type: quickbar`");
     island({ type: "custom:mushroom-chips-card", chips: [{ type: "conditional", chip: { type: "conditional" } }] }, "`chips[0]");
-    island({ type: "custom:bubble-card", card_type: "pop-up", hash: "#k" }, "`card_type: pop-up`");
+    island({ type: "custom:bubble-card", card_type: "media-player" }, "`card_type: media-player`");
     island({ type: "custom:mushroom-entity-card", entity: "light.a", icon_color: "amber" }, "`icon_color`");
     island({ type: "custom:layout-card", layout_type: "custom:foo-layout", cards: [] }, "`layout_type: custom:foo-layout`");
     native({ type: "custom:layout-card", layout_type: "custom:vertical-layout", cards: [{ type: "tile" }, { type: "custom:layout-break" }, { type: "tile" }] });
@@ -1080,6 +1087,9 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(trailing.ok).toBe(true);
     expect(trailing.triggers).toHaveLength(0);
     expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    // Hue unit conversion overflow (`1e308turn` -> Infinity) is rejected by CssColor4.parseHue on the panel.
+    expect(run({ line_color: "hsl(1e308turn 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: "hsl(1e308rad 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
     expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
     // Object colors with non-callable toString must not throw.
     expect(run({ entities: [{ entity: "sensor.a", color: { toString: null } }] })).toContain(
@@ -1095,5 +1105,23 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
     expect(run({ hours_to_show: `${longDigits}x` })).not.toContain(extrema);
     expect(performance.now() - t0).toBeLessThan(500);
+  });
+
+  it("sends entity-filter regexes with nested quantifiers or repeated alternations to HA's frontend (card-level and per-entry)", () => {
+    frontend(
+      { type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "(a+)+$" }] },
+      "an entity-filter regex with nested quantifiers",
+    );
+    frontend(
+      { type: "entity-filter", entities: [{ entity: "sensor.a", state_filter: [{ operator: "regex", value: "([a-z]*)*x" }] }] },
+      "an entity-filter regex with nested quantifiers",
+    );
+    frontend(
+      { type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "(a|aa)+$" }] },
+      "an entity-filter regex with nested quantifiers",
+    );
+    expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "^kitchen_\\d+$" }] })).toEqual([]);
+    expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "(a|b)?x" }] })).toEqual([]);
+    expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "^(on|off)$" }] })).toEqual([]);
   });
 });

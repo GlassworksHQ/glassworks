@@ -340,6 +340,7 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
     closePooledIslands()
     updateIslandsShown()
     updateCardsHidden()
+    popUps.shown(viewCfg, rebuilt = !cached)
 
     val elapsed = SystemClock.elapsedRealtime() - t0
     // The report follows the tree on screen: a cached tree keeps the card-mod state it was built with. Its config and

@@ -114,6 +114,15 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     /** [v]'s box in CSS px from the card's padding box, as the last measure placed it (tests). */
     internal fun cssBox(v: View): RectF? = boxes[v]
 
+    /** Where a text's baseline falls, device px from the card's padding box, unrounded, for one GeckoView puts a px from its box's. */
+    private val baselines = HashMap<View, Float>()
+
+    /** [tv]'s baseline in GeckoView with its line box of [lineHeight] from [topPx], unrounded, device px. */
+    private fun baselineFrom(tv: TextView, topPx: Float, lineHeight: Float): Float {
+        val fm = tv.paint.fontMetrics
+        return topPx + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, lineHeight * tv.textSize)
+    }
+
     private fun place(v: View, x: Float, y: Float, w: Float = widthCss(v), h: Float = v.measuredHeight / dp) {
         boxes.getOrPut(v) { RectF() }.set(x, y, x + w, y + h)
     }
@@ -158,7 +167,8 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         labels?.let { measureLabels(it, y, chartH, w, right = false) }
         labelsSecondary?.let { measureLabels(it, y, chartH, w, right = true) }
         y += chartH
-        setMeasuredDimension(wPx, px(y))
+        // The rows and the graph rounded together: each rounded alone makes a 150 px card a px taller than the page's.
+        setMeasuredDimension(wPx, exactHeightPx(wPx.toFloat()).roundToInt())
     }
 
     /**
@@ -245,6 +255,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         measureExactly(row.value, x + indicator, vw)
         measureExactly(row.uom, x + indicator + vw + 3.5f, uw)
         place(row.value, x + indicator, y, vw)
+        baselines[row.value] = baselineFrom(row.value, y * dp, 1.2f)
         place(row.uom, x + indicator + vw + 3.5f, y + rowH - 2.24f * fs, uw)
     }
 
@@ -353,6 +364,8 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     /** `.graph__labels` (`style.js:317-341`): `.6em` in, the max at the top and the min at the bottom. */
     private fun measureLabels(l: Labels, y: Float, h: Float, w: Float, right: Boolean) {
         l.chartHeightPx = px(h)
+        l.chartTop = y * dp - px(y)
+        l.chartExactPx = chart.exactHeightFor(w * dp)
         l.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val lw = l.measuredWidth / dp
         place(l, if (right) w - lw else 0f, y, lw, h)
@@ -362,7 +375,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         for ((v, box) in boxes) {
             if (v.parent !== this) continue
             val x = px(box.left)
-            val y = px(box.top)
+            val y = baselines[v]?.let { it.roundToInt() - v.baseline } ?: px(box.top)
             v.layout(x, y, x + v.measuredWidth, y + if (v is Labels) px(box.height()) else v.measuredHeight)
         }
     }
@@ -399,6 +412,11 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         private val top = text(size, ctx.theme.primaryTextColor, Inter.REGULAR, 1.6f)
         private val bottom = text(size, ctx.theme.primaryTextColor, Inter.REGULAR, 1.6f)
         var chartHeightPx = 0
+
+        /** How far the graph's exact top is from this view's, and its exact height, device px: the texts fall by them. */
+        var chartTop = 0f
+        var chartExactPx = 0f
+        private val chipTops = FloatArray(2)
         val hasValues: Boolean get() = top.text.isNotEmpty()
         private val rect = RectF()
 
@@ -420,7 +438,6 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         }
 
         private fun chipW(tv: TextView) = tv.measuredWidth + 2 * (0.6f * size * dp).roundToInt()
-        private fun chipH(tv: TextView) = tv.measuredHeight + 2 * (0.2f * size * dp).roundToInt()
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             for (tv in listOf(top, bottom)) tv.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
@@ -431,18 +448,25 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         private val right: Boolean get() = this === labelsSecondary
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val pad = (0.6f * size * dp).roundToInt()
-            val padX = pad
-            val padY = (0.2f * size * dp).roundToInt()
             val w = r - l
             // `justify-content: space-between` in a column as tall as the graph (`top: 0; bottom: 0`, style.js:322-334):
             // the min at the bottom, unless the two chips don't fit (a graph 150 px wide is ~30 px tall), when there's
             // no space to share and the column packs from the top. The min then hangs below the graph, where ha-card's
             // `overflow: hidden` cuts it off, as this view's bounds do.
-            val minTop = kotlin.math.max(pad + chipH(top), (b - t) - pad - chipH(bottom))
-            for ((tv, top) in listOf(top to pad, bottom to minTop)) {
-                val x = if (right) w - pad - chipW(tv) + padX else pad + padX
-                tv.layout(x, top + padY, x + tv.measuredWidth, top + padY + tv.measuredHeight)
+            // Each chip and each text's place is rounded once, from the graph's exact edges.
+            val line = 1.6f * top.textSize
+            val chipPx = line + 0.4f * size * dp
+            val inset = 0.6f * size * dp
+            val foot = chartExactPx + (b - t) - chartHeightPx
+            chipTops[0] = chartTop + inset
+            chipTops[1] = chartTop + kotlin.math.max(inset + chipPx, foot - inset - chipPx)
+            for ((i, tv) in listOf(top, bottom).withIndex()) {
+                val exact = if (right) w - 2 * inset - CssFlex.width(tv) else 2 * inset
+                val x = exact.roundToInt()
+                val y = baselineFrom(tv, chipTops[i] + 0.2f * size * dp, 1.6f).roundToInt() - tv.baseline
+                tv.layout(x, y, x + tv.measuredWidth, y + tv.measuredHeight)
+                // Its glyphs fall on quarters of a px from where it starts.
+                tv.translationX = exact - x
             }
         }
 
@@ -451,13 +475,17 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             if (!hasValues) return
             val r = size * dp
             val pad = 0.6f * size * dp
-            chip(canvas, top, pad, r)
-            chip(canvas, bottom, pad, r)
+            chip(canvas, top, chipTops[0], pad, r)
+            chip(canvas, bottom, chipTops[1], pad, r)
             super.dispatchDraw(canvas)
         }
 
-        private fun chip(canvas: Canvas, tv: TextView, pad: Float, r: Float) {
-            rect.set(tv.left - pad, tv.top - 0.2f * size * dp, tv.right + pad, tv.bottom + 0.2f * size * dp)
+        /** A text's chip, its box's edges snapped to device px as GeckoView snaps a background's. */
+        private fun chip(canvas: Canvas, tv: TextView, chipTop: Float, pad: Float, r: Float) {
+            fun snap(v: Float) = v.roundToInt().toFloat()
+            val w = CssFlex.width(tv) + 2 * pad
+            val x = if (right) width - pad - w else pad
+            rect.set(snap(x), snap(chipTop), snap(x + w), snap(chipTop + 1.6f * tv.textSize + 0.4f * size * dp))
             canvas.drawRoundRect(rect, r, r, bg)
         }
     }

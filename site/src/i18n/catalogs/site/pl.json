@@ -451,7 +451,7 @@
   "vitro.seo.title": "Vitro: natywne dashboardy Home Assistant na Androida",
   "vitro.seo.description": "Vitro rysuje obsługiwane karty Home Assistant natywnie na tabletach z Androidem i panelach ściennych. Sprawdź swój dashboard i porównaj zmierzone czasy wczytywania, przewijanie oraz zużycie pamięci.",
   "vitro.hacs.weather": "nieruchome ikony pogody",
-  "vitro.hacs.bubble": "separator i przyciski",
+  "vitro.hacs.bubble": "separator, przyciski i wyskakujące okna",
   "vitro.hacs.button": "bez szablonów JS",
   "vitro.cards": "Zobacz obsługiwane karty: wbudowane ({core}) i niestandardowe ({hacs})",
   "vitro.cards.core": "Vitro obsługuje układy sekcji, masonry, panel i pasek boczny. Karty stron internetowych nadal otwierają swoje strony w widoku przeglądarki.",

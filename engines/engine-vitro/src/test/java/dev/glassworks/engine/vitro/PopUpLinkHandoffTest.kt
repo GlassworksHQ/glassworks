@@ -36,7 +36,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Links with a `#fragment` targeting a Bubble Card `card_type: pop-up` (#3456): hand off to Home Assistant's frontend
+ * Links with a `#fragment` targeting a Bubble Card `card_type: pop-up` Vitro doesn't draw itself (#3456): hand off to Home Assistant's frontend
  * only when the target view has a pop-up whose `hash` matches the fragment (and Bubble Card is a dashboard resource),
  * stay in the fallback until the hash clears, keep the pop-up out of Back history once closed, and leave unmatched
  * fragments native.
@@ -125,6 +125,94 @@ class PopUpLinkHandoffTest {
         val ctx = vv.cardContext(ThemeResolver.resolve(vv.themeCatalog, true), vv.currentViewIndex)!!
         ctx.performAction(ActionConfig("navigate", navigationPath = path, replace = replace), null)
         idle()
+    }
+
+    /** The pop-up open over the native view, by a text in it; null when none is. */
+    private fun openPopUp(page: Page): String? {
+        idle()
+        val sheet = vitroView(page).popUps.sheet?.takeUnless { it.dismissed } ?: return null
+        fun texts(v: View): List<String> = if (v is android.widget.TextView) listOf(v.text.toString())
+            else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { texts(g.getChildAt(it)) } }.orEmpty()
+        return texts(sheet).single { it.startsWith("In ") }
+    }
+
+    @Test fun popUpsVitroDrawsOpenOverTheNativeViewAndAddNoBackStep() {
+        val own = "$base/wall-test/own"
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/own")
+        awaitMain("on own") { host.locations.lastOrNull() == own }
+        for ((hash, inside) in listOf("#bath" to "In the bath", "#hall" to "In the hall")) {
+            assertEquals(null, openPopUp(page))
+            tapNavigate(page, "/wall-test/own$hash")
+            assertEquals(inside, openPopUp(page))
+            assertEquals("$own$hash", host.locations.last())
+            page.goBack()
+            assertEquals(null, openPopUp(page))
+            assertEquals("Back takes the hash off", own, host.locations.last())
+        }
+        // One link after another swaps them; the same one again closes it.
+        tapNavigate(page, "/wall-test/own#bath")
+        tapNavigate(page, "/wall-test/own#hall")
+        assertEquals("In the hall", openPopUp(page))
+        tapNavigate(page, "/wall-test/own#hall")
+        assertEquals(null, openPopUp(page))
+        assertEquals(own, host.locations.last())
+        // A bare hash, as most dashboards write it, and a bare #, which closes what's open.
+        tapNavigate(page, "#bath")
+        assertEquals("In the bath", openPopUp(page))
+        assertEquals("$own#bath", host.locations.last())
+        tapNavigate(page, "#")
+        assertEquals(null, openPopUp(page))
+        page.goBack()
+        awaitMain("back to the view before") { host.locations.last() == start }
+        assertTrue("HA's frontend was never needed", fb.opens.none { it.background == Color.BLACK })
+    }
+
+    /** A card in the pop-up links to History or Activity: Vitro's own panel takes the page, and the pop-up lets go of it. */
+    @Test fun aNativePanelOpenedFromAPopUpClosesIt() {
+        val own = "$base/wall-test/own"
+        // The panels open natively only beside a frontend that runs already: it has their saved filters.
+        val fb = RecordingEngine().also { it.started = settings }
+        val page = readyPage(fb, own)
+        for (path in listOf("/logbook", "/history")) {
+            tapNavigate(page, "/wall-test/own#bath")
+            assertEquals("In the bath", openPopUp(page))
+            tapNavigate(page, path)
+            awaitMain("$path open") { dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vitroView(page)) }
+            assertEquals(null, vitroView(page).popUps.sheet)
+            vitroView(page).popUps.onAddress!!.invoke(own) // a close that comes late
+            assertEquals("the panel's address stays", "$base$path", host.locations.last()!!.substringBefore('?'))
+            assertTrue("and the panel", dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vitroView(page)))
+            page.goBack()
+            awaitMain("back on own") { host.locations.last() == own }
+            assertEquals(null, openPopUp(page))
+        }
+    }
+
+    @Test fun aPopUpVitroDrawsOpensWithItsViewAndStaysThroughAReload() {
+        val own = "$base/wall-test/own"
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$own#bath")
+        assertEquals("In the bath", openPopUp(page))
+        assertEquals("$own#bath", host.locations.last())
+        page.reload()
+        awaitMain("ready again") { host.messages("ready").isNotEmpty() }
+        assertEquals("In the bath", openPopUp(page))
+        // From another view, and away again: closed, and no Back step brings it back.
+        tapNavigate(page, "/wall-test/other")
+        awaitMain("on other") { host.locations.last() == other }
+        assertEquals(null, openPopUp(page))
+        tapNavigate(page, "/wall-test/own#hall")
+        awaitMain("on own") { host.locations.last() == "$own#hall" }
+        assertEquals("In the hall", openPopUp(page))
+        tapNavigate(page, "/wall-test/other")
+        awaitMain("on other again") { host.locations.last() == other }
+        page.goBack()
+        awaitMain("back on own") { host.locations.last()!!.startsWith(own) }
+        assertEquals(own, host.locations.last())
+        assertEquals(null, openPopUp(page))
+        assertTrue("HA's frontend was never needed", fb.opens.none { it.background == Color.BLACK })
     }
 
     @Test fun sameViewPopUpLinkOpensInFrontendAndCloseLeavesCleanBackHistory() {
@@ -295,26 +383,6 @@ class PopUpLinkHandoffTest {
         assertNative(page, fp)
         assertEquals("Back from other goes to living, not living#kitchen", living, host.locations.last())
         assertEquals("pop-up was not reopened", listOf("$living#kitchen"), fp.loads.toList())
-    }
-
-    /** Bubble's pop-ups from before 3.2.0, their content beside them in a stack, are HA's to draw, and so is their view. */
-    @Test fun aLinkToAnOlderPopUpInAStackOpensItsViewInHomeAssistantWithTheHash() {
-        val fb = RecordingEngine()
-        val page = readyPage(fb, start)
-        tapNavigate(page, "/wall-test/old-popup#kitchen")
-        awaitMain("the pop-up opened in HA") { fb.opens.any { it.background == Color.BLACK } }
-        val fp = fb.fallbackPage()
-        val oldPopUp = "$base/wall-test/old-popup"
-        assertEquals("the hash that opens it is kept", listOf("$oldPopUp#kitchen"), fp.loads.toList())
-        assertFallback(page, fp)
-
-        // Closed, its view stays HA's: there is no native one to go back to.
-        fb.fallbackOpen().host.onLocationChange(oldPopUp)
-        assertFallback(page, fp)
-        assertEquals(1, fp.loads.size)
-        page.goBack()
-        assertNative(page, fp)
-        assertEquals(start, host.locations.last())
     }
 
     @Test fun fragmentPreservedWhenHaDrawsTargetViewAndHeaderTabTapDoesNotMatchStaleFragment() {
@@ -558,21 +626,24 @@ class PopUpLinkHandoffTest {
                 {"title": "Living", "path": "living", "cards": [
                     {"type": "tile", "entity": "light.lounge_lamp"},
                     {"type": "vertical-stack", "cards": [
-                        {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen", "cards": []},
+                        {"type": "custom:bubble-card", "card_type": "pop-up", "popup_mode": "centered", "hash": "#kitchen", "name": "Kitchen"},
                         {"type": "tile", "entity": "light.lounge_lamp"}
                     ]}
                 ]},
-                {"title": "Old PopUp", "path": "old-popup", "cards": [
+                {"title": "Own", "path": "own", "cards": [
                     {"type": "tile", "entity": "light.lounge_lamp"},
+                    {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#bath", "name": "Bath", "cards": [
+                        {"type": "tile", "entity": "light.lounge_lamp", "name": "In the bath"}
+                    ]},
                     {"type": "vertical-stack", "cards": [
-                        {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen"},
-                        {"type": "tile", "entity": "light.lounge_lamp"}
+                        {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#hall", "name": "Hall"},
+                        {"type": "tile", "entity": "light.lounge_lamp", "name": "In the hall"}
                     ]}
                 ]},
                 {"title": "Web PopUp", "path": "web-popup", "cards": [
                     {"type": "energy-usage-graph"},
                     {"type": "vertical-stack", "cards": [
-                        {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen"},
+                        {"type": "custom:bubble-card", "card_type": "pop-up", "popup_mode": "centered", "hash": "#kitchen", "name": "Kitchen"},
                         {"type": "tile", "entity": "light.lounge_lamp"}
                     ]}
                 ]}
@@ -583,7 +654,7 @@ class PopUpLinkHandoffTest {
             "title": "Dash B",
             "views": [
                 {"title": "Room", "path": "room", "cards": [
-                    {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#lights", "name": "Lights", "cards": [
+                    {"type": "custom:bubble-card", "card_type": "pop-up", "popup_mode": "centered", "hash": "#lights", "name": "Lights", "cards": [
                         {"type": "tile", "entity": "light.lounge_lamp"}
                     ]}
                 ]}

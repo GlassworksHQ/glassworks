@@ -9,7 +9,6 @@
   "binary_sensor.binary_sensor_door_closed": "off",
   "binary_sensor.binary_sensor_motion": "on"
  },
- "route": "island",
  "card": {
   "type": "custom:bubble-card",
   "card_type": "separator",

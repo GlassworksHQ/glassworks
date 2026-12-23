@@ -254,6 +254,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             maxYAxis = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() },
             fitYData = config.raw.optBoolean("fit_y_data", false),
             since202612 = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()),
+            period = period as? String,
         )
         preparedWidth = Float.NaN
         prepare()

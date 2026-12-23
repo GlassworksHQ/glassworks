@@ -86,6 +86,7 @@ internal class HaDropdown(
     private val originalBackground = anchor.background
     private val originalSelected = anchor.isSelected
     private var selectedTrigger = false
+    val triggerSelected: Boolean get() = selectedTrigger
     private val radius = ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-md"], 8f) * dp
     private val iconColor = theme.color("ha-color-on-neutral-normal")
     private val size = sourceUnit?.times(.35f) ?: theme.headerSize(false)

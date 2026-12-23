@@ -333,7 +333,8 @@ internal fun VitroView.sectionContentHidden(section: SectionConfig, grid: HaGrid
  * until its chunk, and change the view's columns mid-build. So until something in the section is sure to show (a card
  * built and shown, a pinned card's slot, the placeholder of a card shown now that can't hide itself), such a card is
  * built in the first pass. A section of cards that all hide themselves is built whole, as a build of every card in
- * one pass makes it. A card hidden by its conditions still waits: its placeholder is hidden too.
+ * one pass makes it. A card hidden by its conditions still waits: its placeholder is hidden too. [alwaysShows]: what
+ * holds these cards stays whatever they do (a pop-up), so none is built for that answer.
  */
 internal fun VitroView.buildSection(
     section: SectionConfig,
@@ -343,6 +344,7 @@ internal fun VitroView.buildSection(
     slices: SectionSlices? = null,
     steps: MutableList<Pair<Int, CardStep>>? = null,
     outerVisibility: List<VisibilityCondition> = emptyList(),
+    alwaysShows: Boolean = false,
 ): HaGridLayout {
     // What hides the section from outside it (the sidebar's own `visibility`) hides it as its own conditions do.
     val sectionVisibility = outerVisibility + section.visibility
@@ -447,7 +449,7 @@ internal fun VitroView.buildSection(
 
     // Whether something in the section is sure to show: only then may a card that could hide itself wait. A section with
     // a title always shows, and one whose own conditions fail is hidden whatever its cards do.
-    var oneShows = section.title != null || !conditionsHoldNow(sectionVisibility, ctx)
+    var oneShows = alwaysShows || section.title != null || !conditionsHoldNow(sectionVisibility, ctx)
     // The card before was built early (it could hide itself) and shares a grid row with this one: this one comes too.
     var forcedRow = false
     for ((k, card) in section.cards.withIndex()) {
@@ -545,7 +547,7 @@ internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: In
 /**
  * HA's masonry view: the cards dealt into columns by [HaMasonry], the columns at most 500 px wide and centered
  * ([MasonryColumnsLayout]), `#columns { margin: 0 4px }` under the view's 4 px top padding, and each card in
- * `--masonry-view-card-margin` (4px 4px 8px; no side margins at 500 px and narrower). A theme's
+ * `--masonry-view-card-margin` (4px 4px 8px), at every width. A theme's
  * `--masonry-view-padding` (Vitro's own) replaces the view's padding.
  */
 internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCardContext, widthDp: Int): View {
@@ -596,14 +598,14 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         // A live camera below the first screen is made and attached now all the same, in its place: its stream
         // starts with the view, as in a build in one go.
         if (deferred == null || top < firstScreenDp || playsLiveVideo(card)) {
-            column.addView(make(configIndex, card), cardMarginParams(ctx, widthDp))
+            column.addView(make(configIndex, card), cardMarginParams(ctx))
         } else {
             val slot = View(context).apply { visibility = GONE }
-            column.addView(slot, cardMarginParams(ctx, widthDp))
+            column.addView(slot, cardMarginParams(ctx))
             deferred += CardStep(card, { make(configIndex, card) }, { v ->
                 val at = column.indexOfChild(slot)
                 column.removeViewAt(at)
-                column.addView(v, at, cardMarginParams(ctx, widthDp))
+                column.addView(v, at, cardMarginParams(ctx))
             })
         }
     }
@@ -627,7 +629,7 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
         clarity?.cardBuilt(scheduler.buildingIndex, cardIndex, card, v)
         cacheCardAsLayer(v, card, ctx)
         startCamerasEarly(v)
-        column.addView(v, cardMarginParams(ctx, widthDp))
+        column.addView(v, cardMarginParams(ctx))
     }
     if (!split) {
         return SidebarStackLayout(context).apply {
@@ -646,7 +648,12 @@ internal fun VitroView.applyViewPadding(v: View, ctx: VitroCardContext) {
 
 /** The view's `--masonry-view-card-margin` (4px 4px 8px), top, right, bottom, left in dp. */
 internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
-    MushroomTitleCardView.paddingDp(ctx.theme.vars["masonry-view-card-margin"]) ?: floatArrayOf(4f, 4f, 8f, 4f)
+    dev.glassworks.engine.vitro.theme.CssLength.parseBox(
+        ctx.theme.vars["masonry-view-card-margin"],
+        allowNegative = true,
+        allowPercent = false,
+    )?.toDp(emFontDp = dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
+        ?: floatArrayOf(4f, 4f, 8f, 4f)
 
 /**
  * A masonry or sidebar column ([CardColumn]): the first card it shows has the top margin, the ones after it the
@@ -654,15 +661,18 @@ internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
  */
 internal fun VitroView.cardColumn(ctx: VitroCardContext): CardColumn {
     val m = cardMargin(ctx)
-    return CardColumn(context, px(m[0]), px(maxOf(0f, m[0] - m[2])))
+    val collapsed = dev.glassworks.engine.vitro.theme.CssLength.collapsedMargin(m[2], m[0])
+    return CardColumn(context, px(m[0]), px(collapsed) - px(m[2]))
 }
 
-/** `margin: var(--masonry-view-card-margin, 4px 4px 8px)`, the side margins dropped at 500 px and narrower. */
-internal fun VitroView.cardMarginParams(ctx: VitroCardContext, widthDp: Int): LinearLayout.LayoutParams {
+/**
+ * `margin: var(--masonry-view-card-margin, 4px 4px 8px)`, at every width: HA's `max-width: 500px` rule that would take
+ * the side margins off is on `.column > *`, which loses to the margin's own `.column > *:not([hidden])` (#3567).
+ */
+internal fun VitroView.cardMarginParams(ctx: VitroCardContext): LinearLayout.LayoutParams {
     val m = cardMargin(ctx)
-    val narrow = widthDp <= 500
     return LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-        setMargins(if (narrow) 0 else px(m[3]), px(m[0]), if (narrow) 0 else px(m[1]), px(m[2]))
+        setMargins(px(m[3]), px(m[0]), px(m[1]), px(m[2]))
     }
 }
 

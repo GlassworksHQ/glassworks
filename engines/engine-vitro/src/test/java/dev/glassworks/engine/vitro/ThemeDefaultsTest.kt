@@ -100,11 +100,15 @@ class ThemeDefaultsTest {
 
     @Test
     fun aColorFunctionOutsideTheParserKeepsTheDarkPageDefault() {
-        for (value in listOf("rgb(50 90 170)", "rgb(225 225 225 / .87)", "hsl(0 0% 88%)", "light-dark(white, black)")) {
+        for (value in listOf("oklch(0.7 0.15 180)", "color-mix(in srgb, red, blue)", "light-dark(white, black)")) {
             val t = theme("""{"primary-text-color":"$value"}""", dark = true)
             assertEquals(value, 0xFFE1E1E1.toInt(), t.primaryTextColor)
             assertEquals(value, t.primaryTextColor, t.color("primary-text-color"))
         }
+        // Space-separated rgb()/hsl() and hwb() are now parsed directly (#3373).
+        assertEquals(0xFF325AAA.toInt(), theme("""{"primary-text-color":"rgb(50 90 170)"}""", dark = true).primaryTextColor)
+        assertEquals(0xDEE1E1E1.toInt(), theme("""{"primary-text-color":"rgb(225 225 225 / .87)"}""", dark = true).primaryTextColor)
+        assertEquals(0xFFE0E0E0.toInt(), theme("""{"primary-text-color":"hsl(0 0% 88%)"}""", dark = true).primaryTextColor)
     }
 
     @Test
@@ -191,7 +195,7 @@ class ThemeDefaultsTest {
             // The card CSS parser and the graph's series colors have the same method name.
             "BarCard.kt/ButtonCardCss" to 2, "CustomButtonCard.kt/ButtonCardCss" to 1,
             "MiniGraphCompat.kt/ButtonCardCss" to 2, "MiniGraphCard.kt/ButtonCardCss" to 1,
-            "MoreInfoScrim.kt/ButtonCardCss" to 1, "MiniGraphCard.kt/colors" to 6,
+            "MoreInfoScrim.kt/ButtonCardCss" to 1, "MiniGraphCard.kt/colors" to 8,
         )
         assertEquals("Cover new indirect reads in everyColorVitroReadsHasADefault", known, calls)
     }

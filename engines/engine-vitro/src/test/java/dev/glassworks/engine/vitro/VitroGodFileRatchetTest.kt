@@ -275,7 +275,6 @@ class VitroGodFileRatchetTest {
             "cards/ClockCard.kt" to 1137,
             "cards/MarkdownCss.kt" to 1078,
             "cards/LiveCameraFeed.kt" to 1073,
-            "cards/BubbleCard.kt" to 1060,
             "ui/MdiIcons.kt" to 1006,
             "data/HaBootstrapMetadata.kt" to 950, // lowered from 965: the registry refetch debounce moved to RegistryBursts.kt
             "data/EntityStore.kt" to 891, // new: #1519 (HA's delivered states, revertLocal) took it from 785 to 841

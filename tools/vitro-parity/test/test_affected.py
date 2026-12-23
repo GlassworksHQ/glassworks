@@ -196,7 +196,7 @@ class KotlinTest(unittest.TestCase):
             listed = set(re.findall(r"^        (\w+),$", fh.read(), re.M))
         self.assertEqual({name for _, name in specs}, listed)
         self.assertEqual(len(set(specs.values())), len(specs))
-        self.assertEqual(len(specs), 81)
+        self.assertEqual(len(specs), 88)
 
     def climb(self, *changed, m=None):
         m = m or module()
@@ -249,7 +249,9 @@ class KotlinTest(unittest.TestCase):
                                                "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
                                                "TileCardModeFeatures.kt:buildAlarmModesFeature",
                                                "TileCardModeFeatures.kt:buildLockCommandsFeature", "VitroEngine.kt:VitroEngine"},
-        ("HaConfirmDialog.kt", "HaConfirmDialog"): {"VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
+        ("HaConfirmDialog.kt", "HaConfirmDialog"): {"TodoItemEditDialog.kt:TodoItemEditDialog",
+                                                     "TodoListCard.kt:TodoListCardView",
+                                                     "VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
     }
 
     def test_who_names_a_tap_only_declaration_is_pinned(self):

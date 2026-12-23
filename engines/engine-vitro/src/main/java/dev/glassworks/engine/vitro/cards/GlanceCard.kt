@@ -639,7 +639,11 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
     }
 
     // Reserve the same scaled line box used to compute the baseline, down to Gecko's app unit.
-    val lineHeightPx = GeckoSnap.lineAu(paint, ctx.dp).toFloat() / GeckoSnap.perPx(ctx.dp)
+    val lineHeightPx = if (ctx.scope.normalLines) {
+        paint.fontMetrics.let { CssLineBoxSpan.normalLine(-it.ascent, it.descent, paint.textSize, paint.typeface)[0] }
+    } else {
+        GeckoSnap.lineAu(paint, ctx.dp).toFloat() / GeckoSnap.perPx(ctx.dp)
+    }
 
     private fun squeeze(on: Boolean) {
         squeezed = on

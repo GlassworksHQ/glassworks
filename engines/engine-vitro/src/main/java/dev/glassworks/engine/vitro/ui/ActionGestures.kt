@@ -327,6 +327,12 @@ internal class ActionGestures private constructor(private val view: View) : View
     }
 }
 
+/** HA's `hasAction(config[key])`: true when the action object is present and its `action` is not `"none"`. */
+internal fun hasConfiguredAction(raw: org.json.JSONObject, key: String): Boolean {
+    val obj = raw.optJSONObject(key) ?: return false
+    return (obj.opt("action") as? String)?.trim() != "none"
+}
+
 /**
  * HA's `actionHandler` and `handleAction` for [raw]'s `tap_action`, `hold_action` and `double_tap_action` on [this],
  * with [entityId] as the config's entity: an absent tap or hold is [defaultTap] or [defaultHold]. An action config

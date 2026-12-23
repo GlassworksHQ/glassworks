@@ -1,0 +1,79 @@
+{
+ "title": "Bubble Card: sub-buttons in a grid of a sections view whose theme sets the rows to 40 px (#3363)",
+ "theme_vars": {
+  "ha-section-grid-row-height": "40px"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "entity": "light.hall_lamp",
+  "card_layout": "large-sub-buttons-grid",
+  "rows": 4,
+  "sub_button": [
+   {
+    "entity": "switch.fan",
+    "icon": "mdi:fan"
+   },
+   {
+    "entity": "switch.pump",
+    "icon": "mdi:pump"
+   },
+   {
+    "entity": "sensor.hall_temperature",
+    "show_state": true
+   },
+   {
+    "icon": "mdi:cog"
+   },
+   {
+    "icon": "mdi:eye"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "rgb",
+     "rgb_color": [
+      90,
+      140,
+      250
+     ],
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "supported_features": 40
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   },
+   "sensor.hall_temperature": {
+    "state": "21.4",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement"
+    }
+   }
+  }
+ }
+}

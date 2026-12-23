@@ -68,6 +68,24 @@ class HaPageStorageTest {
         assertTrue(app.getSharedPreferences("ha_page_storage", Context.MODE_PRIVATE).all.isEmpty())
     }
 
+    /** What a card outside the page kept outlives the page's next report, per origin, and goes with a reset. */
+    @Test
+    fun whatACardKeptStaysBesideThePagesCopyUntilTheReset() {
+        val s = HaPageStorage.of(app)
+        s.put(ha, """{"period":"this_month"}""")
+        s.keep("$ha/lovelace/0", "period", "yesterday")
+        s.keep(ha, "my_token", "x")
+        s.put(ha, """{"period":"this_year"}""")
+        assertEquals("yesterday", s.kept(ha, "period"))
+        assertEquals("the page's own item is as the page has it", "this_year", s.items(ha)!!.getString("period"))
+        assertNull(s.kept("http://192.0.2.10:8123", "period"))
+        assertNull("a credential is never kept", s.kept(ha, "my_token"))
+        assertTrue(s.clear())
+        assertNull(s.kept(ha, "period"))
+        s.keep(ha, "period", "today")
+        assertNull("nothing after a reset", s.kept(ha, "period"))
+    }
+
     @Test
     fun anotherOriginReplacesTheCopy() {
         val s = HaPageStorage.of(app)
