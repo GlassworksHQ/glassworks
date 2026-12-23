@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.HaTimelineChart
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.LogbookNode
 import dev.glassworks.engine.vitro.cards.LogbookRow
+import dev.glassworks.engine.vitro.cards.LogbookTimeline
 import dev.glassworks.engine.vitro.cards.logbookPath
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -162,6 +163,27 @@ class LogbookCardFeedTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
         idle()
         assertTrue(texts(c).toString(), today !in texts(c) && texts(c).any { "Yesterday" in it })
+    }
+
+    @Test fun aScrollPutsTheDateIntoWordsOnceADay() {
+        val c = shown(options = """, "hours_to_show": 72""")
+        send((400 downTo 1).map { row(it * 300) }, first = true)
+        val timeline = all(c).filterIsInstance<LogbookTimeline>().single()
+        fun pinned() = all(timeline).filterIsInstance<TextView>().first().text.toString()
+        val today = pinned()
+        val before = timeline.datesWritten
+        for (p in 1..60) { list(c).setSelection(p); idle() }
+        assertEquals("one day", before, timeline.datesWritten)
+        assertEquals(today, pinned())
+        list(c).setSelection(300)
+        idle()
+        assertEquals("another", before + 1, timeline.datesWritten)
+        assertTrue(pinned(), "Yesterday" in pinned())
+        // Midnight passes, and the next frame of a scroll says so.
+        now += 86_400_000
+        list(c).setSelection(301)
+        idle()
+        assertFalse(pinned(), "Yesterday" in pinned())
     }
 
     @Test fun newRowsWaitWhileTheListIsScrolledDown() {

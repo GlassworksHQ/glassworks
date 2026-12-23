@@ -332,7 +332,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         ctx.main.postDelayed(refresh, REFRESH_MS)
     }
 
-    private fun today(): Long = ctx.now().let { (it + HaLocale.timeZone().getOffset(it)).floorDiv(86_400_000L) }
+    private fun today(): Long = dayOf(ctx.now(), HaLocale.timeZone())
 
     private fun tick() {
         if (!isAttachedToWindow || !isShown || failure != null) return
@@ -441,9 +441,11 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         }
 
         internal fun sameDay(a: LogbookEntry, b: LogbookEntry, tz: TimeZone): Boolean {
-            fun day(e: LogbookEntry): Long { val ms = (e.whenSec * 1000).toLong(); return (ms + tz.getOffset(ms)).floorDiv(86_400_000L) }
-            return day(a) == day(b)
+            return dayOf((a.whenSec * 1000).toLong(), tz) == dayOf((b.whenSec * 1000).toLong(), tz)
         }
+
+        /** The day [ms] is in, in days of [tz]. */
+        internal fun dayOf(ms: Long, tz: TimeZone): Long = (ms + tz.getOffset(ms)).floorDiv(86_400_000L)
     }
 }
 
