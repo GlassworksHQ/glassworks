@@ -214,7 +214,7 @@ internal fun VitroCardContext.styleVars(vars: Map<String, String> = theme.vars) 
     if (cardVars.isEmpty()) vars else vars + cardVars
 
 internal fun VitroView.layoutStyle(card: CardConfig, ctx: VitroCardContext): CardModStyle =
-    ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(effectiveTheme(card, ctx).vars))
+    if (cardModStyles(card)) ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(effectiveTheme(card, ctx).vars)) else CardModStyle()
 
 @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
 internal fun VitroView.makeCard(

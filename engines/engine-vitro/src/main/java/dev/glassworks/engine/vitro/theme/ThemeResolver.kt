@@ -546,6 +546,19 @@ object ThemeResolver {
         return (0 until 3).joinToString(",") { six.substring(it * 2, it * 2 + 2).toInt(16).toString() }
     }
 
+    /**
+     * [vars] with the card style card-mod 4.2.1 reads for them (`get_theme`, helpers/themes.ts): the one of the theme
+     * `card-mod-theme` names, whichever theme sets it, and none without that name. `card-mod-card-yaml` goes first.
+     */
+    private fun cardModTheme(vars: Map<String, String>, catalog: ThemeCatalog): Map<String, String> {
+        val named = catalog.themes[vars["card-mod-theme"]?.trim()]?.base.orEmpty()
+        val key = CARD_MOD_CARD.firstOrNull { !named[it].isNullOrEmpty() }
+        return vars - CARD_MOD_CARD + (if (key == null) emptyMap() else mapOf(key to named.getValue(key)))
+    }
+
+    /** A theme's style for every card, the form card-mod takes first at the front. */
+    private val CARD_MOD_CARD = setOf("card-mod-card-yaml", "card-mod-card")
+
     /** The theme [resolve] draws [overrideTheme] with: that one, or else the catalog's default for the mode. */
     fun pickedName(catalog: ThemeCatalog, dark: Boolean, overrideTheme: String?): String =
         overrideTheme?.takeIf { it.isNotBlank() && it != "Backend-selected" }
@@ -578,7 +591,7 @@ object ThemeResolver {
         val declared = LinkedHashMap<String, String>()
         // apply_themes_on_element.ts:64-69 reserves "default" for the stock theme.
         val definition = if (pickedName == "default") null else catalog.themes[pickedName]
-        val themeVars = definition?.let { it.base + if (dark) it.dark else it.light }.orEmpty()
+        val themeVars = definition?.let { cardModTheme(it.base + if (dark) it.dark else it.light, catalog) }.orEmpty()
             .filter { (name, value) -> name.startsWith("card-mod-") || acceptsThemeValue(value) }
         if (pickedName == "default" || definition != null) {
             catalog.profile?.let { declared.putAll(HaPalette.userRules(it, themeVars, dark, pickedName == "default")) }
@@ -1480,7 +1493,7 @@ object ThemeResolver {
         selectedStyle(cardMod, null, vars, cardModStyleString(cardMod))?.let { parseCardMod(it, vars) } ?: CardModStyle()
 
     private fun themeSheet(vars: Map<String, String>): String =
-        vars["card-mod-card"].orEmpty() + "\n" + vars["card-mod-card-yaml"].orEmpty()
+        CARD_MOD_CARD.firstNotNullOfOrNull { vars[it]?.takeIf(String::isNotEmpty) }.orEmpty()
 
     fun cardStyle(raw: JSONObject, vars: Map<String, String>, css: String? = cardModStyleString(raw.optJSONObject("card_mod"))): String? =
         selectedStyle(raw.optJSONObject("card_mod"), raw, vars, css)
