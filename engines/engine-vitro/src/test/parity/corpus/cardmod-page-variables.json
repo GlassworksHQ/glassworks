@@ -3,6 +3,7 @@
  "frames": [
   "s1"
  ],
+ "text_rows": true,
  "card": {
   "type": "vertical-stack",
   "cards": [
