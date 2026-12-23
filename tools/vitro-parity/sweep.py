@@ -274,9 +274,9 @@ def bases():
     mp_fx = view_fixture("tile-media-player-features")
     for feat_type in ("media-player-source", "media-player-sound-mode"):
         b["feature:" + feat_type] = (
-            {"type": "tile", "entity": "media_player.living_room_avr", "features": [{"type": feat_type}]},
+            {"type": "tile", "entity": "media_player.lounge", "features": [{"type": feat_type}]},
             copy.deepcopy(mp_fx),
-            {"media_player.living_room_avr": "playing"},
+            {"media_player.lounge": "playing"},
         )
     fan_fx = view_fixture("tile-fan-features")
     for feat_type in ("fan-direction", "fan-oscillate", "fan-preset-modes"):

@@ -176,9 +176,11 @@ private fun TileCardView.buildMediaPlayerDropdownFeature(
             val hasValue = selectedLabel != null
             labelView.setTextIfChanged(labelText)
             labelView.setTextColor(fg)
-            // .select-no-value .label inherits 14px / 0.25px tracking when no matching option is selected.
-            labelView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, (if (hasValue) 12f else 14f) * ctx.theme.fontScale)
-            labelView.setCssLetterSpacing(if (hasValue) 0.4f / 12f else HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
+            // .select-no-value .label inherits <button class="select-anchor">'s UA font-size (13.3333px = 40/3 px)
+            // and 0.25px letter-spacing when no matching option is selected.
+            val labelSizeCss = if (hasValue) 12f else 40f / 3f
+            labelView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, labelSizeCss * ctx.theme.fontScale)
+            labelView.setCssLetterSpacing(if (hasValue) 0.4f / 12f else 0.25f / labelSizeCss)
             (labelView as? GeckoCutText)?.rtlEllipsis = pageRtl(box)
             (valueView as? GeckoCutText)?.rtlEllipsis = pageRtl(box)
             valueView.setTextIfChanged(selectedLabel.orEmpty())

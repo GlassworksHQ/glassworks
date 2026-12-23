@@ -11,11 +11,11 @@
   }
  ],
  "expect": {
-  "media_player.living_room_avr": "playing"
+  "media_player.lounge": "playing"
  },
  "card": {
   "type": "tile",
-  "entity": "media_player.living_room_avr",
+  "entity": "media_player.lounge",
   "features": [
    {
     "type": "media-player-sound-mode",
@@ -25,23 +25,27 @@
  },
  "fixture": {
   "states": {
-   "media_player.living_room_avr": {
+   "media_player.lounge": {
     "state": "playing",
     "last_changed": "-10m",
     "attributes": {
      "volume_level": 0.45,
      "is_volume_muted": false,
-     "source": "HDMI 1",
+     "source": "Demo HDMI",
      "source_list": [
-      "HDMI 1",
-      "Spotify",
-      "Phono"
+      "Demo TV",
+      "Demo Radio",
+      "Demo HDMI",
+      "Demo USB",
+      "Demo Line in"
      ],
-     "sound_mode": "Movie",
+     "sound_mode": "Demo Cinema",
      "sound_mode_list": [
-      "Music",
-      "Movie",
-      "Direct"
+      "Demo Stereo",
+      "Demo Sports",
+      "Demo Game",
+      "Demo Cinema",
+      "Demo Music"
      ],
      "friendly_name": "Living Room AVR",
      "supported_features": 88509

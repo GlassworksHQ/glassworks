@@ -2,7 +2,7 @@
  "case": "t-feature-media-player-sound-mode-unavailable-to-available",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "22d3ecc7a32402f361749655b76056de704db1ab4093ed75566fa21dc8826d3e",
+ "pngSha256": "cc8c22f4763f6b1d898d7fdd8fadc692e64d7cddc25d21f6a90f3f4151493e83",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -76,10 +76,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Movie",
+   "text": "Demo Cinema",
    "x": 32,
    "y": 87,
-   "w": 38.95,
+   "w": 90.61,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -88,22 +88,26 @@
   }
  ],
  "states": {
-  "media_player.living_room_avr": {
+  "media_player.lounge": {
    "s": "playing",
    "a": {
     "volume_level": 0.45,
     "is_volume_muted": false,
-    "source": "HDMI 1",
+    "source": "Demo HDMI",
     "source_list": [
-     "HDMI 1",
-     "Spotify",
-     "Phono"
+     "Demo TV",
+     "Demo Radio",
+     "Demo HDMI",
+     "Demo USB",
+     "Demo Line in"
     ],
-    "sound_mode": "Movie",
+    "sound_mode": "Demo Cinema",
     "sound_mode_list": [
-     "Music",
-     "Movie",
-     "Direct"
+     "Demo Stereo",
+     "Demo Sports",
+     "Demo Game",
+     "Demo Cinema",
+     "Demo Music"
     ],
     "friendly_name": "Living Room AVR",
     "supported_features": 88509
@@ -204,18 +208,22 @@
   }
  },
  "statesBefore": {
-  "media_player.living_room_avr": {
+  "media_player.lounge": {
    "s": "unavailable",
    "a": {
     "source_list": [
-     "HDMI 1",
-     "Spotify",
-     "Phono"
+     "Demo TV",
+     "Demo Radio",
+     "Demo HDMI",
+     "Demo USB",
+     "Demo Line in"
     ],
     "sound_mode_list": [
-     "Music",
-     "Movie",
-     "Direct"
+     "Demo Stereo",
+     "Demo Sports",
+     "Demo Game",
+     "Demo Cinema",
+     "Demo Music"
     ],
     "friendly_name": "Living Room AVR",
     "supported_features": 88509

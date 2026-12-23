@@ -2,7 +2,7 @@
  "case": "rtl-he-tile-media-player-features",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d9fa66b35903c5085ef44e8e782e6a6efaa69dd917a8b4af64dedea7ed8b5385",
+ "pngSha256": "37ca3339ac5cd1a44964890ccbcab67f4f636ea3a0fde9c99bf4693842159f69",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -76,10 +76,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "HDMI 1",
+   "text": "Demo HDMI",
    "x": 52,
    "y": 77.5,
-   "w": 48.03,
+   "w": 77.77,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -102,10 +102,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Movie",
+   "text": "Demo Cinema",
    "x": 52,
    "y": 131.5,
-   "w": 38.95,
+   "w": 90.61,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -140,22 +140,26 @@
   }
  ],
  "states": {
-  "media_player.living_room_avr": {
+  "media_player.lounge": {
    "s": "playing",
    "a": {
     "volume_level": 0.45,
     "is_volume_muted": false,
-    "source": "HDMI 1",
+    "source": "Demo HDMI",
     "source_list": [
-     "HDMI 1",
-     "Spotify",
-     "Phono"
+     "Demo TV",
+     "Demo Radio",
+     "Demo HDMI",
+     "Demo USB",
+     "Demo Line in"
     ],
-    "sound_mode": "Movie",
+    "sound_mode": "Demo Cinema",
     "sound_mode_list": [
-     "Music",
-     "Movie",
-     "Direct"
+     "Demo Stereo",
+     "Demo Sports",
+     "Demo Game",
+     "Demo Cinema",
+     "Demo Music"
     ],
     "friendly_name": "Living Room AVR",
     "supported_features": 88509

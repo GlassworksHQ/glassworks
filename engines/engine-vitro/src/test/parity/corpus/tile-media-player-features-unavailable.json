@@ -8,7 +8,7 @@
   "cards": [
    {
     "type": "tile",
-    "entity": "media_player.living_room_avr",
+    "entity": "media_player.lounge",
     "features": [
      {
       "type": "media-player-source"
@@ -25,17 +25,23 @@
  },
  "fixture": {
   "states": {
-   "media_player.living_room_avr": {
+   "media_player.lounge": {
     "state": "unavailable",
     "last_changed": "-10m",
     "attributes": {
      "source_list": [
-      "HDMI 1",
-      "Spotify"
+      "Demo TV",
+      "Demo Radio",
+      "Demo HDMI",
+      "Demo USB",
+      "Demo Line in"
      ],
      "sound_mode_list": [
-      "Music",
-      "Movie"
+      "Demo Stereo",
+      "Demo Sports",
+      "Demo Game",
+      "Demo Cinema",
+      "Demo Music"
      ],
      "friendly_name": "Living Room AVR",
      "supported_features": 88509
