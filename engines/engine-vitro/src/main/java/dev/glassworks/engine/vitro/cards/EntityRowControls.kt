@@ -120,7 +120,7 @@ internal object EntityRowControls {
             in InputRows.TEXT -> InputRows.text(ctx, row, name, rowContentWidth)
             in InputRows.DATES -> InputRows.dateTime(ctx, row, name, rowContentWidth)
             else -> null
-        }
+        }?.apply { view.keepsTouchesFromRow() }
 
     // ---- colors (HA's `--ha-color-*`, light and dark) ----
 
@@ -578,7 +578,6 @@ internal object EntityRowControls {
         fun setDisabled(d: Boolean) {
             disabled = d
             isEnabled = !d
-            isClickable = !d
             fill.setColor(if (d) formBackgroundDisabled(ctx) else formBackground(ctx))
             linePaint.color = fieldLine(ctx)
             alpha = if (d) 0.5f else 1f

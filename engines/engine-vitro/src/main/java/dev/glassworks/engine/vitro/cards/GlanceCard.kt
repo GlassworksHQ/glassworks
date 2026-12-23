@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
+import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
@@ -91,9 +92,9 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         } else {
             titleBaselineAu = 0
         }
-        val showName = config.raw.optBoolean("show_name", true)
-        val showState = config.raw.optBoolean("show_state", true)
-        val showIcon = config.raw.optBoolean("show_icon", true)
+        val showName = config.raw.defaultOn("show_name")
+        val showState = config.raw.defaultOn("show_state")
+        val showIcon = config.raw.defaultOn("show_icon")
         // Where the grid starts in the browser, device px under the card's content top: under the header's exact
         // height (its lines are 28.8 px, scaled by the theme's font scale as [lineBox] scales them), or under the 16 px
         // `.no-header` padding.
@@ -711,7 +712,7 @@ internal object GlanceCardSpec : CardSpec(
     type = "glance",
     build = { GlanceCardView(ctx, card) },
     masonry = MasonrySize.Static {
-        val lines = listOf("show_icon", "show_name", "show_state").count { raw.optBoolean(it, true) }
+        val lines = listOf("show_icon", "show_name", "show_state").count { raw.defaultOn(it) }
         val rows = Math.ceil(card.entities().size / raw.optInt("columns", 5).coerceAtLeast(1).toDouble()).toInt()
         (if (titled()) 2 else 0) + lines * rows
     },

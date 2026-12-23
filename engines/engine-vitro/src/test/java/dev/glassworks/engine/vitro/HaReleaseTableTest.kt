@@ -88,15 +88,15 @@ class HaReleaseTableTest {
     @Test
     fun eachChangeKeepsItsRelease() {
         val table = HaChange.values().associate { it.name to "${it.year}.${it.month}" }
-        val older = mapOf(
+        val expected = mapOf(
             "TILE_VERTICAL_ZERO_SIDE_PADDING" to "2026.6",
             "TILE_FIXED_INFO_HEIGHT" to "2026.8",
             "LIGHT_GROUP_MEMBER_COLOR" to "2026.11",
             "STATE_BADGE_PICTURE_CORNERS" to "2026.11",
-        )
-        val expected = older + HaChange.values().filter { it.name !in older }.associate { it.name to "2026.12" }
+            "DEFAULT_NAME_FROM_REGISTRY" to "2026.11",
+        ).let { older -> HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") } }
         assertEquals(expected, table)
-        assertEquals(24, table.size)
+        assertEquals(25, table.size)
     }
 
     @Test

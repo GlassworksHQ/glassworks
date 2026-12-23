@@ -270,8 +270,9 @@ data class EntityRowConfig(
                 entity = id, name = name, nameSpec = nameSpec, icon = icon,
                 secondaryInfo = secSpec as? String, secondaryInfoSpec = secSpec,
                 timeFormat = item.rowTimeFormat(), stateColor = explicitStateColor(item), actionName = item.str("action_name"),
-                tapAction = item.optJSONObject("tap_action")?.let { ActionConfig.parse(it) },
-                holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
+                // One with no `action` in it still replaces HA's default, and runs nothing.
+                tapAction = item.optJSONObject("tap_action")?.let { ActionConfig.parse(it, "") },
+                holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it, "") },
                 doubleTapAction = ActionConfig.doubleTap(item),
                 rowType = rowType, raw = if (keepRaw) item else null,
                 hidesState = item.opt("show_state") == false,
