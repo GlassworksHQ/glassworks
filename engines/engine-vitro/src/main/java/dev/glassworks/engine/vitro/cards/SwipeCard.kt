@@ -14,7 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -246,7 +246,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         }
         anim = ValueAnimator.ofFloat(from, 0f).apply {
             duration = speedMs
-            interpolator = DecelerateInterpolator()
+            interpolator = PathInterpolator(0.25f, 0.1f, 0.25f, 1f) // CSS `ease`, a transition's default
             addUpdateListener { a -> runGuarded("frame") { animated = a.animatedValue as Float; place(); invalidate() } }
             start()
         }
