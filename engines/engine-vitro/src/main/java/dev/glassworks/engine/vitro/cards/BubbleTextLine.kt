@@ -83,13 +83,17 @@ internal class BubbleTextLine(
 
     fun setLine(value: String) {
         if (wholeText.toString() == value) return
-        text = value
-        // Each line of text on a line box of its own; an empty line has no box at all (a flex item with no content).
-        if (value.isNotEmpty()) geckoLineBox(ctx, this, cssSize, lineHeight / cssSize)
+        val lines = lineCount
+        // Each line of text on a line box of its own, and set with it at once: without, it's another height for a moment,
+        // and every second of a timer lays the page out. An empty line has no box at all (a flex item with no content).
+        if (value.isEmpty()) { text = value; startedAt = -1L } else geckoLineBox(ctx, this, cssSize, lineHeight / cssSize, value)
         updateVisibility()
-        startedAt = -1L
+        // Its lines are broken as it's measured: one that stays on a single line has none to break.
+        if (!scrolling && (lines > 1 || breaks())) requestLayout()
         invalidate()
     }
+
+    private fun breaks(): Boolean { measureTexts(); return max(widthPx, contentPx) > width - paddingLeft - paddingRight }
 
     private fun updateVisibility() {
         visibility = if (shown && wholeText.isNotEmpty()) VISIBLE else GONE
@@ -104,21 +108,21 @@ internal class BubbleTextLine(
     /** How far down its line box the baseline is, px, before GeckoView snaps it to the screen. */
     fun exactBaseline(): Float = paint.fontMetrics.let { CssLineBoxSpan.geckoAbove(-it.ascent, it.descent, lineHeight * ctx.dp * ctx.theme.fontScale) }
 
-    /** Keeps a relative time current each second while shown. */
-    fun tickWith(ctx: VitroCardContext, s: EntityState, relative: (EntityState, Long) -> String?) {
-        TimestampTextBridge.show(ctx, this, s, relative)
-    }
+    /** Keeps a time that ages, or a running timer, current each second while shown. [relative] is null for a line that stands still. */
+    fun tickWith(ctx: VitroCardContext, s: EntityState?, relative: (EntityState, Long) -> String?) = dev.glassworks.engine.vitro.ui.TimestampText.show(
+        this, { wholeText }, { setLine(it.toString()) }, s, wholeText.toString(), ctx.now, { ctx.store[it] }, ctx.main, relative,
+    )
 
     /** The text's width (and [SEP]'s, in [sepPx]), measured again only as the text, size or face change, not each frame. */
-    private fun textWidth(): Float {
+    private fun measureTexts() {
         val t = text
         val p = paint
         if (t !== widthOf || p.textSize != widthSize || p.typeface !== widthFace) {
             widthPx = p.measureText(t?.toString().orEmpty())
             sepPx = p.measureText(SEP)
+            contentPx = naturalWidth()
             widthOf = t; widthSize = p.textSize; widthFace = p.typeface
         }
-        return widthPx
     }
 
     private var widthOf: CharSequence? = null
@@ -126,9 +130,14 @@ internal class BubbleTextLine(
     private var widthFace: android.graphics.Typeface? = null
     private var widthPx = 0f
     private var sepPx = 0f
+    private var contentPx = 0f
 
-    /** `content > available + 0.5`: the text is wider than its box. */
-    private fun overflows(): Boolean = scrolling && textWidth() > (width - paddingLeft - paddingRight) + 0.5f * ctx.dp
+    /** `content > available + 0.5`: the text is wider than its box, by GeckoView's own width of it (Android's can be a px more). */
+    private fun overflows(): Boolean {
+        if (!scrolling) return false
+        measureTexts()
+        return contentPx > (width - paddingLeft - paddingRight) + 0.5f * ctx.dp
+    }
 
     /**
      * The marquee's scroll port in GeckoView: Bubble's `.scrolling-container` is `width: 100%` with `border-inline: 1px
@@ -195,7 +204,9 @@ internal class BubbleTextLine(
     private var drawnShift = 0f
 
     override fun onDraw(canvas: Canvas) {
+        // A new text in a line that scrolls scrolls on (`writeText`); one that fits ends it.
         if (!overflows()) {
+            startedAt = -1L
             super.onDraw(canvas)
             return
         }
@@ -297,11 +308,11 @@ private const val SEP = " | "
  * sits where the device draws it, a px lower than Blink's split put it (device parity run: m-bubble-state-sensor-power,
  * m-bubble-switch-switch-off). The 12 px state line lands where it did.
  */
-internal fun geckoLineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float) {
+internal fun geckoLineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float, value: CharSequence = (tv as? GeckoWrapText)?.wholeText ?: tv.text) {
     val fm = tv.paint.fontMetrics
     val total = lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale
     val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, total)
-    val text = android.text.SpannableString((tv as? GeckoWrapText)?.wholeText ?: tv.text)
+    val text = android.text.SpannableString(value)
     text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above)), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     tv.text = text
 }
@@ -332,11 +343,4 @@ internal class BubbleRow(context: android.content.Context) : LinearLayout(contex
     }
 
     private fun snap(v: Float): Int = floor(v + 0.5f).toInt()
-}
-
-/** [dev.glassworks.engine.vitro.ui.TimestampText] for a Bubble line: the card's own relative form, ticking each second. */
-internal object TimestampTextBridge {
-    fun show(ctx: VitroCardContext, view: TextView, s: EntityState, relative: (EntityState, Long) -> String?) {
-        dev.glassworks.engine.vitro.ui.TimestampText.show(view, s, view.text?.toString().orEmpty(), ctx.now, { ctx.store[it] }, ctx.main, relative)
-    }
 }

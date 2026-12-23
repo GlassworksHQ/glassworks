@@ -1,0 +1,40 @@
+{
+ "title": "Bubble Card: a running timer, and a paused one in a sub-button (#3363)",
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "state",
+  "entity": "timer.oven",
+  "sub_button": [
+   {
+    "entity": "timer.tea",
+    "show_state": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "timer.oven": {
+    "state": "active",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Oven",
+     "duration": "0:20:00",
+     "remaining": "0:20:00",
+     "finishes_at": "@+12m34s",
+     "editable": true
+    }
+   },
+   "timer.tea": {
+    "state": "paused",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Tea",
+     "duration": "0:05:00",
+     "remaining": "0:02:30",
+     "editable": true
+    }
+   }
+  }
+ }
+}

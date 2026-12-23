@@ -1165,16 +1165,12 @@
       "why": "Bubble renders templates (Jinja or its JavaScript) itself"
     },
     "bubbleIcon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
-    "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws Bubble's normal and large layouts"},
+    "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws a pop-up's header in Bubble's normal and large layouts"},
+    "bubbleLayouts": {"values": ["normal", "large", "large-2-rows", "large-sub-buttons-grid"]},
     "bubbleRows": {
-      "range": [1, 24],
-      "why": "a row size Vitro doesn't lay out",
-      "note": "Below one row a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
-    },
-    "bubbleSeparatorRows": {
       "range": [0.8, 24],
       "why": "a row size Vitro doesn't lay out",
-      "note": "Bubble's own separator default is 0.8; BubbleCardView's BUBBLE_MIN_ROWS_SEPARATOR"
+      "note": "A separator's own default is 0.8. Below it a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
     },
     "bubbleGridOptions": {
       "keys": {
@@ -1186,31 +1182,19 @@
         "rows": {"anyOf": ["@bubbleRows", {"values": ["auto"]}], "why": "a row size Vitro doesn't lay out"}
       }
     },
-    "bubbleSeparatorGridOptions": {
-      "keys": {
-        "columns": "any",
-        "min_columns": "any",
-        "max_columns": "any",
-        "min_rows": "any",
-        "max_rows": "any",
-        "rows": {"anyOf": ["@bubbleSeparatorRows", {"values": ["auto"]}], "why": "a row size Vitro doesn't lay out"}
-      }
-    },
     "bubbleEntity": {
       "entity": [
-        "alarm_control_panel", "automation", "binary_sensor", "button", "calendar", "camera", "counter", "cover",
-        "date", "datetime", "device_tracker", "event", "fan", "group", "image", "input_boolean", "input_button",
+        "alarm_control_panel", "automation", "binary_sensor", "button", "calendar", "camera", "climate", "counter", "cover",
+        "date", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean", "input_button",
         "input_datetime", "input_number", "input_select", "input_text", "lawn_mower", "light", "lock", "media_player",
         "number", "person", "remote", "scene", "schedule", "script", "select", "sensor", "siren", "sun", "switch",
-        "text", "time", "todo", "update", "vacuum", "valve", "weather", "zone"
+        "text", "time", "timer", "todo", "update", "vacuum", "valve", "water_heater", "weather", "zone"
       ],
-      "why": "Bubble colors a climate, humidifier or water heater icon by its mode and counts a timer down its own way",
-      "note": "getClimateColor (cards/climate/helpers.js) and computeDisplayTimer aren't ported"
+      "why": "a kind of entity Vitro hasn't checked on a Bubble Card"
     },
     "bubbleAttribute": {
-      "pattern": "^(?![\\s\\S]*forecast)(?!(start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)$)[A-Za-z0-9_]+$",
-      "why": "Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way",
-      "note": "TIMESTAMP_DOMAIN_CONTENTS (tools/state-content.js): Bubble writes these as relative times and keeps them current; BubbleStateLine doesn't"
+      "pattern": "^(?![\\s\\S]*forecast)[A-Za-z0-9_]+$",
+      "why": "Bubble formats a forecast or a nested attribute its own way"
     },
     "bubblePopUpLength": {
       "anyOf": [{"pattern": "^\\s*-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(px|vh|vw)\\s*$"}, {"values": [0, "0"]}],
@@ -1225,10 +1209,10 @@
             "alarm_control_panel", "automation", "binary_sensor", "button", "calendar", "camera", "climate", "counter", "cover",
             "date", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean", "input_button",
             "input_datetime", "input_number", "input_text", "lawn_mower", "light", "lock", "media_player", "number", "person",
-            "remote", "scene", "schedule", "script", "sensor", "siren", "sun", "switch", "text", "time", "todo", "update",
+            "remote", "scene", "schedule", "script", "sensor", "siren", "sun", "switch", "text", "time", "timer", "todo", "update",
             "vacuum", "valve", "water_heater", "weather", "zone"
           ],
-          "why": "Bubble makes a select entity's sub-button a menu, and counts a timer down its own way"
+          "why": "Bubble makes a select entity's sub-button a menu"
         },
         "name": "@bubbleText",
         "icon": "@bubbleIcon",
@@ -1259,15 +1243,15 @@
       }
     },
     "bubbleSubAttribute": {
-      "pattern": "^(?![\\s\\S]*forecast)(?!(fan_modes|start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)$)[A-Za-z0-9_]+$",
-      "why": "Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way"
+      "pattern": "^(?![\\s\\S]*forecast)(?!fan_modes$)[A-Za-z0-9_]+$",
+      "why": "Bubble formats a forecast or a nested attribute its own way"
     },
     "bubbleSubContent": {
       "anyOf": [
         {"values": ["last-changed", "last-updated", "last-triggered"]},
-        {"pattern": "^\\s*(?![\\s\\S]*forecast)(?!(fan_modes|device_name|area_name|floor_name|start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)\\s*$)[A-Za-z0-9_]+\\s*$"}
+        {"pattern": "^\\s*(?![\\s\\S]*forecast)(?!(fan_modes|device_name|area_name|floor_name)\\s*$)[A-Za-z0-9_]+\\s*$"}
       ],
-      "why": "Bubble writes a template, a nested attribute, a forecast, a time or a device's, area's or floor's name its own way"
+      "why": "Bubble writes a template, a nested attribute, a forecast or a device's, area's or floor's name its own way"
     },
     "bubbleSubConditions": {"list": "@bubbleSubCondition"},
     "bubbleSubCondition": {
@@ -1307,6 +1291,7 @@
       ]
     },
     "bubbleSubMenu": {"gap": "a sub-button on a select entity, which opens a menu"},
+    "bubbleShortStack": {"gap": "a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both"},
     "bubbleSubLayout": {"values": ["inline", "rows"]},
     "bubbleSubButtons": {
       "note": "BubbleSubButtons and BubbleSubLayout, from components/sub-button (create.js, changes.js, styles.css)",
@@ -1339,8 +1324,9 @@
         "show_last_changed": "@bool",
         "show_last_updated": "@bool",
         "use_accent_color": "@bool",
+        "state_color": "@bool",
         "scrolling_effect": "@bool",
-        "card_layout": "@bubbleLayout",
+        "card_layout": "@bubbleLayouts",
         "rows": "@bubbleRows",
         "grid_options": "@bubbleGridOptions",
         "tap_action": "@action",
@@ -1389,8 +1375,9 @@
         "show_last_changed": "@bool",
         "show_last_updated": "@bool",
         "use_accent_color": "@bool",
+        "state_color": "@bool",
         "scrolling_effect": "@bool",
-        "card_layout": "@bubbleLayout",
+        "card_layout": "@bubbleLayouts",
         "rows": "@bubbleRows",
         "grid_options": "@bubbleGridOptions",
         "tap_action": "@action",
@@ -2762,9 +2749,9 @@
             "sub_button": "@bubbleSubButtons",
             "name": "@bubbleText",
             "icon": "@bubbleIcon",
-            "card_layout": "@bubbleLayout",
-            "rows": "@bubbleSeparatorRows",
-            "grid_options": "@bubbleSeparatorGridOptions",
+            "card_layout": "@bubbleLayouts",
+            "rows": "@bubbleRows",
+            "grid_options": "@bubbleGridOptions",
             "modules": "any"
           }
         },
@@ -2791,6 +2778,7 @@
             "show_last_changed": "@bool",
             "show_last_updated": "@bool",
             "use_accent_color": "@bool",
+            "state_color": "@bool",
             "scrolling_effect": "@bool",
             "card_layout": "@bubbleLayout",
             "rows": "@bubbleRows",

@@ -13,7 +13,14 @@ import org.json.JSONObject
  * plain list, or `main` (at the card's end) and `bottom` (along its bottom edge), each with buttons and groups of them.
  * Where they stand is [dev.glassworks.engine.vitro.cards.BubbleSubLayout]'s.
  */
-internal class BubbleSubButtons(val main: List<Group>, val bottom: List<Group>, val mainRows: Boolean, val bottomRows: Boolean) {
+internal class BubbleSubButtons(
+    val main: List<Group>, val bottom: List<Group>, val mainRows: Boolean, val bottomRows: Boolean,
+    /** The ones at the card's end stand on their own, in no group (`needsMainAutoGroup`): each has a cell of a [Grid]. */
+    val apart: Boolean = false,
+) {
+    /** What `card_layout` makes of the ones at the card's end: a row, or cells filled column by column. */
+    enum class Grid(val layout: String) { SUB_BUTTONS("large-sub-buttons-grid"), TWO_ROWS("large-2-rows") }
+
     /** [justify]: how the group places its buttons, null where CSS drops the value it was given. */
     class Group(val buttons: List<Button>, val column: Boolean, val justify: String?, val lane: Lane)
 
@@ -41,6 +48,7 @@ internal class BubbleSubButtons(val main: List<Group>, val bottom: List<Group>, 
             return BubbleSubButtons(
                 groups(main, bottom = false), groups(bottom, bottom = true),
                 mainRows = sections?.text("main_layout") == "rows", bottomRows = sections?.text("bottom_layout") == "rows",
+                apart = bottom.isEmpty() && sections?.text("main_layout") != "rows" && main.none { (it.opt("group") as? JSONArray)?.length().let { n -> n != null && n > 0 } },
             )
         }
 
@@ -49,6 +57,13 @@ internal class BubbleSubButtons(val main: List<Group>, val bottom: List<Group>, 
             if (raw.text("entity")?.substringBefore('.') !in MENU_DOMAINS) return null
             val menu = of(raw)?.all.orEmpty().any { it.raw.isNull("entity") && it.raw.isNull("sub_button_type") }
             return if (menu) NativeOptions.gapReason("custom:bubble-card", "sub_button", "bubbleSubMenu") else null
+        }
+
+        /** In `large-2-rows` a sub-button is 20 px tall: an icon over or under its text runs into it there. */
+        fun shortReason(raw: JSONObject): String? {
+            if (raw.text("card_layout") != Grid.TWO_ROWS.layout) return null
+            val stacked = of(raw)?.all.orEmpty().any { it.raw.text("content_layout") in setOf("icon-top", "icon-bottom") }
+            return if (stacked) NativeOptions.gapReason("custom:bubble-card", "sub_button", "bubbleShortStack") else null
         }
         private val MENU_DOMAINS = setOf("select", "input_select")
 

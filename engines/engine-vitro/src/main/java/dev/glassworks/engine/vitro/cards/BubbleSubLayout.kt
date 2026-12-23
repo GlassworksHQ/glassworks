@@ -5,18 +5,28 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
+import kotlin.math.floor
 
 /**
  * Where Bubble's stylesheet (components/sub-button/styles.css) puts a card's sub-buttons, in CSS px from the card's start
- * edge and top. [natural]: a button's own width (its text and icon with their padding), null while it is hidden.
+ * edge and top. [natural]: a button's own width (its text and icon with their padding), null while it is hidden. [grid]:
+ * the card's layout puts the ones at its end in a grid, [rowSize] rows of the card tall (`--row-size`), each [rowHeight]
+ * with [cardGap] between them (`--row-height` and `--row-gap`).
  */
-internal class BubbleSubLayout(private val subs: BubbleSubButtons, private val natural: (BubbleSubButtons.Button) -> Float?) {
+internal class BubbleSubLayout(
+    private val subs: BubbleSubButtons, private val grid: BubbleSubButtons.Grid? = null, private val rowSize: Float = 1f,
+    private val rowHeight: Float = 56f, private val cardGap: Float = 8f,
+    private val natural: (BubbleSubButtons.Button) -> Float?,
+) {
     class Box(val x: Float, val y: Float, val w: Float, val h: Float)
 
     val boxes = LinkedHashMap<BubbleSubButtons.Button, Box>()
 
     private fun shown(g: BubbleSubButtons.Group) = g.buttons.filter { natural(it) != null }
     private fun shown(groups: List<BubbleSubButtons.Group>) = groups.filter { shown(it).isNotEmpty() }
+
+    /** `.rows-2 .bubble-sub-button { height: 20px }`, whatever its own height. */
+    private val BubbleSubButtons.Button.tall: Float get() = if (grid == BubbleSubButtons.Grid.TWO_ROWS) SHORT else height
 
     /** A button's width before its group has any to give or take: its own `width`, else its content's, 36 px at least. */
     private fun basis(b: BubbleSubButtons.Button, group: Float?, share: Int): Float {
@@ -27,10 +37,10 @@ internal class BubbleSubLayout(private val subs: BubbleSubButtons, private val n
 
     /** The width [g] asks for. */
     private fun width(g: BubbleSubButtons.Group): Float = shown(g).map { basis(it, null, 0) }.let { w -> if (g.column) w.max() else w.sum() + GAP * (w.size - 1) }
-    private fun height(g: BubbleSubButtons.Group): Float = shown(g).map { it.height }.let { h -> if (g.column) h.sum() + GAP * (h.size - 1) else h.max() }
+    private fun height(g: BubbleSubButtons.Group): Float = shown(g).map { it.tall }.let { h -> if (g.column) h.sum() + GAP * (h.size - 1) else h.max() }
 
     /** The width of what stands at the card's end, 0 with nothing there. */
-    val mainWidth: Float get() = shown(subs.main).map(::width).let { w -> if (w.isEmpty()) 0f else if (subs.mainRows) w.max() else w.sum() + GAP * (w.size - 1) }
+    val mainWidth: Float get() = cells()?.width ?: shown(subs.main).map(::width).let { w -> if (w.isEmpty()) 0f else if (subs.mainRows) w.max() else w.sum() + GAP * (w.size - 1) }
 
     /** Places everything on a card [width] by [height]. [top]: where `main` starts, centered when null. [from]: the least it may start at. */
     fun place(width: Float, height: Float, top: Float?, from: Float) {
@@ -41,6 +51,7 @@ internal class BubbleSubLayout(private val subs: BubbleSubButtons, private val n
 
     private fun placeMain(left: Float, height: Float, top: Float?) {
         val groups = shown(subs.main).ifEmpty { return }
+        cells()?.let { return it.place(left, top ?: ((height - it.height) / 2f)) }
         val tall = groups.map(::height).let { if (subs.mainRows) it.sum() + GAP * (it.size - 1) else it.max() }
         var x = left
         var y = top ?: ((height - tall) / 2f)
@@ -53,6 +64,51 @@ internal class BubbleSubLayout(private val subs: BubbleSubButtons, private val n
                 val w = width(g)
                 put(g, x, y + (tall - h) / 2f, w, h, percent = false)
                 x += w + GAP
+            }
+        }
+    }
+
+    /**
+     * `.sub-buttons-grid` and `.rows-2 .bubble-sub-button-container`: what stands at the card's end, a group or a button
+     * of its own, in cells filled column by column. One alone spans all the rows (`:has(> :last-child:nth-child(2))`, after
+     * Bubble's own `<style>`). Null without a grid.
+     */
+    private fun cells(): Cells? {
+        val kind = grid ?: return null
+        val all = if (subs.apart) subs.main.flatMap { g -> g.buttons.map { Cell(null, it) } } else subs.main.map { Cell(it, it.buttons.first()) }
+        val shown = all.filter { c -> if (c.group != null) shown(c.group).isNotEmpty() else natural(c.button) != null }
+        return if (shown.isEmpty()) null else Cells(kind, shown, alone = all.size == 1)
+    }
+
+    /** A group (an empty one is never there), or with none a [button] of its own. */
+    private class Cell(val group: BubbleSubButtons.Group?, val button: BubbleSubButtons.Button)
+
+    private inner class Cells(kind: BubbleSubButtons.Grid, private val of: List<Cell>, private val alone: Boolean) {
+        private val two = kind == BubbleSubButtons.Grid.TWO_ROWS
+        /** `repeat(var(--row-size), 1fr)` is no list for a part of a row, and leaves one; the other's `calc()` rounds. */
+        private val rows = if (two) maxOf(1, floor(2 * rowSize + 0.5f).toInt()) else if (rowSize >= 1f && rowSize == floor(rowSize)) rowSize.toInt() else 1
+        private val columnGap = if (two) 4f else GAP
+        /** Between the card's edges and the rows alike: what the buttons leave of its height, shared. */
+        private val rowGap = if (two) 4f else ((rowHeight - 36f) * rowSize + cardGap * (rowSize - 1f)) / (rowSize + 1f)
+        private val columns = if (alone) listOf(of) else of.chunked(rows)
+        private fun w(c: Cell): Float = c.group?.let(::width) ?: basis(c.button, null, 0)
+        private fun h(c: Cell): Float = c.group?.let(::height) ?: c.button.tall
+        private val widths = columns.map { c -> c.maxOf(::w) }
+        /** As tall as the tallest in each; `1fr` rows are all as tall as the tallest of them all, an empty one too. */
+        private val heights = if (alone) floatArrayOf(maxOf(h(of[0]), rowGap * (rows - 1))) else FloatArray(rows) { r -> if (two) columns.mapNotNull { it.getOrNull(r) }.maxOfOrNull(::h) ?: 0f else of.maxOf(::h) }
+        val width = widths.sum() + columnGap * (widths.size - 1)
+        val height = heights.sum() + rowGap * (heights.size - 1)
+
+        fun place(left: Float, top: Float) {
+            var x = left
+            columns.forEachIndexed { i, column ->
+                var y = top
+                column.forEachIndexed { r, c ->
+                    val at = y + (heights[r] - h(c)) / 2f
+                    if (c.group != null) put(c.group, x, at, widths[i], h(c), percent = false) else boxes[c.button] = Box(x, at, w(c), h(c))
+                    y += heights[r] + rowGap
+                }
+                x += widths[i] + columnGap
             }
         }
     }
@@ -105,8 +161,8 @@ internal class BubbleSubLayout(private val subs: BubbleSubButtons, private val n
             var at = y
             for (b in of) {
                 val bw = if (b.fill || g.justify == null || g.justify.startsWith("space")) w else own(b)
-                boxes[b] = Box(x + spread(g.justify, w - bw, 1).first, at, bw, b.height)
-                at += b.height + GAP
+                boxes[b] = Box(x + spread(g.justify, w - bw, 1).first, at, bw, b.tall)
+                at += b.tall + GAP
             }
             return
         }
@@ -114,7 +170,7 @@ internal class BubbleSubLayout(private val subs: BubbleSubButtons, private val n
         val (first, between) = spread(g.justify, w - widths.sum() - GAP * (widths.size - 1), of.size)
         var at = x + first
         of.forEachIndexed { i, b ->
-            boxes[b] = Box(at, y + (h - b.height) / 2f, widths[i], b.height)
+            boxes[b] = Box(at, y + (h - b.tall) / 2f, widths[i], b.tall)
             at += widths[i] + GAP + between
         }
     }
@@ -135,6 +191,7 @@ internal class BubbleSubLayout(private val subs: BubbleSubButtons, private val n
         const val GAP = 8f
         private const val EDGE = 8f
         private const val MIN = 36f
+        private const val SHORT = 20f
 
         /** CSS's flexible lengths (css-flexbox-1, 9.7), with grow and shrink 0 or 1: [items]' widths in [room], [GAP] apart. */
         fun flex(room: Float, items: List<Item>): FloatArray {
