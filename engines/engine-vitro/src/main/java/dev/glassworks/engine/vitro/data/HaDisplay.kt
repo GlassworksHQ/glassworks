@@ -91,7 +91,9 @@ object HaDisplay {
     /** [targetRegistries] as far as they're in: Home Assistant may have refused one. */
     internal fun registriesNow() = HaTarget.Registries(registry, deviceRegistry, areas)
 
-    @Volatile private var areasIn = false
+    /** Whether this Home Assistant's area list has arrived: an area it lacks doesn't exist, where before nothing is known. */
+    @Volatile internal var areasIn = false
+        private set
 
     private fun labels(a: org.json.JSONArray?): List<String> =
         if (a == null || a.length() == 0) emptyList() else (0 until a.length()).map { a.optString(it) }
@@ -153,7 +155,6 @@ object HaDisplay {
         deviceRegistry = Devices.NONE
         areasIn = false
         areas = emptyMap()
-        areasIn = false
         floors = emptyMap()
         floorEntries = emptyMap()
         componentIcons.clear(); platformIcons.clear(); stateLabels.clear()
@@ -230,10 +231,6 @@ object HaDisplay {
         }
         deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled)
     }
-
-    /** Whether this Home Assistant's area list has arrived: an area it lacks doesn't exist, where before nothing is known. */
-    @Volatile var areasIn: Boolean = false
-        private set
 
     /** Reads `config/area_registry/list`'s result, in its order (`hass.areas`', which a vacuum's areas follow). */
     fun applyAreas(result: org.json.JSONArray) {
