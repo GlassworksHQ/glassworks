@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -55,6 +56,7 @@ internal fun VitroView.fallbackReason(view: ViewConfig): String? = fallbackDecis
 internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision? =
     panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
         ?: view.webFallback
+        ?: NewerCards.decision(view, session?.haConfig?.invoke())
         ?: iconThemeDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
@@ -66,6 +68,9 @@ internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision?
             webCardReason(v.islands, bubbleWebCards(view, v.bubbles).size, v.scripts)
                 ?: v.bubble?.let { WebFallback.Decision(it, "custom:bubble-card") }
         }
+
+/** [NewerCards], for a view that isn't open yet. */
+internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke())?.reason
 
 /** Check theme-dependent options here, outside the view's cached config verdict. */
 private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {

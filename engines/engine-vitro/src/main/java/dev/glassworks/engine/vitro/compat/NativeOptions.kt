@@ -199,7 +199,9 @@ object NativeOptions {
                 spec.has("entity") -> {
                     val domains = spec.getJSONArray("entity")
                     val domain = (value as? String)?.substringBefore('.', "")?.trim().orEmpty()
-                    val ok = domain.isNotEmpty() && (0 until domains.length()).any { domains.optString(it) == "*" || domains.optString(it) == domain }
+                    val except = spec.optJSONArray("except")
+                    val ok = domain.isNotEmpty() && (0 until domains.length()).any { domains.optString(it) == "*" || domains.optString(it) == domain } &&
+                        (except == null || (0 until except.length()).none { except.opt(it) == domain })
                     if (!ok) fail(path, if (domain.isNotEmpty() && SAFE.matches(domain)) "a `$domain` entity" else "this entity", why)
                 }
                 spec.has("keys") -> {

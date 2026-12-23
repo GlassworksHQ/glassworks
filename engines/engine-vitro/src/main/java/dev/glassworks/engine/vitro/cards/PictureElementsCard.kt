@@ -65,7 +65,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         floorplan.reachDown(bottom - top - measuredHeight)
     }
 
-    private val fixedRatio: Float? = parseAspectRatio(config.raw.optString("aspect_ratio", ""))
+    private val fixedRatio: Float? = parseAspectRatio(config.raw.opt("aspect_ratio") as? String)
     /** The picture on screen, and the one being loaded (cleared when that load fails, so a later update retries it). */
     private var shownUrl: String? = null
     private var loadingUrl: String? = null

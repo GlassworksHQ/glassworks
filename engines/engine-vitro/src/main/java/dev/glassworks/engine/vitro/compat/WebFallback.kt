@@ -110,14 +110,20 @@ object WebFallback {
      */
     fun cardReason(card: CardConfig, learned: ((CardConfig) -> String?)? = null): String? = cardDecision(card, learned, true)?.reason
 
+    /** A built-in card Vitro has no renderer for. */
+    internal fun unsupportedCard(type: String, position: String? = null) =
+        Decision("the built-in `$type` card", type, position, Rule.UNSUPPORTED_CARD)
+
     /**
      * [cardReason]; [options]: false for a config Vitro made itself (entity-filter's and auto-entities' inner card),
      * whose keys aren't all the user's.
      */
     private fun ownDecision(card: CardConfig, learned: ((CardConfig) -> String?)?, options: Boolean): Decision? {
         val type = card.type
+        // Drawn as HA draws it: its error card ([HaConfigErrors]).
+        if (VitroSupport.isUnknownBuiltIn(type)) return null
         if (!type.startsWith("custom:") && type !in VitroSupport.CORE_CARD_TYPES) {
-            return Decision("the built-in `$type` card", type, rule = Rule.UNSUPPORTED_CARD)
+            return unsupportedCard(type)
         }
         learned?.invoke(card)?.let { return Decision(it, type) }
         if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {

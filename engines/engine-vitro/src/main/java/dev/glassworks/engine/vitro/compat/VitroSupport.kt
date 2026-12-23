@@ -39,6 +39,16 @@ object VitroSupport {
     // Card types
     // ---------------------------------------------------------------------------------------------------------
 
+    /**
+     * HA's card types Vitro has no renderer for (`create-card-element.ts`, 2026.10 to 2026.12). Any other type without
+     * `custom:` is unknown to HA too, which draws its error card ([isUnknownBuiltIn]).
+     */
+    val HA_ONLY_CARD_TYPES: Set<String> = setOf("distribution", "error", "map", "recovery-mode", "timer-list")
+
+    /** Whether HA has no card of [type]: "Unknown type encountered: divider" (`create-element-base.ts`). */
+    fun isUnknownBuiltIn(type: String): Boolean =
+        type.isNotEmpty() && !type.startsWith("custom:") && type !in CORE_CARD_TYPES && type !in HA_ONLY_CARD_TYPES
+
     /** Built-in Home Assistant cards with a native renderer (Tier 1). */
     val CORE_CARD_TYPES: Set<String> = setOf(
         "tile", "entities", "glance", "button", "heading", "clock", "sensor", "history-graph", "gauge", "thermostat",

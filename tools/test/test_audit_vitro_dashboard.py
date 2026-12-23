@@ -183,12 +183,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
             "views": [{
                 "path": "overview",
                 "strategy": {"type": "original-states"},
-                "dense_section_placement": True,
+                "top_margin": True,
             }]
         })
         self.assertEqual(rc, 1)
         self.assertIn("-> BOOTS GECKOVIEW", out)
-        self.assertIn("dense_section_placement", out)
+        self.assertIn("top_margin", out)
         self.assertIn("FAIL:", out)
 
     def test_mixed_original_states_and_tier3_view_fails_overall(self):

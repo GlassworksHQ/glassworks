@@ -1,0 +1,41 @@
+// node --test tools/vitro-parity/test/typelists.test.mjs
+// HA's lists of card types and row domains against Vitro's (lib/typelists.mjs), on a made-up 2027.1 frontend.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cardTypes, rowDomains, unknownToVitro } from '../lib/typelists.mjs';
+
+const CARDS = (more = '') => `import "../cards/hui-tile-card";
+const ALWAYS_LOADED_TYPES = new Set([
+  "tile",
+  "entities",
+]);
+
+const LAZY_LOAD_TYPES = {
+  map: () => import("../cards/hui-map-card"),
+  "history-graph": () =>
+    import("../cards/hui-history-graph-card"),${more}
+};
+export const x = { other: 1 };
+`;
+const ROWS = (more = '') => `export const DOMAIN_TO_ELEMENT_TYPE = {
+  _domain_not_found: "simple",
+  light: "toggle",
+  // Temporary.
+  weather: "weather",${more}
+};
+`;
+const MANIFEST = { nativeCoreTypes: ['tile', 'entities', 'history-graph'], haOnlyCoreTypes: ['map'], nativeOptions: { defs: { rowEntity: { haRows: ['light', 'weather'] } } } };
+
+test('the lists are read from the source', () => {
+  assert.deepEqual(cardTypes(CARDS()), ['entities', 'history-graph', 'map', 'tile']);
+  assert.deepEqual(rowDomains(ROWS()), ['light', 'weather']);
+  assert.throws(() => rowDomains('nothing'), /DOMAIN_TO_ELEMENT_TYPE/);
+});
+
+test('what a new frontend adds is named, and nothing else', () => {
+  assert.deepEqual(unknownToVitro(CARDS(), ROWS(), MANIFEST), []);
+  const found = unknownToVitro(CARDS('\n  "heat-pump": () => import("../cards/hui-heat-pump-card"),'), ROWS('\n  heat_pump: "heat-pump",'), MANIFEST);
+  assert.equal(found.length, 2);
+  assert.match(found[0], /card type "heat-pump"/);
+  assert.match(found[1], /row domain "heat_pump"/);
+});

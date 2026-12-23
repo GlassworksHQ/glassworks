@@ -14,6 +14,9 @@ export { stripCssComments };
 export const VITRO_COMPAT = manifest;
 
 const CORE = new Set<string>(manifest.nativeCoreTypes);
+const HA_ONLY = new Set<string>(manifest.haOnlyCoreTypes);
+/** A type HA has no card for: it draws its error card, and so does Vitro (VitroSupport.isUnknownBuiltIn). */
+const isUnknownBuiltIn = (type: string) => type !== "" && !type.startsWith("custom:") && !CORE.has(type) && !HA_ONLY.has(type);
 const HACS = new Set<string>(manifest.nativeHacsTypes);
 const CONTAINERS = new Set<string>(manifest.containerTypes);
 /** Containers whose children are their `cards:` list (LovelaceParser.CARDS_FIELD_TYPES): all but `conditional` and `custom:mod-card`. */
@@ -819,6 +822,7 @@ function verdict(card: Obj): Verdict {
   const notes = new Set<string>();
   // A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view opens in
   // HA's frontend (WebFallback). A custom card goes to its island.
+  if (isUnknownBuiltIn(type)) return { native: true, frontend: false, reasons: [], notes: [] };
   if (!type.startsWith("custom:") && !CORE.has(type)) return { native: false, frontend: true, reasons: [`the built-in \`${type}\` card`], notes: [] };
   // A shortcut whose default label or icon only HA's frontend knows, and an iframe of HA's own pages (WebFallback).
   const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && card.url && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;

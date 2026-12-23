@@ -1,4 +1,5 @@
 {
+  "vitro.error.unknown_type": "Unknown type encountered: {type}",
   "vitro.fallback.autoEntitiesDynamicOptions": "auto-entities options with this.entity_id or eval_js",
   "vitro.fallback.autoEntitiesNestedRegex": "an auto-entities regex with nested quantifiers",
   "vitro.fallback.iconColor": "an unsupported theme color for an icon",

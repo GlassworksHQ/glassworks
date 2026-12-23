@@ -157,18 +157,11 @@
       "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
     },
     "rowEntity": {
-      "entity": [
-        "automation", "fan", "input_boolean", "light", "siren", "switch", "alarm_control_panel", "binary_sensor",
-        "calendar", "counter", "plant", "schedule", "sensor", "sun", "todo", "zone", "input_number", "number",
-        "input_select", "select", "script", "scene", "button", "input_button", "lock", "cover",
-        "device_tracker", "person", "group", "remote", "vacuum", "alert", "event", "update", "timer",
-        "climate", "water_heater", "humidifier", "valve", "text", "input_text", "date", "time", "datetime", "input_datetime",
-        "media_player",
-        "ai_task", "air_quality", "assist_satellite", "camera", "conversation", "geo_location", "image", "infrared",
-        "lawn_mower", "notify", "persistent_notification", "proximity", "radio_frequency", "stt", "tag", "tts", "wake_word"
-      ],
+      "entity": ["*"],
+      "except": ["weather"],
+      "haRows": ["alert", "automation", "button", "climate", "cover", "date", "datetime", "event", "fan", "group", "humidifier", "input_boolean", "input_button", "input_datetime", "input_number", "input_select", "input_text", "light", "lock", "media_player", "number", "remote", "scene", "script", "select", "sensor", "siren", "switch", "text", "time", "timer", "update", "vacuum", "valve", "water_heater", "weather"],
       "why": "HA draws this domain's row with its own control or picture",
-      "note": "HA draws a weather row with its own picture; Vitro would draw plain state text. The text, date and time rows are InputRows', media_player's is MediaPlayerRow's. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
+      "note": "HA draws a weather row with its own picture; Vitro would draw plain state text. A domain HA has no row for gets its simple row (`_domain_not_found`, create-row-element.ts), and so it does here, whatever it is. A Home Assistant newer than `haRows` (2026.12) may have given one a row: the simple row is a fair guess until Vitro follows, and branches.mjs --check compares the list with each new frontend pin. The text, date and time rows are InputRows', media_player's is MediaPlayerRow's. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
     },
     "rowSecondaryInfo": {
       "list": "text",
@@ -385,7 +378,7 @@
           "keys": {
             "entity": "@stateEntity",
             "name": "@name",
-            "icon": "@icon",
+            "icon": "@icon", "image": "@imageUrl",
             "show_state": {"values": [true, false]},
             "show_last_changed": {"values": [true, false]},
             "time_format": "@timeFormat",
@@ -402,7 +395,7 @@
             "type": {"pattern": "^(?!custom:)"},
             "entity": "@stateEntity",
             "name": "@name",
-            "icon": "@icon",
+            "icon": "@icon", "image": "@imageUrl",
             "show_state": {"values": [true, false]},
             "show_last_changed": {"values": [true, false]},
             "time_format": "@timeFormat",
@@ -1007,9 +1000,11 @@
       ],
       "why": "Vitro draws URLs, supported data: images, and media-source:// images (string or { media_content_id } object)"
     },
+    "aspectRatioText": {"pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$", "why": "a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50%", "note": "hui-iframe-card's getCardSize throws on a number (`aspect_ratio.replace`)"},
     "aspectRatio": {
-      "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$",
-      "why": "a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50%"
+      "anyOf": [{"pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$"}, {"range": [null, null], "numberOnly": true}],
+      "why": "a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50%",
+      "note": "a number (YAML reads an unquoted 16:9 as one) is no ratio: parseAspectRatio skips anything but a string, here and in 2026.10"
     },
     "elementPosition": {
       "pattern": "^[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)[ \\t\\n\\r\\f]*$",
@@ -2753,7 +2748,7 @@
           "pattern": "^[A-Za-z][A-Za-z0-9+.\\-]*://",
           "why": "a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN)"
         },
-        "aspect_ratio": "@aspectRatio",
+        "aspect_ratio": "@aspectRatioText",
         "title": "text",
         "allow": "text",
         "disable_sandbox": "@bool",
@@ -3552,7 +3547,7 @@
       "visible": {"anyOf": ["any"], "why": "only the tab bar reads it; the view is drawn the same"},
       "show_icon_and_title": {"anyOf": ["any"], "why": "only the tab bar reads it; the view is drawn the same"},
       "layout": "any",
-      "dense_section_placement": {"values": [false]},
+      "dense_section_placement": {"values": [true, false]},
       "top_margin": {"values": [false]},
       "header": {
         "keys": {

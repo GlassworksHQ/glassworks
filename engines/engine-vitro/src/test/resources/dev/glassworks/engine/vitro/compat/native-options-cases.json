@@ -1,6 +1,18 @@
 {
   "about": "The strict compat rule's cases, read by NativeOptionsTest (the engine) and vitroCompat.test.ts (the site's checker), so both route each config the same way and word its first reason the same. route: native (drawn by Vitro), island (a custom card the island draws, every script a Lovelace resource) or frontend (its view opens in HA's frontend). reason: the first reason, when the route isn't native. templates: the dashboard's button_card_templates.",
   "cards": [
+    { "what": "a type HA has no card for is its error card", "route": "native",
+      "card": {"type": "vertical-stack", "cards": [{"type": "divider"}]} },
+    { "what": "an entities row of a domain nobody listed", "route": "native",
+      "card": {"type": "entities", "entities": ["brand_new.thing"]} },
+    { "what": "an entities row of a weather entity", "route": "frontend",
+      "card": {"type": "entities", "entities": ["weather.home"]} },
+    { "what": "a glance entity's own image", "route": "native",
+      "card": {"type": "glance", "entities": [{"entity": "person.a", "image": "/local/a.jpg"}]} },
+    { "what": "an aspect_ratio that's a number", "route": "native",
+      "card": {"type": "picture-glance", "image": "/local/a.jpg", "aspect_ratio": 243, "entities": []} },
+    { "what": "an iframe's aspect_ratio that's a number", "route": "frontend",
+      "card": {"type": "iframe", "url": "https://example.com", "aspect_ratio": 243} },
     { "what": "a custom card that follows the energy date picker (an island has no energy collection)", "route": "frontend", "reason": "a `custom:sankey-chart` card that follows Home Assistant's energy date picker",
       "card": { "type": "custom:sankey-chart", "energy_date_selection": true, "sections": []} },
     { "what": "one inside a condition in a stack", "route": "frontend", "reason": "a `custom:sankey-chart` card that follows Home Assistant's energy date picker",

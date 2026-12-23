@@ -111,7 +111,7 @@ object CardCompat {
         val notes = LinkedHashSet<String>()
         val type = card.type
         when {
-            type in VitroSupport.CORE_CARD_TYPES || type in VitroSupport.HACS_CARD_TYPES -> Unit
+            type in VitroSupport.CORE_CARD_TYPES || type in VitroSupport.HACS_CARD_TYPES || VitroSupport.isUnknownBuiltIn(type) -> Unit
             type.startsWith("custom:") -> reasons += "`$type` is a custom card with no native renderer"
             else -> reasons += "`$type` isn't a card type Vitro draws"
         }
@@ -131,7 +131,7 @@ object CardCompat {
         // ([WebFallback]), which is why [checkOptions] leaves those out here.
         if (reasons.isNotEmpty()) {
             val why = when {
-                type in VitroSupport.CORE_CARD_TYPES -> "the island can't draw built-in cards yet"
+                type in VitroSupport.CORE_CARD_TYPES || VitroSupport.isUnknownBuiltIn(type) -> "the island can't draw built-in cards yet"
                 type in VitroSupport.HACS_CARD_TYPES && needsHaFrontend(card) ->
                     "the island can't draw the built-in cards inside it yet"
                 else -> null
@@ -158,7 +158,7 @@ object CardCompat {
      * the full check for it: on a slow panel that check is most of what a view's card_mod costs to build.
      */
     fun staysNative(card: CardConfig): Boolean =
-        card.type in VitroSupport.CORE_CARD_TYPES || (card.type in VitroSupport.HACS_CARD_TYPES && needsHaFrontend(card))
+        card.type in VitroSupport.CORE_CARD_TYPES || VitroSupport.isUnknownBuiltIn(card.type) || (card.type in VitroSupport.HACS_CARD_TYPES && needsHaFrontend(card))
 
     /** The types of every card [card] produces, at any depth ([CardRouter.producedCards]). */
     private fun innerTypes(card: CardConfig): Set<String> {
