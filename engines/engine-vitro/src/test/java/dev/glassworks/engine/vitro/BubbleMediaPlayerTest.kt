@@ -83,6 +83,12 @@ class BubbleMediaPlayerTest {
 
     private fun BubbleCardView.shows() = media!!.buttons.filter { it.value.visibility == View.VISIBLE }.keys.joinToString(" ")
     private fun BubbleCardView.press(name: String) { media!!.buttons.getValue(name).performClick() }
+    /** Home Assistant says no, on the socket's own thread as it does. */
+    private fun refuse() {
+        val at = Thread.currentThread()
+        Thread { check(Thread.currentThread() !== at); answer!!(false) }.apply { start(); join() }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
     private fun took(): List<String> = did.toList().also { did.clear() }
 
     /** A finger down at ([x], [y]) on the page, along [to], and up. */
@@ -149,7 +155,7 @@ class BubbleMediaPlayerTest {
         assertEquals(listOf("media_player.volume_set entity_id=media_player.tv, volume_level=0.75"), took())
         assertTrue("a touch on it keeps it open", slider.isOpen)
         assertEquals(75.0, slider.track.percentage, 0.5)
-        answer!!(false)
+        refuse()
         assertEquals("refused: what Home Assistant has", 40.0, slider.track.percentage, 0.5)
         touch(v, 52f + 148, y)
         took()
@@ -285,7 +291,7 @@ class BubbleMediaPlayerTest {
         val (_, y) = at(v, track)
         touch(v, 52f + 148, y)
         assertEquals("25", number())
-        answer!!(false)
+        refuse()
         assertEquals("80", number())
         put("playing", "volume_level" to 0.9); lay(v)
         assertEquals("90", number())
