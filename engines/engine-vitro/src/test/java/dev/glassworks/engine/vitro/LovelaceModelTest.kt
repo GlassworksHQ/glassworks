@@ -829,12 +829,16 @@ class LovelaceModelTest {
                 """{"items": [
                   {"uid": "a1", "summary": "Milk", "status": "needs_action"},
                   {"uid": "b2", "summary": "Eggs", "status": "completed"},
-                  {"summary": "No uid"}
+                  {"summary": "No uid"},
+                  {"uid": null, "summary": "Null uid", "status": "needs_action"},
+                  {"uid": "c3", "summary": null, "status": "needs_action"},
+                  {"uid": null, "summary": null}
                 ]}""",
             ),
         )
         assertEquals(
-            listOf(TodoItem("a1", "Milk", false), TodoItem("b2", "Eggs", true), TodoItem("No uid", "No uid", false, noStatus = true)),
+            listOf(TodoItem("a1", "Milk", false), TodoItem("b2", "Eggs", true), TodoItem("", "No uid", false, noStatus = true),
+                TodoItem("", "Null uid", false), TodoItem("c3", "", false)),
             items,
         )
         assertTrue(TodoListCardView.parseItems(null).isEmpty())

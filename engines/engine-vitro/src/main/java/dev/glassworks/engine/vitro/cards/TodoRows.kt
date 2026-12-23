@@ -63,7 +63,16 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     fun clear() {
         dueLines.clear()
         built.clear()
+        // The descriptions of the rows just cleared: the next ones are mostly the same.
+        earlier = parsed
+        parsed = HashMap()
     }
+
+    private var earlier = HashMap<String, Pair<List<TodoTextBlock>, Float>>()
+    private var parsed = HashMap<String, Pair<List<TodoTextBlock>, Float>>()
+
+    /** [markdown]'s blocks, parsed once while an item has it: every change to the list builds all its rows again. */
+    private fun blocks(markdown: String) = parsed.getOrPut(markdown) { earlier[markdown] ?: TodoMarkdown(ctx).blocks(markdown) }
 
     private fun dueColor(item: TodoItem, overdue: Boolean): Int =
         if (overdue && !item.completed) ctx.theme.color("warning-color") else ctx.theme.secondaryTextColor
@@ -99,8 +108,8 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER).apply { topMargin = low })
         contentDescription = HaText.ui("ui.panel.lovelace.cards.todo-list.delete_item")
         setGuardedClickListener { host.delete(item) }
-        isClickable = !host.unavailable
-        isEnabled = !host.unavailable
+        isClickable = !host.unavailable && item.uid.isNotEmpty()
+        isEnabled = isClickable
         applyHaRipple(this, 999f, ctx.theme.dark)
         layoutParams = LinearLayout.LayoutParams(ctx.px(TODO_DELETE), if (modern) ctx.px(TODO_DELETE) else MATCH_PARENT).apply {
             // `left: 8px` moves it out over the row's padding; the text keeps ha-row-item's 16 px gap to its place.
@@ -127,7 +136,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             clipToPadding = false
             setGuardedClickListener { if (toggles) host.toggle(item) else host.edit(item) }
             // ha-list-item-option and its ha-checkbox are `disabled` while the list is unavailable.
-            isClickable = !unavailable
+            isClickable = !unavailable && item.uid.isNotEmpty()
             isEnabled = !unavailable
         }
         if (toggles) {
@@ -150,7 +159,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         if (!toggles) {
             val checkLabel = item.summary.ifEmpty { HaText.ui("ui.components.todo.item.completed") }
             VitroAccess.role(box, A11yRole.CHECKBOX, checkLabel) { item.completed }
-            val boxActive = !unavailable && canUpdate
+            val boxActive = !unavailable && canUpdate && item.uid.isNotEmpty()
             box.setGuardedClickListener { host.toggle(item) }
             box.isClickable = boxActive
             box.isEnabled = boxActive
@@ -244,7 +253,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     }
 
     private fun description(markdown: String): TodoDescription? {
-        val (blocks, last) = TodoMarkdown(ctx).blocks(markdown)
+        val (blocks, last) = blocks(markdown)
         if (blocks.isEmpty()) return null
         val line = if (modern) 12f * 1.6f else 21f
         val d = TodoDescription(blocks, last, line) { todoLabel(12f, ctx.theme.secondaryTextColor).apply { cssWrap() } }
@@ -263,6 +272,9 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     /** Before the rows are measured at another width: the descriptions whole again. */
     fun unclamp() = built.values.forEach { it.description?.reset() }
 
+    /** Cuts [row]'s description at three lines, after a measure; true when that changed it and it needs another. */
+    fun clamp(row: View): Boolean = built[row]?.description?.clamp() == true
+
     /**
      * A multiline [row]'s height by the lines its texts just took, CSS px, or null for a row of one line: 24 + 16 px around a
      * 22.4 px line per summary line and 19.2 px per description or due line, or before 2026.12 16 px around 21 px lines, of
@@ -271,7 +283,6 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     fun wrappedHeightCss(row: View): Float? {
         val b = built[row] ?: return null
         fun lines(tv: TextView?): Int = if (tv == null) 0 else (tv.layout?.lineCount ?: 1).coerceAtLeast(1)
-        b.description?.clamp()
         val text = b.description?.heightCss(if (modern) ctx.theme.fontScale else 1f) ?: 0f
         return text + if (modern) multilineHeight(lines(b.summary), lines(b.due)) else 16f + 21f * (1 + if (b.due != null) 1 else 0)
     }

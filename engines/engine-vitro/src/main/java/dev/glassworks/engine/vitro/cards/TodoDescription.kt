@@ -37,8 +37,10 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
     /** The margins between the last block and the next, collapsed as CSS's are. */
     private var gap = 0f
 
-    /** The blocks of [markdown], and the margin under the last. */
-    fun blocks(markdown: String): Pair<List<TodoTextBlock>, Float> {
+    /** The blocks of [whole], and the margin under the last. */
+    fun blocks(whole: String): Pair<List<TodoTextBlock>, Float> {
+        // Three lines show: a page pasted into a description isn't parsed and laid out for them.
+        val markdown = whole.take(MAX_CHARS)
         if (isPlain(markdown)) return listOf(TodoTextBlock(markdown.trim(), 0f)) to 0f
         block(MdHtml.fromMarkdown(markdown, breaks = false), 0, null)
         flush(0, null)
@@ -101,8 +103,9 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
                 when (c.tag) {
                     "del", "s" -> span(StrikethroughSpan(), from)
                     "code" -> span(TypefaceSpan("monospace"), from)
-                    "a" -> c.attrs["href"]?.takeIf { it.isNotEmpty() }?.let { href ->
-                        span(MdLinkSpan(href, ctx.navigate), from)
+                    "a" -> c.attrs["href"]?.trim()?.takeIf { it.isNotEmpty() }?.let { href ->
+                        // As in the Markdown card, only a page of this Home Assistant opens: a panel has no browser.
+                        if (href.startsWith("/") && !href.startsWith("//")) span(MdLinkSpan(href, ctx.navigate), from)
                         span(ForegroundColorSpan(ctx.theme.color("primary-color")), from)
                         span(UnderlineSpan(), from)
                     }
@@ -113,6 +116,9 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
 
     companion object {
         private const val SIZE_CSS = 12f
+
+        /** The most of a description that's read, far past what three lines hold. */
+        const val MAX_CHARS = 4_000
 
         /** A list's and a quote's `margin-block: 1em`, and their 40 px of indent, by the browser's own style. */
         private const val MARGIN_CSS = 12f
@@ -192,19 +198,28 @@ internal class TodoDescription(private val blocks: List<TodoTextBlock>, private 
         if (endsCut[i]) { endsCut[i] = false; write(i, blocks[i].text) }
     }
 
-    /** Shares the three lines out by the lines the blocks took; [write] puts a text in a view with its line box. */
-    fun clamp() {
+    /**
+     * Shares the three lines out by the lines the blocks took; [write] puts a text in a view with its line box. True when
+     * a view changed: its layout is from before, so the row is measured again.
+     */
+    fun clamp(): Boolean {
         var left = MAX_LINES
+        var changed = false
         for (i in views.indices) {
             val v = views[i]
-            if (left == 0) { v.visibility = View.GONE; continue }
-            if (v.maxLines != left) v.maxLines = left
+            if (left == 0) {
+                if (v.visibility != View.GONE) { v.visibility = View.GONE; changed = true }
+                continue
+            }
+            if (v.maxLines != left) { v.maxLines = left; changed = true }
             left -= linesOf(i)
             if (left == 0 && i < blocks.lastIndex && !endsCut[i] && v.layout?.let { it.getEllipsisCount(it.lineCount - 1) } ?: 0 == 0) {
                 endsCut[i] = true
+                changed = true
                 write(i, SpannableStringBuilder(blocks[i].text).append("…"))
             }
         }
+        return changed
     }
 
     /** Sets view [Int]'s text, with its line box. */

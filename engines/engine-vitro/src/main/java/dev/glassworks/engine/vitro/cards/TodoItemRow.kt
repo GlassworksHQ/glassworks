@@ -30,6 +30,7 @@ import kotlin.math.roundToInt
 /** One item of a `todo.*` list, as `todo/item/subscribe` sends it. */
 /** [pending]: added here and not yet listed by Home Assistant (its [uid] is made up; a real one can look alike). */
 /** [noStatus]: its `status` is null, neither done nor to do. */
+/** [uid] is empty when the list gave none: Home Assistant would look the item up by name, so it takes no change. */
 /** [due]: a date (`2026-11-26`) or a date and time; [description] and [completedTime] as HA keeps them. */
 data class TodoItem(
     val uid: String,
@@ -43,6 +44,9 @@ data class TodoItem(
 ) {
     /** `needs_action`. */
     val active: Boolean get() = !completed && !noStatus
+
+    /** Whether a change can name this very item: two can be called "Milk". */
+    val named: Boolean get() = uid.isNotEmpty() && !pending
 }
 
 /**

@@ -9,10 +9,13 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.SystemClock
+import android.text.Spanned
+import android.text.style.UnderlineSpan
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.MdTypefaceSpan
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.TodoMarkdown
@@ -25,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -108,10 +112,10 @@ class TodoDescriptionTest {
 
     @Test
     fun aLinkOpensFromATapOnItsWordsAndTheRestOfTheRowOpensTheItem() {
-        val card = card("See the [spec sheet](https://example.com/filters) first")
+        val card = card("See the [spec sheet](/lovelace/filters) first")
         val text = all(card).filterIsInstance<TextView>().first { it.text.startsWith("See the") }
         tap(card, text, "spec")
-        assertEquals(listOf("https://example.com/filters"), navigated)
+        assertEquals(listOf("/lovelace/filters"), navigated)
         assertNull("the item stays closed", card.editDialog)
         navigated.clear()
         tap(card, text, "sheet", dy = 80f)
@@ -120,6 +124,58 @@ class TodoDescriptionTest {
         tap(card, text, "first")
         assertEquals(emptyList<String>(), navigated)
         assertNotNull("the item opens", card.editDialog)
+    }
+
+    @Test
+    fun aLinkOutOfHomeAssistantIsTextThatLooksLikeOne() {
+        for (href in listOf("https://example.com/filters", "//example.com/filters", "javascript:alert(1)", "mailto:a@example.com", "filters")) {
+            // Raw HTML too: Markdown drops some of these by itself.
+            for (md in listOf("See the [spec sheet]($href) first", "See the <a href=\"$href\">spec sheet</a> first")) {
+                val card = card(md)
+                val text = all(card).filterIsInstance<TextView>().first { it.text.startsWith("See the") }
+                tap(card, text, "spec")
+                assertEquals(md, emptyList<String>(), navigated)
+                assertNotNull("$md: the row's tap", card.editDialog)
+                card.editDialog!!.close()
+                idleMainLooper(400, TimeUnit.MILLISECONDS)
+            }
+        }
+        val blocks = TodoMarkdown(ctx("2026.12.0")).blocks("the [sheet](https://example.com)").first
+        assertEquals(1, (blocks.single().text as Spanned).getSpans(0, 9, UnderlineSpan::class.java).size)
+    }
+
+    @Test
+    fun theCutFollowsTheCardsWidth() {
+        val long = "word ".repeat(120)
+        for (md in listOf("First\n\n$long\n\nLast", "One two three four five six\n\nTwo\n\nThree\n\nFour")) {
+            val resized = card(md)
+            for (width in listOf(500, 180, 640, 500, 160, 700)) {
+                fun lines(c: TodoListCardView): List<Any> {
+                    c.layoutParams = c.layoutParams.apply { this.width = width }
+                    idleMainLooper(100, TimeUnit.MILLISECONDS)
+                    return all(c).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }
+                        .map { listOf(it.text.toString(), it.lineCount, it.height, it.layout.getEllipsisCount(it.lineCount - 1)) } + c.height
+                }
+                val after = lines(resized)
+                val fresh = card(md).let { lines(it) }
+                activity.setContentView(resized)
+                assertEquals("$width", fresh, after)
+            }
+        }
+    }
+
+    @Test
+    fun aDescriptionIsParsedOnceAndOnlyItsStart() {
+        val page = "**a** ".repeat(50_000)
+        assertTrue(blocks(page).first.single().first.length <= 4_000)
+        assertTrue(blocks("a".repeat(50_000)).first.single().first.length <= 4_000)
+        val card = card("the **blue** one")
+        fun span() = all(card).filterIsInstance<TextView>().first { it.text.startsWith("the blue") }
+            .let { (it.text as Spanned).getSpans(0, it.text.length, MdTypefaceSpan::class.java).single() }
+        val before = span()
+        card.setItemsForTest(listOf(TodoItem("a", "Filters", true, description = "the **blue** one"), TodoItem("b", "More", false)))
+        idleMainLooper(100, TimeUnit.MILLISECONDS)
+        assertSame(before, span())
     }
 
     @Test

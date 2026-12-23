@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -245,7 +246,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
 
     private fun confirmClearCompleted() {
-        val uids = items.filter { it.completed }.map { it.uid }
+        val uids = items.filter { it.completed && it.named }.map { it.uid }
         if (uids.isEmpty() || unavailable) return
         val words = HaConfirmDialog.Words(
             title = HaText.ui("ui.panel.lovelace.cards.todo-list.delete_confirm_title"),
@@ -394,7 +395,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val eid = config.entity ?: return
         // A row just added has no Home Assistant uid yet: nothing to update until the list comes back with it. An
         // unavailable list or one without UPDATE_TODO_ITEM takes no change (hui-todo-list-card.ts:937-941).
-        if (item.pending || unavailable || features and TodoFeature.UPDATE == 0) return
+        if (!item.named || unavailable || features and TodoFeature.UPDATE == 0 || repeats.toggle(item.uid)) return
         // `status === "needs_action" ? "completed" : "needs_action"`: an item without a status becomes active.
         val now = !item.completed && !item.noStatus
         val flipped = item.copy(completed = now, noStatus = false)
@@ -420,7 +421,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     /** hui-todo-list-card's `_deleteItem`: gone at a tap, with no question. */
     private fun delete(item: TodoItem) {
         val eid = config.entity ?: return
-        if (item.pending || unavailable || features and TodoFeature.DELETE == 0) return
+        if (!item.named || unavailable || features and TodoFeature.DELETE == 0 || repeats.delete()) return
         val before = items
         items = items.filter { it.uid != item.uid }
         val without = items
@@ -438,7 +439,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     private fun openEditDialog(item: TodoItem) {
         val eid = config.entity ?: return
-        if (item.pending || unavailable || editDialog != null) return
+        if (!item.named || unavailable || editDialog != null) return
         editDialog = TodoItemEditDialog(
             ctx,
             eid,
@@ -458,11 +459,16 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         ).takeIf { it.show() }
     }
 
-    /** `todo.<service>` with HA's answer: a rejected write runs [onFailed] on the main thread. */
-    private fun callTodo(service: String, data: JSONObject, onFailed: () -> Unit) {
-        val msg = JSONObject().put("type", "call_service").put("domain", "todo").put("service", service)
-            .put("service_data", data)
-        ctx.callWs(msg) { ok, _, _ -> if (!ok) ctx.main.post(onFailed) }
+    /** `todo.<service>` with HA's answer: a rejected write is told in HA's toast, and runs [onFailed] on the main thread. */
+    private fun callTodo(service: String, data: JSONObject, onFailed: () -> Unit) =
+        ctx.callServiceThen("todo", service, data, null) { ok -> if (!ok) ctx.main.post(onFailed) }
+
+    /** A second tap of a double tap, whose row moved away under the finger. */
+    private val repeats = TodoRepeatTaps(ctx.px(TODO_TAP_SLOP))
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) repeats.down(ev.rawX, ev.rawY)
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun addItem() {
@@ -621,13 +627,15 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     /**
      * Each multiline row's height from the lines its texts take at the card's width ([TodoRows.wrappedHeightCss]). Run after
-     * a measure, when the texts have their layouts; true when a row's height changed (the card measures again).
+     * a measure, when the texts have their layouts; true when a row's height or what it shows changed (the card measures
+     * again).
      */
     private fun wrapRows(): Boolean {
         fun update(box: LinearLayout, css: FloatArray): Boolean {
             var changed = false
             for (i in css.indices) {
                 val row = box.getChildAt(i)
+                if (rows.clamp(row)) changed = true
                 val h = rows.wrappedHeightCss(row) ?: continue
                 if (abs(css[i] - h) <= 0.01f) continue
                 css[i] = h
@@ -654,7 +662,9 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val width = MeasureSpec.getSize(widthMeasureSpec)
         if (width != wrappedAt) { wrappedAt = width; rows.unclamp() }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
-        if (wrapRows()) super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        // A description's cut can change its lines, and they its cut: twice settles it.
+        var passes = 0
+        while (passes++ < MAX_PASSES && wrapRows()) super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
     /** Test hooks: whether the add row shows, and the active box's rows. */
@@ -675,6 +685,11 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         /** The uid prefix of a row added here that Home Assistant hasn't listed yet. */
         private const val LOCAL_UID = "local-"
 
+        /** How far apart two taps of a double tap land, CSS px: less than a row. */
+        private const val TODO_TAP_SLOP = 32f
+
+        private const val MAX_PASSES = 3
+
         /** The wait before a failed list read is tried again (once). */
         private const val RETRY_MS = 2_000L
 
@@ -686,10 +701,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val arr = result?.optJSONArray("items") ?: return emptyList()
             return (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                val summary = o.optString("summary", "")
-                val uid = o.optString("uid", "").ifEmpty { summary }
                 fun str(k: String) = if (o.isNull(k)) null else o.optString(k).ifEmpty { null }
-                if (uid.isEmpty()) null else TodoItem(
+                val summary = str("summary").orEmpty()
+                val uid = str("uid").orEmpty()
+                if (uid.isEmpty() && summary.isEmpty()) null else TodoItem(
                     uid,
                     summary,
                     o.optString("status") == "completed",

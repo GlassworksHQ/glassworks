@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -19,10 +21,12 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.HaCheckbox
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -60,7 +64,10 @@ class TodoStatusAndDueTest {
         store.putLocal(EntityState("todo.chores", "2", mapOf("supported_features" to features, "friendly_name" to "Chores")))
         val ctx = testContext(activity, store, session = testSession(
             store, now = { now }, haConfig = { JSONObject().put("version", version) },
-            callWs = { msg, done -> if (msg.optString("type") == "call_service") { calls += msg; done(answer, null, null) } else done(false, null, null) },
+            callServiceThen = { domain, service, data, _, done ->
+                calls += JSONObject().put("domain", domain).put("service", service).put("service_data", data)
+                done(answer)
+            },
             subscribeWs = { msg, onEvent, _ -> if (msg.optString("type") == "todo/item/subscribe") onEvent(JSONObject().put("items", items)); ({ }) },
         ))
         val card = TodoListCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "todo-list", "entity": "todo.chores", "item_tap_action": "$tap"}""")))
@@ -122,6 +129,71 @@ class TodoStatusAndDueTest {
         deletes(card).single().performClick()
         idle()
         assertTrue("Item c" in texts(card))
+        // `hass.callService`: the session's call is the one that shows HA's toast when it's refused.
+        assertEquals("todo", calls.single().getString("domain"))
+    }
+
+    /** A finger at [x], [y] on the window. */
+    private fun tap(card: View, x: Float, y: Float) {
+        val t = SystemClock.uptimeMillis()
+        for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(t, t + 20, a, x, y, 0)
+            card.rootView.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        idle(150)
+    }
+
+    private fun middle(v: View) = IntArray(2).also { v.getLocationInWindow(it) }.let { it[0] + v.width / 2f to it[1] + v.height / 2f }
+
+    private fun sent() = calls.map { it.getJSONObject("service_data").get("item").toString() }
+
+    private fun list(status: String?) = JSONArray(listOf("a", "b", "c", "d").map { item(it, status) })
+
+    @Test
+    fun aDoubleTapOnDeleteRemovesOneItem() {
+        for (version in listOf("2026.12.0", "2026.11.0")) {
+            calls.clear()
+            val card = card(2, list("needs_action"), version)
+            val (x, y) = middle(deletes(card)[1])
+            // The third is 450 ms after the first, but 150 after the second.
+            repeat(4) { tap(card, x, y) }
+            assertEquals(version, listOf("""["b"]"""), sent())
+            idle(500)
+            tap(card, x, y)
+            assertEquals("$version: a tap of its own", listOf("""["b"]""", """["c"]"""), sent())
+        }
+    }
+
+    @Test
+    fun aDoubleTapOnACheckboxChecksOneItem() {
+        for (tap in listOf("toggle", "edit")) {
+            calls.clear()
+            val card = card(4, list("needs_action"), tap = tap)
+            val at = all(card).filterIsInstance<HaCheckbox>().filter { it.isShown }.map { middle(it) }
+            repeat(3) { tap(card, at[1].first, at[1].second) }
+            assertEquals(tap, listOf("b"), sent())
+            tap(card, at[0].first, at[0].second)
+            tap(card, at[1].first, at[1].second)
+            assertEquals("$tap: another item at once", listOf("b", "a", "d"), sent())
+        }
+    }
+
+    @Test
+    fun anItemWithoutAUidIsShownAndTakesNoChange() {
+        fun twins() = JSONArray(List(2) { JSONObject().put("uid", JSONObject.NULL).put("summary", "Item milk").put("status", if (it == 0) "needs_action" else "completed") })
+        for (tap in listOf("toggle", "edit")) for (features in listOf(2, 4, 6)) {
+            val card = card(features, twins(), tap = tap)
+            assertEquals(2, texts(card).count { it == "Item milk" })
+            for (v in all(card).filter { it is TodoItemRow || it is HaCheckbox } + deletes(card)) {
+                val (x, y) = middle(v)
+                tap(card, x, y)
+                v.performClick()
+                idle(600)
+            }
+            assertEquals("$tap, features $features", emptyList<String>(), sent())
+            assertNull(card.editDialog)
+        }
     }
 
     private fun due(card: View) = texts(card).last()
