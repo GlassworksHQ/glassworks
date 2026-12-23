@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.compat.ShortcutDefaults
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -24,9 +25,9 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
     HaTileLikeCardView(ctx, config.raw.optBoolean("vertical", false)) {
     private val raw = config.raw
-    private val tap = ActionConfig.parse(raw.optJSONObject("tap_action"), "none")
-    private val hold = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
-    private val defaults = ShortcutDefaults.of(raw.optJSONObject("tap_action")) ?: ShortcutDefaults.NONE
+    private val tap = ActionConfig.parse(raw.actionOf("tap_action"), "none")
+    private val hold = ActionConfig.parse(raw.actionOf("hold_action"), "none")
+    private val defaults = ShortcutDefaults.of(raw.actionOf("tap_action")) ?: ShortcutDefaults.NONE
 
     // hui-shortcut-card: `fixedInfoHeight = layout === "grid" && grid_options.rows !== "auto"`.
     override val fixedInfoHeight: Boolean

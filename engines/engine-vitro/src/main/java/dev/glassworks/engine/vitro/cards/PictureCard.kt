@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
@@ -403,7 +404,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private fun bindImageEntity(imageEntity: String?, staticImage: String?, showPicture: (String?) -> Unit) {
         val alt = config.raw.text("alt_text")
         val defaultTap = if (imageEntity != null) "more-info" else "none"
-        val interactive = (imageEntity != null && config.raw.optJSONObject("tap_action") == null) ||
+        val interactive = (imageEntity != null && config.raw.actionOf("tap_action") == null) ||
             hasConfiguredAction(config.raw, "tap_action") ||
             hasConfiguredAction(config.raw, "hold_action") ||
             hasConfiguredAction(config.raw, "double_tap_action")
