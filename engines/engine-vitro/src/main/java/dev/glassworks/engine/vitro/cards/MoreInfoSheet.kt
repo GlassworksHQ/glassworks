@@ -95,6 +95,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             when {
                 child != null -> closeChild()
                 showingHistory -> closeHistory()
+                parents.isNotEmpty() -> onParent?.invoke()
                 else -> dismiss()
             }
         },
@@ -753,7 +754,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun showBackHeader() = header.showBack(pageRtl(this))
 
     /** Header bar for the main dialog view: Close (`×`). */
-    private fun showCloseHeader() = header.showClose()
+    private fun showCloseHeader() = header.showClose(toParent = parents.isNotEmpty())
+
+    /** `_parentEntityIds`: the dialogs this one was opened from, a group's before its member's; set before [show]. */
+    var parents: List<String> = emptyList()
+        set(value) { field = value; showCloseHeader() }
+
+    /** The header's arrow, with [parents]: back to the last of them. Back and a swipe close the dialog, as in HA. */
+    var onParent: (() -> Unit)? = null
 
     /** Switch to the History/Activity tab: HA's back arrow, History button hidden (#2338). */
     private fun openHistory() {
