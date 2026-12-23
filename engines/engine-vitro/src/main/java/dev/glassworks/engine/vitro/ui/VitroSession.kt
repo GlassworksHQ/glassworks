@@ -53,6 +53,12 @@ class VitroSession(
     /** [fetchHistory] for a window of `hours` that ends at `endMs` rather than now. Without one (tests) it ends now. */
     val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
         { ids, hours, _, done -> fetchHistory(ids, hours, done) },
+    /**
+     * The history of one entity whose states `value` reads as numbers (null leaves one out), for the `hours` before `endMs`
+     * or, with null, before now. The default (tests, no engine) never answers.
+     */
+    val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit =
+        { _, _, _, _, _ -> },
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
     /** Loopback micro-host server + GeckoView [Page] factory for Tier 3 Custom Card Islands (zero WebView). */
     val islandServer: VitroIslandServer? = null,

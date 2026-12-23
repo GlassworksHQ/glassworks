@@ -725,6 +725,7 @@ class VitroView(
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.touched()
         session?.stateDraws?.touched(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL)
         popUps.onTouch(ev)
+        dev.glassworks.engine.vitro.cards.MiniGraphTouch.onTouch(ev)
         val c = clarity ?: return super.dispatchTouchEvent(ev)
         val handled = super.dispatchTouchEvent(ev)
         c.touched(ev)

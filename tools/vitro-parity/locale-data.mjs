@@ -30,9 +30,10 @@
 // engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/locale/ (<tag>.json per locale and
 // languages.json) and the test string files. No Home Assistant, no device.
 //
-//   node tools/vitro-parity/locale-data.mjs                  # everything: the tables (a browser) and the test strings (run --ranges-firefox right after so dateShortRange.* comes from Firefox)
+//   node tools/vitro-parity/locale-data.mjs                  # everything: the tables (a browser) and the test strings (run the three --*-firefox ones right after, for what comes from Firefox)
 //   node tools/vitro-parity/locale-data.mjs --ranges-firefox # dateShortRange.* only, from Firefox matching GeckoView's major pin
 //   node tools/vitro-parity/locale-data.mjs --currency-firefox # `currency` only, from the same Firefox
+//   node tools/vitro-parity/locale-data.mjs --formats-firefox # lib/localeformats.mjs's FIREFOX_FORMATS only, from the same Firefox
 //   node tools/vitro-parity/locale-data.mjs --strings        # the test strings only, no browser
 //   node tools/vitro-parity/locale-data.mjs --check          # fails unless the committed strings are what this makes (CI)
 //
@@ -58,6 +59,9 @@
 //
 // `--currency-firefox` does the same for `currency` alone (the patterns and symbols HA's `style: "currency"` gives,
 // #3661), recording its version as `currencyFirefox`: run it after a full run too.
+//
+// `--formats-firefox` patches only the formats lib/localeformats.mjs lists (`formatsFirefox`): a full run drops them, so run
+// it after one as well. On a merge conflict in the tables, take the base's and run it again.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -65,6 +69,7 @@ import { fileURLToPath } from 'node:url';
 
 import { captureCurrency, captureWholeCurrencies, patchCurrencyTable } from './lib/localecurrency.mjs';
 import { captureInFirefox } from './lib/localefirefox.mjs';
+import { patchFormats } from './lib/localeformats.mjs';
 import { assertFirefoxMajor, parseGeckoMajor, patchRangeTable } from './lib/localeranges.mjs';
 import { TEST_LANGUAGES, kotlinFiles, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
 
@@ -150,65 +155,62 @@ const tableFile = (tag) => {
   return join(OUT, `${tag}.json`);
 };
 
-const CAPTURE_PAGE = join(HERE, 'lib/locale-ranges-capture.html');
-const RANGES_MODULE = join(HERE, 'lib/localeranges.mjs');
+/**
+ * What lib/locale-<[name]>-capture.html, with [module], captures for every committed table, in a headless Firefox of the
+ * GeckoView pin's major version, [patch]ed into the tables: `patch(table, captured)` gives `{ table, changed }`, the keys
+ * that changed. languages.json records the Firefox as `<name>Firefox`, and what [extra] makes of the whole capture. Exits.
+ */
+async function fromFirefox(name, module, patch, extra = () => ({})) {
+  const flag = `--${name}-firefox`;
+  const record = `${name}Firefox`;
+  const geckoMajor = parseGeckoMajor(readFileSync(join(ROOT, 'engines/engine-gecko/build.gradle.kts'), 'utf8'));
+  const firefoxBin = process.env.FIREFOX || 'firefox';
+  const firefoxVersion = assertFirefoxMajor(execFileSync(firefoxBin, ['--version'], { encoding: 'utf8' }), geckoMajor, flag);
+  const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
+  const { tags } = recorded;
+  const captured = await captureInFirefox({ firefoxBin, page: join(HERE, `lib/locale-${name}-capture.html`), module: join(HERE, 'lib', module), tags, flag });
+  const added = extra(captured);
+  const tables = tags.map((tag) => {
+    const got = captured[tag];
+    if (!got || got.error) throw new Error(`${tag}: ${got?.error || 'missing capture'}`);
+    if (got.ok === false) throw new Error(`${tag}: Firefox ${firefoxVersion} did not resolve locale (resolved to ${got.locale})`);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
+    return { tag, ...patch(JSON.parse(readFileSync(tableFile(tag), 'utf8')), got) };
+  });
+  const changed = {};
+  for (const { tag, table, changed: keys } of tables) {
+    if (!keys.length) continue;
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
+    writeFileSync(tableFile(tag), JSON.stringify(table) + '\n');
+    for (const k of keys) (changed[k] ??= []).push(tag);
+  }
+  const entries = Object.entries(recorded).filter(([k]) => k !== record && !(k in added));
+  entries.splice(entries.findIndex(([k]) => k === 'browser') + 1, 0, [record, firefoxVersion]);
+  writeFileSync(join(OUT, 'languages.json'), JSON.stringify(Object.fromEntries([...entries, ...Object.entries(added)]), null, 1) + '\n');
+  console.log(`from Firefox ${firefoxVersion}, ${tags.length} tables:`);
+  for (const [k, list] of Object.entries(changed)) console.log(`  ${k} updated in ${list.length}: ${list.join(', ')}`);
+  process.exit(0);
+}
 
 if (process.argv.includes('--ranges-firefox')) {
-  const geckoMajor = parseGeckoMajor(readFileSync(join(ROOT, 'engines/engine-gecko/build.gradle.kts'), 'utf8'));
-  const firefoxBin = process.env.FIREFOX || 'firefox';
-  const firefoxVersion = assertFirefoxMajor(execFileSync(firefoxBin, ['--version'], { encoding: 'utf8' }), geckoMajor);
-  const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
-  const tags = recorded.tags;
-  const captured = await captureInFirefox({ firefoxBin, page: CAPTURE_PAGE, module: RANGES_MODULE, tags, flag: '--ranges-firefox' });
-  const changed = [];
-  for (const tag of tags) {
-    const got = captured[tag];
-    if (!got || got.error) throw new Error(`${tag}: ${got?.error || 'missing capture'}`);
-    if (!got.ok) throw new Error(`${tag}: Firefox ${firefoxVersion} did not resolve locale (resolved to ${got.locale})`);
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
-    const old = JSON.parse(readFileSync(tableFile(tag), 'utf8'));
-    const { table, changed: didChange } = patchRangeTable(old, got.ranges);
-    if (didChange) {
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
-      writeFileSync(tableFile(tag), JSON.stringify(table) + '\n');
-      changed.push(tag);
-    }
-  }
-  const { rangesFirefox, ...rest } = recorded;
-  const entries = Object.entries(rest);
-  entries.splice(entries.findIndex(([k]) => k === 'browser') + 1, 0, ['rangesFirefox', firefoxVersion]);
-  writeFileSync(join(OUT, 'languages.json'), JSON.stringify(Object.fromEntries(entries), null, 1) + '\n');
-  console.log(`dateShortRange updated in ${changed.length}/${tags.length} tables from Firefox ${firefoxVersion}: ${changed.join(', ')}`);
-  process.exit(0);
-}
-
-// --- Currency (#3661), a block of its own: `currency` in each table, how HA's formatNumberToParts writes money. ---
-if (process.argv.includes('--currency-firefox')) {
-  const geckoMajor = parseGeckoMajor(readFileSync(join(ROOT, 'engines/engine-gecko/build.gradle.kts'), 'utf8'));
-  const firefoxBin = process.env.FIREFOX || 'firefox';
-  const firefoxVersion = assertFirefoxMajor(execFileSync(firefoxBin, ['--version'], { encoding: 'utf8' }), geckoMajor, '--currency-firefox');
-  const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
-  const captured = await captureInFirefox({
-    firefoxBin, page: join(HERE, 'lib/locale-currency-capture.html'), module: join(HERE, 'lib/localecurrency.mjs'), tags: recorded.tags, flag: '--currency-firefox',
+  await fromFirefox('ranges', 'localeranges.mjs', (old, got) => {
+    const { table, changed } = patchRangeTable(old, got.ranges);
+    return { table, changed: changed ? ['dateShortRange'] : [] };
   });
-  for (const tag of recorded.tags) {
-    const got = captured[tag];
-    if (!got || got.error) throw new Error(`${tag}: ${got?.error || 'missing capture'}`);
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
-    const old = JSON.parse(readFileSync(tableFile(tag), 'utf8'));
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
-    writeFileSync(tableFile(tag), JSON.stringify(patchCurrencyTable(old, got)) + '\n');
-  }
-  const { currencyFirefox, wholeCurrencies: _, ...rest } = recorded;
-  if (!captured['']?.includes('JPY')) throw new Error('--currency-firefox: no currencies without cents');
-  const entries = Object.entries(rest);
-  entries.splice(entries.findIndex(([k]) => k === 'browser') + 1, 0, ['currencyFirefox', firefoxVersion]);
-  entries.push(['wholeCurrencies', captured['']]);
-  writeFileSync(join(OUT, 'languages.json'), JSON.stringify(Object.fromEntries(entries), null, 1) + '\n');
-  console.log(`currency in ${recorded.tags.length} tables from Firefox ${firefoxVersion}${currencyFirefox ? ` (was ${currencyFirefox})` : ''}`);
-  process.exit(0);
 }
-// --- end of currency ---
+// How HA's formatNumberToParts writes money (#3661).
+if (process.argv.includes('--currency-firefox')) {
+  await fromFirefox('currency', 'localecurrency.mjs', (old, got) => {
+    const table = patchCurrencyTable(old, got);
+    return { table, changed: JSON.stringify(table) === JSON.stringify(old) ? [] : ['currency'] };
+  }, (captured) => {
+    if (!captured['']?.includes('JPY')) throw new Error('--currency-firefox: no currencies without cents');
+    return { wholeCurrencies: captured[''] };
+  });
+}
+if (process.argv.includes('--formats-firefox')) {
+  await fromFirefox('formats', 'localeformats.mjs', (old, got) => patchFormats(old, got.formats));
+}
 
 // Runs in the page: everything Vitro needs from Intl for one tag.
 function capture(tag) {

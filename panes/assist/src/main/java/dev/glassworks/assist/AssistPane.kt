@@ -34,6 +34,7 @@ import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import kotlin.reflect.KMutableProperty0
 
 /** The panel's speaker as the assistant sees it: music it pauses while it listens and talks. */
 interface SpeakerMedia {
@@ -57,7 +58,8 @@ interface SpeakerMedia {
  * it again while the panel runs. Its entities stay while it is off, because the panel has always shown them.
  *
  * The core keeps the speaker. It hands over [player] (the voice channel, shared with announcements),
- * [speaker] (the music to pause), [resolveUrl] and [wakeChime] (the chime player is shared with timers).
+ * [speaker] (the music to pause), [resolveUrl] and [wakeChime] (the chime player is shared with timers), which plays
+ * the sound it is given, or the built-in chime for null.
  * [createInput] makes the microphone and wake word engine from the config, the stored wake word id and
  * a callback that stores the word the user picks. [onVoiceEvent] is how the voice overlay hears about
  * every event.
@@ -67,7 +69,7 @@ class AssistPane(
     private val player: UrlPlayer,
     private val speaker: SpeakerMedia,
     private val resolveUrl: (String) -> String,
-    private val wakeChime: () -> Unit,
+    private val wakeChime: (ChimeSound?) -> Unit,
     private val onVoiceEvent: (VoiceEvent) -> Unit,
     private val createInput: (VoiceConfig, String, (String) -> Unit) -> VoiceInput,
 ) : Pane, dev.glassworks.pane.VoiceMicrophone, AssistLauncher {
@@ -175,7 +177,47 @@ class AssistPane(
             get = { customWords.requestedUrl.takeIf { it.length <= 255 } },
             set = { addCustomWord(it) },
         ),
+        SwitchEntity(
+            "timer_sound", name = "Timer sound", "mdi:timer-alert-outline", EntityCategory.CONFIG,
+            disabledByDefault = true, get = { prefs.timerSound }, set = { prefs.timerSound = it },
+        ),
+        soundUrl("wake_sound_url", name = "Wake sound URL", wakeSound),
+        soundUrl("timer_sound_url", name = "Timer sound URL", timerSound),
     )
+
+    /** A sound file's address (#3590), as `custom_wake_word_url` is a wake word's: setting it downloads the sound, clearing it brings the chime back. It reads the address of the sound in use. */
+    private fun soundUrl(id: String, name: String, sound: CustomSound) = TextEntity(
+        id, name = name, icon = "mdi:music-note-outline", category = EntityCategory.CONFIG,
+        disabledByDefault = true, maxLength = 255,
+        get = { sound.keptUrl.takeIf { it.length <= 255 } },
+        set = { sound.set(it) },
+    )
+
+    /** The person's own sound for the wake word (#3590), or none. */
+    val wakeSound: CustomSound by lazy { customSound(prefs::wakeSoundUrl, "wake.wav") }
+
+    /** The person's own sound for a finished timer, or none. Here and not in the timers pane, which has no settings and rides with this one. */
+    val timerSound: CustomSound by lazy { customSound(prefs::timerSoundUrl, "timer.wav") }
+
+    private fun customSound(address: KMutableProperty0<String>, name: String) =
+        CustomSound(address, File(ctx.context.filesDir, "sounds/$name"), changed = { ctx.publishStates() })
+
+    /**
+     * The device stops for good: a sound still downloading is dropped, so it can't land under the next device. Not in
+     * [stop], which turning voice off calls too: a sound can be added while it is off.
+     */
+    fun closeSounds() {
+        wakeSound.close()
+        timerSound.close()
+    }
+
+    /** Plays the finished-timer sound on [output], unless it is turned off. Returns the length in ms of one of the person's own, else 0. */
+    fun timerChime(output: AudioOutput): Long {
+        if (!prefs.timerSound) return 0
+        val sound = timerSound.sound
+        output.chime(sound)
+        return sound?.millis ?: 0
+    }
 
     /**
      * The custom wake word: a microWakeWord manifest address added on the Manage page or through Home Assistant's
@@ -318,6 +360,8 @@ class AssistPane(
             val now = customWords.word?.model?.id ?: WakeWords.DEFAULT
             if (now != prefs.wakeWord) prefs.wakeWord = now
         }
+        wakeSound.load()
+        timerSound.load()
         val cfg = VoiceConfig(threshold = prefs.threshold, micGain = prefs.micGain, customWords = customWords)
         val engine = createInput(cfg, prefs.wakeWord) { id -> prefs.wakeWord = id }
         engine.onError = { msg -> dispatch(VoiceEvent.Error(msg, local = true)) }
@@ -408,7 +452,7 @@ class AssistPane(
 
     /** Public for tests. */
     fun dispatch(e: VoiceEvent) {
-        if (e is VoiceEvent.WakeDetected && prefs.wakeSound) wakeChime()
+        if (e is VoiceEvent.WakeDetected && prefs.wakeSound) wakeChime(wakeSound.sound)
         satellite = when (e) {
             is VoiceEvent.WakeDetected, is VoiceEvent.Listening -> "Listening"
             is VoiceEvent.Thinking -> "Processing"

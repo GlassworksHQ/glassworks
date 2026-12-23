@@ -246,6 +246,7 @@ object TableIntlSource : HaIntl.Source {
                 "HH" -> num(hour, 2)
                 "h" -> num(if (hour % 12 == 0) 12 else hour % 12, 1)
                 "hh" -> num(if (hour % 12 == 0) 12 else hour % 12, 2)
+                "K" -> num(hour % 12, 1)
                 "mm" -> num(c.get(Calendar.MINUTE), 2)
                 "ss" -> num(c.get(Calendar.SECOND), 2)
                 "a" -> dayPeriods.getOrElse(if (hour < 12) 0 else 1) { "" }

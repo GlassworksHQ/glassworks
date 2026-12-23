@@ -3002,6 +3002,8 @@
       }
     },
     "custom:mushroom-empty-card": {"keys": {}},
+    "custom:gap-card": {"keys": {"height": {"range": [0, null]}, "size": {"range": [0, null]}}},
+    "custom:layout-break": {"keys": {}},
     "custom:bubble-card": {
       "by": "card_type",
       "default": "button",
@@ -3126,10 +3128,10 @@
         "entities": {
           "list": {
             "anyOf": [
-              {"entity": ["sensor", "input_number", "number", "counter"], "why": "the card graphs numeric states only"},
+              {"entity": ["*"]},
               {
                 "keys": {
-                  "entity": {"entity": ["sensor", "input_number", "number", "counter"], "why": "the card graphs numeric states only"},
+                  "entity": {"entity": ["*"]},
                   "name": "text",
                   "color": "text",
                   "unit": "text",
@@ -3179,6 +3181,11 @@
         "min_bound_range_secondary": {"range": [0, null]},
         "color_thresholds": {"list": {"keys": {"value": {"range": [null, null]}, "color": "text"}, "required": ["color"]}},
         "color_thresholds_transition": {"values": ["smooth", "hard"]},
+        "state_map": {
+          "list": {"anyOf": [{"pattern": ""}, {"keys": {"value": {"pattern": ""}, "label": {"pattern": ""}}, "required": ["value"]}]},
+          "array": true,
+          "why": "a state and its label are text"
+        },
         "cache": "any",
         "compress": "any",
         "show": {
