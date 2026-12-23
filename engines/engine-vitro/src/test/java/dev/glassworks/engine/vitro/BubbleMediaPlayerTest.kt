@@ -210,7 +210,7 @@ class BubbleMediaPlayerTest {
         val info = v.media!!.info
         // Two lines of 14 px each, with 2 px over and under both: taller than the card, which cuts them at both ends alike.
         assertEquals(64, info.height)
-        assertEquals(28f, at(v, info).second, 0.5f)
+        assertEquals("the middle of a 50 px card", 25f, at(v, info).second, 0.5f)
     }
 
     @Test fun muteWaitsForTheTap() {
