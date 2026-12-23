@@ -69,7 +69,7 @@ class RelayPaneTest {
     private val sent = CopyOnWriteArrayList<Pair<String, String>>()
 
     private val ctx = PaneContext(
-        RuntimeEnvironment.getApplication(), { error("no prefs") },
+        RuntimeEnvironment.getApplication(), { RuntimeEnvironment.getApplication().getSharedPreferences("relay-names-test", Context.MODE_PRIVATE) },
         DeviceIdentity(
             name = "test", friendlyName = "Test", macAddress = "02:00:00:00:00:01", esphomeVersion = "x",
             compilationTime = "x", manufacturer = "x", model = "x", voiceFeatures = 0,
@@ -220,6 +220,7 @@ class RelayPaneTest {
                 "button_1_led", "button_2_led", "button_3_led", "button_4_led",
                 "wall_switch_link",
                 "button_1_mode", "button_2_mode", "button_3_mode", "button_4_mode",
+                "relay_1_name",
             ),
             RelayPane.OBJECT_IDS,
         )
@@ -283,8 +284,8 @@ class RelayPaneTest {
         sw.save(false) {}
         assertFalse(d.prefs.switchLinked)
 
-        val group = items.filterIsInstance<SettingsItem.Group>().single()
-        assertEquals("Bezel buttons", group.title)
+        val (named, group) = items.filterIsInstance<SettingsItem.Group>()
+        assertEquals("Relay names" to "Bezel buttons", named.title to group.title)
         val choices = group.items.map { it as SettingsItem.Choice }
         assertEquals(4, choices.size)
         choices[0].save(ButtonMode.RELAY.id) {}
@@ -394,7 +395,7 @@ class RelayPaneTest {
         val p = RelayPane(ctx, d1, FakeInput(), null, poll = null, leds = emptyList(), config = def.prefs, buttonCount = 0, relay2 = d2)
 
         assertEquals(
-            listOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK),
+            listOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK, "relay_1_name", "relay_2_name"),
             p.entities().map { it.objectId },
         )
         assertEquals("Relay 1", p.relayEntity.name)
@@ -418,9 +419,13 @@ class RelayPaneTest {
         assertEquals(listOf("Relay 1" to false, "Relay 2" to true), rows.map { it.title to it.value() })
         assertEquals("the on-screen toggles too (#3524)", listOf(1 to false, 2 to true), p.localRelays.map { it.number to it.on() })
         assertEquals(
-            setOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK),
+            setOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK, "relay_1_name", "relay_2_name"),
             section.covers,
         )
+        p.names[2] = "Hall"
+        assertEquals("the names the outage screen shows", listOf(null, "Hall"), p.localRelays.map { it.name() })
+        assertEquals(listOf("", "Hall"), def.settings(p).single().items.filterIsInstance<SettingsItem.Switch>().take(2).map { it.detail })
+        p.names[2] = ""
 
         // Writing relay 2 changes only relay 2; writing relay 1 changes only relay 1.
         p.localRelays[1].set(false)

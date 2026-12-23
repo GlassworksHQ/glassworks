@@ -7,7 +7,8 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.pane.LocalRelay
-import dev.glassworks.relays.RelaysOverlay
+import dev.glassworks.relays.OfflineRelayScreen
+import dev.glassworks.relays.OfflineStatus
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.ui.Mockup
 import org.junit.Assume.assumeTrue
@@ -19,8 +20,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The panel's relays while Home Assistant is unreachable (#3524), at each relay panel's screen size: the tab over the
- * connecting screen, over setup's Wi-Fi step (a panel that lost its network) and over a stand-in dashboard, and the side panel.
+ * The panel's relays while Home Assistant is unreachable (#3524), at each relay panel's screen size: over the
+ * connecting screen, over setup's Wi-Fi step (a panel that lost its network) and over a stand-in dashboard, and stepped aside.
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*OfflineRelaysMockups*' -Ps1MockupDir=<dir>
  */
 @RunWith(RobolectricTestRunner::class)
@@ -34,7 +35,7 @@ class OfflineRelaysMockups {
 
     private enum class Under { CONNECTING, WIFI, DASHBOARD }
 
-    private fun shot(name: String, under: Under, relays: Int, open: Boolean, w: Int, h: Int, columns: Int = 4, floor: Float = 0f, rested: Boolean = false) {
+    private fun shot(name: String, under: Under, relays: Int, aside: Boolean = false, failed: Boolean = false, w: Int, h: Int, columns: Int = 4, floor: Float = 0f, names: List<String> = emptyList()) {
         val a = Mockup.activity()
         val dp = a.resources.displayMetrics.density
         val root = FrameLayout(a)
@@ -59,46 +60,51 @@ class OfflineRelaysMockups {
             }
         }, FrameLayout.LayoutParams(-1, -1))
         val on = booleanArrayOf(true, false, false)
-        val overlay = RelaysOverlay(a, { 0L }) { _, _ -> }
-        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        val status = when (under) {
+            Under.CONNECTING -> OfflineStatus("Can't reach Home Assistant · Trying again in 8 s", OfflineStatus.Action("Try now"))
+            Under.WIFI -> OfflineStatus("Can't reach Home Assistant", OfflineStatus.Action("Set up Wi-Fi", aside = true))
+            Under.DASHBOARD -> OfflineStatus("Can't reach Home Assistant", OfflineStatus.Action("Dashboard", aside = true))
+        }
+        val screen = OfflineRelayScreen(a, { 0L }, { status }) { _, _, done -> done(!failed) }
+        root.addView(screen, FrameLayout.LayoutParams(-1, -1))
         a.setContentView(root)
-        overlay.show(true, (1..relays).map { n -> LocalRelay(n, { on[n - 1] }, {}) }, quiet = under == Under.WIFI)
+        screen.show(true, (1..relays).map { n -> LocalRelay(n, { on[n - 1] }, {}, { names.getOrNull(n - 1) }) }, overSetup = under == Under.WIFI)
         Mockup.layout(root, w, h)
-        if (open) overlay.open()
+        if (aside) screen.back()
+        if (failed) views(screen).first { it.contentDescription?.contains(" 2, ") == true }.performClick()
         Mockup.idle()
-        if (rested) repeat(4) { Mockup.idle() } // the tab's name has gone: how it stays
+        Mockup.layout(root, w, h)
         Mockup.save("relays-$name", root, w, h)
     }
 
+    private fun views(v: View): List<View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } } ?: emptyList())
+
     @Test fun s1() {
-        shot("s1-connecting", Under.CONNECTING, 3, open = false, Mockup.W, Mockup.H)
-        shot("s1-panel", Under.CONNECTING, 3, open = true, Mockup.W, Mockup.H)
-        shot("s1-wifi", Under.WIFI, 3, open = false, Mockup.W, Mockup.H)
-        shot("s1-dashboard", Under.DASHBOARD, 3, open = false, Mockup.W, Mockup.H)
-        shot("s1-dashboard-rest", Under.DASHBOARD, 3, open = false, Mockup.W, Mockup.H, rested = true)
-        shot("s1-dashboard-panel", Under.DASHBOARD, 3, open = true, Mockup.W, Mockup.H)
+        shot("s1-connecting", Under.CONNECTING, 3, w = Mockup.W, h = Mockup.H)
+        shot("s1-named", Under.CONNECTING, 3, w = Mockup.W, h = Mockup.H, names = listOf("Kitchen", "Hallway", "Garden lights by the shed"))
+        shot("s1-failed", Under.CONNECTING, 3, failed = true, w = Mockup.W, h = Mockup.H)
+        shot("s1-wifi", Under.WIFI, 3, w = Mockup.W, h = Mockup.H)
+        shot("s1-dashboard", Under.DASHBOARD, 3, w = Mockup.W, h = Mockup.H)
+        shot("s1-dashboard-aside", Under.DASHBOARD, 3, aside = true, w = Mockup.W, h = Mockup.H)
+    }
+
+    @Test fun s1German() {
+        dev.glassworks.i18n.Language.setProfile("de")
+        try { shot("s1-german", Under.CONNECTING, 3, failed = true, w = Mockup.W, h = Mockup.H) } finally { dev.glassworks.i18n.Language.setProfile(null) }
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    @Test fun shellyXl() {
-        shot("xl-connecting", Under.CONNECTING, 1, open = false, 1280, 800)
-        shot("xl-dashboard-panel", Under.DASHBOARD, 1, open = true, 1280, 800)
-    }
+    @Test fun shellyXl() = shot("xl-connecting", Under.CONNECTING, 1, w = 1280, h = 800)
 
     @Config(qualifiers = "w480dp-h480dp-mdpi")
     @Test fun square() {
-        shot("gen2-connecting", Under.CONNECTING, 2, open = false, 480, 480, floor = GEN2_FLOOR)
-        shot("gen2-wifi", Under.WIFI, 2, open = false, 480, 480)
-        shot("gen2-dashboard", Under.DASHBOARD, 2, open = false, 480, 480, columns = 2)
-        shot("gen2-panel", Under.DASHBOARD, 2, open = true, 480, 480, columns = 2)
+        shot("gen2-connecting", Under.CONNECTING, 2, w = 480, h = 480, floor = GEN2_FLOOR)
+        shot("gen2-dashboard-aside", Under.DASHBOARD, 2, aside = true, w = 480, h = 480, columns = 2)
     }
 
     /** The X1i at 720x720 and 240 dpi. */
     @Config(qualifiers = "w480dp-h480dp-hdpi")
-    @Test fun shellyX1i() {
-        shot("x1i-connecting", Under.CONNECTING, 2, open = false, 720, 720, floor = X1I_FLOOR)
-        shot("x1i-panel", Under.CONNECTING, 2, open = true, 720, 720, floor = X1I_FLOOR)
-    }
+    @Test fun shellyX1i() = shot("x1i-connecting", Under.CONNECTING, 2, w = 720, h = 720, floor = X1I_FLOOR)
 
     private companion object {
         /** Each frame.json's boot.scaleFloor: how large the connecting screen draws on that panel. */

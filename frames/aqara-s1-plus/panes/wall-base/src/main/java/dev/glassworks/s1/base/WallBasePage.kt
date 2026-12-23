@@ -86,11 +86,11 @@ object WallBasePage {
      * panel's toggle does ([set]) and then shows what the base reports ([relay]), and each button's last
      * press ([press]). Copying settings leaves the relays out: it would switch what is wired to this panel (#3524).
      */
-    fun relays(channels: List<Int>, relay: (Int) -> Boolean?, press: (Int) -> Pair<String, Long>?, set: (Int, Boolean) -> Unit): List<SettingsItem> =
+    fun relays(channels: List<Int>, relay: (Int) -> Boolean?, press: (Int) -> Pair<String, Long>?, name: (Int) -> String? = { null }, set: (Int, Boolean) -> Unit): List<SettingsItem> =
         // Keyed by their English titles: a relay has the same key on every panel, whatever its language.
         listOf(SettingsItem.Group(RELAYS, channels.flatMap { ch ->
             listOf(
-                SettingsItem.Switch(relayTitle(ch), "", { relay(ch) == true }, perPanel = true) { on, done -> set(ch, on); done(null) }.keyed("Relay $ch"),
+                SettingsItem.Switch(relayTitle(ch), name(ch).orEmpty(), { relay(ch) == true }, perPanel = true) { on, done -> set(ch, on); done(null) }.keyed("Relay $ch"),
                 SettingsItem.Info({ buttonTitle(ch) }, { press(press(ch), System.currentTimeMillis()) }),
             )
         }).keyed("Relays and buttons"))

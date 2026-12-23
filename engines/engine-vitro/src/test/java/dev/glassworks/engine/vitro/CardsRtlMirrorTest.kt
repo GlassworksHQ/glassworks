@@ -123,7 +123,7 @@ class CardsRtlMirrorTest {
     @Test
     fun aSliderRowsArrowKeysRunFromTheRight() {
         val json = """{"type": "entities", "entities": ["input_number.target"]}"""
-        fun slider(card: View) = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.EntityRowControls.HaRowSlider>().single()
+        fun slider(card: View) = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaRowSlider>().single()
         val right = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
         val ltr = slider(entities(json, target()))
         val from = ltr.value

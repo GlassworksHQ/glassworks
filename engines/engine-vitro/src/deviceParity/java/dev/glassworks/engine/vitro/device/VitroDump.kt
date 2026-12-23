@@ -120,13 +120,19 @@ object VitroDump {
         all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
             ?.let { layout -> (layout.header as? dev.glassworks.engine.vitro.ui.ViewHeaderLayout)?.takeIf { it.isShown }?.headerCardSlot }
 
+    /** The shown Sections view footer card (`ViewFooterLayout` / `hui-view-footer` `.container > .card`), or null (#3341). */
+    fun viewFooterCard(viewRoot: VitroView): View? =
+        all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
+            ?.footer?.takeIf { it.isShown && it.shown() }
+            ?.card?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+
     /** The top-level card slots, in order, each with the index of its section (-1 outside a Sections view). */
     fun slots(viewRoot: VitroView): List<Pair<View, Int>> {
         otherViewSlots(viewRoot)?.let { return it.map { v -> v to -1 } }
         val sectionsGrid = all(viewRoot).filterIsInstance<HaGridLayout>().firstOrNull()
             ?: return panelViewSlots(viewRoot).map { v -> v to -1 }
-        // The view's header card (when shown, #2259), then its sections, then its sidebar's while it shows, as HA's
-        // document has them (the host's ParityRender too).
+        // The view's header card (when shown, #2259), then its sections, then its sidebar's while it shows, then its
+        // footer card (when shown, #3341), as HA's document has them (the host's ParityRender too).
         val sections = all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
             ?.sectionsInDocumentOrder() ?: (0 until sectionsGrid.childCount).map(sectionsGrid::getChildAt)
         val out = ArrayList<Pair<View, Int>>()
@@ -142,6 +148,7 @@ object VitroDump {
                 out += c to i
             }
         }
+        viewFooterCard(viewRoot)?.let { out += it to -1 }
         return out
     }
 
@@ -717,6 +724,7 @@ object VitroDump {
         if (vv != null && !dialog && !panel && !chrome && !toast && !popup) {
             val columns = masonryColumns(vv)
             viewHeaderCard(vv)?.let { addViewRegion(regions, "view-header", it, color = true) }
+            viewFooterCard(vv)?.let { addViewRegion(regions, "view-footer", it, color = true) }
             for ((i, pair) in slots(vv).withIndex()) {
                 val (v, section) = pair
                 val at = screen(v)

@@ -5,6 +5,7 @@ import dev.glassworks.pane.LocalRelays
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
+import dev.glassworks.pane.RelayNames
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.EntityCategory
 import dev.glassworks.esphome.EspHomeLog
@@ -35,6 +36,8 @@ class WallBasePane(
     override val id = "wall-base"
 
     private val prefs = WallBasePrefs(ctx.prefs(id))
+    /** What the person calls the base's relays, by channel. */
+    val names = RelayNames(ctx, id, key = "base_relay_name_") // the frame's own settings file
     /** What [WallBase] reports to; public so a test can play the base. */
     val baseListener: WallBase.Listener = Listener()
     private val base = WallBase(ctx.context, BaseLayout.decode(prefs.layout) ?: BaseLayout.NONE, baseListener, config, newLink)
@@ -64,7 +67,7 @@ class WallBasePane(
     /** A switch base's channels; none on another base or without one. */
     override val localRelays: List<LocalRelay>
         get() = base.tracker.current()?.takeIf { it.kind == BaseKind.SWITCH }?.channels.orEmpty()
-            .map { ch -> LocalRelay(ch, on = { base.tracker.relay(ch) }, set = { setRelay(ch, it) }) }
+            .map { ch -> LocalRelay(ch, on = { base.tracker.relay(ch) }, set = { setRelay(ch, it) }, name = { names[ch] }) }
 
     private val cloudEntities = listOf(
         SwitchEntity(
@@ -82,7 +85,7 @@ class WallBasePane(
     @Synchronized private fun baseEntities(): List<ApiEntity> {
         val l = layout
         built?.let { (b, list) -> if (b == l) return list }
-        return BaseEntities.build(l, base.tracker, base::setRelay).also { built = l to it }
+        return BaseEntities.build(l, base.tracker, names, base::setRelay).also { built = l to it }
     }
 
     /** esphome-main. UART: ha_master stops before the link opens the port. */

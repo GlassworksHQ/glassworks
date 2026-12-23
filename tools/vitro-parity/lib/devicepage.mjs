@@ -445,6 +445,16 @@ export async function pageProbe(opts, topLevelViewCards) {
     const inner = card.localName === 'hui-card' ? [...card.children].find((c) => c.localName !== 'style') : card;
     return { heading, inner };
   };
+  const findViewFooterCard = () => {
+    const vf = all.find((e) => e.localName === 'hui-view-footer');
+    if (!vf || vf.hidden || !vf.shadowRoot) return null;
+    const cell = vf.shadowRoot.querySelector('.container > .card');
+    if (!cell) return null;
+    const card = cell.querySelector('hui-card') || cell.firstElementChild;
+    if (!card || card.hidden) return null;
+    const inner = card.localName === 'hui-card' ? [...card.children].find((c) => c.localName !== 'style') : card;
+    return { cell, inner };
+  };
   let alignedCards = 0;
   // The cells `align` has at a whole pixel, moved there or there already.
   const wholeTops = new Set();
@@ -473,6 +483,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     const vh = findViewHeaderHeading();
     if (vh) cells.push(vh.heading);
     for (const sec of all) if (sec.localName === 'hui-grid-section' && sec.shadowRoot) cells.push(...sec.shadowRoot.querySelectorAll('.container > .card'));
+    const vf = findViewFooterCard();
+    if (vf) cells.push(vf.cell);
     if (!cells.length && topLevelViewCards) cells.push(...topLevelViewCards(document));
     for (const el of cells) {
       const s = getComputedStyle(el);
@@ -729,6 +741,23 @@ export async function pageProbe(opts, topLevelViewCards) {
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si, ...(wholeTops.has(cell) ? { wholeTop: true } : {}) });
     }
   });
+  let viewFooterRect = null;
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode && !popUpMode) {
+    const vf = findViewFooterCard();
+    if (vf) {
+      let r = vf.cell.getBoundingClientRect();
+      if ((r.width < 1 || r.height < 1) && vf.inner) {
+        const ir = vf.inner.getBoundingClientRect();
+        const ha = vf.inner.shadowRoot && vf.inner.shadowRoot.querySelector('ha-card');
+        r = ir.width >= 1 && ir.height >= 1 ? ir : (ha ? ha.getBoundingClientRect() : ir);
+      }
+      if (r.width >= 1 && r.height >= 1) {
+        viewFooterRect = r;
+        owners.set(vf.cell, slots.length);
+        slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: vf.inner ? vf.inner.localName : null, section: -1, ...(wholeTops.has(vf.cell) ? { wholeTop: true } : {}) });
+      }
+    }
+  }
   if (!dialogMode && !panelMode && !chromeMode && !toastMode && !popUpMode && !sections.length && topLevelViewCards) {
     for (const card of topLevelViewCards(document)) {
       const inner = [...card.children].find((c) => c.localName !== 'style');
@@ -1043,7 +1072,12 @@ export async function pageProbe(opts, topLevelViewCards) {
     const first = [...whole.getClientRects()].find((r) => r.width > 0 && r.height > 0) || wr;
     const owned = ownerSlot(box);
     // A dialog's, toast's or pop-up's texts are the ones inside it: a card's text under its scrim or toast bar isn't theirs wherever it lies.
-    const slot = owned >= 0 || dialogMode || toastMode || popUpMode ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
+    // View chrome outside any card slot (such as `.sidebar-tabs` behind a sticky `hui-view-footer`) belongs to no slot either.
+    let inSidebarTabs = false;
+    for (let cur = box; cur && cur.nodeType === 1; cur = up(cur)) {
+      if (cur.classList && cur.classList.contains('sidebar-tabs')) { inSidebarTabs = true; break; }
+    }
+    const slot = owned >= 0 || dialogMode || toastMode || popUpMode || inSidebarTabs ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
     if (slot < 0 || !visible(box)) return;
     const st = getComputedStyle(box);
     // Every clipping ancestor up to the card (flat tree): the shown area is their padding boxes' intersection. The
@@ -1744,8 +1778,9 @@ export async function pageProbe(opts, topLevelViewCards) {
         }
       }
     }
-  } else if (viewHeaderRect) {
-    addReg('view-header', viewHeaderRect, true);
+  } else if (viewHeaderRect || viewFooterRect) {
+    if (viewHeaderRect) addReg('view-header', viewHeaderRect, true);
+    if (viewFooterRect) addReg('view-footer', viewFooterRect, true);
   }
   // Each slot's icons as the page draws them (#3277): every shown `ha-svg-icon`'s `svg` box in device px (its CSS box
   // times the canvas's density, unrounded), the slot that holds it, and the icon element around it. A tile's icon
@@ -3110,6 +3145,33 @@ export function apexSettle(opts) {
 }
 
 /**
+ * slider-entity-row 17.5.0's rows, with their state shown or hidden by the width they have.
+ *
+ * The card hides its state in a row 335 px wide or narrower (180 px with `full_row`). It measures its parent once, as it's
+ * attached and first drawn (`resized`), with no ResizeObserver. HA's sections view lays every section out in one 150 px
+ * column until its own ResizeObserver first reports ([apexSettle]), so on a page GeckoView draws, every row's state was
+ * gone, at 672 px too, where Chromium measures after the columns are laid out and shows it. Which of the two a panel gets is
+ * timing, and coming back to the view measures again.
+ *
+ * A row whose `hide_state` isn't what its width says measures again, by the card's own `resized`. It counts in `pending`
+ * until then. A row that isn't laid out is left alone. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function sliderRowSettle() {
+  const rows = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'slider-entity-row') rows.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(document);
+  let pending = 0;
+  for (const row of rows) {
+    const width = row.parentElement ? row.parentElement.clientWidth : 0;
+    if (!width || !row._config || typeof row.resized !== 'function') continue;
+    if (row.hide_state === width <= (row._config.full_row ? 180 : 335)) continue;
+    pending++;
+    row.resized();
+  }
+  return { pending };
+}
+
+/**
  * Whether each mini-media-player under [root] has drawn its track's artwork yet (#2939). The card (1.16.12) fetches the
  * art after it first renders (`computeArtwork`: `fetch`, then the bytes as a data URL in `thumbnail`) and, for
  * `artwork: material` or `adaptive_color`, takes its colors from the picture (`setColors`, node-vibrant), each on its
@@ -3239,6 +3301,7 @@ export function frameMark(opts, slot) {
  * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`. The graph
  * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`;
  * apexcharts' charts drawn for another width are drawn again ([apexSettle]): counted in `chartsPending`, and `apexcharts`.
+ * slider-entity-row's rows that hid their state for another width measure again ([sliderRowSettle]): in `chartsPending` too.
  * Shadow roots with a `:host … :has(…)` rule are matched again before the page is read ([hasSettle]): `hasRestyled`.
  */
 export function probeSource(topLevelViewCards) {
@@ -3255,6 +3318,7 @@ export function probeSource(topLevelViewCards) {
     const m = await (${masonrySettle})(opts);
     const g = await (${graphSettle})(opts);
     const a = (${apexSettle})(opts);
+    const rows = (${sliderRowSettle})();
     const h = (${hasSettle})();
     const extra = {
       ...(opts && opts.moreInfo ? { dialog: (${moreInfoDialog})(opts) } : {}),
@@ -3291,7 +3355,7 @@ export function probeSource(topLevelViewCards) {
     r.graphsPending = g.pending + g.reset;
     r.graphsReset = g.reset;
     r.graphs = g.graphs;
-    r.chartsPending = (r.chartsPending || 0) + a.pending;
+    r.chartsPending = (r.chartsPending || 0) + a.pending + rows.pending;
     r.apexcharts = a.charts;
     r.hasRestyled = h.restyled;
     return r;

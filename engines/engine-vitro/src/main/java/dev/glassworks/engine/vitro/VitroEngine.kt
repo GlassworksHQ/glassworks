@@ -349,7 +349,7 @@ class VitroEngine(
                     // HA's dialog opens over the same dashboard. Its initial load isn't a return.
                     if (toolbarVisit?.let { samePage(it.url, url) } == true) return
                     finishToolbarVisit()
-                    if (linkState.holdsEdit(url, proxyOrigin, ::isWholeWebDashboard, trip) { if (!disposed && fallbackInFront()) linkState.finishEditIfIdle(fallbackLocation)?.let(::finishEdit) }) {
+                    if (linkState.holdsEdit(url, proxyOrigin, ::isWholeWebDashboard, trip)) {
                         if (FrontendLinks.hasEditParam(url)) host.onLocationChange(url)
                         return
                     }
@@ -449,7 +449,7 @@ class VitroEngine(
         private var pendingBack = false
 
         private var toolbarVisit: HeaderHandoff? = null
-        private val linkState = FrontendLinkState(main)
+        private val linkState = FrontendLinkState()
 
         private fun sameDisplayedView(a: String, b: String) = landsOn(a, b, displayedDashboard, vitroView.dashboard, currentUserId())
 
@@ -1520,6 +1520,16 @@ class VitroEngine(
             moved = { p -> FrontendUrls.pathOn(currentOrigin, p)?.let { currentUrl = it; host.onLocationChange(it) } }, back = { goBack() },
         )
 
+        private fun openLinkInFrontend(url: String, reason: String) {
+            if (disposed || !nativeActive || !ownsRoute()) return
+            val clean = FrontendLinks.withoutQueryParams(url, "more-info-entity-id", "more-info-view", "conversation")
+            leaveNativeDashboard()
+            currentUrl?.let(::remember)
+            handBack.openDialog(clean, url)
+            currentUrl = url
+            openInFallback(url, wholeDashboard(reason))
+        }
+
         private fun signalReady(why: String) {
             if (!firstPaintReported) {
                 firstPaintReported = true
@@ -1527,7 +1537,11 @@ class VitroEngine(
             }
             host.onPageStop(true)
             host.onPortMessage(port, JSONObject().put("type", "ready").put("why", why))
-            if (nativeActive && !disposed) linkState.deliver(vitroView, displayedDashboard, currentUserId(), { nativeActive && !disposed }) { currentUrl?.let { assist.open(it, false, "last_used", client) } }
+            if (nativeActive && !disposed) linkState.deliver(
+                vitroView, displayedDashboard, currentUserId(),
+                isNative = { nativeActive && !disposed },
+                openInFrontend = ::openLinkInFrontend,
+            ) { currentUrl?.let { assist.open(it, false, "last_used", client) } }
         }
 
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */

@@ -299,7 +299,8 @@ data class ParityCase(
         val own = themeVars ?: return shared
         val out = JSONObject(shared.toString())
         val all = out.optJSONObject("themes") ?: JSONObject().also { out.put("themes", it) }
-        val vars = theme?.let { all.optJSONObject(it) }?.let { JSONObject(it.toString()) } ?: JSONObject()
+        val base = theme ?: viewConfig?.optString("theme")?.ifBlank { null }
+        val vars = base?.let { all.optJSONObject(it) }?.let { JSONObject(it.toString()) } ?: JSONObject()
         for (k in own.keys()) vars.put(k, own.get(k))
         all.put("$CASE_THEME_PREFIX$id", vars)
         return out
@@ -325,6 +326,7 @@ data class ParityCase(
         buttonCardTemplates?.let { out.put("button_card_templates", JSONObject(it.toString())) }
         if (viewConfig != null) {
             val view = JSONObject(viewConfig.toString()).put("title", id).put("path", id)
+            viewTheme?.let { view.put("theme", it) }
             return out.put("views", JSONArray().put(view))
         }
         val section = JSONObject().put("type", "grid").put("cards", JSONArray().put(JSONObject(card!!.toString())))
@@ -402,7 +404,7 @@ data class ParityCase(
                     val vars = o.opt("theme_vars") as? JSONObject
                         ?: throw IllegalArgumentException("$id: `theme_vars` is an object of theme variables")
                     require(vars.length() > 0) { "$id: `theme_vars` is an object of theme variables" }
-                    require(o.optJSONObject("card") != null) { "$id: `theme_vars` is for a card case; a view, dashboard or panel picks its own theme" }
+                    require(o.optJSONObject("card") != null || o.optJSONObject("view_config") != null) { "$id: `theme_vars` is for a card or view case; a dashboard or panel picks its own theme" }
                     for (k in vars.keys()) {
                         require(!k.startsWith("--") && vars.opt(k) is String) {
                             "$id: theme variable $k is written as HA's themes write it: no leading --, a string value"

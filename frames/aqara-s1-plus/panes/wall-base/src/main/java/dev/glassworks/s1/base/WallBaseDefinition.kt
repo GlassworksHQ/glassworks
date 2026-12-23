@@ -46,8 +46,9 @@ class WallBaseDefinition(file: SharedPreferences) : PaneDefinition {
             // A view per base and pane: another base or a new device run makes its own.
             if (layout.kind == BaseKind.SWITCH && layout.channels.isNotEmpty()) {
                 SettingsItem.Native("wall-base-relays-${System.identityHashCode(p)}-${layout.channels}", WallBasePage.RELAYS,
-                    twin = { WallBasePage.relays(layout.channels, { p.tracker.relay(it) }, p::lastPress, p::setRelay) }) { host -> RelaysView(host.context, p, layout.channels) }
+                    twin = { WallBasePage.relays(layout.channels, { p.tracker.relay(it) }, p::lastPress, { p.names[it] }, p::setRelay) }) { host -> RelaysView(host.context, p, layout.channels) }
             } else null,
+            p.localRelays.takeIf { it.isNotEmpty() }?.let(p.names::setting),
         )
         // A mounted base's tiles and cards cover its entities, energy too: it stays hidden until #216 settles
         // its unit. Aqara's cloud (Block Aqara cloud and the daemon's state) is on the frame's Device page.

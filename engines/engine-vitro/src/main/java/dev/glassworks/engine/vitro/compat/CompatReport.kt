@@ -11,6 +11,8 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.ViewConfig
 
+import java.util.Locale
+
 /** One card as Vitro builds it, where it sits in the dashboard, and its verdict. */
 data class CompatEntry(val path: String, val verdict: CardVerdict)
 
@@ -77,7 +79,7 @@ object CompatChecker {
     private fun location(root: CardRouter.ViewRoot, viewName: String?): String = "$viewName › ${position(root)}"
 
     internal fun position(root: CardRouter.ViewRoot): String = when (root.place) {
-        CardRouter.Place.HEADER -> "header › card"
+        CardRouter.Place.HEADER, CardRouter.Place.FOOTER -> "${root.place.name.lowercase(Locale.ROOT)} › card"
         CardRouter.Place.SIDEBAR -> "sidebar › section ${(root.section ?: 0) + 1} › card ${root.index + 1}"
         CardRouter.Place.MAIN -> root.section?.let { "section ${it + 1} › card ${root.index + 1}" } ?: "card ${root.index + 1}"
     }

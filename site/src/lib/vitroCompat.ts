@@ -2339,11 +2339,12 @@ export function auditDashboard(input: string): VitroAuditResult {
       if (cardObjects.length > 1) {
         view.warnings.push(`${name}: a panel view shows only its first card, so the other ${cardObjects.length - 1} aren't checked`);
       }
-    } else if (type === "sections" && (sections.length > 0 || isObj(v.sidebar) || (isObj(v.header) && isObj(v.header.card)) || hasBadges(v))) {
+    } else if (type === "sections" && (sections.length > 0 || isObj(v.sidebar) || (isObj(v.header) && isObj(v.header.card)) || (isObj(v.footer) && isObj(v.footer.card)) || hasBadges(v))) {
       sections.forEach((sec, si) => each(sec.cards, (ci) => `${name}/section[${si}]/card[${ci}]`));
       const sidebar = isObj(v.sidebar) ? objects(v.sidebar.sections) : [];
       sidebar.forEach((sec, si) => each(sec.cards, (ci) => `${name}/sidebar/section[${si}]/card[${ci}]`));
       if (isObj(v.header) && isObj(v.header.card)) root(v.header.card, `${name}/header/card`);
+      if (isObj(v.footer) && isObj(v.footer.card)) root(v.footer.card, `${name}/footer/card`);
     } else {
       each(cards, (ci) => `${name}/card[${ci}]`);
     }

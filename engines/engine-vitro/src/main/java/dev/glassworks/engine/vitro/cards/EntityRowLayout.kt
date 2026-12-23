@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.needsElegantFace
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.rtlByHand
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Keep the end padding for a bare clip only if no cluster fits at the visual start. */
@@ -164,6 +165,38 @@ internal class EntityRowLayout(
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
         switchTarget.dispatch(this, ev) ?: super.dispatchTouchEvent(ev)
 
+    /** A row that is a control alone ([EntityRowControls.Control.alone]). */
+    fun takesNoTap() {
+        alone = true
+        background = null
+        isClickable = false
+        isFocusable = false
+    }
+
+    private var alone = false
+
+    /**
+     * On a row that is a control alone, one wider than the badge leaves it keeps to the row's end: the badge gives way down
+     * to its icon's 24 px, the icon in its middle, and what's still too wide runs out of the row's start.
+     */
+    private fun giveWay() {
+        val control = getChildAt(childCount - 1) ?: return
+        val over = control.right - (width - paddingRight)
+        if (!alone || over <= 0) return
+        val gives = min(over, (16f * resources.displayMetrics.density).roundToInt())
+        control.offsetLeftAndRight(-over)
+        getChildAt(0).offsetLeftAndRight(-(gives / 2 + over - gives))
+    }
+
+    /** It draws nothing and is 0 px tall, with the card's gap around it all the same. */
+    var empty = false
+        set(v) {
+            if (field == v) return
+            field = v
+            importantForAccessibility = if (v) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            requestLayout()
+        }
+
     /** The state at the row's end, for a row that shows it as text. */
     var value: TextView? = null
 
@@ -200,6 +233,7 @@ internal class EntityRowLayout(
             } else if (c is HaSwitchView && c.visibility != GONE && c.height > 0) {
                 c.offsetTopAndBottom(GeckoSnap.centeredTop(e, box, c.height, dp) - c.top)
             }
+            if (c is SnapsInRow && c.visibility != GONE) c.snapIn(this, e, box)
             for (tv in EntityRowSupport.affixTextViews(c)) if (tv.visibility == VISIBLE && tv.layout != null) tv.baselineAt(centered(tv) - c.top)
         }
         // hui-event-entity-row's `.when` over `.what`: their 1.6 lines stacked and centered in the row together, each
@@ -264,6 +298,7 @@ internal class EntityRowLayout(
     }
 
     override fun dispatchDraw(canvas: Canvas) {
+        if (empty) return
         val drawPic: () -> Unit = {
             badgePicture?.let { pic ->
                 val icon = getChildAt(0)
@@ -322,6 +357,7 @@ internal class EntityRowLayout(
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val endH = EntityRowSupport.endExactHeight(wrapEnd, dp, fontScale)
         if (endH > measuredHeight) setMeasuredDimension(measuredWidth, endH.roundToInt())
+        if (empty) setMeasuredDimension(measuredWidth, 0)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -333,6 +369,7 @@ internal class EntityRowLayout(
                 lb.layout(if (rtl) lb.left - endPadPx else lb.left, lb.top, if (rtl) lb.right else lb.right + endPadPx, lb.bottom)
             }
         }
+        giveWay()
         // The flex row runs from the right in a right-to-left page (#3104): Android laid it out left to right, the name's
         // box and its end padding included, so the whole row turns over at once.
         mirrorChildren(this)

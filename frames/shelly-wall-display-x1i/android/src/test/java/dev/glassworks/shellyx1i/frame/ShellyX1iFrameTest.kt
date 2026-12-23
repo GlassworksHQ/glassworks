@@ -101,14 +101,14 @@ class ShellyX1iFrameTest {
         val pane = frame.panes(ctx, java.util.concurrent.Executors.newSingleThreadScheduledExecutor()).single() as RelayPane
         val entities = pane.entities()
         assertEquals(
-            listOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK),
+            listOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK, "relay_1_name", "relay_2_name"),
             entities.map { it.objectId },
         )
         assertEquals("Relay 1", entities[0].name)
         assertEquals("Relay 2", entities[1].name)
         val section = defs.single().settings(pane).single()
         assertEquals(
-            setOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK),
+            setOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK, "relay_1_name", "relay_2_name"),
             section.covers,
         )
     }

@@ -15,6 +15,7 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
+import dev.glassworks.pane.RelayNames
 import dev.glassworks.pane.SettingsSection
 import java.io.File
 import java.util.concurrent.ScheduledExecutorService
@@ -97,6 +98,9 @@ class NsPanelGen2RelayPane(
 
     override val id = ID
 
+    /** What the person calls the relays. */
+    val names = RelayNames(ctx, id)
+
     private val lock = Any()
     /** Written under [lock]; read without it, so a slow relay never holds up the screen. */
     @Volatile private var states: List<Boolean?> = List(CHANNEL_COUNT) { null }
@@ -105,7 +109,7 @@ class NsPanelGen2RelayPane(
     /** Last read state for channel [channel] (`1` or `2`): true = on, false = off, null = unknown. */
     fun relayOn(channel: Int): Boolean? = states.getOrNull(channel - 1)
 
-    override val localRelays = (1..CHANNEL_COUNT).map { ch -> LocalRelay(ch, on = { relayOn(ch) }, set = { setRelay(ch, it) }) }
+    override val localRelays = (1..CHANNEL_COUNT).map { ch -> LocalRelay(ch, on = { relayOn(ch) }, set = { setRelay(ch, it) }, name = { names[ch] }) }
 
     val relay1Entity = SwitchEntity(
         RELAY_1, "Relay 1", ICON, deviceClass = "switch",
@@ -117,7 +121,9 @@ class NsPanelGen2RelayPane(
         get = { relayOn(2) == true }, set = { on -> setRelay(2, on) },
     )
 
-    override fun entities(): List<ApiEntity> = listOf(relay1Entity, relay2Entity)
+    private val nameEntities = listOf(names.entity(1, relay1Entity), names.entity(2, relay2Entity))
+
+    override fun entities(): List<ApiEntity> = listOf(relay1Entity, relay2Entity) + nameEntities
 
     /** Reads both relays (never writes them), then schedules periodic polling. */
     override fun start() {
@@ -167,7 +173,7 @@ class NsPanelGen2RelayPane(
         const val RELAY_2 = "relay_2"
         const val ICON = "mdi:electric-switch"
         const val POLL_MS = 5_000L
-        val OBJECT_IDS: List<String> = listOf(RELAY_1, RELAY_2)
+        val OBJECT_IDS: List<String> = listOf(RELAY_1, RELAY_2, RelayNames.entityId(RELAY_1), RelayNames.entityId(RELAY_2))
 
         private const val TAG = "Glassworks.Relay"
     }
@@ -202,7 +208,7 @@ class NsPanelGen2RelayDefinition(
 
     override fun settings(running: Pane?): List<SettingsSection> {
         val p = running as? NsPanelGen2RelayPane ?: return emptyList()
-        val items = p.localRelays.map { it.setting("Relay ${it.number}", if (it.on() == null) "Unknown" else "") }
+        val items = p.localRelays.map { it.setting("Relay ${it.number}", if (it.on() == null) "Unknown" else "") } + p.names.setting(p.localRelays)
         return listOf(SettingsSection(id, TITLE, items, covers = NsPanelGen2RelayPane.OBJECT_IDS.toSet()))
     }
 
