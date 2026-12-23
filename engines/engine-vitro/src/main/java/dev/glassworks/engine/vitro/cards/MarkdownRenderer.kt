@@ -1404,10 +1404,9 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 if (code) sb.codePadding(s.padding[3] * dp)
                 for (c in n.children) inline(c, sb, runs, images, st, mul)
                 if (code) sb.codePadding(s.padding[1] * dp)
-                // A link to a dashboard path navigates there in place, as HA's markdown does. Other schemes (http,
-                // https, …) stay text: the panel has no browser to send them to.
-                val href = if (n.tag == "a") n.attrs["href"]?.trim() else null
-                if (href != null && href.startsWith("/") && !href.startsWith("//") && sb.length > start) {
+                // A link to a page of this Home Assistant navigates there in place, as HA's markdown does.
+                val href = if (n.tag == "a") n.attrs["href"]?.let { homePathOf(it.trim(), ctx.haBase) } else null
+                if (href != null && sb.length > start) {
                     // Only the visible parts: hidden text keeps its room but takes no tap (a descendant that is
                     // visible again does).
                     var from = start

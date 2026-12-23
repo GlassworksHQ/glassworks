@@ -41,7 +41,7 @@ class OfferTest {
         }
     }
 
-    /** What Google's Nest cameras require, and what HA's frontend offers muted or not (#3910). */
+    /** What Google's Nest cameras require, muted or not (#3910). */
     @Test fun audioThenVideoThenTheDataChannelWhetherOrNotTheSoundIsPlayed() {
         for (audio in listOf(false, true)) {
             val sections = offer(audio, "dataSendChannel")
@@ -50,9 +50,12 @@ class OfferTest {
         }
     }
 
-    @Test fun withoutADataChannelAudioThenVideo() {
-        for (audio in listOf(false, true)) {
-            assertEquals("audio $audio", listOf("audio" to "recvonly", "video" to "recvonly"), offer(audio, null))
-        }
+    /** Sound nobody hears costs a panel work, so a camera that doesn't need it isn't asked (#3970). */
+    @Test fun withoutADataChannelVideoAlone() {
+        assertEquals(listOf("video" to "recvonly"), offer(audio = false, dataChannel = null))
+    }
+
+    @Test fun soundThatIsPlayedIsAlwaysAskedFor() {
+        assertEquals(listOf("audio" to "recvonly", "video" to "recvonly"), offer(audio = true, dataChannel = null))
     }
 }

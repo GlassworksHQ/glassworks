@@ -325,7 +325,11 @@ internal class BubbleSubButtonView(
     private val exactHeight get() = box.h
 
     /** The box it's about to be measured in, on the card, before its edges snapped to device px. */
-    fun exact(b: BubbleSubLayout.Box) { box = b }
+    fun exact(b: BubbleSubLayout.Box) {
+        // As large as before, but a part of a px along: its text can end on another one.
+        if (b.x != box.x || b.w != box.w) forceLayout()
+        box = b
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val room = (exactWidth - 2 * PADDING - if (vertical) 0f else gap + iconSize).coerceAtLeast(0f)
@@ -336,8 +340,11 @@ internal class BubbleSubButtonView(
         val held = if (fits || natural * (1f - room / (natural + arrowRoom)) <= 0.5f) natural else line.overflowWidth() / ctx.dp
         arrowWidth = if (fits) arrowRoom else arrowRoom * room / (held + arrowRoom)
         textWidth = if (fits) minOf(natural, room) else room - arrowWidth
-        // Rounded up, so that a text that fits isn't cut for the part of a px it is wider than the view.
-        line.measure(exactly(kotlin.math.ceil(textWidth * ctx.dp - 0.01f).toInt()), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        // Rounded up, so that a text that fits isn't cut for the part of a px it is wider than the view. One that scrolls ends
+        // where its box does, each edge on its device px.
+        val at = box.x + textX
+        val wide = if (scrolls && textWidth < natural) snap(at + textWidth) - snap(at) else kotlin.math.ceil(textWidth * ctx.dp - 0.01f).toInt()
+        line.measure(exactly(wide), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         icon.measure(exactly(dpx(iconSize)), exactly(dpx(iconSize)))
         if (fullPicture) picture.measure(widthMeasureSpec, heightMeasureSpec) else picture.measure(exactly(dpx(20f)), exactly(dpx(20f)))
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
@@ -346,6 +353,11 @@ internal class BubbleSubButtonView(
 
     private var textWidth = 0f
     private var arrowWidth = 0f
+    private val iconFirst get() = if (vertical) layout == "icon-top" else layout != "icon-right"
+
+    /** Where its content starts, and its text; the arrow is at the text's other end from the icon. */
+    private val startX get() = if (atStart) PADDING else (exactWidth - iconSize - gap - textWidth - arrowWidth) / 2f
+    private val textX get() = if (vertical) (exactWidth - textWidth) / 2f else if (iconFirst) startX + iconSize + gap else startX + arrowWidth
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
@@ -370,14 +382,11 @@ internal class BubbleSubButtonView(
         }
         if (vertical) {
             val y = (exactHeight - size - height) / 2f
-            val iconFirst = layout == "icon-top"
             put(mark, (exactWidth - size) / 2f, if (iconFirst) y else y + height, size)
-            text((exactWidth - textWidth) / 2f, if (iconFirst) y + size else y)
+            text(textX, if (iconFirst) y + size else y)
         } else {
-            val x = if (atStart) PADDING else (exactWidth - size - gap - textWidth - arrowWidth) / 2f
-            val iconFirst = layout != "icon-right"
-            // The arrow is at the other end of the text.
-            val textAt = if (iconFirst) x + size + gap else x + arrowWidth
+            val x = startX
+            val textAt = textX
             put(mark, if (iconFirst) x else textAt + textWidth + gap, (exactHeight - size) / 2f, size)
             text(textAt, (exactHeight - height) / 2f)
             arrow?.let { put(it, (if (iconFirst) textAt + textWidth else x) + (arrowWidth - ARROW) / 2f, (exactHeight - ARROW) / 2f, ARROW) }

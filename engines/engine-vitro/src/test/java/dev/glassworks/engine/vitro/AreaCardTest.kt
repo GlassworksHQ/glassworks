@@ -78,6 +78,8 @@ class AreaCardTest {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = base.copy(fontScale = fontScale, vars = base.vars + vars), resources = emptyList(),
+            // The warnings' words are for an administrator.
+            haUser = { JSONObject().put("is_admin", true) },
             haConfig = { haVersion?.let { JSONObject().put("version", it) } ?: JSONObject() },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -105,6 +107,29 @@ class AreaCardTest {
     private fun bounds(card: AreaCardView, child: View) = android.graphics.Rect().also {
         child.getDrawingRect(it)
         card.offsetDescendantRectToMyCoords(child, it)
+    }
+
+    @Test
+    fun aDeletedAreaIsAWarningOnceTheAreaListIsIn() {
+        // #3740: hui-area-card's `if (!area)`.
+        HaDisplay.reset()
+        val said = dev.glassworks.engine.vitro.data.HaText.ui("ui.card.area.area_not_found")
+        val card = card("""{"type": "area", "area": "kitchen", "display_type": "compact"}""")
+        activity.setContentView(card)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("the list is on its way: no warning", listOf("Kitchen"), shownTexts(card).filter { it.isNotEmpty() })
+        kitchen()
+        store.renotifyAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("Kitchen"), shownTexts(card).filter { it.isNotEmpty() })
+        HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "hall").put("name", "Hall")))
+        store.renotifyAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("deleted while the card is on screen", listOf(said), shownTexts(card).filter { it.isNotEmpty() })
+        kitchen()
+        store.renotifyAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("and back", listOf("Kitchen"), shownTexts(card).filter { it.isNotEmpty() })
     }
 
     @Test

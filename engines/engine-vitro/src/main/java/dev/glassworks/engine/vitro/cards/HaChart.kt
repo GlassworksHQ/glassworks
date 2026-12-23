@@ -464,9 +464,9 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     /** What a stretched label's pixels follow from: the label as the scene gives it, and the stretch. */
     private data class LabelKey(
         val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
-        val size: Float, val maxWidth: Float, val border: Float, val sx: Float, val sy: Float,
+        val size: Float, val border: Float, val sx: Float, val sy: Float,
     ) {
-        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.drawn, t.x, t.cy, t.align, t.color, t.bold, t.size, t.maxWidth, t.border, sx, sy)
+        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.drawn, t.x, t.cy, t.align, t.color, t.bold, t.size, t.border, sx, sy)
     }
 
     /** How many labels [rasterize] drew (tests). */
@@ -715,8 +715,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textAlign = t.align
         textPaint.style = if (t.border > 0f) Paint.Style.STROKE else Paint.Style.FILL
         textPaint.strokeWidth = t.border
-        var text = t.drawn
-        if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
+        val text = t.drawn
         if (text.isEmpty()) return null
         val by = baselineY(t.cy, t.size, density)
         val width = textPaint.measureText(text)
@@ -794,16 +793,8 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textAlign = t.align
         textPaint.style = if (t.border > 0f) Paint.Style.STROKE else Paint.Style.FILL
         textPaint.strokeWidth = t.border
-        var text = t.drawn
-        if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
+        val text = t.drawn
         canvas.drawText(text, t.x, baselineY(t.cy, t.size, density), textPaint)
-    }
-
-    /** ECharts' `overflow: 'truncate'`: cut to fit with an ellipsis. */
-    private fun truncate(text: String, maxWidth: Float): String {
-        var end = text.length
-        while (end > 0 && textPaint.measureText(text.substring(0, end) + "…") > maxWidth) end--
-        return if (end <= 0) "" else text.substring(0, end) + "…"
     }
 
     companion object {

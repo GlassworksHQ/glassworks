@@ -1,0 +1,30 @@
+{
+ "title": "Glance: `format`, the old name of `time_format` (#3908)",
+ "card": {
+  "type": "glance",
+  "entities": [
+   {
+    "entity": "sensor.next_sunrise",
+    "format": "time"
+   },
+   {
+    "entity": "sensor.next_sunrise",
+    "name": "Both",
+    "format": "time",
+    "time_format": "date"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.next_sunrise": {
+    "state": "@+3h",
+    "last_changed": "-5h",
+    "attributes": {
+     "device_class": "timestamp",
+     "friendly_name": "Next sunrise"
+    }
+   }
+  }
+ }
+}

@@ -190,7 +190,8 @@ internal class TodoItemEditDialog(
             .put("entity_id", entityId)
             .put("item", item.uid)
         if (summaryChanged) data.put("rename", summary)
-        if (statusChanged) data.put("status", if (checked) "completed" else "needs_action")
+        // HA sends the status with every save, so an item without one becomes active or done.
+        if (statusChanged || item.noStatus) data.put("status", if (checked) "completed" else "needs_action")
         if (descriptionChanged) {
             data.put("description", if (description.isNotEmpty()) description else JSONObject.NULL)
         }
@@ -206,6 +207,7 @@ internal class TodoItemEditDialog(
         val updated = item.copy(
             summary = if (summaryChanged) summary else item.summary,
             completed = if (statusChanged) checked else item.completed,
+            noStatus = false,
             description = if (descriptionChanged) description.ifEmpty { null } else item.description,
             due = dueWire,
         )
