@@ -32,6 +32,12 @@ internal open class InsetScrollView(context: Context) : ScrollView(context), Bot
         setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom - inset + px)
         inset = px
         clipToPadding = px == 0
+        if (childCount > 0) (getChildAt(0) as? BottomInsetTarget)?.applyBottomInset(px)
+    }
+
+    override fun onViewAdded(child: View) {
+        super.onViewAdded(child)
+        if (inset != 0) (child as? BottomInsetTarget)?.applyBottomInset(inset)
     }
 }
 

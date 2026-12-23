@@ -1079,15 +1079,6 @@ class VitroView(
             isFillViewport = true
             isVerticalScrollBarEnabled = false
         }
-        // Columns and grid sections draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
-        // The scroller holds its culling, and nothing else does: a view dropped or rebuilt takes it along.
-        if (ScrollPath.cull) {
-            val cull = ViewportCull(scroll)
-            scroll.cull = cull
-            scroll.setOnScrollChangeListener { _, _, _, _, _ -> cull.onScrolled() }
-            // The scroller's size; the columns and grid sections tell their own layouts ([ViewportCull.columns]).
-            scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> cull.onLayout() }
-        }
         val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
 
         val layoutCard = view.layoutCardType
@@ -1110,6 +1101,20 @@ class VitroView(
                 }
             }, widthDp)
             else -> buildMasonryLayout(view.cards, ctx, widthDp)
+        }
+        // Columns and grid sections draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
+        // The scroller holds its culling, and nothing else does: a view dropped or rebuilt takes it along.
+        val sectionsView = container as? SectionsViewLayout
+        val cull = if (ScrollPath.cull) ViewportCull(scroll).also { scroll.cull = it } else null
+        if (cull != null || sectionsView?.footer != null) {
+            scroll.setOnScrollChangeListener { _, _, _, _, _ ->
+                cull?.onScrolled()
+                sectionsView?.updateStickyFooter()
+            }
+            scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                cull?.onLayout()
+                sectionsView?.updateStickyFooter()
+            }
         }
         // layout-card's views draw no badges, and a sections view draws its own in its header ([buildSectionsView]).
         val withBadges = if (view.badges.isNotEmpty() && layoutCard == null && !view.isSectionsLayout) {

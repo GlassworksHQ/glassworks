@@ -92,7 +92,8 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     var frame: SectionsViewLayout? = null
     val content = buildSectionsLayout(view, ctx, widthDp, sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
         onColumns = { total -> frame?.columnCount = total }, extraSteps = sideSteps)
-    val built = SectionsViewLayout(context, px(colGap), px(rowGap), dim("ha-view-sections-column-max-width", 500f) * dp, content, header, sidebar, tabbed).apply {
+    val footer = buildViewFooter(view, ctx)
+    val built = SectionsViewLayout(context, px(colGap), px(rowGap), dim("ha-view-sections-column-max-width", 500f) * dp, content, header, sidebar, tabbed, footer).apply {
         singleColumn = maxColumns <= 1
         // `.content` and `hui-view-sidebar`'s `padding-bottom: calc(var(--ha-space-14) + var(--ha-space-3))`: room for the pill.
         tabsPadPx = px(56f + 12f)
@@ -448,7 +449,8 @@ internal class SectionsViewLayout(
     val sidebar: View?,
     /** The sidebar labels both tabs on a single column: the content and the sidebar each sit in a box the tabs hide. */
     private val tabbable: Boolean = false,
-) : ViewGroup(context) {
+    val footer: ViewFooterLayout? = null,
+) : ViewGroup(context), BottomInsetTarget {
     private fun box(child: View): View = if (!tabbable) child else FrameLayout(context).apply {
         clipChildren = false
         clipToPadding = false
@@ -526,6 +528,11 @@ internal class SectionsViewLayout(
         header?.let { addView(it) }
         addView(contentBox)
         sideBox?.let { addView(it) }
+        footer?.let { addView(it) }
+    }
+
+    override fun applyBottomInset(px: Int) {
+        footer?.bottomInsetPx = px
     }
 
     /**
@@ -552,6 +559,7 @@ internal class SectionsViewLayout(
 
     private fun headerShown() = header != null && header.visibility != View.GONE && (header as? ViewHeaderLayout)?.shown() != false
     private fun sidebarShown() = sidebar != null && sidebar.visibility != View.GONE
+    private fun footerShown() = footer != null && footer.visibility != View.GONE && footer.shown()
 
     private var headerTop = 0
     private var bodyTop = 0
@@ -617,6 +625,12 @@ internal class SectionsViewLayout(
             }
         }
         y += rowGap
+        if (footerShown()) {
+            footer!!.measure(exactly(innerWidth), unspecified)
+            y += footer.measuredHeight
+        } else {
+            footer?.measure(exactly(innerWidth), unspecified)
+        }
         val height = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) max(y, MeasureSpec.getSize(heightMeasureSpec)) else y
         setMeasuredDimension(width, height)
     }
@@ -625,6 +639,35 @@ internal class SectionsViewLayout(
         if (headerShown()) header!!.layout(innerLeft, headerTop, innerLeft + header.measuredWidth, headerTop + header.measuredHeight)
         contentBox.layout(contentLeft, bodyTop, contentLeft + contentBox.measuredWidth, bodyTop + contentBox.measuredHeight)
         if (sidebarShown()) sideBox!!.layout(sideLeft, sideTop, sideLeft + sideBox.measuredWidth, sideTop + sideBox.measuredHeight)
+        if (footerShown()) {
+            val flowTop = (b - t) - footer!!.measuredHeight
+            footer.layout(innerLeft, flowTop, innerLeft + footer.measuredWidth, b - t)
+        } else {
+            // Clear `PFLAG_FORCE_LAYOUT` while hidden so a later visibility change on the footer card bubbles
+            // `requestLayout()` up to this container and `ViewRootImpl`.
+            footer?.layout(0, 0, 0, 0)
+        }
+        updateStickyFooter()
+    }
+
+    /**
+     * Pins [footer] like `hui-view-footer`'s `:host([sticky]) { position: sticky; bottom: var(--row-gap); }`:
+     * `rowGap` above the scroll viewport's bottom, never lower than normal flow at the bottom of `.wrapper` and never
+     * above the top of `.wrapper`.
+     */
+    fun updateStickyFooter() {
+        val f = footer ?: return
+        if (!footerShown()) {
+            f.translationY = 0f
+            return
+        }
+        val scroller = parent as? android.widget.ScrollView
+        val viewportH = scroller?.height?.takeIf { it > 0 } ?: height
+        val scrollY = scroller?.scrollY ?: 0
+        val flowTop = height - f.measuredHeight
+        val stickyTop = scrollY + viewportH - rowGap - f.measuredHeight
+        val renderedTop = min(flowTop, stickyTop).coerceAtLeast(0)
+        f.translationY = (renderedTop - flowTop).toFloat()
     }
 
     private fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px.coerceAtLeast(0), MeasureSpec.EXACTLY)

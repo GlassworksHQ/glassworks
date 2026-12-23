@@ -3179,7 +3179,13 @@
           "badges_wrap": {"values": ["wrap", "scroll"]}
         }
       },
-      "footer": {"gap": "the view footer isn't drawn"},
+      "footer": {
+        "keys": {
+          "card": {"anyOf": ["any"], "note": "checked as a card of the view's own (CardRouter.viewRoots)"},
+          "max_width": {"range": [0, null], "numberOnly": true}
+        },
+        "note": "hui-view-footer (frontend 20261125.5): sticky at the bottom of a sections view (`bottom: var(--row-gap)`, `max-width: 600px` default, `max-height: 25dvh`, `--ha-box-shadow-l`)"
+      },
       "sidebar": {
         "keys": {
           "sections": {"list": "@section"},

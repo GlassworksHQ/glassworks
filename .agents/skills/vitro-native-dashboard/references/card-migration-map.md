@@ -488,6 +488,5 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `view.keys.background.why` | only a single-layer view background (color, gradient, single url() shorthand, or HA's background object) is drawn natively |
 | `view.keys.visible.why` | only the tab bar reads it; the view is drawn the same |
 | `view.keys.show_icon_and_title.why` | only the tab bar reads it; the view is drawn the same |
-| `view.keys.footer.gap` | the view footer isn't drawn |
 
 <!-- END native-options reasons -->

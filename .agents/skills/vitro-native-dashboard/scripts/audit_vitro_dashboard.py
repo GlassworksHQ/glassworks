@@ -1982,13 +1982,16 @@ def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
     sidebar = view.get("sidebar") if isinstance(view.get("sidebar"), dict) else None
     header = view.get("header") if isinstance(view.get("header"), dict) else {}
     header_card = header.get("card") if isinstance(header.get("card"), dict) else None
+    footer = view.get("footer") if isinstance(view.get("footer"), dict) else {}
+    footer_card = footer.get("card") if isinstance(footer.get("card"), dict) else None
     # badges: the engine's ViewConfig.badges, each a bare entity id or a config (isSectionsLayout).
     badges = [b for b in view.get("badges") or [] if isinstance(b, (str, dict))] if isinstance(view.get("badges"), list) else []
-    if vtype == "sections" and (sections or sidebar is not None or header_card is not None or badges):
+    if vtype == "sections" and (sections or sidebar is not None or header_card is not None or footer_card is not None or badges):
         side = [s for s in (sidebar or {}).get("sections") or [] if isinstance(s, dict)]
         return ([(f"{vname}/section[{si}]/card[{ci}]", c) for si, s in enumerate(sections) for ci, c in enumerate(s.get("cards") or [])]
                 + [(f"{vname}/sidebar/section[{si}]/card[{ci}]", c) for si, s in enumerate(side) for ci, c in enumerate(s.get("cards") or [])]
-                + ([(f"{vname}/header/card", header_card)] if header_card is not None else []))
+                + ([(f"{vname}/header/card", header_card)] if header_card is not None else [])
+                + ([(f"{vname}/footer/card", footer_card)] if footer_card is not None else []))
     return [(f"{vname}/card[{ci}]", c) for ci, c in enumerate(cards)]
 
 
