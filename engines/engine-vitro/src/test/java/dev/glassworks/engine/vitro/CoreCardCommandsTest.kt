@@ -1,0 +1,157 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
+import dev.glassworks.engine.vitro.cards.BrightnessDialView
+import dev.glassworks.engine.vitro.cards.ButtonCardView
+import dev.glassworks.engine.vitro.cards.LightCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper.idleMainLooper
+import java.util.concurrent.TimeUnit
+
+/** What the alarm panel, light and button cards send: the exact calls (#3659, #3662, #3663, #3666). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class CoreCardCommandsTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val calls = mutableListOf<String>()
+    private val opened = mutableListOf<String>()
+    private val lookups = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
+    private var registryChanged: ((JSONObject) -> Unit)? = null
+
+    private fun ctx() = testContext(activity, store, session = testSession(
+        store,
+        callService = { d, s, data, _ -> calls += "$d.$s ${data ?: ""}".trim() },
+        openMoreInfo = { opened += it },
+        callWs = { msg, done -> if (msg.optString("type") == "config/entity_registry/get") lookups += done else done(false, null, null) },
+        subscribeWs = { msg, onEvent, _ -> if (msg.optString("event_type") == "entity_registry_updated") registryChanged = onEvent; ({ }) },
+    ))
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun <T : View> show(card: T): T = card.also { activity.setContentView(it); idleMainLooper() }
+
+    private fun alarm(state: String = "armed_away", format: String = "number"): AlarmPanelCardView {
+        store.putLocal(EntityState("alarm_control_panel.home", state, mapOf("code_format" to format, "supported_features" to 3)))
+        return show(AlarmPanelCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.home"}"""))))
+    }
+
+    private fun entry(code: String?) = JSONObject().put("options", JSONObject().put("alarm_control_panel", JSONObject().put("default_code", code ?: JSONObject.NULL)))
+
+    private fun answer(code: String?) {
+        lookups.removeFirstOrNull()?.invoke(true, entry(code), null)
+        idleMainLooper()
+    }
+
+    private fun key(card: View, digit: String): View? = all(card).firstOrNull { it.contentDescription == digit && it.isShown }
+
+    private fun disarm(card: View) {
+        val label = HaText.ui("ui.card.alarm_control_panel.disarm")
+        all(card).filterIsInstance<TextView>().single { it.text.toString() == label }.performClick()
+        idleMainLooper()
+    }
+
+    @Test
+    fun aLongCodeReachesTheCallWhole() {
+        val card = alarm()
+        answer(null)
+        val code = "12345678901234"
+        for (c in code) key(card, c.toString())!!.performClick()
+        disarm(card)
+        val (service, data) = calls.single().split(' ', limit = 2)
+        assertEquals("alarm_control_panel.alarm_disarm", service)
+        assertEquals(code, JSONObject(data).getString("code"))
+        assertTrue("the code is gone once it's sent", all(card).filterIsInstance<TextView>().none { "•" in it.text })
+    }
+
+    @Test
+    fun aDefaultCodeHidesTheKeypadAndSendsNoCode() {
+        val card = alarm()
+        assertEquals("nothing shows until HA has answered", null, key(card, "1"))
+        answer("1234")
+        assertEquals(null, key(card, "1"))
+        disarm(card)
+        assertEquals("""alarm_control_panel.alarm_disarm {"entity_id":"alarm_control_panel.home"}""", calls.single())
+    }
+
+    @Test
+    fun theCodeIsLookedUpOncePerCardAndAgainWhenItsEntryChanges() {
+        val card = alarm()
+        answer("1234")
+        store.putLocal(EntityState("alarm_control_panel.home", "disarmed", mapOf("code_format" to "number", "supported_features" to 3)))
+        idleMainLooper()
+        assertTrue("no lookup for a state", lookups.isEmpty())
+        registryChanged!!(JSONObject("""{"data": {"action": "update", "entity_id": "light.other"}}"""))
+        idleMainLooper()
+        assertTrue("nor for another entity", lookups.isEmpty())
+        registryChanged!!(JSONObject("""{"data": {"action": "update", "entity_id": "alarm_control_panel.home"}}"""))
+        idleMainLooper()
+        assertEquals("still hidden while it asks", null, key(card, "1"))
+        answer(null)
+        assertTrue("the code was removed in HA: the keypad is back", key(card, "1") != null)
+        // The next card of the same alarm knows already.
+        assertTrue(key(alarm(), "1") != null)
+    }
+
+    @Test
+    fun aLookupThatFailsOrNeverAnswersShowsTheKeypad() {
+        val card = alarm()
+        lookups.single()(false, null, JSONObject("""{"code": "timeout"}"""))
+        idleMainLooper()
+        assertTrue(key(card, "1") != null)
+        val silent = alarm()
+        assertEquals(null, key(silent, "1"))
+        idleMainLooper(2, TimeUnit.SECONDS)
+        assertTrue(key(silent, "1") != null)
+    }
+
+    @Test
+    fun aDragOnAnUnknownLightSetsItsBrightnessAndAnUnavailableOneTakesNone() {
+        fun drag(state: String) {
+            calls.clear()
+            store.putLocal(EntityState("light.desk", state, mapOf("supported_color_modes" to listOf("brightness"))))
+            val card = show(LightCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "light", "entity": "light.desk"}"""))))
+            all(card).filterIsInstance<BrightnessDialView>().single().onBrightness!!(40)
+        }
+        drag("unknown")
+        val (service, data) = calls.single().split(' ', limit = 2)
+        assertEquals("light.turn_on", service)
+        assertEquals("light.desk" to 40, JSONObject(data).let { it.getString("entity_id") to it.getInt("brightness_pct") })
+        drag("unavailable")
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun holdingAButtonWithoutAnEntityRunsNoService() {
+        val card = show(ButtonCardView(ctx(), LovelaceParser.parseCard(JSONObject(
+            """{"type": "button", "name": "Good night", "tap_action": {"action": "perform-action", "perform_action": "script.good_night"}}"""))))
+        assertTrue(card.isLongClickable)
+        card.performLongClick()
+        assertEquals(emptyList<String>(), calls)
+        assertFalse("nothing to open either", opened.isNotEmpty())
+        card.performClick()
+        assertEquals(1, calls.size)
+        assertTrue(calls.single().startsWith("script.good_night"))
+    }
+}

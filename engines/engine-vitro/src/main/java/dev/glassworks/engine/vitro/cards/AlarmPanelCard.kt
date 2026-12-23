@@ -82,7 +82,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             GradientDrawable().apply { setColor(if (ctx.theme.dark) 0xFFB1B1B1.toInt() else 0xFF6B6B6B.toInt()) },
         // GeckoView snaps the 1 px line to whole device px, at least one: one row at 1.5x, where 55 px rounded to two (#3075).
         )).apply { setLayerInsetTop(1, ctx.px(56f) - maxOf(1, kotlin.math.floor(ctx.dp).toInt())) }
-        setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+        setPadding(ctx.px(CODE_FIELD_PADDING_CSS), 0, ctx.px(CODE_FIELD_PADDING_CSS), 0)
         addView(codeLabel, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP).apply { topMargin = restingLabelTop(codeLabel) })
         addView(codeView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM).apply { bottomMargin = ctx.px(10f) })
     }
@@ -114,6 +114,11 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         visibility = GONE
     }
     private val code = StringBuilder()
+
+    /** Whether HA has a code of its own for this alarm, which hides the field and the keypad (#3662). */
+    private val defaultCode: AlarmDefaultCode? = config.entity?.let { eid ->
+        AlarmDefaultCode(ctx, eid) { ctx.store[eid]?.let(::render) }
+    }
 
     /** The clear key ([renderClearKey]): its icon, its disabled and `.clear` fills, and the key once built. */
     private val clearIcon = MdiIconView(ctx.context)
@@ -166,7 +171,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         chip.layoutParams = MarginLayoutParams(WRAP_CONTENT, ctx.px(32f))
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         col.addView(actionsRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        col.addView(codeField, LinearLayout.LayoutParams(ctx.px(150f), ctx.px(56f)).apply { topMargin = ctx.px(8f) })
+        col.addView(codeField, LinearLayout.LayoutParams(ctx.px(CODE_FIELD_CSS), ctx.px(56f)).apply { topMargin = ctx.px(8f) })
         col.addView(textCode, LinearLayout.LayoutParams(ctx.px(200f), WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
         buildKeypad()
         // `.keypad`: a grid of three 56 px columns 16 px apart in 12 px of padding, as wide as that whatever the card's
@@ -178,6 +183,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         val eid = config.entity
         chip.isClickable = true
         chip.setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
+        defaultCode?.let { d -> renewing { d.follow() } }
         // hui-alarm-panel-card: hui-warning instead of the card while the alarm doesn't exist.
         if (eid != null) observe(eid) { s -> if (!showEntityNotFound(eid, s)) render(s) } else render(null)
     }
@@ -470,7 +476,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         when (key) {
             KEY_CLEAR -> code.setLength(0)
             KEY_BACK -> if (code.isNotEmpty()) code.setLength(code.length - 1)
-            else -> if (code.length < MAX_CODE) code.append(key)
+            else -> code.append(key)
         }
         renderCode()
     }
@@ -479,7 +485,10 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         renderClearKey()
         // The label floats to the top of the field once there's a code, as the input's label does.
         val empty = code.isEmpty()
-        codeView.text = "•".repeat(code.length)
+        // A code longer than the field scrolls to its end in HA's input: as many dots as fit show the same.
+        val room = CODE_FIELD_CSS - 2 * CODE_FIELD_PADDING_CSS
+        val fit = (ctx.px(room) / codeView.paint.measureText("•")).toInt().coerceAtLeast(1)
+        codeView.text = "•".repeat(minOf(code.length, fit))
         codeView.visibility = if (empty) GONE else VISIBLE
         codeLabel.textSize = if (empty) 14f else 12f
         (codeLabel.layoutParams as FrameLayout.LayoutParams).apply {
@@ -505,11 +514,14 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         chipIcon.setIcon(s?.let { MdiIcons.resolveIconName(null, it) } ?: stateIcon(state), 0xFFFFFFFF.toInt())
         chip.background = pillBackground(chipColor(ctx, s), 16f * ctx.dp)
         val codeFormat = s?.attributes?.get("code_format")?.toString()
-        val needsCode = codeFormat != null
+        // `!code_format || defaultCode`: no field and no keypad.
+        val needsCode = codeFormat != null && defaultCode?.stored != true
+        if (!needsCode) clearCode()
         val textFormat = codeFormat == "text"
-        keypad.visibility = if (needsCode && !textFormat) VISIBLE else GONE
-        codeField.visibility = if (needsCode && !textFormat) VISIBLE else GONE
-        textCode.visibility = if (textFormat) VISIBLE else GONE
+        val shown = if (defaultCode?.waiting == true) INVISIBLE else VISIBLE
+        keypad.visibility = if (needsCode && !textFormat) shown else GONE
+        codeField.visibility = if (needsCode && !textFormat) shown else GONE
+        textCode.visibility = if (needsCode && textFormat) shown else GONE
         renderCode()
 
         actionsRow.removeAllViews()
@@ -592,7 +604,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
         private const val KEY_CLEAR = "Clear"
         private const val KEY_BACK = "⌫"
-        private const val MAX_CODE = 12
+        private const val CODE_FIELD_CSS = 150f
+        private const val CODE_FIELD_PADDING_CSS = 16f
 
         /** HA's default `states` for the alarm panel card. */
         val DEFAULT_STATES = listOf("arm_home", "arm_away")
