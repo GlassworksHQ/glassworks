@@ -1,0 +1,69 @@
+{
+ "title": "Logbook: one automation's runs, on its own rows (#3709)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "logbook",
+  "target": {
+   "entity_id": [
+    "automation.good_night"
+   ]
+  },
+  "hours_to_show": 24
+ },
+ "fixture": {
+  "states": {
+   "automation.good_night": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Good night"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "automation.good_night",
+    "en": "Good night",
+    "ai": "bedroom"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": null
+   },
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "floor_id": null
+   }
+  ],
+  "logbook": [
+   {
+    "when": "-7h",
+    "entity_id": "automation.good_night",
+    "domain": "automation",
+    "name": "Good night",
+    "message": "triggered by time",
+    "source": "time"
+   },
+   {
+    "when": "-25m",
+    "entity_id": "automation.good_night",
+    "domain": "automation",
+    "name": "Good night",
+    "message": "triggered by state of light.lounge",
+    "source": "state of light.lounge"
+   }
+  ]
+ }
+}

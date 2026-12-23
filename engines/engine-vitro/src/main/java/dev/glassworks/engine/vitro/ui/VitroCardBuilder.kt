@@ -6,11 +6,11 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
 import android.view.View.LAYER_TYPE_HARDWARE
 import android.view.View.LAYER_TYPE_NONE
-import android.view.View.LAYOUT_DIRECTION_RTL
 import android.view.View.OnAttachStateChangeListener
 import android.view.View.VISIBLE
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.cssBlockText
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
+import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.SwipeCardView
@@ -33,7 +34,6 @@ import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.compat.IslandScripts
-import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
@@ -215,7 +215,7 @@ internal fun VitroCardContext.styleVars(vars: Map<String, String> = theme.vars) 
     if (cardVars.isEmpty()) vars else vars + cardVars
 
 internal fun VitroView.layoutStyle(card: CardConfig, ctx: VitroCardContext): CardModStyle =
-    ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(effectiveTheme(card, ctx).vars))
+    if (cardModStyles(card)) ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(effectiveTheme(card, ctx).vars)) else CardModStyle()
 
 @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
 internal fun VitroView.makeCard(
@@ -241,15 +241,7 @@ internal fun VitroView.makeCard(
     // inside it, as they do through the browser's shadow roots; `var()` in them sees the inherited ones.
     val outerVars = themedCtx.cardVars
     // With nothing inherited, the theme's own map: the same scope, and the parse is shared with the card's surface.
-    // Inside custom:mod-card, HA creates the direct child via createCardElement with no hui-card wrapper, so any direct
-    // child without its own ha-card (stacks, swipe-card, layout-card, auto-entities, mushroom-empty-card) has its own
-    // card_mod ignored by card-mod (only cards with their own ha-card keep it).
-    // The compare card has none either, wherever it is: its card_mod's `ha-card { }` matches nothing.
-    val stackMod = if (ignoreStackCardMod && card.type in NO_HA_CARD_MOD_CHILD_TYPES || card.type == "energy-compare") {
-        CardModStyle()
-    } else {
-        ThemeResolver.cardStyleForLayout(card.raw, themedCtx.styleVars())
-    }
+    val stackMod = cardModAround(card, themedCtx.styleVars(), ignoreStackCardMod)
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
     val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
     val scope = if (stackMod.customProperties.isEmpty()) outerVars else outerVars + stackMod.customProperties
@@ -323,12 +315,15 @@ internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextVie
     return cssBlockText(ctx, size, color).apply {
         text = title
         setCssLetterSpacing(-0.012f)
-        textAlignment = when (v("ha-stack-title-text-align")?.lowercase()) {
-            "center" -> View.TEXT_ALIGNMENT_CENTER
-            "end" -> View.TEXT_ALIGNMENT_VIEW_END
-            "right" -> if (layoutDirection == LAYOUT_DIRECTION_RTL) View.TEXT_ALIGNMENT_VIEW_START else View.TEXT_ALIGNMENT_VIEW_END
-            "left" -> if (layoutDirection == LAYOUT_DIRECTION_RTL) View.TEXT_ALIGNMENT_VIEW_END else View.TEXT_ALIGNMENT_VIEW_START
-            else -> View.TEXT_ALIGNMENT_VIEW_START
+        // By gravity: a `textAlignment` does nothing in an app without `supportsRtl`, as none of ours has it. Start and end are
+        // the paragraph's, which has the page's direction; `left` and `right` are the screen's.
+        val rtl = pageRtl(this)
+        gravity = when (v("ha-stack-title-text-align")?.lowercase()) {
+            "center" -> Gravity.CENTER_HORIZONTAL
+            "end" -> Gravity.END
+            "right" -> if (rtl) Gravity.START else Gravity.END
+            "left" -> if (rtl) Gravity.END else Gravity.START
+            else -> Gravity.START
         }
         lineBox(ctx, this, size, 1.2f, gecko = true)
         setPadding(ctx.px(16f), ctx.px(24f), ctx.px(16f), ctx.px(16f))
@@ -426,7 +421,12 @@ internal fun VitroView.buildCardWithVars(
                 val child = card.childCards.firstOrNull()
                 // hui-conditional-card creates a plain hui-card without forwarding `layout`, so a card inside a
                 // section's conditional does not receive `layout = "grid"`.
-                return if (child == null) View(context) else buildCard(child, ctx, fillViewport)
+                if (child == null) return View(context)
+                val view = buildCard(child, ctx, fillViewport)
+                (view.unwrapMarginFrame() as? LogbookCardView)?.withoutLayout()
+                if (child.visibility.isEmpty() && child.conditionalConditions().isEmpty()) return view
+                // Its inner hui-card hides by the inner card's own conditions while the conditional stays, empty (#3785).
+                return ExactStackColumn(context).apply { addView(wrapVisibility(child, view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)) }
             }
         }
         val b = CardBuild(ctx, card, context, fillViewport, islandGrid, childBuilder, host)
@@ -447,7 +447,8 @@ internal fun VitroView.buildCardWithVars(
     // the island's ha-card does: with the theme's fill and border left on it, `background: none; border: none`
     // showed a card HA doesn't draw (#1042).
     val islandStyles = built is WebIslandCardView && built.config === card && WebIslandCardView.stylesOwnCardMod(ctx, card)
-    (built as? CardSurface)?.takeIf { it !is HidesItself }?.applyCardMod(card, surfaceOnly = islandStyles)
+    // A conditional may return its card itself, which has its own.
+    (built as? CardSurface)?.takeIf { it !is HidesItself && cardModStyles(card) }?.applyCardMod(card, surfaceOnly = islandStyles)
     // swipe-card has no card of its own (no background to restyle): its `:host` opacity still applies to the pager.
     // Its guard ([contain]) is what a visibility change fades, so the pager keeps this opacity throughout.
     if (built is SwipeCardView) stackMod.opacity?.let { built.alpha = it.coerceIn(0f, 1f) }
@@ -460,11 +461,6 @@ internal fun VitroView.buildCardWithVars(
         addView(contained, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 }
-
-/** Direct children of `custom:mod-card` that have no `ha-card` of their own (HA skips `hui-card`, so card-mod ignores them). */
-private val NO_HA_CARD_MOD_CHILD_TYPES = VitroSupport.STACK_TYPES + setOf(
-    "entity-filter", "custom:swipe-card", "custom:layout-card", "custom:auto-entities", "custom:mushroom-empty-card",
-)
 
 /** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
 internal class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)

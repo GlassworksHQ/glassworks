@@ -43,10 +43,10 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | Job or step | Runs when a PR changes |
 |---|---|
 | every job | `.github/workflows/pr.yml`, `.github/actions`, `tools/ci/*.py`, `tools/ci/*.sh`, `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `gradle`, `frames/*/design/frame.json`, `package.json`, `package-lock.json` |
-| app: required gate for Android unit tests and release build | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `CHANGELOG.md`, `README.md`, `docs/**/*.md`, `frames/*/README.md`, `frames/**/blueprints/*.yaml`, `tools/release/frame-abis.sh`, `tools/release/check-update-compat.sh`, `tools/voice/fetch-models.sh`, `kiln/packages/brand/src/tokens.css`, `kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json`, `branding/glass-tile/bootanimation.zip`, `frames/aqara-s1-plus/tools/bracket/base_emulator.py`, `frames/aqara-s1-plus/tools/debloat/debloat.sh`, `frames/generic-android/installer/src/devices.ts`, `frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh`, `**/sh/edm/**`, `tools/i18n/message-vectors.json`, `.github/workflows/release.yml`, `.github/workflows/test-build.yml`, `frames/aqara-s1-plus/tools/radio/hotspot-name`, `tools/vitro-parity`, `tools/perf/test/stats-cases.json`, `frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh`, `frames/aqara-s1-plus/design/render.webp`, `kiln/assets.lock.json`, `!tools/vitro-parity/test`, `!tools/vitro-parity/**/*.md`, `tools/vitro-parity/test/rest-history-urls.json`, `tools/vitro-parity/test/capture-env.e2e.test.mjs`, `tools/vitro-parity/test/apexsettle.e2e.test.mjs`, `tools/vitro-parity/test/confighold.e2e.test.mjs`, `tools/vitro-parity/test/devicepage.e2e.test.mjs`, `tools/vitro-parity/test/graphsettle.e2e.test.mjs`, `tools/vitro-parity/test/hassettle.e2e.test.mjs`, `tools/vitro-parity/test/masonry.e2e.test.mjs`, `tools/vitro-parity/test/popup.e2e.test.mjs`, `tools/vitro-parity/test/texts.e2e.test.mjs` |
+| app: required gate for Android unit tests and release build | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `CHANGELOG.md`, `README.md`, `docs/**/*.md`, `frames/*/README.md`, `frames/**/blueprints/*.yaml`, `tools/release/frame-abis.sh`, `tools/release/check-update-compat.sh`, `tools/voice/fetch-models.sh`, `kiln/packages/brand/src/tokens.css`, `kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json`, `branding/glass-tile/bootanimation.zip`, `frames/aqara-s1-plus/tools/bracket/base_emulator.py`, `frames/aqara-s1-plus/tools/debloat/debloat.sh`, `frames/generic-android/installer/src/devices.ts`, `frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh`, `**/sh/edm/**`, `tools/i18n/message-vectors.json`, `.github/workflows/release.yml`, `.github/workflows/test-build.yml`, `frames/aqara-s1-plus/tools/radio/hotspot-name`, `tools/vitro-parity`, `tools/perf/test/stats-cases.json`, `frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh`, `frames/aqara-s1-plus/design/render.webp`, `kiln/assets.lock.json`, `!tools/vitro-parity/test`, `!tools/vitro-parity/**/*.md`, `tools/vitro-parity/test/rest-history-urls.json`, `tools/vitro-parity/test/capture-env.e2e.test.mjs`, `tools/vitro-parity/test/apexsettle.e2e.test.mjs`, `tools/vitro-parity/test/confighold.e2e.test.mjs`, `tools/vitro-parity/test/devicepage.e2e.test.mjs`, `tools/vitro-parity/test/graphsettle.e2e.test.mjs`, `tools/vitro-parity/test/hassettle.e2e.test.mjs`, `tools/vitro-parity/test/late-texts.e2e.test.mjs`, `tools/vitro-parity/test/masonry.e2e.test.mjs`, `tools/vitro-parity/test/popup.e2e.test.mjs`, `tools/vitro-parity/test/texts.e2e.test.mjs`, `tools/vitro-parity/test/page-script.mjs` |
 | app-tests-others: core, panes, libs and other frames' unit tests | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `CHANGELOG.md`, `README.md`, `docs/**/*.md`, `frames/*/README.md`, `frames/**/blueprints/*.yaml`, `tools/release/frame-abis.sh`, `tools/release/check-update-compat.sh`, `tools/voice/fetch-models.sh`, `kiln/packages/brand/src/tokens.css`, `kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json`, `branding/glass-tile/bootanimation.zip`, `frames/aqara-s1-plus/tools/bracket/base_emulator.py`, `frames/aqara-s1-plus/tools/debloat/debloat.sh`, `frames/generic-android/installer/src/devices.ts`, `frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh`, `**/sh/edm/**`, `tools/i18n/message-vectors.json`, `.github/workflows/release.yml`, `.github/workflows/test-build.yml`, `frames/aqara-s1-plus/tools/radio/hotspot-name`, `!engines/engine-vitro/src/{test,androidTest}/**` |
 | app-tests-kiosk: S1 kiosk unit tests | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/aqara-s1-plus/panes`, `frames/shelly-wall-display-xl/panes`, `!{libs,core,pane-api,engines,panes}/**/src/{test,androidTest}/**`, `!engines/conformance`, `frames/aqara-s1-plus/android`, `!**/*.md`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `frames/**/blueprints/*.yaml`, `kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json`, `branding/glass-tile/bootanimation.zip`, `frames/aqara-s1-plus/tools/debloat/debloat.sh`, `frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh`, `frames/aqara-s1-plus/design/render.webp`, `kiln/assets.lock.json`, `frames/aqara-s1-plus/tools/radio/hotspot-name`, `**/sh/edm/**` |
-| app-tests-vitro & vitro-parity-generated: Vitro unit and host parity tests | `engines/engine-vitro`, `core/src/main`, `core/build.gradle.kts`, `pane-api/src/main`, `pane-api/build.gradle.kts`, `libs/esphome-api`, `libs/esphome-api-android`, `libs/improv`, `libs/sendspin`, `libs/synced-audio`, `testing`, `build-logic`, `tools/vitro-parity`, `tools/perf/test/stats-cases.json`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**`, `!tools/vitro-parity/test`, `tools/vitro-parity/test/rest-history-urls.json`, `tools/vitro-parity/test/capture-env.e2e.test.mjs`, `tools/vitro-parity/test/apexsettle.e2e.test.mjs`, `tools/vitro-parity/test/confighold.e2e.test.mjs`, `tools/vitro-parity/test/devicepage.e2e.test.mjs`, `tools/vitro-parity/test/graphsettle.e2e.test.mjs`, `tools/vitro-parity/test/hassettle.e2e.test.mjs`, `tools/vitro-parity/test/masonry.e2e.test.mjs`, `tools/vitro-parity/test/popup.e2e.test.mjs`, `tools/vitro-parity/test/texts.e2e.test.mjs` |
+| app-tests-vitro & vitro-parity-generated: Vitro unit and host parity tests | `engines/engine-vitro`, `core/src/main`, `core/build.gradle.kts`, `pane-api/src/main`, `pane-api/build.gradle.kts`, `libs/esphome-api`, `libs/esphome-api-android`, `libs/improv`, `libs/sendspin`, `libs/synced-audio`, `testing`, `build-logic`, `tools/vitro-parity`, `tools/perf/test/stats-cases.json`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**`, `!tools/vitro-parity/test`, `tools/vitro-parity/test/rest-history-urls.json`, `tools/vitro-parity/test/capture-env.e2e.test.mjs`, `tools/vitro-parity/test/apexsettle.e2e.test.mjs`, `tools/vitro-parity/test/confighold.e2e.test.mjs`, `tools/vitro-parity/test/devicepage.e2e.test.mjs`, `tools/vitro-parity/test/graphsettle.e2e.test.mjs`, `tools/vitro-parity/test/hassettle.e2e.test.mjs`, `tools/vitro-parity/test/late-texts.e2e.test.mjs`, `tools/vitro-parity/test/masonry.e2e.test.mjs`, `tools/vitro-parity/test/popup.e2e.test.mjs`, `tools/vitro-parity/test/texts.e2e.test.mjs`, `tools/vitro-parity/test/page-script.mjs` |
 | app-apk: release build, update check | `libs`, `core`, `pane-api`, `engines`, `panes`, `build-logic`, `frames/*/android`, `frames/*/panes`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `tools/release/check-update-compat.sh`, `frames/aqara-s1-plus/tools/radio/hotspot-name` |
 | app-apk: aioesphomeapi tests | `libs/esphome-api`, `libs/bluetooth-proxy`, `build-logic`, `!**/*.md` |
 | app-apk: AirPlay receiver interop (pyatv) | `libs/raop`, `libs/synced-audio`, `build-logic`, `!**/*.md` |
@@ -165,11 +165,9 @@ cancel the newer commit's run. A new push doesn't cancel a rerun either. A cance
 
 ## Caches
 
-Every Gradle job restores Gradle's home through `gradle/actions/setup-gradle`. Runs on `main` (each push and
-the nightly run) save it, and PRs only read it, so a PR rebuilds and retests only what it changed. Matrix shards
-that share the same Gradle graph (`vitro-parity`, `vitro-parity-generated` shards 1 and 2, `conformance` on API
-29 and 34, and `vitro-camera` on API 29) run with `cache-read-only: true` so they do not fill the 10 GB repository
-cache limit with duplicate entries.
+Every Gradle job restores Gradle's home through `gradle/actions/setup-gradle`. Three jobs save it on `main` (each
+push and the nightly run), the others and PRs only read it (["Three jobs save Gradle's home"](#faster-jobs) below), so
+a PR rebuilds and retests only what it changed.
 
 setup-gradle saves Gradle's home even when the job fails. On 2026-11-18 that kept `api23` red for every PR.
 From 18:32, main's `api23` couldn't resolve `groovy-3.0.22.jar` (and `app`, once, `tensorflow-lite-2.16.1.aar`),
@@ -212,7 +210,7 @@ portal. On a clean runner Central's answer wasn't a 404, and the build lost the 
 `tools/ci/gradle-without-central.sh` runs `./gradlew help` (or the tasks you name) the way a clean runner does, with
 an empty Gradle home, and Central refuses every request. The build must pass without it.
 
-To clear a bad entry by hand, delete that job's `gradle-home-v2|Linux-X64|<job>[…]` entries on `main`
+To clear a bad entry by hand, delete the `gradle-home-v2|Linux-X64|<job>[…]` entries of the job that saved it on `main`
 (`gh cache list --ref refs/heads/main`, then `gh cache delete <id>`). The next run starts from another
 job's entry and saves a clean one.
 
@@ -221,7 +219,7 @@ run, a manual run) save them, and a PR only reads them.
 
 | Cache | What | Named by | Why |
 |---|---|---|---|
-| `apt-<image>-<arch>-<packages>-<version>` | The `.deb` files of Ubuntu packages a job installs (`ffmpeg` in `scripts` and `perf-webrtc`, `libgbm1` for the island end to end's Chromium in the `engine-vitro` shards of `app-tests`, and `fonts-noto-cjk` for the capture's browser check in its `engine-vitro-parity` shard), through `.github/actions/apt-install` | The runner image (`ImageOS`, then `ImageVersion`) and the packages. Several image versions serve at once, so without its own version's entry a run restores another's, and apt fetches only what differs | On 2026-11-18 and 19 `apt-get update && apt-get install ffmpeg` took 0.3 to 26 minutes (median 10 in `perf-webrtc`, which then hit its 30-minute limit) and failed twice on a mirror's 503. From the cache there's no `apt-get update` and no download: the files are installed by path, whatever versions the image's lists name. When that fails (another image's files), it tries the image's lists, then updated lists. The cache keeps only the files of the versions installed. It also skips man-db's index rebuild |
+| `apt-<image>-<arch>-<packages>-<version>` | The `.deb` files of Ubuntu packages a job installs (`ffmpeg` in `scripts` and `perf-webrtc`, `libgbm1` for the island end to end's Chromium in the `engine-vitro` shards of `app-tests`, and `fonts-noto-cjk` for the capture's browser check in its `engine-vitro-parity` shard), through `.github/actions/apt-install` | The runner image (`ImageOS`, then `ImageVersion`) and the packages. Several image versions serve at once, so without its own version's entry a run restores another's, and apt fetches only what differs | On 2026-11-18 and 19 `apt-get update && apt-get install ffmpeg` took 0.3 to 26 minutes (median 10 in `perf-webrtc`, which then hit its 30-minute limit) and failed twice on a mirror's 503. From the cache there's no `apt-get update` and no download: the files are installed by path, whatever versions the image's lists name. When that fails (another image's files), it tries the image's lists, then updated lists. Each command prints what it does and has its own time limit (`install.sh`): a mirror gets 90 s, then 60 s for new lists and 120 s more, which go on from the files already here, so it holds a job for less than five minutes. On 2026-12-23 one hung silently until `scripts` hit its 30-minute limit (#3673). The cache keeps only the files of the versions installed. It also skips man-db's index rebuild |
 | `vitro-islands-<lock and pins>` | Playwright's Chromium headless shell (`~/.cache/ms-playwright`) and the parity harness's pinned community cards (`~/.cache/glassworks-perf/cards`), in the `engine-vitro` shards of `app-tests`, for the island end to end (`IslandEndToEndTest`) | The parity tools' `package-lock.json` (Playwright's version) and `cards.json` (the cards' pins) | Without it each run downloads the browser and the cards (GitHub releases) before the tests. The cards are checked by SHA-256 either way |
 | `robolectric-<version>-<jars>` | Robolectric's Android jars (`~/.m2/repository/org/robolectric`), in each `app-tests` shard | Robolectric's version, then the jars it holds; a run restores the newest for its version | Robolectric fetches them from Maven Central while the tests run, outside Gradle's caches, and a failed fetch fails the whole test class: 6 of the 13 red `app` runs on 2026-11-18 and 19 |
 | `vitro-parity-web-<global hash>-<run>` | Content-addressed `web.png` and `web.json` renders from the device parity run's GeckoView side (`tools/vitro-parity/lib/webcache.mjs`) | The global render hash (pinned Home Assistant frontends, community cards, fake server, batching and probe scripts, parity extension, GeckoView build file, and `DeviceParityRun.kt`), then the run id. Each screen inside the cache is keyed by its own inputs rather than its batch id (normalizing synthetic batch ids out of `view.title`, `view.path`, and `chrome_dashboard.views[].path`), and packed screens group by card type (`batchGroup` in `lib/batches.mjs`) so adding or editing a case rarely shifts unrelated screens or misses their cached renders | GeckoView takes roughly two-thirds of every shard's draw time, and most screens do not change between PRs. Nightly and full manual runs redraw `web` fresh and publish the merged cache through `vitro-parity-web-cache` (if only that job fails, `gh workflow run vitro-web-cache.yml --ref main -f run=<run id>` saves the cache from the run's artifacts within a day, with nothing drawn again); PR and push runs restore it and skip GeckoView on matching screens (never for handoff, live-clock, or talk-camera screens) |
@@ -255,10 +253,41 @@ already holds `chrome-headless-shell`.
 
 **PRs read shared caches instead of duplicating them.** `vitro-locale-frontend-*`, `vitro-parity-fake-*` (shard 0
 only), and `setup-gradle` across `pr.yml` restore the shared caches on pull requests and save only on non-PR runs
-(`push` to `main`, nightly `schedule`, `workflow_dispatch`). On non-PR runs, only the three superset Gradle jobs in
-`pr.yml` (`app-tests-others`, `app-tests-vitro` shard `engine-vitro-0`, and `size-generic`) write Gradle caches;
-`core-emulators.yml` is also read-only, keeping the repository under GitHub's 10 GB cache cap so redundant
-`gradle-dependencies` and `gradle-transforms` entries do not evict `main`'s parity caches.
+(`push` to `main`, nightly `schedule`, `workflow_dispatch`).
+
+**Three jobs save Gradle's home**, on non-PR runs: `app-tests-others`, `app-tests-vitro` (shard `engine-vitro-0`) and
+`size-generic`. A job's Gradle entries take 0.6 to 2 GB, and the repository has 10 GB for everything, `main`'s parity
+caches too. Every other Gradle job in `pr.yml` only reads, and names whose home it restores in
+`GRADLE_BUILD_ACTION_CACHE_KEY_JOB`: without that, setup-gradle takes whichever job saved last.
+
+| Restores the home of | Jobs | Why it fits |
+|---|---|---|
+| `size-generic` | `app-apk`, `size`, `api23`, `libs-api23`, `libs-publish`, `intercom` | Release builds of the app and its libraries, and lint's own jars |
+| `app-tests-others` | `app-tests-kiosk`, `wake-word`, `immich-contract` | Every module's unit tests but the kiosk's and Vitro's |
+| `app-tests-vitro` | `vitro-parity-generated`, `vitro-parity-apk`, `vitro-parity` | Vitro and its tests |
+
+#3497 undid this once, and by 2026-12-23 the caches were over 10 GB: GitHub refused every new one ("your
+cache is now read only"). `tools/ci/test/test_changes.py` now fails when another job in `pr.yml` saves, or names no
+home to restore. `core-emulators.yml` only reads too.
+
+## When a build fails
+
+The jobs that package the app (`app-apk`, `size`, `size-generic`, `vitro-parity-apk`) run Gradle with `--stacktrace` and
+log each JVM's garbage collections. After a failure, `tools/ci/gradle-failure-facts.sh` prints the free disk and memory,
+the heap of each daemon still running, what the daemons' logs say about memory or disk, and the last collections.
+
+**`packageRelease` failing at `IncrementalSplitterRunnable`** (#3623) was an `OutOfMemoryError: Java heap space` in the
+Gradle daemon, a second or two after lint, with most of the heap garbage. Lint leaves gigabytes of old garbage there.
+Packaging then compresses files on several threads in native code, and JDK 21's G1 can't start a full collection while
+one of them does ([JDK-8308507](https://bugs.openjdk.org/browse/JDK-8308507)). It only runs young collections, which
+never free old garbage: 22 in a row at 3,053 of 3,072 MB. Having the JVM retry 100 times instead of 2 (#3874) didn't
+help, since a try takes 5 ms. So every APK packaging task now starts with a full collection
+(`glassworks.android.gradle.kts`): about half a second, before any native code runs. It can go once Gradle runs on JDK 22
+or newer, whose G1 doesn't wait for native code (JEP 423).
+
+If it happens again, read the end of the collection log. `GCLocker Initiated GC` lines that free nothing mean the heap
+filled up again while packaging. A `Pause Full` that leaves the heap nearly full means it's too small, as in #3257, whose
+build had only 512 MB.
 
 ## Reruns
 
@@ -284,6 +313,7 @@ A gate job, such as `app` over the `app-tests` shards and `app-apk`, fails whene
 | Gradle, a request | `Could not GET 'https://…'`, `Received status code 502 from server` |
 | Robolectric's jars | `java.lang.AssertionError at MavenArtifactFetcher.java:130` |
 | apt | `Failed to fetch … 503  Service Unavailable`, `Unable to fetch some archives` |
+| apt, a mirror that hangs | `::error::apt-install: the download timed out after 120 s` |
 | A dropped connection | `TypeError: fetch failed` with `other side closed`, `ECONNRESET`, `ETIMEDOUT`, `EAI_AGAIN` |
 
 It doesn't rerun:

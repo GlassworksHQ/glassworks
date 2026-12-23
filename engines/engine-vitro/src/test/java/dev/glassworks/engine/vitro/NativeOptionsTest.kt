@@ -142,16 +142,18 @@ class NativeOptionsTest {
         // HA reads these, and Vitro doesn't draw them: they fall back as before.
         assertEquals(listOf("`entities` `footer.type: custom:banner` isn't drawn natively: Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type"), card("entities", """{"entities": ["light.a"], "footer": {"type": "custom:banner"}}"""))
         assertEquals(listOf("`picture-entity` `state_image` isn't drawn natively"), card("picture-entity", """{"entity": "light.a", "state_image": {"on": "/local/on.png"}}"""))
-        // Legacy card-mod read `style:`: it counts as read until that's decided.
-        assertEquals(listOf("`tile` `style` isn't drawn natively"), card("tile", """{"entity": "light.a", "style": "ha-card { color: red; }"}"""))
+        // card-mod 4 doesn't read a card's `style:` (#3681); mod-card, which does, keeps it.
+        assertEquals(emptyList<String>(), card("tile", """{"entity": "light.a", "style": "ha-card { color: red; }"}"""))
         // Only the card's own top level: a feature's, a row's or a section's keys are checked as before.
         assertEquals(listOf("`tile` `features[0].id` isn't drawn natively"), card("tile", """{"entity": "light.a", "features": [{"type": "toggle", "id": "f"}]}"""))
         // A card HA's reads aren't fully known for, or a custom card, keeps every key it doesn't claim falling back.
         assertEquals(listOf("`picture-elements` `id` isn't drawn natively"), card("picture-elements", """{"image": "/local/plan.png", "elements": [], "id": "p"}"""))
-        // Markdown passes `this._config` into Jinja `variables` and `hass-action`; gauge and entity-button pass it in `hass-action`.
-        assertEquals(listOf("`markdown` `name` isn't drawn natively"), card("markdown", """{"content": "Hi", "name": "Notes"}"""))
-        assertEquals(listOf("`gauge` `title` isn't drawn natively"), card("gauge", """{"entity": "sensor.a", "title": "Ink"}"""))
-        assertEquals(listOf("`entity-button` `title` isn't drawn natively"), card("entity-button", """{"entity": "light.a", "title": "Lamp"}"""))
+        // Markdown passes `this._config` into Jinja `variables`: a key counts once the template says config (#3682).
+        assertEquals(emptyList<String>(), card("markdown", """{"content": "Hi", "name": "Notes"}"""))
+        assertEquals(listOf("`markdown` `name` isn't drawn natively"), card("markdown", """{"content": "{{ config.name }}", "name": "Notes"}"""))
+        // `hass-action` carries a gauge's and an entity-button's whole config to handleAction, which reads neither key.
+        assertEquals(emptyList<String>(), card("gauge", """{"entity": "sensor.a", "title": "Ink"}"""))
+        assertEquals(emptyList<String>(), card("entity-button", """{"entity": "light.a", "title": "Lamp"}"""))
         // The statistics graph hands its config to EnergyCollectionController, which branches.mjs can't follow.
         assertEquals(listOf("`statistics-graph` `id` isn't drawn natively"), card("statistics-graph", """{"entities": ["sensor.a"], "id": "s"}"""))
         assertEquals(listOf("`custom:mushroom-entity-card` `id` isn't drawn natively"), card("custom:mushroom-entity-card", """{"entity": "light.a", "id": "m"}"""))
@@ -268,7 +270,7 @@ class NativeOptionsTest {
     fun theDeclarationIsWellFormed() {
         val schema = NativeOptions.schema
         val defs = schema.getJSONObject("defs")
-        val forms = setOf("values", "pattern", "range", "entity", "keys", "list", "anyOf", "by", "gap", "dataImage")
+        val forms = setOf("values", "pattern", "range", "entity", "keys", "list", "anyOf", "by", "gap", "dataImage", "sheet", "paint")
         fun walk(spec: Any?, at: String) {
             when (spec) {
                 "any", "text" -> Unit
@@ -288,6 +290,8 @@ class NativeOptionsTest {
                             spec.optJSONArray("required")?.let { r -> (0 until r.length()).forEach { i -> assertTrue("$at: required `${r.get(i)}` isn't a key", k.has(r.getString(i))) } }
                         }
                         "list" -> walk(spec.get("list"), "$at[]")
+                        "paint" -> assertTrue("$at: a paint", spec.getString("paint") in setOf("color", "background", "border"))
+                        "sheet" -> spec.getJSONObject("sheet").let { s -> s.keys().forEach { walk(s.get(it), "$at {$it}") } }
                         "anyOf" -> spec.getJSONArray("anyOf").let { a -> (0 until a.length()).forEach { walk(a.get(it), "$at|$it") } }
                         "by" -> spec.getJSONObject("cases").let { c -> c.keys().forEach { walk(c.get(it), "$at<$it>") } }
                         "pattern" -> Regex(spec.getString("pattern"))
@@ -351,5 +355,17 @@ class NativeOptionsTest {
     fun aNullValueIsAnAbsentOption() {
         assertTrue(NativeOptions.cardReasons("tile", JSONObject("""{"type": "tile", "entity": "light.a", "color": null}""")).isEmpty())
         assertNull(WebFallback.cardReason(LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.a", "double_tap_action": null}"""))))
+    }
+
+    /** Bubble Card's `styles` (#3545): the same texts as the audit script's and the site's tests. */
+    @Test
+    fun aSheetsListsHoldWhatTheySayAndNothingElse() {
+        val cases = JSONObject(javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/compat/bubble-styles-cases.json")!!.readBytes().toString(Charsets.UTF_8))
+        val ok = cases.getJSONArray("ok")
+        for (i in 0 until ok.length()) assertEquals(ok.getString(i), emptyList<String>(), NativeOptions.defReasons("bubbleStyles", ok.getString(i)))
+        val no = cases.getJSONArray("no")
+        for (i in 0 until no.length()) no.getJSONObject(i).let { c ->
+            assertEquals(c.getString("css"), listOf("it (${c.getString("why")}) isn't drawn natively: Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles"), NativeOptions.defReasons("bubbleStyles", c.getString("css")))
+        }
     }
 }

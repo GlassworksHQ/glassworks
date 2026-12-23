@@ -9,8 +9,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.text.SpannableString
-import android.text.Spanned
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -19,7 +17,6 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -29,7 +26,6 @@ import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
-import dev.glassworks.engine.vitro.ui.mirrorChildren
 
 /**
  * The users `ha-logbook` names a row's cause from (`_updateUsers`, ha-logbook.ts 530-560, frontend 20261125.1): every
@@ -97,7 +93,8 @@ internal class LogbookUsersFeed(private val ctx: VitroCardContext, private val o
             personWatches += ctx.store.subscribe(id) { _ ->
                 ctx.main.post { if (gen == generation && refresh()) onChange() }
             }
-            if (ctx.store[id] == null) ctx.watchEntity(id)
+            // Asked for even with a state: a dialog may have brought it, and takes it along when it closes.
+            ctx.watchEntity(id)
         }
     }
 }
@@ -158,7 +155,7 @@ internal fun logbookUserBadge(ctx: VitroCardContext, name: String, picture: Stri
 private const val USER_BADGE_RADIUS = 12f
 
 /** GeckoView's app units to a CSS px, at any density. */
-private const val AU_PER_CSS = 60
+internal const val AU_PER_CSS = 60
 
 /**
  * An inline `ha-logbook-entry`'s body (`layout-inline`, ha-logbook-entry.ts 382-760): `.content` (`flex: 1;
@@ -322,141 +319,6 @@ internal class LogbookDate(context: Context, private val linePx: Float) : TextVi
 }
 
 /**
- * A narrow list row's lines (`_renderList`, `.entry.layout-list`) as GeckoView stacks them from the row's exact top:
- * `.content`'s 8 px padding, `.primary` (the [subject] and the [value], baseline-aligned, 22.4 px a line), 4 px,
- * `.secondary` (the [context] line, 19.2 px, if it has any text, and `.trailing`: the cause [badge], 20 px, and the
- * [time] chip, `line-height: 1`, both centered in it), 4 px and the [cause] line (19.2 px) when it has its own, and 8
- * px. The track is that and `.body`'s border ([border]: not on a day's last row), at least 60 px (`grid-auto-rows:
- * minmax(60px, auto)`); the [chevron] is centered in `.body` above the border. Gecko draws the border a whole device px
- * (1 at 1.5, where the dump's Kitchen row is 78.27 CSS px: 77.6 and 0.67) and each text's baseline on the device px
- * nearest it. Whole-px rows put the second day's rows of the narrow panel a px low, and stacked from them its chevrons
- * a px high (#3038).
- */
-internal class LogbookListLines(
-    private val subject: TextView,
-    private val value: TextView,
-    private val context: TextView,
-    private val badge: View?,
-    private val time: TextView,
-    private val cause: TextView?,
-    private val chevron: View,
-    private val border: Boolean,
-    /**
-     * The theme's font scale: each line is the one [lineBox] draws, 1.6 times its CSS size (14 px, 12 px) in dp at
-     * this scale, whatever size the paint is at (an sp size follows Android's own font scale, #3114 review).
-     */
-    private val fontScale: Float,
-) {
-    /** What [trackAu] last found, app units: each part's height, and the tops of `.secondary` and the cause's line from the row's top. */
-    private var secondaryTopAu = 0
-    private var secondaryAu = 0
-    private var contextAu = 0
-    private var trailingAu = 0
-    private var chipAu = 0
-    private var causeTopAu = 0
-
-    /** A line of [sizeCss] text at [lineHeight] times its size, as [lineBox] draws it, app units. */
-    private fun lineAu(sizeCss: Float, lineHeight: Float, dp: Float) = GeckoSnap.au(lineHeight * sizeCss * fontScale * dp, dp)
-
-    /** The row's track, app units: its lines, padding and border, at least 60 CSS px. */
-    fun trackAu(dp: Float): Int {
-        val lines = if (value.text.isEmpty()) 1 else maxOf(1, value.layout?.lineCount ?: 1)
-        contextAu = if (context.text.isEmpty()) 0 else lineAu(SECONDARY_CSS, LINE_HEIGHT, dp)
-        // `.time-chip { line-height: 1 }`: a line as tall as its font size.
-        chipAu = lineAu(SECONDARY_CSS, 1f, dp)
-        trailingAu = maxOf(chipAu, if (badge != null) BADGE_CSS * AU_PER_CSS else 0)
-        secondaryAu = maxOf(contextAu, trailingAu)
-        secondaryTopAu = PAD_AU + lines * lineAu(PRIMARY_CSS, LINE_HEIGHT, dp) + GAP_AU
-        causeTopAu = secondaryTopAu + secondaryAu + GAP_AU
-        val end = (if (cause != null) causeTopAu + lineAu(SECONDARY_CSS, LINE_HEIGHT, dp) else secondaryTopAu + secondaryAu) + PAD_AU
-        return maxOf(MIN_CSS * AU_PER_CSS, end + borderAu(dp))
-    }
-
-    /** `.body`'s 1 px border as Gecko draws it: whole device px, at least one. */
-    private fun borderAu(dp: Float) = if (border) GeckoSnap.perPx(dp) * maxOf(1, dp.toInt()) else 0
-
-    private var wrappedBaselineAu: Int? = null
-
-    /**
-     * Moving the whole value to the first baseline can put the next one a pixel low. In w150
-     * logbook-list-devices the two lines of “Locked” land 33 px apart even though each is 33.6 px
-     * tall. Keep the first baseline's fraction when the span stacks the remaining lines.
-     */
-    private fun snapWrappedValue(firstAu: Int, lineAu: Int, dp: Float) {
-        if (value.lineCount <= 1 || wrappedBaselineAu == firstAu) return
-        wrappedBaselineAu = firstAu
-        val per = GeckoSnap.perPx(dp).toFloat()
-        val above = firstAu / per
-        val run = CssLineBoxSpan.Run(0, 0, above, lineAu / per - above)
-        val span = CssLineBoxSpan(emptyList(), run, cumulative = true, baselineAbove = above)
-        value.text = SpannableString(value.text.toString()).apply {
-            setSpan(span, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-        }
-        // setText can clear a wrap-content layout. The column reads the line count again in
-        // this pass, so rebuild the layout at the same width before it measures the next row.
-        fun fixed(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
-        value.measure(fixed(value.width), fixed(value.height))
-    }
-
-    /** Each line on Gecko's baseline and the chevron on Gecko's px, in [row] whose exact top is [topAu] under its px. */
-    fun place(row: View, topAu: Int, dp: Float) {
-        val track = trackAu(dp)
-        // Each glyph sits in its line by the font it's drawn in (its paint), the line being the one drawn.
-        val line = lineAu(PRIMARY_CSS, LINE_HEIGHT, dp)
-        val first = topAu + GeckoSnap.baselineInLine(subject.paint, line, dp)
-        snapWrappedValue(first, line, dp)
-        val primary = GeckoSnap.snap(PAD_AU + first, dp)
-        subject.baselineIn(row, primary)
-        value.baselineIn(row, primary)
-        val secondaryTop = topAu + secondaryTopAu
-        if (contextAu > 0) {
-            context.baselineIn(row, GeckoSnap.snap(secondaryTop + (secondaryAu - contextAu) / 2 + GeckoSnap.baselineInLine(context.paint, contextAu, dp), dp))
-        }
-        val trailingTop = secondaryTop + (secondaryAu - trailingAu) / 2
-        time.baselineIn(row, GeckoSnap.snap(trailingTop + (trailingAu - chipAu) / 2 + GeckoSnap.baselineInLine(time.paint, chipAu, dp), dp))
-        badge?.let { b -> b.offsetTopAndBottom(GeckoSnap.centeredTop(trailingTop, trailingAu, b.height, dp) - GeckoSnap.topIn(b, row)) }
-        cause?.let { c -> c.baselineIn(row, GeckoSnap.snap(topAu + causeTopAu + GeckoSnap.baselineInLine(c.paint, lineAu(SECONDARY_CSS, LINE_HEIGHT, dp), dp), dp)) }
-        chevron.offsetTopAndBottom(GeckoSnap.centeredTop(topAu, track - borderAu(dp), chevron.height, dp) - GeckoSnap.topIn(chevron, row))
-    }
-
-    private companion object {
-        const val PAD_AU = 8 * AU_PER_CSS
-        const val GAP_AU = 4 * AU_PER_CSS
-        const val BADGE_CSS = 20
-        const val MIN_CSS = 60
-
-        /** `.primary`'s 14 px and `.secondary`'s 12 px, on `--ha-line-height-normal`. */
-        const val PRIMARY_CSS = 14f
-        const val SECONDARY_CSS = 12f
-        const val LINE_HEIGHT = 1.6f
-
-        /** Moves [this] so its (first) baseline is [baseline] px under [row]'s top, whatever lies between them. */
-        fun View.baselineIn(row: View, baseline: Int) {
-            val b = this.baseline
-            if (b < 0) return
-            val by = baseline - GeckoSnap.topIn(this, row) - b
-            if (by != 0) offsetTopAndBottom(by)
-        }
-    }
-}
-
-/**
- * The logbook's rows and day headers, one under another as HA's flex column stacks them ([FractionalColumn]): a
- * three-line value is 101.8 device px with its border, and rows of 102 or 100.8 each added a pixel when they were whole,
- * so three rows put the next day's header 3 px low. Its [originOffset] is the card's title lines' remainder: the header
- * is whole px of lines (43 for a 43.2 px title line), where Gecko's stack of them is not, so a card with a two-line title
- * starts its list 0.4 px lower than the px it sits on (`s-logbook-title-living-room`). A listed row includes the border in its
- * height but centers the chevron above it (#3122).
- */
-internal class LogbookList(context: Context) : FractionalColumn(context), MeasuresFromOriginY {
-    /** The title over it is measured by now, and the card's fraction known: its rows are as tall as from there in this pass. */
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        settleOrigin()
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-    }
-}
-
-/**
  * One `ha-logbook-entry`'s row takes its unrounded height from [LogbookInlineLine] or [LogbookListLines].
  * A flex row: the glyph on the right in a right-to-left page ([MirrorLinearLayout], #3104).
  */
@@ -477,7 +339,7 @@ internal class LogbookRow(context: Context, private val fontScale: Float) : Mirr
     var bodyContent: android.widget.LinearLayout? = null
     var bodyBorderCss: Float = 0f
 
-    /** A card or narrow panel list row places its lines from its exact top (#3038, #3122). */
+    /** A card or narrow panel list row: its own layout, its lines placed from its exact top (#3038, #3122, #3779). */
     var listLines: LogbookListLines? = null
 
     // Reused across layout passes to collect visible TextView children and their line counts once.
@@ -505,8 +367,23 @@ internal class LogbookRow(context: Context, private val fontScale: Float) : Mirr
         center()
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val lines = listLines ?: return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val height = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else -1
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        setMeasuredDimension(width, lines.measure(this, width, height))
+    }
+
+    /** A text in it changed, or its font: the list row measures them again. */
+    override fun requestLayout() {
+        // View's own constructor asks for one too, before there's a list row.
+        listLines?.stale()
+        super.requestLayout()
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        super.onLayout(changed, l, t, r, b)
+        val lines = listLines
+        if (lines == null) super.onLayout(changed, l, t, r, b) else lines.layout(this)
         center()
     }
 
@@ -584,47 +461,6 @@ internal class LogbookItem(context: Context) : FractionalColumn(context) {
 
     /** Where the next item's exact top lies past its whole px, once this one is measured. */
     val nextFraction: Float get() = fraction + exactHeight - measuredHeight
-}
-
-/**
- * A list row's first line (`.primary`, a flex row 8 px apart, baselines aligned): the [subject] takes what [value]
- * leaves (`flex: 1 1 auto`, cut short), and the value its own width, at most 60 % (`flex: 0 0 auto; max-width: 60%`).
- */
-internal class LogbookListPrimary(context: Context, private val subject: ClippedNameText, private val value: TextView, private val gap: Int) : ViewGroup(context) {
-    init {
-        addView(subject)
-        addView(value)
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
-        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        val hasValue = value.text.isNotEmpty()
-        val limit = w * 0.6f
-        val valueW = if (hasValue) {
-            value.measure(MeasureSpec.makeMeasureSpec(limit.roundToInt(), MeasureSpec.AT_MOST), unspecified)
-            value.measuredWidth
-        } else 0
-        // Keep the fractional flex allocation when the value reaches its 60% limit.
-        val used = if (hasValue && valueW == limit.roundToInt()) limit else valueW.toFloat()
-        val subjectPx = (w - used - if (hasValue) gap else 0).coerceAtLeast(0f)
-        subject.fitName(subjectPx / resources.displayMetrics.density)
-        val subjectW = subjectPx.roundToInt()
-        subject.measure(MeasureSpec.makeMeasureSpec(subjectW, MeasureSpec.EXACTLY), unspecified)
-        if (!hasValue) value.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), unspecified)
-        setMeasuredDimension(w, maxOf(subject.measuredHeight, value.measuredHeight))
-    }
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        // `align-items: baseline`: both on the first line's baseline.
-        val base = maxOf(subject.baseline, value.baseline)
-        val sTop = base - subject.baseline
-        subject.layout(0, sTop, subject.measuredWidth, sTop + subject.measuredHeight)
-        val vTop = base - value.baseline
-        value.layout(r - l - value.measuredWidth, vTop, r - l, vTop + value.measuredHeight)
-        // A flex row: the subject on the right in a right-to-left page (#3104).
-        mirrorChildren(this)
-    }
 }
 
 /** `.arrow`: its text in [color], [padPx] either side (`padding: 0 2px`). */

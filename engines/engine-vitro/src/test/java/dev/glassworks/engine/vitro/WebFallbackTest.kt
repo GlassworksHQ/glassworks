@@ -1095,9 +1095,9 @@ class WebFallbackTest {
     @Test fun aBuiltInCardNestedInAStackOrAutoEntitiesCounts() {
         fun reason(card: String) = WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject("""{"cards": [$card]}""")))
         assertEquals("the built-in `map` card", reason("""{"type": "vertical-stack", "cards": [{"type": "tile"}, {"type": "map"}]}"""))
-        assertEquals("the built-in `energy-usage-graph` card", reason("""{"type": "conditional", "conditions": [], "card": {"type": "energy-usage-graph"}}"""))
+        assertEquals("the built-in `distribution` card", reason("""{"type": "conditional", "conditions": [], "card": {"type": "distribution"}}"""))
         assertEquals("the built-in `map` card", reason("""{"type": "custom:auto-entities", "card": {"type": "map"}, "filter": {"include": [{"domain": "person"}]}}"""))
-        assertEquals("the built-in `water-sankey` card", reason("""{"type": "custom:layout-card", "layout_type": "masonry", "cards": [{"type": "water-sankey"}]}"""))
+        assertEquals("the built-in `map` card", reason("""{"type": "custom:layout-card", "layout_type": "masonry", "cards": [{"type": "map"}]}"""))
         assertNull("a custom card goes to its island", reason("""{"type": "custom:acme-card"}"""))
         assertNull(reason("""{"type": "grid", "cards": [{"type": "tile"}, {"type": "entities", "entities": ["light.a"]}]}"""))
     }
@@ -1761,7 +1761,7 @@ class WebFallbackTest {
         assertNull(reason(lamp))
         // The matches keep the states' order (HA's `hass.states`, where the lamp came first): the weather is the second row.
         assertEquals(
-            "a row `custom:auto-entities` matched: `entities` `entities[1]` (a `weather` entity) isn't drawn natively: HA draws this domain's row with its own control or picture",
+            "a row `custom:auto-entities` matched: `entities` `entities[1].entity` (a `weather` entity) isn't drawn natively: HA draws this domain's row with its own control or picture",
             reason(lamp, garden),
         )
         // The weather gone again: native again (nothing is remembered).
@@ -1813,7 +1813,7 @@ class WebFallbackTest {
             WebFallback.matchedRowsReason(v, IslandScripts.ANY, states.toList()) { id -> states.firstOrNull { it.entityId == id } }
         assertNull(reason(view, lamp))
         assertEquals(
-            "a row `custom:auto-entities` matched: `entities` `entities[1]` (a `weather` entity) isn't drawn natively: HA draws this domain's row with its own control or picture",
+            "a row `custom:auto-entities` matched: `entities` `entities[1].entity` (a `weather` entity) isn't drawn natively: HA draws this domain's row with its own control or picture",
             reason(view, lamp, garden),
         )
         // Two levels down, inside a stack: the innermost one's weather is found as well.
@@ -1930,6 +1930,8 @@ class WebFallbackTest {
         "energy-gas-graph", "energy-water-graph", "energy-grid-neutrality-gauge", "energy-grid-balance",
         "energy-solar-consumed-gauge", "energy-self-sufficiency-gauge", "energy-solar-graph", "energy-sources-table",
         "energy-usage-graph", "energy-sankey", "water-sankey", "water-flow-sankey", "power-sources-graph", "power-sankey",
+        // From 2026.12 on.
+        "gas-sankey", "gas-flow-sankey",
         "entity-filter", "error", "home-summary", "shortcut", "discovered-devices", "repairs", "alert", "updates", "gauge",
         "history-graph", "horizontal-stack", "distribution", "humidifier", "iframe", "logbook", "map", "markdown", "clock",
         "date", "media-control", "picture-elements", "picture-entity", "picture-glance", "picture", "plant-status",
@@ -1979,7 +1981,11 @@ class WebFallbackTest {
         "home-summary" -> """{"type": "$type", "summary": "light"}"""
         "updates", "repairs", "discovered-devices", "starting" -> """{"type": "$type"}"""
         "energy-distribution", "energy-grid-neutrality-gauge", "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge",
-        "energy-carbon-consumed-gauge", "energy-date-selection", "energy-compare" -> """{"type": "$type"}"""
+        "energy-carbon-consumed-gauge", "energy-date-selection", "energy-compare",
+        "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-graph",
+        "energy-devices-detail-graph", "power-sources-graph",
+        "energy-sources-table", "energy-grid-balance", "energy-sankey", "power-sankey",
+        "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey" -> """{"type": "$type"}"""
         "empty-state" -> """{"type": "$type", "title": "Welcome"}"""
         "toggle-group" -> """{"type": "$type", "entities": ["light.lounge_lamp"]}"""
         "iframe" -> """{"type": "$type", "url": "https://example.com/"}"""

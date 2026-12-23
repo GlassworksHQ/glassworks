@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
  * and grouping, plural categories of 0-199, long relative-time phrases and unit amounts, narrow unit amounts and the
  * narrow unit list (HA's formatDuration, [HaDuration]), and a template per
  * `Intl.DateTimeFormat` option set HA's datetime functions use, with the month, weekday and day-period names they
- * take). `languages.json` lists the tags. A tag with no table falls back the way `Intl` does: to a shorter tag, then
+ * take, and how money is written, from the panel's own browser). `languages.json` lists the tags. A tag with no table falls back the way `Intl` does: to a shorter tag, then
  * to English.
  */
 object TableIntlSource : HaIntl.Source {
@@ -33,6 +33,10 @@ object TableIntlSource : HaIntl.Source {
         val arr = readJson("$ROOT/languages.json")?.optJSONArray("languages")
         if (arr == null) listOf("en") else List(arr.length()) { arr.optString(it) }
     }
+
+    private val whole: Set<String> by lazy { readJson("$ROOT/languages.json")?.optJSONArray("wholeCurrencies").strings().toHashSet() }
+
+    override fun wholeCurrency(code: String): Boolean = code in whole
 
     override fun data(tag: String): HaIntl.Data = Table(readJson("$ROOT/${resolve(tag)}.json") ?: JSONObject())
 
@@ -81,7 +85,27 @@ object TableIntlSource : HaIntl.Source {
         override val calendar: String = json.optString("calendar", "gregory").ifEmpty { "gregory" }
         private val dateZero: Int = json.optString("dateZero", "0").ifEmpty { "0" }.codePointAt(0)
 
-        override fun formatNumber(value: BigDecimal, minDigits: Int, maxDigits: Int, grouping: Boolean, negative: Boolean): String {
+        private val currency = json.optJSONObject("currency") ?: JSONObject()
+        private val symbols = currency.optJSONObject("sym") ?: JSONObject()
+
+        /** An amount, a negative one, then both again where a currency's letters would touch the digits ("CHF 5"). */
+        private val patterns: List<HaIntl.CurrencyPattern> = currency.optJSONArray("t").strings().map(::currencyPattern)
+        private val moneySecondary: Int = currency.optInt("secondary", secondary)
+
+        override fun currency(code: String, negative: Boolean): HaIntl.Currency? {
+            if (patterns.size < 2) return null
+            val symbol = symbols.optString(code).ifEmpty { code }
+            val letters = patterns.size == 4 && touchesDigits(symbol, patterns[0].symbolFirst)
+            return HaIntl.Currency(symbol, patterns[(if (letters) 2 else 0) + (if (negative) 1 else 0)])
+        }
+
+        override fun formatAmount(value: BigDecimal, minDigits: Int, maxDigits: Int, grouping: Boolean): String =
+            write(value, minDigits, maxDigits, grouping, negative = false, second = moneySecondary)
+
+        override fun formatNumber(value: BigDecimal, minDigits: Int, maxDigits: Int, grouping: Boolean, negative: Boolean): String =
+            write(value, minDigits, maxDigits, grouping, negative, secondary)
+
+        private fun write(value: BigDecimal, minDigits: Int, maxDigits: Int, grouping: Boolean, negative: Boolean, second: Int): String {
             val max = maxDigits.coerceIn(0, 20)
             val min = minDigits.coerceIn(0, max)
             var r = value.abs().setScale(max, RoundingMode.HALF_UP)
@@ -92,19 +116,19 @@ object TableIntlSource : HaIntl.Source {
             val frac = if ('.' in plain) plain.substringAfter('.') else ""
             val sb = StringBuilder()
             if (negative) sb.append(minusPrefix).append(minus)
-            sb.append(digits(if (grouping) groupDigits(intPart) else intPart))
+            sb.append(digits(if (grouping) groupDigits(intPart, second) else intPart))
             if (frac.isNotEmpty()) sb.append(decimal).append(digits(frac))
             return sb.toString()
         }
 
-        private fun groupDigits(intPart: String): String {
+        private fun groupDigits(intPart: String, second: Int): String {
             if (intPart.length < primary + minGrouping) return intPart
             val out = ArrayList<String>()
             var end = intPart.length
             out += intPart.substring(end - primary, end)
             end -= primary
             while (end > 0) {
-                val start = (end - secondary).coerceAtLeast(0)
+                val start = (end - second).coerceAtLeast(0)
                 out += intPart.substring(start, end)
                 end = start
             }
@@ -168,6 +192,29 @@ object TableIntlSource : HaIntl.Source {
         }
     }
 
+    /** `-{c}{n}` read once per table. */
+    private fun currencyPattern(t: String): HaIntl.CurrencyPattern {
+        val c = t.indexOf("{c}")
+        val n = t.indexOf("{n}")
+        val first = minOf(c, n)
+        val last = maxOf(c, n)
+        return HaIntl.CurrencyPattern(t.substring(0, first), t.substring(first + 3, last), t.substring(last + 3), symbolFirst = c < n)
+    }
+
+    /**
+     * CLDR's `currencySpacing`: a currency gets a space where its character beside the digits is neither a symbol nor a
+     * space ("CHF 5" and "R$5").
+     */
+    private fun touchesDigits(symbol: String, symbolFirst: Boolean): Boolean {
+        if (symbol.isEmpty()) return false
+        val beside = if (symbolFirst) symbol.codePointBefore(symbol.length) else symbol.codePointAt(0)
+        return when (Character.getType(beside).toByte()) {
+            Character.CURRENCY_SYMBOL, Character.MATH_SYMBOL, Character.MODIFIER_SYMBOL, Character.OTHER_SYMBOL,
+            Character.SPACE_SEPARATOR, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> false
+            else -> true
+        }
+    }
+
     /** A captured template: `{d}. {Mt} {y}`, its fields written from the names captured with it. */
     private class Template(
         tokens: List<HaIntl.DateTemplate.Token>,
@@ -199,6 +246,7 @@ object TableIntlSource : HaIntl.Source {
                 "HH" -> num(hour, 2)
                 "h" -> num(if (hour % 12 == 0) 12 else hour % 12, 1)
                 "hh" -> num(if (hour % 12 == 0) 12 else hour % 12, 2)
+                "K" -> num(hour % 12, 1)
                 "mm" -> num(c.get(Calendar.MINUTE), 2)
                 "ss" -> num(c.get(Calendar.SECOND), 2)
                 "a" -> dayPeriods.getOrElse(if (hour < 12) 0 else 1) { "" }

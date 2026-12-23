@@ -16,11 +16,13 @@ import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.navigationPath
 import dev.glassworks.engine.vitro.camera.CameraPlayers
+import dev.glassworks.engine.vitro.cards.ToggleCommands
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HistoryPoint
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -65,6 +67,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit,
         fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
             { ids, hours, _, done -> fetchHistory(ids, hours, done) },
+        fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit =
+            { _, _, _, _, _ -> },
         subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
         islandServer: VitroIslandServer? = null,
         openIslandPage: ((url: String) -> Page?)? = null,
@@ -122,6 +126,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             openMoreInfo = openMoreInfo,
             fetchHistory = fetchHistory,
             fetchHistoryUntil = fetchHistoryUntil,
+            fetchStateHistory = fetchStateHistory,
             subscribeTemplate = subscribeTemplate,
             islandServer = islandServer,
             openIslandPage = openIslandPage,
@@ -181,13 +186,25 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val accessToken: () -> String? get() = session.accessToken
     val haConfig: () -> JSONObject get() = session.haConfig
     val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit get() = session.callService
-    val callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit
-        get() = session.callServiceThen
+
+    /**
+     * [VitroSession.callServiceThen], whose answer comes on the socket's thread: [done] hears it on the main one, on a
+     * later turn. The card may be gone or have asked for something else by then, which is [done]'s to check.
+     */
+    fun callServiceThen(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) =
+        session.callServiceThen(domain, service, data, target) { ok -> main.post { done(ok) } }
+
+    /** [VitroSession.callServiceWithOutcome] the same way. */
+    internal fun callServiceWithOutcome(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
+        session.callServiceWithOutcome(domain, service, data, target) { outcome -> main.post { done(outcome) } }
+
+    /** Answers on the socket's thread, where a large answer is read: a card posts to [main] before it touches a view. */
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs
     val navigate: (path: String) -> Unit get() = session.navigate
     val openMoreInfo: (entityId: String) -> Unit get() = session.openMoreInfo
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistory
     val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistoryUntil
+    val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit get() = session.fetchStateHistory
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit get() = session.subscribeTemplate
     val islandServer: VitroIslandServer? get() = session.islandServer
     val openIslandPage: ((url: String) -> Page?)? get() = session.openIslandPage
@@ -324,7 +341,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         next: EntityState?, domain: String, service: String, data: JSONObject?, target: JSONObject? = null, answered: (Boolean) -> Unit = {},
     ) {
         if (next == null) {
-            callServiceThen(domain, service, data, target) { ok -> main.post { answered(ok) } }
+            callServiceThen(domain, service, data, target, answered)
             return
         }
         val id = next.entityId
@@ -342,27 +359,25 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
         store.putLocal(next)
         callServiceThen(domain, service, data, target) { ok ->
-            main.post {
-                val p = pending ?: return@post answered(ok)
-                p.noteDelivered(store[id])
-                if (p.latest === next && store[id] === next) {
-                    if (!ok) {
-                        // The newest write was refused and nothing newer replaced it: back to what HA delivered.
+            val p = pending ?: return@callServiceThen answered(ok)
+            p.noteDelivered(store[id])
+            if (p.latest === next && store[id] === next) {
+                if (!ok) {
+                    // The newest write was refused and nothing newer replaced it: back to what HA delivered.
+                    store.revertLocal(id, next, p.confirmed)
+                } else {
+                    // Accepted: HA's state for it should follow. If it doesn't, go back to what HA delivered.
+                    val settle = Runnable {
+                        p.settle = null
                         store.revertLocal(id, next, p.confirmed)
-                    } else {
-                        // Accepted: HA's state for it should follow. If it doesn't, go back to what HA delivered.
-                        val settle = Runnable {
-                            p.settle = null
-                            store.revertLocal(id, next, p.confirmed)
-                            if (p.outstanding == 0 && writes[id] === p) writes.remove(id)
-                        }
-                        p.settle = settle
-                        main.postDelayed(settle, OPTIMISTIC_SETTLE_MS)
+                        if (p.outstanding == 0 && writes[id] === p) writes.remove(id)
                     }
+                    p.settle = settle
+                    main.postDelayed(settle, OPTIMISTIC_SETTLE_MS)
                 }
-                if (--p.outstanding == 0 && p.settle == null && writes[id] === p) writes.remove(id)
-                answered(ok)
             }
+            if (--p.outstanding == 0 && p.settle == null && writes[id] === p) writes.remove(id)
+            answered(ok)
         }
     }
 
@@ -373,35 +388,20 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     fun proposed(entityId: String, state: String? = null, vararg attributes: Pair<String, Any?>): EntityState? =
         store[entityId]?.let { it.copy(state = state ?: it.state, attributes = it.attributes + attributes) }
 
-    /** HA's `toggle` for one entity: the domain's own service, with an optimistic flip for plain on/off states. */
+    /** HA's `toggle` for one entity: the domain's command for the other state, with an optimistic flip for plain on/off ones. */
     fun toggleEntity(entityId: String) {
         val domain = entityId.substringBefore('.')
         val cur = store[entityId]
-        // HA reads the entity's state before anything else: one that isn't there is left alone, not closed.
-        if (cur == null && domain in OPENING_DOMAINS) return
-        val (targetDomain, service) = when (domain) {
-            // `cover.toggle` decides by which way the cover last moved. HA's frontend goes by its state (toggle-entity.ts).
-            in OPENING_DOMAINS -> domain to if (cur?.state in STATES_OFF) "open_$domain" else "close_$domain"
-            "lock" -> "lock" to if (cur?.state == "locked") "unlock" else "lock"
-            // HA's toggleEntity: a script that is off starts; one that's running (or in any other state) stops.
-            "script" -> "script" to if (cur == null || cur.state == "off") "turn_on" else "turn_off"
-            // HA's toggle on things that can only fire: press the button, activate the scene.
-            "button", "input_button" -> domain to "press"
-            "scene" -> "scene" to "turn_on"
-            // HA opens or closes a valve by its state; `valve.toggle` takes one that does both.
-            "valve" -> "valve" to if (cur?.state == "closed") "open_valve" else "close_valve"
-            in TOGGLE_DOMAINS -> domain to "toggle"
-            // Any other domain: HA's turnOnOffEntity, the entity's own domain (a group's `homeassistant`) and `turn_on`
-            // from a state in STATES_OFF, else `turn_off` (frontend 20261125.1, turn-on-off-entity.ts).
-            else -> (if (domain == "group") "homeassistant" else domain) to
-                if (cur?.state in STATES_OFF) "turn_on" else "turn_off"
-        }
+        // HA reads the entity's state before anything else: one that isn't there is left alone, not closed or locked.
+        if (cur == null && (domain in OPENING_DOMAINS || domain == "lock" || store.isMissing(entityId))) return
+        // toggle-entity.ts: a state in STATES_OFF is turned on, any other off, an unknown one too, each with the domain's own
+        // command (getToggleAction; a group's is `homeassistant`'s). A `<domain>.toggle` leaves it to HA core, which turns an
+        // unknown light on. Only for an entity the page hasn't heard of yet is that all there is.
+        val turnOn = cur?.state in ToggleCommands.STATES_OFF
+        val service = if (cur == null && domain in TOGGLE_DOMAINS) "toggle" else ToggleCommands.toggleAction(domain, turnOn)
+        val targetDomain = if (domain == "group") "homeassistant" else domain
         // Optimistic local state flip for instant native responsiveness (undone if HA turns the call down).
-        val flipped = if (cur != null && domain != "script" && cur.state in setOf("on", "off")) {
-            cur.copy(state = if (cur.state == "on") "off" else "on")
-        } else {
-            null
-        }
+        val flipped = cur?.takeIf { domain != "script" && it.state in setOf("on", "off") }?.copy(state = if (turnOn) "on" else "off")
         callOptimistic(flipped, targetDomain, service, JSONObject().put("entity_id", entityId))
     }
 
@@ -412,10 +412,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * A [public] image (one of HA's static assets) goes without the panel's token. A [fullColor] one is decoded as
      * ARGB_8888 instead: RGB_565 keeps 5 or 6 bits a channel, which bands a smooth gradient (an album cover's sky
      * the media control card scales up and draws big) into steps a browser's picture doesn't have. [dropped]: the
-     * [owner] left before it showed, so nothing was fetched and [done] never runs.
+     * [owner] left before it showed, so nothing was fetched and [done] never runs. [maxDim]: another cap on the long
+     * edge, for a picture drawn larger than half of [MAX_IMAGE_DIM].
      */
-    fun loadImage(rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, dropped: (() -> Unit)? = null, done: (Bitmap?) -> Unit) {
-        if (owner == null) fetchImage(rawUrl, public, fullColor, done) else whenShown(owner, dropped) { fetchImage(rawUrl, public, fullColor, done) }
+    fun loadImage(
+        rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, dropped: (() -> Unit)? = null, maxDim: Int = MAX_IMAGE_DIM,
+        done: (Bitmap?) -> Unit,
+    ) {
+        if (owner == null) fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim) else whenShown(owner, dropped) { fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim) }
     }
 
     /**
@@ -429,7 +433,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (view.isAttachedToWindow) decide() else main.post(::decide)
     }
 
-    private fun awaitShown(view: View, dropped: (() -> Unit)?, action: () -> Unit) {
+    internal fun awaitShown(view: View, dropped: (() -> Unit)?, action: () -> Unit) {
         val observer = view.viewTreeObserver
         lateinit var detach: View.OnAttachStateChangeListener
         val preDraw = object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -456,16 +460,16 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     /** A camera still owns its request and decoded bitmap, even when another card asks for the same URL. */
-    internal fun loadSnapshot(rawUrl: String, request: SnapshotFetch, done: (Bitmap?) -> Unit) =
-        fetchImage(rawUrl, public = false, fullColor = false, done = done, snapshot = request)
+    internal fun loadSnapshot(rawUrl: String, request: SnapshotFetch, maxDim: Int = MAX_IMAGE_DIM, done: (Bitmap?) -> Unit) =
+        fetchImage(rawUrl, public = false, fullColor = false, done = done, snapshot = request, maxDim = maxDim)
 
     private fun fetchImage(
-        rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit, snapshot: SnapshotFetch? = null,
+        rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit, snapshot: SnapshotFetch? = null, maxDim: Int = MAX_IMAGE_DIM,
     ) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
         if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(this, trimmed, fullColor = fullColor, snapshot = snapshot, done = done)
-        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, done)
+        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, maxDim, done)
         // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
         val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(null) }; return }
         // An SVG this session found Vitro doesn't draw (#1804), by its full URL whatever spelling named it: its view is
@@ -475,8 +479,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             return
         }
         val cacheable = snapshot == null && !LIVE_PARAM.containsMatchIn(fullUrl)
-        // The same picture at the two depths is two cache entries.
-        val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
+        // The same picture at the two depths is two cache entries, and at another size one more.
+        val cacheKey = fullUrl + (if (fullColor) "#argb8888" else "") + (if (maxDim != MAX_IMAGE_DIM) "#$maxDim" else "")
         val load = ImageLoads.start("image", fullUrl)
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card; a critical memory trim keeps it out of the cache while delivering.
@@ -528,7 +532,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             var svg: (() -> Bitmap?)? = null
             var requeued = false
             try {
-                bmp = fetchBitmap(fullUrl, public, fullColor, snapshot) { svg = it }
+                bmp = fetchBitmap(fullUrl, public, fullColor, snapshot, maxDim) { svg = it }
             } catch (_: ImageBody.SpoolBusy) {
                 // Another picture past the cap is spooling: this one gives its thread back and asks again in its turn,
                 // its waiters waiting on for that load, or gives up at its deadline (#1826).
@@ -552,10 +556,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
-    private fun fetchDataImage(uri: String, fullColor: Boolean, done: (Bitmap?) -> Unit) {
+    private fun fetchDataImage(uri: String, fullColor: Boolean, maxDim: Int, done: (Bitmap?) -> Unit) {
         val load = ImageLoads.start("data image", uri)
         val generation = VitroImageCache.generation
-        DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context) { bmp ->
+        DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context, maxDim) { bmp ->
             try { done(bmp?.takeIf { generation == VitroImageCache.generation }) } finally { ImageLoads.end(load) }
         }
     }
@@ -675,12 +679,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         /** The domains whose toggle opens and closes. */
         private val OPENING_DOMAINS = setOf("cover", "valve")
 
-        /** HA's `STATES_OFF` (`common/const.ts`): its toggle turns these on, and every other state off. */
-        private val STATES_OFF = setOf("closed", "locked", "off")
-
         /**
-         * The domains [toggleEntity] switches with their own `toggle` service once a `toggle` action runs. Only which
-         * service a toggle calls: whether a tap toggles by default is HA's [ActionConfig.DOMAINS_TOGGLE].
+         * The domains whose own `toggle` service [toggleEntity] calls for an entity the page hasn't heard of yet. Whether a
+         * tap toggles by default is HA's [ActionConfig.DOMAINS_TOGGLE].
          */
         val TOGGLE_DOMAINS = setOf(
             "light", "switch", "fan", "input_boolean", "cover", "lock",

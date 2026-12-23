@@ -65,6 +65,47 @@ object HaFormat {
         return if (unit.isNullOrEmpty()) n else "$n${blankBeforeUnit(unit, locale)}$unit"
     }
 
+    /**
+     * A monetary state as HA's `computeStateToParts` writes it: `formatNumberToParts` with `style: "currency"`, two
+     * decimals unless [options] say otherwise, in the user's number format ("$12.50", "12,50 €"). A state that isn't a
+     * number is shown alone. Null where `Intl` throws and HA writes the number and unit instead: [unit] isn't a currency
+     * code, or [options] hold fewer decimals than the two (a whole state with a whole `step`).
+     */
+    fun moneyParts(state: String, unit: String?, options: NumberOptions? = null, locale: FrontendLocale = HaLocale.current): StateParts? {
+        val value = jsNumber(state)
+        if (value == null || (locale.numberFormat == "none" && state.isEmpty())) return StateParts(state)
+        return money(value, state, unit ?: return null, options?.minimumFractionDigits ?: 2, options?.maximumFractionDigits ?: 2, locale)
+    }
+
+    /**
+     * `formatNumber(value, locale, {style: "currency", currency})`: at most two decimals, and as few as the currency has
+     * ("¥1,234", "$1,234.00"). Null for a [code] that isn't a currency code, where `Intl` throws.
+     */
+    fun formatCurrency(value: Double, code: String, locale: FrontendLocale = HaLocale.current): String? =
+        money(value, value, code, if (HaIntl.source.wholeCurrency(code.uppercase(java.util.Locale.ROOT))) 0 else 2, 2, locale, infinity = "∞")?.text
+
+    /** Money as the locale tables write it: [num] is [value] as it came. Infinity's digits are [infinity]: a state has none. */
+    private fun money(value: Double, num: Any, code: String, min: Int, max: Int, locale: FrontendLocale, infinity: String = ""): StateParts? {
+        if (!isCurrencyCode(code) || min > max || value.isNaN()) return null
+        val none = locale.numberFormat == "none"
+        val data = if (none) HaIntl.of("en-US") else numberData(locale)
+        val negative = value < 0 || (value == 0.0 && 1.0 / value < 0)
+        val money = data.currency(code.uppercase(java.util.Locale.ROOT), negative) ?: return null
+        val amount = if (value.isInfinite()) infinity else data.formatAmount(decimalOf(num, value), min, max, grouping = !none)
+        val p = money.pattern
+        val first = if (p.symbolFirst) money.symbol else amount
+        val second = if (p.symbolFirst) amount else money.symbol
+        return StateParts(
+            value = jsTrim(if (p.symbolFirst) p.before + p.between + amount + p.after else p.before + amount + p.between + p.after),
+            unit = money.symbol,
+            unitFirst = p.symbolFirst,
+            text = p.before + first + p.between + second + p.after,
+        )
+    }
+
+    /** `Intl`'s test of a currency code: three ASCII letters of either case. */
+    private fun isCurrencyCode(s: String): Boolean = s.length == 3 && s.all { it in 'a'..'z' || it in 'A'..'Z' }
+
     /** HA's `getDefaultFormatOptions` and `Intl.NumberFormat`'s format. */
     private fun format(data: HaIntl.Data, num: Any?, value: Double, options: NumberOptions?): String {
         var max = options?.maximumFractionDigits ?: 2
@@ -85,12 +126,39 @@ object HaFormat {
     private fun decimalOf(num: Any?, value: Double): BigDecimal {
         if (num is String) {
             val t = jsTrim(num)
-            if (PLAIN_DECIMAL.matches(t)) runCatching { return BigDecimal(t).abs() }
+            if (isPlainDecimal(t)) runCatching { return BigDecimal(t).abs() }
         }
         return BigDecimal(value.toString()).abs()
     }
 
-    private val PLAIN_DECIMAL = Regex("""[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?""")
+    /**
+     * [t] is a decimal as JavaScript writes one: `[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?`, read by hand. Every number
+     * shown asks this several times, and as a regular expression it was 12% of the S1's main thread with states coming in.
+     */
+    internal fun isPlainDecimal(t: String): Boolean {
+        var i = if (t.isNotEmpty() && (t[0] == '+' || t[0] == '-')) 1 else 0
+        val whole = digitsEnd(t, i)
+        var digits = whole - i
+        i = whole
+        if (i < t.length && t[i] == '.') {
+            val end = digitsEnd(t, i + 1)
+            digits += end - i - 1
+            i = end
+        }
+        if (digits == 0) return false
+        if (i == t.length) return true
+        if (t[i] != 'e' && t[i] != 'E') return false
+        i++
+        if (i < t.length && (t[i] == '+' || t[i] == '-')) i++
+        return i < t.length && digitsEnd(t, i) == t.length
+    }
+
+    /** Where the ASCII digits of [t] from [from] on end. */
+    private fun digitsEnd(t: String, from: Int): Int {
+        var i = from
+        while (i < t.length && t[i] in '0'..'9') i++
+        return i
+    }
 
     /** ECMAScript `StrWhiteSpace`: WhiteSpace (including BOM, NBSP, Space_Separator) and LineTerminator, not ASCII controls. */
     private fun isJsWhitespace(c: Char): Boolean = when (c) {
@@ -112,7 +180,7 @@ object HaFormat {
             // would read the sign and Character.digit any Unicode digit.
             if (radix != 0) return t.substring(2).takeIf { d -> d.all { asciiDigit(it) in 0 until radix } }?.toBigIntegerOrNull(radix)?.toDouble()
         }
-        if (!PLAIN_DECIMAL.matches(t)) return null
+        if (!isPlainDecimal(t)) return null
         return t.toDoubleOrNull()
     }
 
@@ -228,7 +296,7 @@ object HaFormat {
     fun formatTimeWithSeconds(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("timeSeconds.${hc(locale)}", ms, locale)
     /** `formatTimeWeekday`: "Thursday 9:07 AM". */
     fun formatTimeWeekday(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("weekdayTime.${hc(locale)}", ms, locale)
-    /** `formatTime24h`: en-GB's "9:07", whatever the language. */
+    /** `formatTime24h`: en-GB's "09:07", whatever the language. */
     fun formatTime24h(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("time.h23", ms, locale, "en-GB")
     /** The hour alone (`{hour: "numeric"}`), as HA's charts label an axis. */
     fun formatHour(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("hour.${hc(locale)}", ms, locale)

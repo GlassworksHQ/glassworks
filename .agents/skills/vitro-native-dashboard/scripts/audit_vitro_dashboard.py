@@ -18,6 +18,7 @@ import argparse
 import json
 import math
 import re
+import string
 import sys
 from pathlib import Path
 
@@ -70,6 +71,21 @@ NATIVE_CORE_TYPES = {
     "energy-carbon-consumed-gauge",
     "energy-date-selection",
     "energy-compare",
+    "energy-usage-graph",
+    "energy-solar-graph",
+    "energy-gas-graph",
+    "energy-water-graph",
+    "energy-devices-graph",
+    "energy-devices-detail-graph",
+    "power-sources-graph",
+    "energy-sources-table",
+    "energy-grid-balance",
+    "energy-sankey",
+    "power-sankey",
+    "water-sankey",
+    "gas-sankey",
+    "water-flow-sankey",
+    "gas-flow-sankey",
     "updates",
     "repairs",
     "discovered-devices",
@@ -110,6 +126,8 @@ NATIVE_HACS_TYPES = {
     "custom:swipe-card",
     "custom:weather-card",
     "custom:mod-card",
+    "custom:gap-card",
+    "custom:layout-break",
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
@@ -137,6 +155,13 @@ _JS_TEXT_NUMBER = re.compile(r"^\s*[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9
 _SVG_TAG = re.compile(r"""<(/?)([A-Za-z][A-Za-z0-9:_.-]*)((?:[ \t\r\n]+[^ \t\r\n=/>]+[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'))*)[ \t\r\n]*(/?)>""")
 _SVG_ATTR = re.compile(r"""([^ \t\r\n=/>]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')""")
 _SVG_PROLOG = re.compile(r"""<\?xml(?:[ \t\r\n]+[A-Za-z]+[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'))*[ \t\r\n]*\?>""")
+# ButtonCardCompat.kt's UNREAD_REF: a tag, or a character reference a browser reads and Vitro doesn't, by its spelling.
+_HTML = re.compile(
+    r"<[a-zA-Z/!]|&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|"
+    r"[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|"
+    r"AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|"
+    r"laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)"
+)
 _SVG_ENTITY = re.compile(r"&(?:amp|lt|gt|quot|apos|#[0-9]{1,7}|#x[0-9a-fA-F]{1,6});")
 _SVG_SAFE = re.compile(r"^[A-Za-z0-9_:-]{1,32}$")
 _SVG_BLANK = re.compile(r"^[ \t\r\n]*$")
@@ -327,11 +352,159 @@ def _svg_problem(xml: str, svg) -> str | None:
     return None
 
 
+CSS_SPACE = " \t\n\r\f"
+CSS_NAME = re.compile(r"[.:]?[A-Za-z0-9_-]{1,64}")
+
+
+def css_sheet(text: str):
+    """A card's own flat CSS as [(selectors, [(property, value)])], or why it isn't read (theme/CssSheet.kt)."""
+    if len(text.encode("utf-16-le", "surrogatepass")) // 2 > 4000:
+        return None, "too long"
+    if any(t in text for t in ("${", "{{", "{%", "{#", "[[[")):
+        return None, "a template"
+    css, i = [], 0
+    while i < len(text):
+        if text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            if end < 0:
+                return None, "a comment that doesn't end"
+            i = end + 2
+            continue
+        c = text[i]
+        if c in "@\\\"'`<":
+            return None, "an `@` rule" if c == "@" else "a character it doesn't read"
+        css.append(c)
+        i += 1
+    css = "".join(css)
+    rules, count, at = [], 0, 0
+    while True:
+        start = css.find("{", at)
+        if start < 0:
+            return (None, "text outside a rule") if css[at:].strip(CSS_SPACE) else (rules, None)
+        close = css.find("}", start)
+        if close < 0:
+            return None, "a rule that doesn't end"
+        if 0 <= css.find("{", start + 1) < close:
+            return None, "a rule in a rule"
+        selectors = [s.strip(CSS_SPACE) for s in css[at:start].split(",")]
+        if any(not s or "}" in s or ";" in s for s in selectors):
+            return None, "a selector it doesn't read"
+        declarations = []
+        for part in css[start + 1:close].split(";"):
+            if not part.strip(CSS_SPACE):
+                continue
+            count += len(selectors)
+            if count > 200:
+                return None, "too many declarations"
+            name, colon, value = part.partition(":")
+            name, value = name.strip(CSS_SPACE), value.strip(CSS_SPACE)
+            head, bang, tail = value.rpartition("!")
+            if bang:
+                value = head.strip(CSS_SPACE) if tail.strip(CSS_SPACE).lower() == "important" else ""
+            if not colon or not re.fullmatch(r"-{0,2}[A-Za-z][A-Za-z0-9_-]{0,63}", name) or not value or len(value) > 200 or "!" in value:
+                return None, "a declaration it doesn't read"
+            declarations.append((name if name.startswith("--") else name.lower(), value))
+        rules.append((selectors, declarations))
+        at = close + 1
+
+
+class _Paint:
+    """A color of a card's own CSS, read once front to back (theme/CssPaint.kt)."""
+
+    def __init__(self, text: str):
+        self.text, self.at = text, 0
+
+    def run(self, chars: str) -> str:
+        start = self.at
+        while self.at < len(self.text) and self.text[self.at] in chars:
+            self.at += 1
+        return self.text[start:self.at]
+
+    def eat(self, c: str) -> bool:
+        if self.text.startswith(c, self.at):
+            self.at += len(c)
+            return True
+        return False
+
+    def done(self) -> bool:
+        self.run(CSS_SPACE)
+        return self.at == len(self.text)
+
+    def name(self) -> bool:
+        return self.eat("--") and bool(self.run(string.ascii_letters + string.digits + "-_"))
+
+    def paint(self, depth: int) -> bool:
+        self.run(CSS_SPACE)
+        start = self.at
+        if self.eat("#"):
+            return len(self.run(string.hexdigits)) in (3, 4, 6, 8)
+        word = self.run(string.ascii_letters).lower()
+        if not self.eat("("):
+            return word == "transparent" or word in NATIVE_OPTIONS["defs"]["cssNamedOpaque"]["values"]
+        if word == "var":
+            return self.variable(depth)
+        self.run(CSS_SPACE)
+        if word in ("rgb", "rgba") and self.eat("var("):
+            self.run(CSS_SPACE)
+            if not self.name():
+                return False
+            self.run(CSS_SPACE)
+            if not self.eat(")"):
+                return False
+            self.run(CSS_SPACE)
+            if not self.eat(","):
+                return False
+            self.run(CSS_SPACE)
+            if not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6})?|\.[0-9]{1,6}", self.run(string.digits + ".")):
+                return False
+            self.run(CSS_SPACE)
+            return self.eat(")")
+        while self.at < len(self.text) and self.text[self.at] not in "()":
+            self.at += 1
+        return self.eat(")") and re.search(NATIVE_OPTIONS["defs"]["cssColorFunction"]["pattern"], self.text[start:self.at]) is not None
+
+    def variable(self, depth: int) -> bool:
+        self.run(CSS_SPACE)
+        if depth >= 5 or not self.name():
+            return False
+        self.run(CSS_SPACE)
+        if self.eat(","):
+            if not self.paint(depth + 1):
+                return False
+            self.run(CSS_SPACE)
+        return self.eat(")")
+
+
+def css_paint(text: str, kind: str) -> bool:
+    """Whether a `paint` spec takes the text: a color, a `background` or a `border`."""
+    bare = text.strip(CSS_SPACE).lower()
+    if kind != "color" and bare == "none" or kind == "border" and bare == "0":
+        return True
+    r = _Paint(text)
+    if kind == "border":
+        r.run(CSS_SPACE)
+        start = r.at
+        while r.at < len(text) and text[r.at] not in CSS_SPACE:
+            r.at += 1
+        if not re.fullmatch(r"(?:[0-9](?:\.[0-9]{1,6})?|\.[0-9]{1,6})px", text[start:r.at]):
+            return False
+        r.run(CSS_SPACE)
+        if r.run(string.ascii_letters).lower() != "solid" or r.at == len(text) or text[r.at] not in CSS_SPACE:
+            return False
+    return r.paint(0) and r.done()
+
+
+def _named(what: str, text: str) -> str:
+    return f"the {what} `{text}`" if CSS_NAME.fullmatch(text) else f"a {what} Vitro doesn't list"
+
+
 class _Walk:
     """One check against the declaration (NativeOptions.Walk): the reasons it found, worded for `subject`."""
 
-    def __init__(self, subject: str, read=None):
+    def __init__(self, subject: str, read=None, ignores=None):
         self.subject = subject
+        # Whether nothing reads a key of the object at a path (`ignored`), or None when no card is checked.
+        self.ignores = ignores
         # The keys HA reads from the config's top level, or None when that isn't known.
         self.read = read
         self.reasons: list[str] = []
@@ -379,6 +552,13 @@ class _Walk:
         elif "pattern" in spec:
             if not isinstance(value, str) or not re.search(spec["pattern"], value):
                 self.fail(path, why=why)
+        elif "paint" in spec:
+            if not isinstance(value, str) or not css_paint(value, spec["paint"]):
+                self.fail(path, why=why)
+        elif "sheet" in spec:
+            problem = self.sheet_problem(value, spec["sheet"])
+            if problem is not None:
+                self.fail(path, problem, why)
         elif "range" in spec:
             lo, hi = spec["range"]
             n = None
@@ -423,6 +603,8 @@ class _Walk:
                 # A top-level key HA never reads: HA ignores it, and so does Vitro.
                 if sub is None and not path and self.read is not None and k not in self.read:
                     continue
+                if sub is None and self.ignores is not None and self.ignores(path, k):
+                    continue
                 if sub is None:
                     self.fail(at if isinstance(k, str) and SAFE.match(k) else _join(path, "an option"), why=why)
                 else:
@@ -440,7 +622,7 @@ class _Walk:
         elif "anyOf" in spec:
             tries = []
             for option in spec["anyOf"]:
-                w = _Walk(self.subject, self.read)
+                w = _Walk(self.subject, self.read, self.ignores)
                 w.check(value, option, path, extra)
                 tries.append(w)
             if any(not w.reasons for w in tries):
@@ -469,6 +651,27 @@ class _Walk:
                 self.check(value, case, path, extra)
         else:
             raise ValueError(f"native-options.json: unknown spec {spec!r} at {path}")
+
+    def sheet_problem(self, value, lists):
+        """The first thing in a flat CSS text that the lists don't hold (NativeOptions.Walk.sheetProblem)."""
+        if not isinstance(value, str):
+            return "not text"
+        rules, problem = css_sheet(value)
+        if rules is None:
+            return problem
+        for selectors, declarations in rules:
+            for selector in selectors:
+                if selector not in lists:
+                    return _named("selector", selector)
+                properties = self.resolve(lists[selector])["keys"]
+                for name, given in declarations:
+                    if name not in properties:
+                        return _named("property", name)
+                    w = _Walk(self.subject)
+                    w.check(given, properties[name], "", None)
+                    if w.reasons:
+                        return f"a value of {_named('property', name)}"
+        return None
 
     def fits(self, value, spec) -> bool:
         s = self.resolve(spec)
@@ -521,6 +724,36 @@ class _Inner(dict):
         self.written = set(written)
 
 
+# A template that names `config`, or runs another that may: one it includes or extends gets the context, an import on request.
+CONFIG_READER = re.compile(r"config|include|extends|with\s+context")
+
+
+def _reads_config(template) -> bool:
+    return isinstance(template, str) and bool(CONFIG_READER.search(template))
+
+
+def _ignored_keys(ctype: str, card: dict):
+    """Whether nothing reads a key of a card's config at a path in it, by `ignored` (IgnoredKeys.kt)."""
+    listed = NATIVE_OPTIONS["ignored"]
+    own = listed["cards"].get(ctype, {})
+
+    def markdown(key) -> bool:
+        # A markdown card's template is given its whole config, and its actions the entity keys handleAction reads.
+        actions = ("tap_action", "hold_action", "double_tap_action")
+        return "*" in own and not _reads_config(card.get("content")) and (
+            key not in ("entity", "camera_image", "image_entity") or not any(a in card for a in actions))
+
+    def ignores(path: str, key) -> bool:
+        parent = re.sub(r"\[\d+\]", "[]", path)
+        if (f"{parent}.{key}" if parent else key) in own:
+            return True
+        if not parent:
+            return (key in listed["anyCard"] and ctype not in listed["anyCardExcept"]) or markdown(key)
+        return not ctype.startswith("custom:") and parent.endswith("_action") and key in listed["haActions"]
+
+    return ignores
+
+
 def native_option_reasons(card: dict, ctype: str) -> list[str]:
     """What a native card's config holds that it doesn't draw as HA does (NativeOptions.cardReasons)."""
     spec = NATIVE_OPTIONS["cards"].get(ctype)
@@ -529,7 +762,7 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
     if isinstance(card, _Inner):
         card = {k: v for k, v in card.items() if k not in card.written}
     reads = HA_READS["cards"].get(ctype)
-    w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None)
+    w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, _ignored_keys(ctype, card))
     w.check(card, spec, "", NATIVE_OPTIONS["common"])
     return w.reasons
 
@@ -594,6 +827,14 @@ def _merge(prev, obj):
     return out
 
 
+def _merge_config(into: dict, frm: dict) -> dict:
+    """button-card's mergeConfig: a `name` replaces the one before it, a list or an object too."""
+    out = _merge(into, frm)
+    if "name" in frm:
+        out["name"] = frm["name"]
+    return out
+
+
 def _merge_states(into, frm):
     """button-card's mergeStatesById: entries with the same truthy id merge, the others follow."""
     out = []
@@ -601,7 +842,7 @@ def _merge_states(into, frm):
         local = s
         for f in frm or []:
             if isinstance(f, dict) and isinstance(s, dict) and f.get("id") and s.get("id") and f["id"] == s["id"] and isinstance(local, dict):
-                local = _merge(local, f)
+                local = _merge_config(local, f)
         out.append(local)
     for f in frm or []:
         fid = f.get("id") if isinstance(f, dict) else None
@@ -623,14 +864,28 @@ def expand_button_card(card: dict, templates: dict, depth: int = 0):
         res = expand_button_card(t, templates, depth + 1) if isinstance(t, dict) else None
         if res is None:
             return None
-        result = _merge(result, res)
+        result = _merge_config(result, res)
         if isinstance(res.get("state"), list):
             states = _merge_states(states, res["state"])
-    result = _merge(result, {k: v for k, v in card.items() if k != "template"})
+    result = _merge_config(result, {k: v for k, v in card.items() if k != "template"})
     # `state` entries merge by id, not by concatenation (non-list states are left for the caller to report).
     if states is not None or isinstance(card.get("state"), list):
         result["state"] = _merge_states(states, card.get("state") if isinstance(card.get("state"), list) else None)
     return result
+
+
+def _is_html(s: str) -> bool:
+    """HTML the browser would parse: a tag, or a character reference the engine doesn't decode (ButtonCardCompat.isHtml)."""
+    def decodes(ref: str) -> bool:
+        hexadecimal = ref[1] in "xX"
+        digits = ref[2 if hexadecimal else 1:].lstrip("0")
+        # No character's number is longer, and Python won't read one of thousands of digits.
+        if len(digits) > 7:
+            return False
+        code = int(digits or "0", 16 if hexadecimal else 10)
+        return 1 <= code <= 0xD7FF or 0xE000 <= code <= 0x10FFFF
+
+    return bool(_HTML.search(s)) or any(not decodes(m) for m in re.findall(r"&(#[0-9]+|#[xX][0-9a-fA-F]+);", s))
 
 
 def button_card_reason(card: dict, templates: dict) -> str | None:
@@ -683,13 +938,25 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
     variables = cfg.get("variables") if isinstance(cfg.get("variables"), dict) else {}
     if any(isinstance(v, dict) and v.get("force_eval") is True for v in variables.values()):
         return "variables with force_eval"
-    fields = cfg.get("custom_fields") if isinstance(cfg.get("custom_fields"), dict) else {}
-    if any(isinstance(v, dict) and "card" in v for v in fields.values()):
-        return "a card in custom_fields"
     if cfg.get("state") is not None and not isinstance(cfg.get("state"), list):
         return "a state: that isn't a list"
     texts = [cfg] + [st for st in (cfg.get("state") or []) if isinstance(st, dict)]
-    if any(isinstance(t.get(k), str) and re.search(r"<[a-zA-Z/!]", t[k]) for t in texts for k in ("name", "label", "state_display")):
+    # ButtonCardCompat.checkCustomFields: the card's own and each state's.
+    for fields in (t["custom_fields"] for t in texts if isinstance(t.get("custom_fields"), dict)):
+        for name, v in fields.items():
+            if isinstance(v, dict) and "card" in v:
+                return "a card in custom_fields"
+            if isinstance(v, (dict, list)):
+                return "custom_fields that aren't text"
+            if isinstance(v, str) and _is_html(v):
+                return "HTML in custom_fields"
+            if not re.fullmatch(r"[a-zA-Z_][\w-]*", name, re.A):
+                return "a custom field whose name isn't a grid area name"
+    if any(isinstance(t.get(k), str) and _is_html(t[k]) for t in texts for k in ("name", "label", "state_display")):
+        return "HTML in its texts"
+    # The name picker's `text` parts (one, or a list) go into the same HTML.
+    parts = [p for t in texts for p in (t["name"] if isinstance(t.get("name"), list) else [t.get("name")]) if isinstance(p, dict)]
+    if any(isinstance(p.get("text"), str) and _is_html(p["text"]) for p in parts):
         return "HTML in its texts"
     return None
 
@@ -1010,10 +1277,14 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
         hours = 24.0
     if math.isnan(hours) or (math.isfinite(hours) and not hours.is_integer()) or hours < 1:
         add("mini-graph-card `hours_to_show` that isn't a whole number of hours")
-    show = card.get("show") if isinstance(card.get("show"), dict) else {}
-    if (_opt_bool(show, "extrema") or _opt_bool(show, "average")) and hours > 24:
-        add("mini-graph-card `show.extrema` over more than 24 hours")
+    state_map = card.get("state_map") if isinstance(card.get("state_map"), list) else []
+    if any(m is None for m in state_map):
+        add("mini-graph-card with an empty `state_map` entry (the card shows an error)")
     if entities is not None:
+        ids = [e.get("entity") if isinstance(e, dict) else e for e in entities]
+        numeric = ("sensor", "input_number", "number", "counter")
+        if not state_map and any(isinstance(i, str) and i.split(".")[0] not in numeric for i in ids):
+            add("mini-graph-card graphs only numbers without a `state_map`")
         secondaries = sum(1 for e in entities[1:] if isinstance(e, dict) and _opt_bool(e, "show_state"))
         if secondaries > 1:
             add("mini-graph-card with `show_state` on more than one secondary entity")
@@ -1349,6 +1620,11 @@ def card_mod_reason(card: dict, card_type: str):
         unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True)
     if unsupported:
         return "card_mod uses an unsupported selector, at-rule or declaration"
+    # card-mod's ID for each browser, which only its own script has (CardModTemplate.named).
+    texts = style.values() if isinstance(style, dict) else [style]
+    jinja = [m[0] for t in texts if isinstance(t, str) if (m := re.search(r"\{[{%].*[}%]\}", t, re.S))]
+    if any(re.search(r"\bbrowser\b", block) for block in jinja):
+        return "card_mod names `browser` in a template"
     return None
 
 
@@ -1996,6 +2272,17 @@ def pop_up_reason(card: dict) -> str | None:
     return None
 
 
+# A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
+THEME_COLORS_NOTE = "colors from your theme: check on the panel"
+# The script sees the dashboard, not what's in a theme it names.
+THEME_CARD_MOD_NOTE = "card-mod styles from your theme: only the card's own are drawn (`card-mod-card`, or `.` in `card-mod-card-yaml`). Check on the panel"
+
+
+def names_theme(config: dict) -> bool:
+    theme = config.get("theme")
+    return isinstance(theme, str) and theme.strip() not in ("", "default", "Backend-selected")
+
+
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
     if not isinstance(card, dict):
         return
@@ -2062,7 +2349,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             return
         reasons = ["a custom card with no native renderer"]
     else:
-        # A built-in card Vitro has no renderer for (`map`, the energy graphs): the island can't draw it, so its view
+        # A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view
         # opens in HA's frontend (WebFallback).
         counts["tier3"] += 1
         triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': the built-in `{ctype}` card")
@@ -2084,6 +2371,10 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         triggers.append(trigger if opens_itself(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
+    if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
+        warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
+    if names_theme(card):
+        warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
     children = produced_cards(card, ctype, False)
     param = generated_param(card) if ctype == "custom:auto-entities" else None
     if param:
@@ -2208,7 +2499,7 @@ def audit(data: dict) -> int:
         vname = view.get("path") or view.get("title") or f"view_{vi}"
         vcounts = {"tier1": 0, "tier2": 0, "tier3": 0}
         vtriggers: list[str] = []
-        vwarnings: list[str] = []
+        vwarnings: list[str] = [f"  WARN  {vname}: {THEME_CARD_MOD_NOTE}"] if names_theme(view) else []
 
         original_states = is_original_states(view)
         view_for_check = view

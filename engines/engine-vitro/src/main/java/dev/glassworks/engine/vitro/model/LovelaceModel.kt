@@ -168,7 +168,7 @@ data class ViewConfig(
         val colors = mutableMapOf<String?, MutableMap<String, String>>()
         fun walk(card: CardConfig, inherited: String?, parent: CardConfig? = null) {
             val theme = card.theme ?: inherited
-            if (card.type == "entities" || card.type == "glance" && card.raw.optBoolean("show_icon", true)) {
+            if (card.type == "entities" || card.type == "glance" && card.raw.defaultOn("show_icon")) {
                 val default = EntityRowConfig.explicitStateColor(card.raw)
                 fun record(override: RowStateColor?) {
                     val color = (override ?: default) as? RowStateColor.Custom ?: return
@@ -354,20 +354,20 @@ data class ActionConfig(
          * too, which runs nothing but still makes a tap wait for a second one. Null with none.
          */
         fun doubleTap(raw: JSONObject?, key: String = "double_tap_action"): ActionConfig? {
-            val o = raw?.optJSONObject(key) ?: return null
+            val o = raw?.actionOf(key) ?: return null
             if (o.opt("action") == "none") return null
             return parse(o, "none")
         }
 
+        /** [raw] ([actionOf]), or [defaultAction] without one. A map with no `action` is "": HA runs nothing for it. */
         fun parse(raw: JSONObject?, defaultAction: String = "more-info"): ActionConfig {
             if (raw == null) return ActionConfig(defaultAction)
-            val action = raw.optString("action", defaultAction).ifEmpty { defaultAction }
             // `perform_action || service`, `if (navigation_path)`, `if (url_path)`: a key left empty (JSON null) is none,
             // never the text "null" (#1659).
             val service = raw.text("perform_action") ?: raw.text("service")
             val data = raw.optJSONObject("data") ?: raw.optJSONObject("service_data")
             return ActionConfig(
-                action = action,
+                action = raw.text("action").orEmpty(),
                 navigationPath = raw.text("navigation_path"),
                 service = service,
                 serviceData = data,
@@ -727,9 +727,12 @@ sealed class VisibilityCondition {
             return h * 3_600 + min * 60 + sec
         }
 
-        /** The condition's target: core's `entity_id` before Lovelace's `entity`, as HA's frontend reads it. */
-        private fun conditionEntity(o: JSONObject): String =
-            o.text("entity_id")?.trim()?.ifEmpty { null } ?: o.text("entity")?.trim().orEmpty()
+        /**
+         * The condition's target: core's `entity_id` before Lovelace's `entity`, as HA's frontend reads it, else [host],
+         * the entity of the card or badge the condition is on (`addEntityToCondition`).
+         */
+        private fun conditionEntity(o: JSONObject, host: String?): String =
+            o.text("entity_id")?.trim()?.ifEmpty { null } ?: o.text("entity")?.trim()?.ifEmpty { null } ?: host?.takeIf { !o.has("entity_id") }.orEmpty()
 
         /** A numeric bound: a number (or numeric string), or else the entity id whose state is the bound. */
         private fun bound(o: JSONObject, key: String): Pair<Double?, String?> {
@@ -758,12 +761,12 @@ sealed class VisibilityCondition {
             return out.ifEmpty { null }
         }
 
-        fun parseList(arr: JSONArray?): List<VisibilityCondition> {
+        fun parseList(arr: JSONArray?, host: String? = null): List<VisibilityCondition> {
             if (arr == null) return emptyList()
             val out = ArrayList<VisibilityCondition>(arr.length())
             for (i in 0 until arr.length()) {
                 // A non-object entry is a condition we can't read: fail closed rather than drop it.
-                out += arr.optJSONObject(i)?.let { parse(it) } ?: Unknown(arr.opt(i)?.toString().orEmpty())
+                out += arr.optJSONObject(i)?.let { parse(it, host) } ?: Unknown(arr.opt(i)?.toString().orEmpty())
             }
             return out
         }
@@ -772,19 +775,19 @@ sealed class VisibilityCondition {
          * A group's `conditions`: a list, or one condition object (HA takes either). Absent is an empty group; any
          * other value is unreadable (null), never an empty group that shows the card.
          */
-        private fun parseGroup(o: JSONObject): List<VisibilityCondition>? = when (val c = o.opt("conditions")) {
+        private fun parseGroup(o: JSONObject, host: String?): List<VisibilityCondition>? = when (val c = o.opt("conditions")) {
             null, JSONObject.NULL -> emptyList()
-            is JSONArray -> parseList(c)
-            is JSONObject -> listOf(parse(c))
+            is JSONArray -> parseList(c, host)
+            is JSONObject -> listOf(parse(c, host))
             else -> null
         }
 
         /** Parses one condition. Anything Vitro can't evaluate becomes [Unknown], which hides the card. */
-        fun parse(o: JSONObject): VisibilityCondition {
+        fun parse(o: JSONObject, host: String? = null): VisibilityCondition {
             val condName = o.text("condition") ?: "state" // HA: a null condition is a state one
             return when (condName) {
                 "state" -> {
-                    val entity = conditionEntity(o).ifEmpty { return Unknown(condName) }
+                    val entity = conditionEntity(o, host).ifEmpty { return Unknown(condName) }
                     // checkStateCondition's `state ?? state_not`: with a `state`, `state_not` isn't read; an empty list
                     // stays one (`state: []` matches nothing, `state_not: []` everything).
                     val st = stateOperand(o, "state")
@@ -792,7 +795,7 @@ sealed class VisibilityCondition {
                     State(entity, st, not, o.text("attribute")?.trim()?.ifEmpty { null })
                 }
                 "numeric_state" -> {
-                    val entity = conditionEntity(o).ifEmpty { return Unknown(condName) }
+                    val entity = conditionEntity(o, host).ifEmpty { return Unknown(condName) }
                     val (above, aboveEntity) = bound(o, "above")
                     val (below, belowEntity) = bound(o, "below")
                     NumericState(entity, above, below, aboveEntity, belowEntity, o.text("attribute")?.trim()?.ifEmpty { null })
@@ -817,9 +820,9 @@ sealed class VisibilityCondition {
                     }
                     Time(after, before, weekdays)
                 }
-                "and" -> And(parseGroup(o) ?: return Unknown(condName))
-                "or" -> Or(parseGroup(o) ?: return Unknown(condName))
-                "not" -> Not(parseGroup(o) ?: return Unknown(condName))
+                "and" -> And(parseGroup(o, host) ?: return Unknown(condName))
+                "or" -> Or(parseGroup(o, host) ?: return Unknown(condName))
+                "not" -> Not(parseGroup(o, host) ?: return Unknown(condName))
                 else -> Unknown(condName)
             }
         }
@@ -830,8 +833,9 @@ data class CardConfig(
     val type: String,
     val raw: JSONObject,
     val theme: String? = raw.text("theme"),
-    val visibility: List<VisibilityCondition> = VisibilityCondition.parseList(raw.optJSONArray("visibility")),
+    val visibility: List<VisibilityCondition> = visibilityOf(raw),
     val childCards: List<CardConfig> = emptyList(),
+    val source: JSONObject = raw, // the dashboard's own map, with the keys nothing reads: what card-mod calls `config`
 ) {
     val entity: String? get() = raw.text("entity")
     val title: String? get() = raw.text("title")
@@ -938,8 +942,8 @@ object CardRouter {
         else -> CardTier.WEB_ISLAND
     }
 
-    /** Counts how many cards in [view] fall into each [CardTier] (flattening layout containers). */
-    fun tierCounts(view: ViewConfig, scripts: IslandScripts = IslandScripts.ANY): Map<CardTier, Int> {
+    /** Counts how many cards in [view] fall into each [CardTier] (flattening layout containers). [web]: ones the theme makes web cards. */
+    fun tierCounts(view: ViewConfig, scripts: IslandScripts = IslandScripts.ANY, web: List<CardConfig> = emptyList()): Map<CardTier, Int> {
         val counts = linkedMapOf(
             CardTier.NATIVE_CORE to 0,
             CardTier.NATIVE_HACS to 0,
@@ -949,7 +953,7 @@ object CardRouter {
             if (c.childCards.isNotEmpty() && c.type in CONTAINER_TYPES && !c.inIsland(scripts)) {
                 builtChildren(c).forEach { walk(it.value) }
             } else {
-                val t = tier(c, scripts)
+                val t = if (web.any { it === c }) CardTier.WEB_ISLAND else tier(c, scripts)
                 counts[t] = (counts[t] ?: 0) + 1
             }
         }
@@ -1287,7 +1291,7 @@ object LovelaceParser {
         title = if (titleCard != null) null else raw.text("title"),
         columnSpan = raw.optInt("column_span", 1).coerceAtLeast(1),
         cards = titleCard?.let { listOf(it) + parseCards(raw.optJSONArray("cards")) } ?: parseCards(raw.optJSONArray("cards")),
-        visibility = VisibilityCondition.parseList(raw.optJSONArray("visibility")),
+        visibility = visibilityOf(raw),
         strategy = hasStrategy(raw),
     )
 
@@ -1332,7 +1336,7 @@ object LovelaceParser {
             "conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")?.let(::parseCard))
             else -> emptyList()
         }
-        return CardConfig(type = type, raw = raw, childCards = children)
+        return CardConfig(type = type, raw = raw, childCards = children, source = json)
     }
 
     private fun parseBadges(arr: JSONArray?): List<CardConfig> {

@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.model.visibilityOf
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,6 +34,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -366,7 +368,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val badgeConfigs = headingBadges(config.raw)
         // Each badge's `visibility` (HA's hui-heading-badge hides one whose conditions fail, `display: none`), and
         // whether it's a button badge: what the row's height reads, from the badges that show.
-        val badgeConditions = (0 until badgeConfigs.length()).map { VisibilityCondition.parseList(badgeConfigs.optJSONObject(it)?.optJSONArray("visibility")) }
+        val badgeConditions = (0 until badgeConfigs.length()).map { visibilityOf(badgeConfigs.optJSONObject(it)) }
         val badgeIsButton = (0 until badgeConfigs.length()).map { badgeConfigs.optJSONObject(it)?.optString("type") == "button" }
         fun badgeShown(i: Int) = badgeConditions[i].all { c ->
             VisibilityCondition.evaluateAt(c, ctx.now(), { id -> ctx.store[id] }, ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024,
@@ -389,7 +391,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 else -> 20f
             }
             // The heading's icon and a tap_action's chevron (`ha-icon-next`) are 18 px flex items of the row (`--mdc-icon-size`).
-            val icons = !config.icon.isNullOrBlank() || ActionConfig.parse(config.raw.optJSONObject("tap_action"), "none").action != "none"
+            val icons = !config.icon.isNullOrBlank() || ActionConfig.parse(config.raw.actionOf("tap_action"), "none").action != "none"
             return maxOf(if (isSubtitle) 16.8f else 25.6f, if (icons) 18f else 0f, badgeHeight)
         }
         var rowHeight = 0f
@@ -419,7 +421,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // in a 20 px row of badges), so the title's box is the row's, and only the baseline is rounded, once: 2.4 + 19.6
         // px is 22, where rounding each would give 23.
         val titleLine = hView.textSize * (if (isSubtitle) 1.2f else 1.6f)
-        val headingAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "none")
+        val headingAction = ActionConfig.parse(config.raw.actionOf("tap_action"), "none")
         // hui-heading-card inserts the heading as literal text, including braces in a section title.
         if (heading.isNotEmpty() && headingAction.action != "none") {
             val au = GeckoSnap.perPx(ctx.dp)
@@ -495,8 +497,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val colorSpec = cfg.text("color")
         val content = HaStateDisplay.contentOf(cfg.opt("state_content"))
         val configuredName = cfg.text("name")
-        val tap = ActionConfig.parse(cfg.optJSONObject("tap_action"), "none")
-        val hold = ActionConfig.parse(cfg.optJSONObject("hold_action"), "none")
+        val tap = ActionConfig.parse(cfg.actionOf("tap_action"), "none")
+        val hold = ActionConfig.parse(cfg.actionOf("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(cfg)
         val icon = MdiIconView(ctx.context)
         // HA's badge sets no `direction`: its state takes the page's, "C° 21.4" on a Hebrew page (#3027).
@@ -609,8 +611,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 lineBox(ctx, this, 12f, 1f)
             }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
-        val tap = ActionConfig.parse(cfg.optJSONObject("tap_action"), "none")
-        val hold = ActionConfig.parse(cfg.optJSONObject("hold_action"), "none")
+        val tap = ActionConfig.parse(cfg.actionOf("tap_action"), "none")
+        val hold = ActionConfig.parse(cfg.actionOf("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(cfg)
         if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
             item.isClickable = true

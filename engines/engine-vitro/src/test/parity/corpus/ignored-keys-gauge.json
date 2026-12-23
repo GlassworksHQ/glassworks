@@ -1,6 +1,5 @@
 {
- "title": "Gauge with unclaimed keys (`id`, `title`): stays strict (routes to HA's frontend because Gauge wraps `this._config` in hass-action)",
- "route": "frontend",
+ "title": "Gauge with keys nothing reads (`id`, `title`): HA ignores them, and so does Vitro (#3682)",
  "frames": [
   "s1"
  ],

@@ -1,0 +1,113 @@
+{
+ "title": "Bubble Card without styles under a theme that writes Bubble's colors with its own variables (#3545)",
+ "theme_vars": {
+  "primary-color": "#3366cc",
+  "card-background-color": "#223344",
+  "my-red": "#e53935",
+  "bubble-accent-color": "rgb(var(--rgb-primary-color))",
+  "bubble-button-accent-color": "rgba(var(--rgb-my-red), 0.9)",
+  "bubble-main-background-color": "var(--card-background-color)",
+  "bubble-secondary-background-color": "rgba(var(--rgb-primary-color), .25)",
+  "bubble-line-background-color": "var(--not-there, var(--primary-color))"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.pump",
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "show_state": true,
+    "button_type": "slider"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "sensor.hall_temperature",
+    "show_state": true,
+    "button_type": "state"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "name",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     },
+     {
+      "entity": "switch.pump",
+      "icon": "mdi:pump"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "Lights",
+    "icon": "mdi:sofa"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "rgb",
+     "rgb_color": [
+      90,
+      140,
+      250
+     ],
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "supported_features": 40
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   },
+   "sensor.hall_temperature": {
+    "state": "21.4",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement"
+    }
+   }
+  }
+ }
+}

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.device.CardTapStep
 import dev.glassworks.engine.vitro.cards.withEntityVariable
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.testing.RepoFiles
@@ -194,6 +195,8 @@ data class ParityCase(
      * fixture server.
      */
     val resources: List<LovelaceResource> = emptyList(),
+    /** `card_tap`: where a finger taps the card once it has drawn, before the picture (tools/vitro-parity/lib/cardtap.mjs). */
+    val cardTap: CardTapStep? = null,
     /** A whole view (`view_config`), for the view layouts: drawn as written, and compared slot by slot and as a page. */
     val viewConfig: JSONObject? = null,
     /**
@@ -278,6 +281,10 @@ data class ParityCase(
     val panelAction: String? = null,
     val panelSearch: String? = null,
     val recorder: JSONObject? = null,
+    /** What the case's page has in `localStorage`, by key: HA's web UI's own settings on the panel. */
+    val storage: JSONObject? = null,
+    /** What the card's energy period is compared with once it's drawn (`previous` or `yoy`), as the energy date picker does. */
+    val energyCompare: String? = null,
     /** Frontend cases have no image to compare, but their entities still have native More Info sheets to walk. */
     val frontendFixture: JSONObject? = null,
     /**
@@ -438,12 +445,18 @@ data class ParityCase(
                     }
                 },
                 recorder = o.optJSONObject("recorder"),
+                storage = o.optJSONObject("storage"),
+                energyCompare = o.optString("energy_compare").ifBlank { null }?.also {
+                    require(it == "previous" || it == "yoy") { "$id: `energy_compare` is previous or yoy, not $it" }
+                    require(o.optJSONObject("card")?.optString("collection_key")?.startsWith("energy_") == true) { "$id: `energy_compare` is for a card with a `collection_key`" }
+                },
                 panelSearch = o.optString("panel_search").ifBlank { null }?.also {
                     require(o.optString("panel_action") in setOf("add_target", "filter_types", "filter_types_scrolled", "filter_integrations")) { "$id: panel search needs a picker or filter" }
                 },
                 buttonCardTemplates = o.optJSONObject("button_card_templates")?.also {
                     require(o.optString("dashboard").isBlank()) { "$id: `button_card_templates` is for a card or a view_config; a dashboard has its own" }
                 },
+                cardTap = o.optJSONObject("card_tap")?.let(CardTapStep::of),
                 frames = frames,
                 dark = o.optBoolean("dark", true),
                 theme = o.optString("theme").ifBlank { null },
@@ -687,8 +700,17 @@ class ParityWs(recorded: JSONArray?) {
      * once, the last one: its answer is the one HA held when the screenshot was taken.
      */
     fun find(msg: JSONObject): JSONObject? {
-        val want = canonical(msg)
-        return calls.lastOrNull { canonical(it.getJSONObject("request")) == want }
+        val want = comparable(msg)
+        return calls.lastOrNull { comparable(it.getJSONObject("request")) == want }
+    }
+
+    /**
+     * [msg] to compare: core makes a set of the logbook's `entity_ids`, and a target's come in the order of the page's
+     * registries, which the reference doesn't keep.
+     */
+    private fun comparable(msg: JSONObject): String {
+        val ids = msg.optJSONArray("entity_ids")?.takeIf { msg.optString("type") == "logbook/event_stream" } ?: return canonical(msg)
+        return canonical(JSONObject(msg.toString()).put("entity_ids", JSONArray((0 until ids.length()).map(ids::getString).sorted())))
     }
 
     // A new Mushroom recording covers every field, including strict renders with no event.
@@ -749,7 +771,21 @@ class ParityWs(recorded: JSONArray?) {
      * read HA never made (other entities, or another start or end) is listed in [unmatched], and nothing is answered
      * then, as a failed request answers nothing.
      */
-    fun restHistory(ids: List<String>, hours: Int, endMs: Long, done: (Map<String, List<dev.glassworks.engine.vitro.data.HistoryPoint>>) -> Unit) {
+    fun restHistory(ids: List<String>, hours: Int, endMs: Long, done: (Map<String, List<dev.glassworks.engine.vitro.data.HistoryPoint>>) -> Unit) =
+        restHistory(ids, hours, endMs, { eid ->
+            val numericOnly = eid.startsWith("sensor.") || eid.startsWith("number.") || eid.startsWith("input_number.")
+            fun(text: String): Double? = text.toDoubleOrNull() ?: if (!numericOnly) when (text.lowercase()) {
+                "on", "open", "home", "playing", "heating", "cooling", "detected" -> 1.0
+                "off", "closed", "not_home", "idle", "paused", "clear" -> 0.0
+                else -> null
+            } else null
+        }, done)
+
+    /** [restHistory] with each entity's states read by its own of [valueOf], as Vitro's `fetchStateHistory` reads them. */
+    fun restHistory(
+        ids: List<String>, hours: Int, endMs: Long, valueOf: (id: String) -> (String) -> Double?,
+        done: (Map<String, List<dev.glassworks.engine.vitro.data.HistoryPoint>>) -> Unit,
+    ) {
         val startMs = endMs - hours * 3_600_000L
         fun at(iso: String?): Long? = iso?.takeIf { it.isNotEmpty() }?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
         val hit = calls.lastOrNull { c ->
@@ -768,16 +804,12 @@ class ParityWs(recorded: JSONArray?) {
         for (i in 0 until result.length()) {
             val rows = result.optJSONArray(i) ?: continue
             val eid = rows.optJSONObject(0)?.optString("entity_id")?.takeIf { it.isNotEmpty() } ?: continue
-            val numericOnly = eid.startsWith("sensor.") || eid.startsWith("number.") || eid.startsWith("input_number.")
+            val valueIn = valueOf(eid)
             val pts = ArrayList<dev.glassworks.engine.vitro.data.HistoryPoint>()
             for (k in 0 until rows.length()) {
                 val p = rows.optJSONObject(k) ?: continue
                 val text = p.opt("state")?.toString()?.trim().orEmpty()
-                val v = text.toDoubleOrNull() ?: if (!numericOnly) when (text.lowercase()) {
-                    "on", "open", "home", "playing", "heating", "cooling", "detected" -> 1.0
-                    "off", "closed", "not_home", "idle", "paused", "clear" -> 0.0
-                    else -> null
-                } else null
+                val v = valueIn(text)
                 val t = dev.glassworks.engine.vitro.data.EntityStore.parseTimestamp(p.opt("last_updated") ?: p.opt("last_changed"))
                 if (v != null && t > 0.0) pts += dev.glassworks.engine.vitro.data.HistoryPoint(t, v)
             }

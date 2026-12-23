@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.styleVars
 import kotlin.math.roundToInt
 
 /** Mushroom's state separator in a secondary line ("Open ⸱ 100%"). */
@@ -37,13 +38,12 @@ internal fun mushroomActive(s: EntityState): Boolean {
  */
 internal fun mushroomIconColor(type: String, raw: org.json.JSONObject, s: EntityState?, ctx: VitroCardContext): Int? {
     if (s == null) return null
-    fun named(name: String, fallback: Long) = MushroomColors.parse(name, ctx.theme) ?: fallback.toInt()
     return when (type) {
-        "custom:mushroom-cover-card" -> if (s.state == "open" || s.state == "opening") named("blue", 0xFF2196F3) else null
+        "custom:mushroom-cover-card" -> if (s.state == "open" || s.state == "opening") mushroomCoverColor(ctx, s.state) else null
         "custom:mushroom-light-card" -> if (!mushroomActive(s)) null
             else (if (raw.optBoolean("use_light_color", false)) s.mushroomOwnColor() else null) ?: mushroomLightColor(ctx)
-        "custom:mushroom-fan-card" -> if (mushroomActive(s)) named("green", 0xFF4CAF50) else null
-        else -> if (mushroomActive(s)) named("blue", 0xFF2196F3) else null
+        "custom:mushroom-fan-card" -> if (mushroomActive(s)) mushroomFanColor(ctx) else null
+        else -> if (mushroomActive(s)) mushroomEntityColor(ctx) else null
     }
 }
 
@@ -94,6 +94,17 @@ internal fun EntityState.mushroomOwnColor(): Int? {
     return LightColor.pack(channel(r), channel(g), channel(b))
 }
 
+/**
+ * Shows the value under the finger in the card's text, as Mushroom's cards do on `mushroom-slider`'s `current-change`:
+ * [show] gets the entity as [at] has it with the slider there, and the entity as it is once the drag ends.
+ */
+internal fun HaHorizontalSliderView.showWhileSliding(state: () -> EntityState?, at: (EntityState, Float) -> EntityState, show: (EntityState) -> Unit) {
+    onSliding = { fraction -> state()?.let { show(if (fraction == null) it else at(it, fraction)) } }
+}
+
+/** [this] with [value] as its attribute [name]. */
+internal fun EntityState.with(name: String, value: Any): EntityState = copy(attributes = attributes + (name to value))
+
 /** An alarm's color in Mushroom's alarm card and chip (`alarm-control-panel-card/const.ts`), by its state's first word. */
 internal fun mushroomAlarmColor(ctx: VitroCardContext, state: String): Int = when (state.substringBefore('_')) {
     "disarmed" -> mushroomRgb(ctx, listOf("mush-rgb-state-alarm-disarmed", "mush-rgb-info", "mush-rgb-blue"), MUSH_BLUE)
@@ -105,3 +116,21 @@ internal fun mushroomAlarmColor(ctx: VitroCardContext, state: String): Int = whe
 
 /** Mushroom's `shouldPulse` (`alarm-control-panel-card/utils.ts`). */
 internal fun mushroomAlarmPulses(state: String): Boolean = state in setOf("arming", "triggered", "pending", "unavailable")
+
+/**
+ * How long a `mushroom-input-number` waits after the last press of − or + before it sends, ms: `--input-number-debounce` as
+ * `card_mod` sets it on the card, else the theme's `--mush-input-number-debounce`; 2 s without a number, and 0 is at once.
+ */
+internal fun mushroomInputWait(ctx: VitroCardContext, raw: JSONObject): Long {
+    val css = cardModVar(raw, ctx.styleVars(), "input-number-debounce") ?: ctx.styleVars()["mush-input-number-debounce"]
+    return AutoEntitiesFilter.jsParseFloat(css).takeUnless { it.isNaN() }?.toLong()?.coerceAtLeast(0) ?: 2_000L
+}
+
+/**
+ * `mushroom-slider`'s `--slider-threshold`, CSS px: what `card_mod` sets on the card itself, else the theme's
+ * `--mush-slider-threshold`, which Mushroom's `:host` reads it from (theme.ts); 10 without a number.
+ */
+internal fun mushroomSlideAfter(ctx: VitroCardContext, raw: JSONObject): Float {
+    val css = cardModVar(raw, ctx.styleVars(), "slider-threshold") ?: ctx.styleVars()["mush-slider-threshold"]
+    return AutoEntitiesFilter.jsParseFloat(css).toFloat().takeUnless { it.isNaN() } ?: SliderTouch.PAN
+}

@@ -43,7 +43,7 @@ import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
-import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
+import { brokenHoldFailure, configHoldNote, textsMissing } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { devicePlan, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
 import { prepareEmulator, ShardHeap, switchViewportSize } from './lib/emulator.mjs';
@@ -678,6 +678,8 @@ async function main() {
           ...(current.toast ? { toast: current.toast } : {}),
           // The `#hash` of a pop-up to open over the view (#3362).
           ...(current.popup ? { popup: current.popup } : {}),
+          // A tap on the screen's card once it has drawn (lib/cardtap.mjs).
+          ...(current.card_tap ? { cardTap: current.card_tap } : {}),
           ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: current.expectBefore } : {}),
@@ -795,6 +797,7 @@ async function main() {
           // Cards that run past the screen's bottom aren't in its screenshot: the screen is drawn again in halves (the
           // Vitro side of this one still runs, and is dropped). A card taller than the whole screen stays as it is.
           const batch = views.get(r.batch);
+          batch.textsLate = textsMissing(r.dump);
           const dpr = r.dump.dpr ?? CANVAS.density;
           const bottom = Math.max(0, ...(r.dump.slots || []).map((x) => (x.y + x.h) * dpr + (r.dump.viewY || 0)));
           if (bottom > r.screen.h && batch.cases.length > 1) {
@@ -871,13 +874,21 @@ async function main() {
           }
           const redraw = (why) => {
             batch.blank = false;
+            batch.textsLate = false;
             batch.redrawn = why;
             queue.unshift(batch);
             console.warn(`  ${redrawNote(r.batch, why, r, counts)}`);
             current = null;
             return send(res, 200, {});
           };
-          if (step === 'blank') return redraw('blank');
+          if (step === 'blank' || step === 'texts') return redraw(step);
+          if (step === 'untexted') {
+            const why = `HA's page went on without its texts on two draws (${r.batch}), so its cards may show an empty or a raw one`;
+            Object.assign(unsettled, unsettledEntries(batch.cases.map((id) => byId.get(id)), batch.id, why));
+            console.warn(`::warning title=Vitro device parity::${batch.id}: ${why}: ${batch.cases.length} card(s) not judged (${batch.cases.join(', ')})`);
+            current = null;
+            return send(res, 200, {});
+          }
           if (step === 'overflow') {
             try {
               await splitAgain(batch, 'overflow');

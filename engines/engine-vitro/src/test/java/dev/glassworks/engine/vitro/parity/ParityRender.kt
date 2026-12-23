@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.device.CardTapStep
 import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
@@ -824,7 +825,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val categories = JSONObject().put("0", "config").put("1", "diagnostic")
         HaDisplay.applyRegistry(JSONObject().put("entity_categories", categories).put("entities", d.optJSONArray("entities") ?: org.json.JSONArray()))
         d.optJSONArray("devices")?.let(HaDisplay::applyDevices)
-        d.optJSONArray("areas")?.let(HaDisplay::applyAreas)
+        // Home Assistant answers with none too: a target waits for all three.
+        HaDisplay.applyAreas(d.optJSONArray("areas") ?: org.json.JSONArray())
         d.optJSONArray("floors")?.let(HaDisplay::applyFloors)
         val requested = d.optJSONObject("requested") ?: JSONObject()
         fun names(key: String) = requested.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
@@ -932,6 +934,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     islandServer = islandServer,
                     openIslandPage = if (islands) ({ _ -> ParityIslands.page(activity) }) else null,
                     haConfig = { haConfig },
+                    pageStorage = { case.storage },
                     // HA's registries, which an island's card reads as `hass.entities` and `hass.devices` (Bubble Card's
                     // state at the entity's display precision, Mushroom's names): what HA's page had for the case's
                     // entities (the reference's display block), as VitroEngine feeds them to an island on a panel.
@@ -952,6 +955,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     // HA's REST history, as mini-graph-card read it in HA's page (`rest/history/period` in the reference).
                     fetchHistory = { ids, hours, done -> ws.restHistory(ids, hours, clock ?: System.currentTimeMillis()) { main.post { done(it) } } },
                     fetchHistoryUntil = { ids, hours, endMs, done -> ws.restHistory(ids, hours, endMs) { main.post { done(it) } } },
+                    fetchStateHistory = { id, hours, endMs, value, done ->
+                        ws.restHistory(listOf(id), hours, endMs ?: clock ?: System.currentTimeMillis(), { value }) { main.post { done(it[id].orEmpty()) } }
+                    },
                     callWs = { msg, done ->
                         when {
                             // A service a card calls over the socket (a to-do item's checkbox): what the disabled-control
@@ -968,6 +974,12 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                             // which a reference doesn't keep): the case's own, as the fake HA has them.
                             msg.optString("type") == "config/entity_registry/get_entries" ->
                                 main.post { done(true, registryOptions(root, case.id), null) }
+                            // One entity's entry, which a card on a page reads (an alarm's default code): the fixture's, as the
+                            // fake HA answers. A More Info case's reference records its own.
+                            msg.optString("type") == "config/entity_registry/get" && ws.find(msg) == null -> {
+                                val entry = registryOptions(root, case.id).optJSONObject(msg.optString("entity_id"))
+                                main.post { if (entry != null) done(true, entry, null) else done(false, null, JSONObject().put("code", "not_found")) }
+                            }
                             // Whether there's an energy dashboard to link to (HA's page has its panels from the start): as the
                             // fake HA has it, for a home with its energy set up.
                             msg.optString("type") == "get_panels" -> main.post { done(true, panels(root, case.id), null) }
@@ -1036,6 +1048,14 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             var h = frame.pxHeight
             layout(view, w, h)
             settle(view, ref, w, h)
+            // A comparison (`energy_compare`), as the energy date picker's menu asks the card's collection for one.
+            case.energyCompare?.let { mode ->
+                view.session!!.energyCollection(case.card!!.getString("collection_key")).apply {
+                    setCompare(if (mode == "yoy") dev.glassworks.engine.vitro.energy.CompareMode.YOY else dev.glassworks.engine.vitro.energy.CompareMode.PREVIOUS)
+                    refresh()
+                }
+                settle(view, ref, w, h)
+            }
             // A transition case whose reference recorded the states HA's page drew first (`statesBefore`): the
             // entities change as HA's subscription tells it, an entity HA no longer has removed, and the view draws again.
             if (before != null) {
@@ -1193,6 +1213,14 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 c.drawColor(Color.BLACK)
                 view.draw(c)
                 return b
+            }
+            case.cardTap?.takeIf { ref != null }?.let { tap ->
+                val content = scroll?.getChildAt(0) ?: view
+                val card = ParityViews.cardSlots(content, emptyList()).firstOrNull() ?: error("${case.id}: no card to tap")
+                val (x, y) = ParityViews.offsetIn(view, card)
+                val at = tap.point(x.toFloat(), y.toFloat(), card.width.toFloat(), card.height.toFloat())
+                CardTapStep.send(at) { view.dispatchTouchEvent(it) }
+                settle(view, ref, w, h)
             }
             val islandTexts = HashMap<View, String>()
             val bmp: Bitmap = when {

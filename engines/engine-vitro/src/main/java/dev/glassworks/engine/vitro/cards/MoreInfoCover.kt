@@ -60,7 +60,7 @@ internal object MoreInfoCoverPresenter : MoreInfoPresenter {
             host.pad(MoreInfoPadding.CONTROL)
             return MoreInfoSheet.Presenters.COVER.mount(host, entityId, initial)
         }
-        val view = MoreInfoCoverView(ctx, entityId) { host.inFrontend(entityId, "info", "a cover's favorite positions (edit mode)") }
+        val view = MoreInfoCoverView(ctx, entityId) { host.inFrontend(entityId, "info", EDITS_FAVORITES) }
         MoreInfoFlex.mount(host, view)
         host.onResize { view.resize(host.contentWidthPx, host.controlHeightPx) }
         return MoreInfoBinding(view::update)
@@ -200,8 +200,8 @@ internal class MoreInfoCoverView(
         command.value?.let { data.put(if (command.mode == CoverMode.TILT) "tilt_position" else "position", jsNumber(it)) }
         val sequence = ++commandSequence
         ctx.callServiceThen("cover", CoverLogic.service(command), data, null) { ok ->
-            // A newer command can arrive before the failure or while it waits on the main thread.
-            if (!ok) ctx.main.post { if (sequence == commandSequence) requests.clear() }
+            // A newer command can arrive before the failure.
+            if (!ok && sequence == commandSequence) requests.clear()
         }
         requests.commandSent(command, s)
     }
@@ -435,6 +435,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     init {
         // The drop shadows are blurred masks, which only a software canvas draws.
         setLayerType(LAYER_TYPE_SOFTWARE, null)
+        SliderAccess.lockSheet(this)
     }
 
     /**

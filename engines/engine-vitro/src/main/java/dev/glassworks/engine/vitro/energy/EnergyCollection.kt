@@ -17,8 +17,8 @@ import java.time.LocalDateTime
  * hasn't ended (Home Assistant makes the hour's statistics then), when its live day rolls over, and on every new
  * connection; a fetch a newer one has overtaken is dropped.
  *
- * Vitro reads the energy statistics, and gas, water and fossil data ([EnergyPart]) once a subscriber shows them; power
- * and compare, which only HA's energy dashboard draws, are left for it. Everything runs on [scheduler]'s thread (the page's main thread); [callWs] answers on any.
+ * Vitro reads the energy statistics, and the rest ([EnergyPart]) once a subscriber shows it. Everything runs on
+ * [scheduler]'s thread (the page's main thread); [callWs] answers on any.
  */
 class EnergyCollection(
     val key: String,
@@ -44,6 +44,8 @@ class EnergyCollection(
     private val firstWeekday: () -> DayOfWeek = { DayOfWeek.MONDAY },
     /** The preset the period starts from (`localStorage`'s `energy-default-period-…`), by HA's key; null: today. */
     private val savedPreset: String? = null,
+    /** Whether a type's sources are one, as kept (`localStorage`'s `energy-combine-sources-…`); null: nobody has chosen. */
+    savedCombine: Boolean? = null,
 ) {
     /** Runs a function on the collection's thread after a delay; the result cancels it. */
     fun interface Scheduler {
@@ -85,6 +87,30 @@ class EnergyCollection(
     /** What the period is compared with ([setCompare]). */
     var compare: CompareMode = CompareMode.NONE
         private set
+
+    /** Whether a type's sources are one, for the cards that don't say so themselves (HA's `combineSources`). */
+    var combineSources: Boolean? = savedCombine
+        private set
+
+    /** `setCombineSources`: the data the collection has is handed out again, and nothing is asked for. */
+    fun setCombineSources(combine: Boolean) {
+        combineSources = combine
+        val data = state ?: return
+        // Another period's data on its way takes it along.
+        if (publishedSelectionRevision == selectionRevision) publish(data)
+    }
+
+    /** `setDefaultCombineSources`: [combine], unless it's been chosen. */
+    fun setDefaultCombineSources(combine: Boolean) {
+        if (combineSources == null) setCombineSources(combine)
+    }
+
+    private fun publish(data: EnergyData) {
+        data.combineSources = combineSources.takeIf { data.combinable }
+        state = data
+        // A card that asked for more than this has waits for its own fetch, as a new one does.
+        for (s in subscribers.toList()) if (data.parts.containsAll(s.parts)) s.onData(data)
+    }
 
     /** True while the period follows today (HA's `followLiveDay`), rather than a date set by hand or another preset. */
     private var followLiveDay = savedPreset == null || savedPreset == EnergyRanges.Preset.TODAY.key
@@ -163,9 +189,11 @@ class EnergyCollection(
     /**
      * HA's `subscribe`: [subscriber] gets the data, now if the collection has it for its period and again on every
      * fetch, until the returned handle is called. The first subscriber starts the fetching. Data without a part the
-     * subscriber shows ([parts]) is read again, for everyone.
+     * subscriber shows is read again, for everyone. It shows [show] and, with [energy], the energy itself: a badge of the
+     * power right now reads the settings alone.
      */
-    fun subscribe(parts: Set<EnergyPart> = emptySet(), onData: (EnergyData) -> Unit): () -> Unit {
+    fun subscribe(show: Set<EnergyPart> = emptySet(), energy: Boolean = true, onData: (EnergyData) -> Unit): () -> Unit {
+        val parts = if (energy) show + EnergyPart.ENERGY else show
         val subscriber = Subscriber(parts, onData)
         // HA's page has the user's settings before its first card; here they can come after it, and every card is built
         // again for them: a week that started before its first day was known starts over.
@@ -278,17 +306,16 @@ class EnergyCollection(
             if (pendingRevision == requestRevision) pendingRevision = null
             if (data == null || requestRevision != revision) return
             publishedSelectionRevision = requestSelection
-            state = data
-            for (s in subscribers.toList()) s.onData(data)
+            publish(data)
         }
         fun withPrefs(p: EnergyPrefs, notFound: Boolean) {
             if (!notFound && requestRevision == revision) scheduleHourlyRefresh()
             val parts = wanted
             if (requestRevision == revision) pendingParts = parts
             if (notFound) finish(EnergyData(periodStart, periodEnd, p, EnergyInfo.EMPTY, emptyMap(), emptyMap(), parts = EnergyPart.entries.toSet()))
-            else fetchData(p, periodStart, periodEnd, parts, { requestRevision == revision }) { d ->
-                finish(d?.comparedWith(mode, EnergyRanges.compared(mode, periodStart, periodEnd, now(), zones())))
-            }
+            // Nobody shows more than what the settings say: no statistics are read.
+            else if (parts.isEmpty() && isActive) finish(EnergyData(periodStart, periodEnd, p, EnergyInfo.EMPTY, emptyMap(), emptyMap()))
+            else fetchData(Fetch(p, periodStart, periodEnd, parts, mode, EnergyRanges.compared(mode, periodStart, periodEnd, now(), zones())), { requestRevision == revision }, ::finish)
         }
         val known = prefs
         if (known != null && !prefsStale) return withPrefs(known, false)
@@ -315,21 +342,24 @@ class EnergyCollection(
         }
     }
 
+    /** What a fetch is for. */
+    private class Fetch(val prefs: EnergyPrefs, val start: Long, val end: Long?, val parts: Set<EnergyPart>, val mode: CompareMode, val compared: EnergyRange?)
+
     /**
-     * `getEnergyData(options, prefs, start, end)`, its energy statistics: `energy/info`, the statistics' metadata,
+     * `getEnergyData(options, prefs, start, end, compare)`, its energy statistics: `energy/info`, the statistics' metadata,
      * then each energy statistic's change over the period, in kWh (gas in its own volume unit), by the period HA
-     * suggests for the range, and with them what [parts] asks for. Null when one of the reads failed.
+     * suggests for the range, and with them what its parts ask for. Null when one of the reads failed.
      */
-    private fun fetchData(prefs: EnergyPrefs, start: Long, end: Long?, parts: Set<EnergyPart>, live: () -> Boolean, done: (EnergyData?) -> Unit) {
+    private fun fetchData(fetch: Fetch, live: () -> Boolean, done: (EnergyData?) -> Unit) {
         ask(EnergyRequests.info(), done) { infoResult ->
             val info = EnergyInfo(infoResult as? JSONObject ?: JSONObject())
-            val all = EnergyRequests.metadataIds(prefs, info)
-            if (all.isEmpty()) return@ask withMetadata(prefs, info, emptyMap(), start, end, parts, live, done)
+            val all = EnergyRequests.metadataIds(fetch.prefs, info)
+            if (all.isEmpty()) return@ask withMetadata(fetch, info, emptyMap(), live, done)
             ask(EnergyRequests.metadata(all), done) { result ->
                 val list = result as? JSONArray ?: JSONArray()
                 val meta = LinkedHashMap<String, JSONObject>()
                 for (i in 0 until list.length()) list.optJSONObject(i)?.let { m -> (m.opt("statistic_id") as? String)?.let { meta[it] = m } }
-                withMetadata(prefs, info, meta, start, end, parts, live, done)
+                withMetadata(fetch, info, meta, live, done)
             }
         }
     }
@@ -346,17 +376,18 @@ class EnergyCollection(
         }
     }
 
-    private fun withMetadata(
-        prefs: EnergyPrefs, info: EnergyInfo, meta: Map<String, JSONObject>, start: Long, end: Long?, parts: Set<EnergyPart>, live: () -> Boolean, done: (EnergyData?) -> Unit,
-    ) {
+    private fun withMetadata(fetch: Fetch, info: EnergyInfo, meta: Map<String, JSONObject>, live: () -> Boolean, done: (EnergyData?) -> Unit) {
         // Replaced by a newer fetch meanwhile: its answer would be dropped, and its wait mustn't end the newer one's.
         if (!live()) return done(null)
+        val prefs = fetch.prefs
+        val parts = fetch.parts
         val signals = if (EnergyPart.FOSSIL in parts) co2Entities() else emptyList()
         val meters = prefs.sources.filter { it.type == "gas" && EnergyPart.GAS in parts || it.type == "water" && EnergyPart.WATER in parts }.mapNotNull { it.stat("stat_energy_from") } +
             (if (EnergyPart.GAS in parts) prefs.deviceConsumptionGas.mapNotNull { it.statConsumption } else emptyList())
+        val named = if (EnergyPart.NAMES in parts) EnergyRequests.metadataIds(prefs, info).filterNotNull() else emptyList()
         // A statistic of no entity (`energy:gas_total`) has no state to wait for.
-        val states = (signals + meters.filter { ENTITY_ID.matches(it) }).toSet()
-        val go = { readStatistics(prefs, info, meta, start, end, parts, signals.firstOrNull { stateUnit(it) == "%" }, done) }
+        val states = (signals + (meters + named).filter { ENTITY_ID.matches(it) }).toSet()
+        val go = { readStatistics(fetch, info, meta, signals.firstOrNull { stateUnit(it) == "%" }, done) }
         endWait()
         if (states.isEmpty()) go() else statesWait = withStates(states, go) {
             // Read without them: once more now that they're here, rather than at the next hour's.
@@ -365,46 +396,73 @@ class EnergyCollection(
         }
     }
 
+    /** What one of `getEnergyData`'s statistics requests is for. */
+    private enum class Read { NOW, COMPARED, HOURLY_POWER }
+
     /** `getEnergyData`'s requests that go out together, and the data once every one of them has answered. */
-    private fun readStatistics(
-        prefs: EnergyPrefs, info: EnergyInfo, meta: Map<String, JSONObject>, start: Long, end: Long?, parts: Set<EnergyPart>, co2: String?, done: (EnergyData?) -> Unit,
-    ) {
+    private fun readStatistics(fetch: Fetch, info: EnergyInfo, meta: Map<String, JSONObject>, co2: String?, done: (EnergyData?) -> Unit) {
+        val prefs = fetch.prefs
+        val parts = fetch.parts
         val z = zones()
-        val period = EnergyPeriod.suggestedPeriod(start, end, z.local, now())
+        val period = EnergyPeriod.suggestedPeriod(fetch.start, fetch.end, z.local, now())
         // `getStatisticsRange`: HA's own calendar for days and months; hours and 5 minutes as they are.
-        val shift = { t: Long -> if (period == "5minute" || period == "hour") t else EnergyPeriod.shiftToServerTimeZone(t, z) }
-        val from = shift(start)
-        val to = end?.let(shift)
+        fun shift(t: Long, by: String) = if (by == "5minute" || by == "hour") t else EnergyPeriod.shiftToServerTimeZone(t, z)
         val gasUnit = EnergyRequests.gasUnit(prefs, meta, stateUnit, metricLength())
         val waterUnit = if (EnergyPart.WATER in parts) EnergyRequests.waterUnit(prefs, meta, stateUnit, metricLength()) else null
-        fun statistics(ids: List<String?>, units: Map<String, String?>) = EnergyRequests.statistics(from, to, ids, period, units, listOf("change"))
+        fun changes(range: Pair<Long, Long?>, ids: List<String?>, units: Map<String, String?>) =
+            EnergyRequests.statistics(shift(range.first, period), range.second?.let { shift(it, period) }, ids, period, units, listOf("change"))
 
         // In HA's order. A later statistics answer replaces the same statistic's of an earlier one (`{...a, ...b}`).
-        val reads = ArrayList<JSONObject>()
+        val reads = ArrayList<Pair<Read, JSONObject>>()
         val energyIds = EnergyStatIds.referencedStatisticIds(prefs, info, EnergyRequests.ENERGY_TYPES)
-        if (energyIds.isNotEmpty()) reads += statistics(energyIds, mapOf("energy" to "kWh", "volume" to gasUnit.takeIf { it in EnergyRequests.VOLUME_UNITS }))
-        if (EnergyPart.GAS in parts && gasUnit in EnergyRequests.ENERGY_UNITS && gasUnit != "kWh") {
-            val gasIds = (prefs.sources.filter { it.type == "gas" }.map { it.stat("stat_energy_from") } + prefs.deviceConsumptionGas.map { it.statConsumption }).distinct()
-            if (gasIds.isNotEmpty()) reads += statistics(gasIds, mapOf("energy" to gasUnit))
-        }
+        val gasIds = if (EnergyPart.GAS !in parts || gasUnit !in EnergyRequests.ENERGY_UNITS || gasUnit == "kWh") emptyList()
+            else (prefs.sources.filter { it.type == "gas" }.map { it.stat("stat_energy_from") } + prefs.deviceConsumptionGas.map { it.statConsumption }).distinct()
         val waterIds = if (EnergyPart.WATER in parts) EnergyStatIds.referencedStatisticIds(prefs, info, listOf("water")) else emptyList()
-        if (waterIds.isNotEmpty()) reads += statistics(waterIds, mapOf("volume" to waterUnit))
+        fun energy(to: Read, range: Pair<Long, Long?>) {
+            if (energyIds.isNotEmpty()) reads += to to changes(range, energyIds, mapOf("energy" to "kWh", "volume" to gasUnit.takeIf { it in EnergyRequests.VOLUME_UNITS }))
+            if (gasIds.isNotEmpty()) reads += to to changes(range, gasIds, mapOf("energy" to gasUnit))
+        }
+        fun water(to: Read, range: Pair<Long, Long?>) {
+            if (waterIds.isNotEmpty()) reads += to to changes(range, waterIds, mapOf("volume" to waterUnit))
+        }
+        val whole = fetch.start to fetch.end
+        energy(Read.NOW, whole)
+        val powerIds = if (EnergyPart.POWER in parts) EnergyStatIds.referencedStatisticIdsPower(prefs) else emptyList()
+        if (powerIds.isNotEmpty()) {
+            val fine = EnergyPeriod.suggestedPeriod(fetch.start, fetch.end, z.local, now(), fine = true)
+            fun power(by: String) = EnergyRequests.statistics(shift(fetch.start, by), fetch.end?.let { shift(it, by) }, powerIds, by, mapOf("power" to "kW"), listOf("mean"))
+            reads += Read.NOW to power(fine)
+            // Home Assistant forgets its 5-minute statistics after some days: the hours fill in what came before them.
+            if (fine == "5minute") reads += Read.HOURLY_POWER to power("hour")
+        }
+        water(Read.NOW, whole)
+        fetch.compared?.takeIf { EnergyPart.COMPARE in parts }?.let {
+            energy(Read.COMPARED, it.start to it.end)
+            water(Read.COMPARED, it.start to it.end)
+        }
         val fossilAt = if (co2 != null) reads.size else -1
         if (co2 != null) {
             val grid = prefs.sources.filter { it.type == "grid" }.mapNotNull { it.stat("stat_energy_from")?.takeIf(String::isNotEmpty) }
-            reads += EnergyRequests.fossil(from, to, grid, co2, period)
+            reads += Read.NOW to EnergyRequests.fossil(shift(fetch.start, period), fetch.end?.let { shift(it, period) }, grid, co2, period)
         }
         val answers = arrayOfNulls<Map<String, List<StatisticValue>>>(reads.size)
         var fossil: Map<String, Double>? = null
         var left = reads.size
         var ended = false
-        fun finish() {
-            val stats = LinkedHashMap<String, List<StatisticValue>>()
-            for (a in answers) if (a != null) stats += a
-            done(EnergyData(start, end, prefs, info, stats, meta, gasUnit, parts, waterUnit, co2, fossil))
+        fun answered(what: Read): Map<String, List<StatisticValue>> {
+            val out = LinkedHashMap<String, List<StatisticValue>>()
+            for ((i, read) in reads.withIndex()) if (read.first == what) answers[i]?.let { out += it }
+            return out
         }
+        fun finish() = done(
+            EnergyData(
+                fetch.start, fetch.end, prefs, info, backfilled(answered(Read.NOW), answered(Read.HOURLY_POWER)), meta, gasUnit, parts, waterUnit, co2, fossil,
+                if (fetch.compared == null) CompareMode.NONE else fetch.mode, fetch.compared,
+                if (fetch.compared != null && EnergyPart.COMPARE in parts) answered(Read.COMPARED) else null,
+            ),
+        )
         if (reads.isEmpty()) return finish()
-        reads.forEachIndexed { i, msg ->
+        reads.forEachIndexed { i, (_, msg) ->
             fun <T> read(parse: (JSONObject) -> T, take: (T) -> Unit) =
                 ask(msg, { if (!ended) { ended = true; done(null) } }, { parse(it as? JSONObject ?: JSONObject()) }) { answer ->
                     take(answer)
@@ -412,6 +470,15 @@ class EnergyCollection(
                 }
             if (i == fossilAt) read({ a -> a.keys().asSequence().associateWith { (a.opt(it) as? Number)?.toDouble() ?: 0.0 } }) { fossil = it }
             else read(StatisticValue::parseAll) { answers[i] = it }
+        }
+    }
+
+    /** Each power statistic's hours before its first 5 minutes, or all of them when it has none, in [stats]. */
+    private fun backfilled(stats: Map<String, List<StatisticValue>>, hourly: Map<String, List<StatisticValue>>): Map<String, List<StatisticValue>> {
+        if (hourly.isEmpty()) return stats
+        return stats + hourly.mapValues { (id, hours) ->
+            val fine = stats[id].orEmpty()
+            if (fine.isEmpty()) hours else hours.takeWhile { it.end <= fine[0].start } + fine
         }
     }
 

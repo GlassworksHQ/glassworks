@@ -31,6 +31,9 @@ internal object SliderAccess {
         view.isFocusable = true
         view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     }
+
+    /** `ha-control-slider` keeps the sheet it's in still (`isSwipeLocked`, and Bubble's `SWIPE_LOCKED_TAGS`); `mushroom-slider` doesn't. */
+    fun lockSheet(view: View) = view.setTag(dev.glassworks.engine.vitro.R.id.vitro_sheet_swipe_locked, true)
 }
 
 /**
@@ -125,7 +128,6 @@ internal class HaHorizontalSliderView(
     /** Explicit `--control-slider-background` when it differs from [accentColor] (e.g. `target-temperature` slider). */
     var trackColor: Int? = null
         set(v) { if (field != v) { field = v; invalidate() } }
-    private var dragging = false
 
     /** The entity's own values, which TalkBack reads and keys step through; none for a plain percentage. */
     var scale: SliderScale? = null
@@ -242,6 +244,7 @@ internal class HaHorizontalSliderView(
 
     init {
         SliderAccess.install(this)
+        if (haGeometry) SliderAccess.lockSheet(this)
     }
 
     /**
@@ -300,54 +303,41 @@ internal class HaHorizontalSliderView(
      */
     override fun setEnabled(enabled: Boolean) {
         super.setEnabled(enabled)
-        if (!enabled && dragging) {
-            dragging = false
-            parent?.requestDisallowInterceptTouchEvent(false)
-            setValue(boundFraction, boundActive)
-            invalidate()
-        }
+        if (!enabled) touch.stop()
     }
+
+    /** `current-change`: the value under the finger as it slides, and null once it lets go. */
+    var onSliding: ((Float?) -> Unit)? = null
+
+    /** How far across a finger goes before it slides, CSS px. */
+    var slideAfter: () -> Float = { SliderTouch.PAN }
+
+    private val touch = SliderTouch(
+        this, ctx.dp,
+        slide = { x ->
+            dragTo(x, width.toFloat().coerceAtLeast(1f))
+            onSliding?.invoke(shown(fraction))
+        },
+        drop = { x ->
+            dragTo(x, width.toFloat().coerceAtLeast(1f))
+            onSliding?.invoke(null)
+            onCommit(shown(fraction))
+            // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
+            dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
+        },
+        // Nothing was sent: drop the preview and show the value Home Assistant reported.
+        cancel = { setValue(boundFraction, boundActive); invalidate(); onSliding?.invoke(null) },
+        threshold = { slideAfter() },
+        tapMs = { if (mushroom) SliderTouch.TAP_MS else Long.MAX_VALUE },
+    )
+    private val dragging: Boolean get() = touch.sliding
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Disabled (an unavailable entity): no drag and nothing sent.
         if (!isEnabled) return false
-        val w = width.toFloat().coerceAtLeast(1f)
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
-                dragging = true
-                dragTo(event.x, w)
-                return true
-            }
-            // Only a live drag moves or sends: one cancelled meanwhile (the entity went unavailable, then came back
-            // while the finger stayed down) ignores the rest of its touch stream until a fresh press.
-            MotionEvent.ACTION_MOVE -> {
-                if (!dragging) return false
-                dragTo(event.x, w)
-                return true
-            }
-            MotionEvent.ACTION_UP -> {
-                if (!dragging) return false
-                dragTo(event.x, w)
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                invalidate()
-                onCommit(shown(fraction))
-                // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
-                dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
-                return true
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                // Nothing was sent: drop the preview and show the value Home Assistant reported.
-                setValue(boundFraction, boundActive)
-                invalidate()
-                return true
-            }
-        }
-        return super.onTouchEvent(event)
+        touch.on(event)
+        return true
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -503,7 +493,6 @@ internal class HaColorTempBarView(
     private var fraction = 0.5f
     private var hasValue = false
     private var inactive = false
-    private var dragging = false
 
     /** What HA last reported (kept during a drag, which ignores it): a cancelled drag goes back to it. */
     private var reported: (() -> Unit)? = null
@@ -543,6 +532,7 @@ internal class HaColorTempBarView(
 
     init {
         SliderAccess.install(this)
+        SliderAccess.lockSheet(this)
     }
 
     /**
@@ -587,11 +577,7 @@ internal class HaColorTempBarView(
     /** Disabled mid-drag (the light went unavailable): the drag ends as a cancel does, sending nothing. */
     override fun setEnabled(enabled: Boolean) {
         super.setEnabled(enabled)
-        if (!enabled && dragging) {
-            dragging = false
-            parent?.requestDisallowInterceptTouchEvent(false)
-            reported?.invoke() ?: invalidate()
-        }
+        if (!enabled) touch.stop()
     }
 
     /**
@@ -609,46 +595,33 @@ internal class HaColorTempBarView(
     /** Where [x] falls across the width, as ha-control-slider reads it: from the right in RTL. */
     private fun fractionAt(x: Float, w: Float): Float = ((if (mirrored) w - x else x) / w).coerceIn(0f, 1f)
 
+    private val touch = SliderTouch(
+        this, ctx.dp,
+        slide = ::dragTo,
+        drop = { x ->
+            dragTo(x)
+            onCommit(kelvinAt(fraction))
+            // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
+            dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
+        },
+        // Nothing was sent: back to what HA reported.
+        cancel = { reported?.invoke() ?: invalidate() },
+    )
+    private val dragging: Boolean get() = touch.sliding
+
+    /** ha-control-slider's `_getPercentageFromEvent`: where the finger is across the whole width. */
+    private fun dragTo(x: Float) {
+        hasValue = true
+        fraction = fractionAt(x, width.toFloat().coerceAtLeast(1f))
+        invalidate()
+    }
+
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Disabled (an unavailable light): no drag and nothing sent, as HA's disabled slider.
         if (!isEnabled) return false
-        val w = width.toFloat().coerceAtLeast(1f)
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                    dragging = true
-                } else if (!dragging) {
-                    return false
-                }
-                hasValue = true
-                // ha-control-slider's `_getPercentageFromEvent`: where the finger is across the whole width.
-                fraction = fractionAt(event.x, w)
-                invalidate()
-                return true
-            }
-            MotionEvent.ACTION_UP -> {
-                // A drag cancelled meanwhile (disabled mid-drag) sends nothing.
-                if (!dragging) return false
-                fraction = fractionAt(event.x, w)
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                invalidate()
-                onCommit(kelvinAt(fraction))
-                // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
-                dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
-                return true
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                // Nothing was sent: back to the value (and cursor) HA reported, as HaHorizontalSliderView does.
-                reported?.invoke() ?: invalidate()
-                return true
-            }
-        }
-        return super.onTouchEvent(event)
+        touch.on(event)
+        return true
     }
 
     override fun onDraw(canvas: Canvas) {

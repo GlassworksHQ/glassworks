@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
+import java.math.BigDecimal
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import kotlin.math.abs
@@ -47,14 +48,15 @@ import kotlin.math.roundToInt
 internal class BubbleSliderFrame(
     private val ctx: VitroCardContext, private val raw: JSONObject, private val slider: BubbleSlider, private val palette: BubbleColors,
     /** The card's corners, px, which the fill has too. */
-    private val radius: Float,
+    private val radius: Float, private val entity: String,
     /** What TalkBack calls it: the card's name. */
     private val label: () -> CharSequence?,
-    private val send: (BubbleSlider.Call) -> Unit,
+    /** Its number always shows (a media player's volume), not only while a finger is on it. */
+    private val steady: Boolean = false,
 ) : FrameLayout(ctx.context) {
     internal val track = Track()
     /** The number a finger slides to, `.bubble-range-value`: over the card's end while it slides. */
-    internal val number = BubbleSliderNumber(ctx) {
+    internal val number = BubbleSliderNumber(ctx, if (steady) 12f else 14f) {
         val rtl = pageRtl(this)
         when (raw.text("slider_value_position")) {
             "center" -> BubbleSliderNumber.Side.CENTER
@@ -72,7 +74,13 @@ internal class BubbleSliderFrame(
     /** The card's own parts, which make way for the number. */
     private var content: View? = null
 
-    init { addView(track, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
+    init {
+        addView(track, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        if (steady) {
+            addView(number.apply { alpha = 0.8f }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            number.shown = raw.text("slider_value_position") != "hidden"
+        }
+    }
 
     /** The card's own parts, over the track. */
     fun setContent(view: View, params: LayoutParams) {
@@ -104,6 +112,7 @@ internal class BubbleSliderFrame(
         // A slide leaves it where the finger did until Home Assistant answers (`_sliderSyncedState`).
         if (dragging || same) return
         val at = slider.percentage(s, on)
+        numberAtRest()
         // Drawn to the fraction as it's built, to the whole percent from then on (`updateSlider`).
         moveTo(if (shown) at.roundToInt().toDouble() else at, animate = shown)
         shown = true
@@ -221,7 +230,7 @@ internal class BubbleSliderFrame(
     internal var holdsAt: (Float, Float) -> Boolean = { _, _ -> false }
 
     /** `syncSliderValuePosition`: none on a color's gradient. */
-    private val showsNumber = !taps && slider.color == null && raw.text("slider_value_position") != "hidden"
+    private val showsNumber = (steady || !taps) && slider.color == null && raw.text("slider_value_position") != "hidden"
 
     private fun start(x: Float, y: Float) {
         removeCallbacks(hold)
@@ -262,19 +271,33 @@ internal class BubbleSliderFrame(
         motion?.cancel()
         percentage = p
         track.at = slider.visual(p).toFloat()
-        if (dragging && showsNumber) number.text = state?.let { numberText(it, p) }.orEmpty()
+        if ((dragging || steady) && showsNumber) number.text = state?.let { numberText(it, p) }.orEmpty()
     }
 
     private fun numberText(s: EntityState, p: Double): String {
-        val (value, unit) = slider.shown(s, p, on) ?: return "0%" // Bubble asks for a word HA doesn't have (`state.default.off`), and falls back to this
+        return numberText(slider.shown(s, p, on) ?: return "0%") // Bubble asks for a word HA doesn't have (`state.default.off`), and falls back to this
+    }
+
+    private fun numberText(shown: Pair<BigDecimal, String>): String {
+        val (value, unit) = shown
         val n = value.toPlainString().let { if ('.' in it) it.replace('.', DecimalFormatSymbols.getInstance(Locale.forLanguageTag(HaLocale.current.language)).decimalSeparator) else it }
         return if (unit.isEmpty()) n else "$n $unit"
+    }
+
+    /** A number that always shows says what the entity has (`formatDisplayValueFromEntity`), past the slider's ends too. */
+    private fun numberAtRest() { if (steady) number.text = state?.let { numberText(slider.volume(it)) }.orEmpty() }
+
+    /** What the last slide asked for isn't coming: back to what the entity has, unless a finger or a key is moving it on. */
+    fun giveUp() {
+        if (dragging || track.editing) return
+        numberAtRest()
+        moveTo(slider.percentage(state, on), animate = true)
     }
 
     private fun end() {
         dragging = false
         parent?.requestDisallowInterceptTouchEvent(false)
-        number.shown = false
+        if (!steady) number.shown = false
         content?.animate()?.alpha(1f)?.setDuration(FADE_MS)?.start()
     }
 
@@ -286,6 +309,7 @@ internal class BubbleSliderFrame(
         end()
         removeCallbacks(later)
         waiting = null
+        numberAtRest()
         moveTo(slider.percentage(state, on), animate = true)
     }
 
@@ -314,7 +338,45 @@ internal class BubbleSliderFrame(
     private fun sendNow(p: Double) {
         waiting = null
         sentAt = SystemClock.uptimeMillis()
-        state?.let { slider.calls(it, p, on) }?.forEach(send)
+        val s = state ?: return
+        val calls = slider.calls(s, p, on)
+        if (calls.size < 2) {
+            // This one is newer than what a climate waits for.
+            wake = null
+            return calls.forEach { send(it) }
+        }
+        // A climate that is off is turned on first, and gets the last value there is once it is.
+        wake?.takeIf { sentAt - it.at < FORGET_MS }?.let {
+            it.value = p
+            it.at = sentAt
+            return awaitNews()
+        }
+        val asked = Wake(p, sentAt).also { wake = it }
+        send(calls[0]) { ok ->
+            if (wake !== asked) return@send
+            wake = null
+            if (ok && SystemClock.uptimeMillis() - asked.at < FORGET_MS) send(slider.calls(state ?: s, asked.value, on = true).last())
+        }
+    }
+
+    /** What a climate being turned on gets then, and when that was asked for. */
+    private class Wake(var value: Double, var at: Long)
+    private var wake: Wake? = null
+    private var sent = 0
+    private val unanswered = guardedRunnable("slide") { giveUp() }
+    private fun awaitNews() {
+        removeCallbacks(unanswered)
+        postDelayed(unanswered, ANSWER_MS)
+    }
+
+    /** Sends [call]. Refused, or with nothing new from Home Assistant in a while, the slider goes back to what the entity has, unless another has gone out since. */
+    private fun send(call: BubbleSlider.Call, then: (Boolean) -> Unit = {}) {
+        val turn = ++sent
+        awaitNews()
+        ctx.callServiceThen(call.domain, call.service, call.data.put("entity_id", entity), null) { ok ->
+            then(ok)
+            if (!ok && turn == sent) giveUp()
+        }
     }
 
     // ---- drawing, and what TalkBack and keys reach
@@ -419,7 +481,7 @@ internal class BubbleSliderFrame(
             value = ::now,
             preview = { v -> show(percent(v)); VitroAccess.valueChanged(this) },
             commit = { v -> if (this@BubbleSliderFrame.isEnabled) sendNow(percent(v)) },
-            restore = { moveTo(slider.percentage(state, on), animate = false) },
+            restore = { numberAtRest(); moveTo(slider.percentage(state, on), animate = false) },
             valueText = { v -> state?.let { numberText(it, percent(v)) }.orEmpty() },
         )
         private fun steps(p: Double): Double = p / 100 * slider.keySteps(state)
@@ -447,15 +509,20 @@ internal class BubbleSliderFrame(
         }
     }
 
-    private companion object {
-        const val HOLD_MS = 200L
-        const val THROTTLE_MS = 200L
-        const val FADE_MS = 300L
-        const val TAP = 5f
-        const val INTENT = 4f
-        const val IMMEDIATE = 6f
-        const val SCROLL = 10f
-        const val EDGE = 30f
-        val WHITES = intArrayOf(0xFFD2E7FF.toInt(), 0xFFF3F7FF.toInt(), 0xFFFFF1E0.toInt(), 0xFFFFB56B.toInt())
+    internal companion object {
+        /** How long the slider stays where the finger left it without a word from Home Assistant. */
+        const val ANSWER_MS = 5_000L
+
+        /** A climate that takes longer than this to answer gets no temperature: nobody expects it any more. */
+        const val FORGET_MS = 60_000L
+        private const val HOLD_MS = 200L
+        private const val THROTTLE_MS = 200L
+        private const val FADE_MS = 300L
+        private const val TAP = 5f
+        private const val INTENT = 4f
+        private const val IMMEDIATE = 6f
+        private const val SCROLL = 10f
+        private const val EDGE = 30f
+        private val WHITES = intArrayOf(0xFFD2E7FF.toInt(), 0xFFF3F7FF.toInt(), 0xFFFFF1E0.toInt(), 0xFFFFB56B.toInt())
     }
 }

@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
@@ -402,7 +403,7 @@ object WebFallback {
      */
     private fun shortcutReason(card: CardConfig): String? {
         val raw = card.raw
-        val tap = raw.optJSONObject("tap_action")
+        val tap = raw.actionOf("tap_action")
         val action = tap?.optString("action", "none") ?: "none"
         val needsLabel = raw.truthyText("label") == null
         val needsIcon = raw.truthyText("icon") == null

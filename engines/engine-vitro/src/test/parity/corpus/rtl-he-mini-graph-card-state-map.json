@@ -1,0 +1,93 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): mini-graph-card with a `state_map` in Hebrew and its extrema over three days, each time with its day",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mini-graph-card",
+  "entities": [
+   "binary_sensor.front_door"
+  ],
+  "points_per_hour": 1,
+  "state_map": [
+   {
+    "value": "off",
+    "label": "סגור"
+   },
+   {
+    "value": "on",
+    "label": "פתוח"
+   }
+  ],
+  "show": {
+   "labels": true,
+   "extrema": true
+  },
+  "hours_to_show": 72,
+  "hour24": true
+ },
+ "fixture": {
+  "states": {
+   "binary_sensor.front_door": {
+    "state": "on",
+    "last_changed": -2400,
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "דלת"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.front_door",
+    "pl": "demo",
+    "di": "dev-front-door",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-front-door",
+    "name": "דלת"
+   }
+  ],
+  "history": {
+   "binary_sensor.front_door": {
+    "steps": [
+     [
+      "-80h",
+      "off"
+     ],
+     [
+      "-50h",
+      "on"
+     ],
+     [
+      "-47h",
+      "off"
+     ],
+     [
+      "-6h",
+      "on"
+     ],
+     [
+      "-5h",
+      "off"
+     ],
+     [
+      "-40m",
+      "on"
+     ]
+    ]
+   }
+  },
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

@@ -415,12 +415,15 @@ internal fun TileCardView.buildFanSpeedFeature(cfg: JSONObject?, entityId: Strin
         )
     }
 
-    val slider = HaHorizontalSliderView(ctx, ctx.theme.activeColor("fan"), haGeometry = true) { frac ->
+    /** `steppedValue`: the nearest speed to [at] percent. */
+    fun setSpeed(at: Double) {
         val cur = ctx.store[entityId]
-        if (cur == null || cur.state == "unavailable") return@HaHorizontalSliderView
+        if (cur == null || cur.state == "unavailable") return
         val st = step(cur)
-        setPercentage((Math.round(frac * 100.0 / st) * st).coerceIn(0.0, 100.0))
+        setPercentage((Math.round(at / st) * st).coerceIn(0.0, 100.0))
     }
+
+    val slider = HaHorizontalSliderView(ctx, ctx.theme.activeColor("fan"), haGeometry = true) { frac -> setSpeed(frac * 100.0) }
     val select = HaControlSelect(ctx)
     val holder = FrameLayout(ctx.context).apply {
         addView(slider, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -472,6 +475,8 @@ internal fun TileCardView.buildFanSpeedFeature(cfg: JSONObject?, entityId: Strin
                 slider.inactiveColor = if (s.state == "unavailable") ctx.theme.disabledTextColor else ctx.theme.stateInactiveColor
                 slider.contentDescription = HaDisplay.attributeName(s, "percentage")
                 val pct = num(s, "percentage")?.takeIf { it > 0.0 }
+                // An arrow or TalkBack moves it one speed, read as a whole number (`round-value`, #3684).
+                slider.scale = SliderScale(0.0, 100.0, st, "%", if (active) Math.round(pct ?: lastPct ?: 0.0).toDouble() else 0.0, whole = true, set = ::setSpeed)
                 when {
                     !active -> slider.setValue(0f, active = false)
                     pct != null -> {

@@ -625,7 +625,7 @@ class ThemeResolverTest {
         assertFalse("invalid natively", "b" in chained.vars)
         assertEquals("#222222", chained.vars["c"])
         // A stylesheet with one missing reference keeps its other declarations.
-        val sheet = resolveWith("""{"card-mod-card": "ha-card { color: var(--missing); background: #123456; border-radius: 24px; }"}""")
+        val sheet = resolveWith("""{"card-mod-theme": "t", "card-mod-card": "ha-card { color: var(--missing); background: #123456; border-radius: 24px; }"}""")
         assertEquals(argb(0xFF123456), sheet.cardBackgroundColor)
         assertEquals(24f, sheet.cardBorderRadiusDp, 0.01f)
     }
@@ -683,8 +683,8 @@ class ThemeResolverTest {
     }
 
     @Test
-    fun cardModReadsPlainDeclarationsAndTheYamlVariable() {
-        val m = ThemeResolver.parseCardMod(mapOf("card-mod-card-yaml" to "background-color: #123456\nborder-radius: 0.5rem\nopacity: 1.5\nborder-width: 4px\nborder-color: #00ff00"))
+    fun cardModReadsPlainDeclarations() {
+        val m = ThemeResolver.parseCardMod(mapOf("card-mod-card" to "background-color: #123456\nborder-radius: 0.5rem\nopacity: 1.5\nborder-width: 4px\nborder-color: #00ff00"))
         assertEquals(argb(0xFF123456), m.backgroundColor)
         assertEquals(8f, m.borderRadiusDp!!, 0.001f)
         assertEquals(1f, m.opacity!!, 0.001f) // clamped
@@ -734,15 +734,13 @@ class ThemeResolverTest {
         }
         // The simple parts of a complex rule still apply.
         assertEquals(argb(0xFF000000), ThemeResolver.parseCardMod(mapOf("card-mod-card" to complex[0])).backgroundColor)
-        // Complex rules in the -yaml variable count too.
-        assertTrue(ThemeResolver.parseCardMod(mapOf("card-mod-card-yaml" to complex[1])).hasComplexSelectors)
         assertFalse(ThemeResolver.parseCardMod(mapOf("card-mod-card" to "ha-card { background: #000000; }")).hasComplexSelectors)
     }
 
     @Test
     fun cardModOverridesTheCardLookInAResolvedTheme() {
         val t = resolveWith(
-            """{"card-mod-card": "ha-card { background: rgba(10, 20, 30, 0.8); border-radius: 24px; opacity: 0.9; backdrop-filter: blur(12px); border: 3px solid #00ff00; }"}""",
+            """{"card-mod-theme": "t", "card-mod-card": "ha-card { background: rgba(10, 20, 30, 0.8); border-radius: 24px; opacity: 0.9; backdrop-filter: blur(12px); border: 3px solid #00ff00; }"}""",
         )
         assertEquals(argb(0xCC0A141E), t.cardBackgroundColor)
         assertEquals(24f, t.cardBorderRadiusDp, 0.001f)
@@ -755,7 +753,7 @@ class ThemeResolverTest {
 
     @Test
     fun complexCardModIsReportedOnTheResolvedTheme() {
-        val t = resolveWith("""{"card-mod-card": "ha-card::part(content) { color: red; } ha-card { border-radius: 8px; }"}""")
+        val t = resolveWith("""{"card-mod-theme": "t", "card-mod-card": "ha-card::part(content) { color: red; } ha-card { border-radius: 8px; }"}""")
         assertTrue(t.cardMod.hasComplexSelectors)
         assertEquals(8f, t.cardBorderRadiusDp, 0.001f)
     }
@@ -1072,7 +1070,7 @@ class ThemeResolverTest {
     fun aLongThemeCardModStylesheetKeepsItsStyling() {
         // A theme's card-mod-card over 16 KiB (a long comment first) with one short variable: it must survive whole.
         val sheet = "/* " + "x".repeat(17_000) + " */ ha-card { background-color: var(--brand); }"
-        val theme = resolveWith("""{"brand": "#ff0000", "card-mod-card": ${org.json.JSONObject.quote(sheet)}}""")
+        val theme = resolveWith("""{"brand": "#ff0000", "card-mod-theme": "t", "card-mod-card": ${org.json.JSONObject.quote(sheet)}}""")
         assertEquals(0xFFFF0000.toInt(), theme.cardMod.backgroundColor)
     }
 
@@ -1125,5 +1123,26 @@ class ThemeResolverTest {
         assertEquals(0.5f, ThemeResolver.parseCardMod("ha-card { opacity: .3; opacity: .5 }").opacity)
         assertEquals(0.2f, ThemeResolver.parseCardMod("ha-card { opacity: .2 !important; opacity: .5 }").opacity)
         assertEquals(0.4f, ThemeResolver.parseCardMod("ha-card { opacity: .2 } :host { opacity: .4 }").opacity)
+    }
+
+    /** `get_theme` (card-mod 4.2.1, helpers/themes.ts): the style of the theme `card-mod-theme` names (#3810, #3811). */
+    @Test
+    fun cardModStylesComeFromTheThemeThatIsNamed() {
+        fun radius(vars: String, others: String = "") = ThemeResolver.resolve(catalog("""{"themes": {"t": $vars$others}}"""), true, "t").cardBorderRadiusDp
+        val other = """, "other": {"card-mod-card": "ha-card { border-radius: 5px; }"}"""
+        val css = """"card-mod-card": "ha-card { border-radius: 24px; }""""
+        val own = radius("{}")
+        assertEquals("its own", 24f, radius("""{"card-mod-theme": "t", $css}"""), 0f)
+        assertEquals("none named", own, radius("""{$css}"""), 0f)
+        assertEquals("an empty name", own, radius("""{"card-mod-theme": "", $css}"""), 0f)
+        assertEquals("a theme that isn't there", own, radius("""{"card-mod-theme": "gone", $css}"""), 0f)
+        assertEquals("another theme's", 5f, radius("""{"card-mod-theme": "other", $css}""", other), 0f)
+        assertEquals("another theme without a style", own, radius("""{"card-mod-theme": "other", $css}""", """, "other": {}"""), 0f)
+        val yaml = """"card-mod-card-yaml": ".: |\n  ha-card { border-width: 7px; }\nha-tile-icon$: |\n  .x { color: red; }""""
+        val both = ThemeResolver.resolve(catalog("""{"themes": {"t": {"card-mod-theme": "t", $css, $yaml}}}"""), true, "t")
+        assertEquals("the YAML form alone", own, both.cardBorderRadiusDp, 0f)
+        assertEquals(7f, both.cardBorderWidthDp, 0f)
+        assertEquals("a YAML form without a sheet for the card", own, radius("""{"card-mod-theme": "t", $css, "card-mod-card-yaml": "ha-tile-icon$: 'a {}'"}"""), 0f)
+        assertEquals("an empty one doesn't count", 24f, radius("""{"card-mod-theme": "t", $css, "card-mod-card-yaml": ""}"""), 0f)
     }
 }

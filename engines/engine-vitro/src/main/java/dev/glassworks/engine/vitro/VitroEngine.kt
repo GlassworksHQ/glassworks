@@ -31,9 +31,12 @@ import dev.glassworks.engine.vitro.compat.CompatWarmup
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.data.ClientRequests
+import dev.glassworks.engine.vitro.data.EntityFollows
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.CardModPanel
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.ServiceCallFailure
@@ -442,6 +445,21 @@ class VitroEngine(
          * config for never is): where Back and Reload dashboard return from the fallback.
          */
         private var lastNativeUrl: String? = null
+            set(value) {
+                if (field == value) return
+                field = value
+                pageWatchers.forEach { it() }
+            }
+
+        /** Styles whose template reads the address ([VitroSession.watchPage]). */
+        private val pageWatchers = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
+        /** card-mod's `panel` for the view [viewIndex] of the dashboard on screen. */
+        private fun cardModPanel(viewIndex: Int): JSONObject {
+            val path = LovelaceParser.parseRoute(lastNativeUrl ?: currentUrl.orEmpty()).first ?: HaDashboardClient.DEFAULT_DASHBOARD_PANEL
+            val index = viewIndex.takeIf { it >= 0 } ?: vitroView.currentViewIndex
+            return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, activity.resources.configuration.screenWidthDp <= 870)
+        }
 
         private val handBack = DashboardHandBack(main) { fallbackPage?.canGoBack == true }
 
@@ -601,6 +619,12 @@ class VitroEngine(
             subscribeSelectedView()
         }
 
+        /** What the page's dialogs follow while they're open, on the current client. */
+        private val follows = EntityFollows(main)
+
+        /** What the page's session asks of the current client. */
+        private val requests = ClientRequests({ vitroView.session?.stateDraws?.acted() }) { client }
+
         /** The islands' registry feed, on the current client ([IslandRegistryFeed]). */
         private val registryFeed = IslandRegistryFeed(main, { disposed }, { client })
 
@@ -672,6 +696,7 @@ class VitroEngine(
             // closeIslands() cancels the pending builds too; closeMoreInfo() dismisses the sheet and makes a script-fields
             // lookup still out answer into nothing, so a disposed page opens no sheet.
             vitroView.closeMoreInfo()
+            follows.settle()
             vitroView.closeIslands()
             curtain.finish(runSettle = false)
             fallbackPage?.close()
@@ -737,6 +762,8 @@ class VitroEngine(
             accessToken = { tokenFor(haBase) },
             haConfig = { client?.haConfig ?: JSONObject() },
             pageUrl = { lastNativeUrl ?: currentUrl },
+            watchPage = { onChange -> pageWatchers += onChange; ({ pageWatchers -= onChange }) },
+            cardModPanel = { view -> cardModPanel(view.viewIndex) },
             haUser = { client?.currentUser ?: JSONObject() },
             callService = { domain, service, data, target -> callService(domain, service, data, target) {} },
             watchEntity = { id -> main.post { watchRuntimeEntity(id) } }, loadDisplay = { ids -> client?.loadDisplayFor(ids) ?: false },
@@ -752,33 +779,22 @@ class VitroEngine(
                 callService(domain, service, data, target) { done(it == ServiceCallOutcome.ACCEPTED) }
             },
             callServiceWithOutcome = ::callService,
-            callWs = { msg, done ->
-                val c = client
-                if (c != null) c.callWs(msg, done) else done(false, null, null)
-            },
+            callServiceWithError = ::callServiceWithError,
+            followWhile = follows::follow,
+            callWs = requests::call,
             navigate = { path -> navigateInPlace(path) },
             navigateReplace = { path -> navigateInPlace(path, replace = true) },
             openMoreInfo = { entityId -> vitroView.openMoreInfo(entityId) },
             fetchHistory = { ids, hours, done -> client?.fetchHistory(ids, hours, done) },
             fetchHistoryUntil = { ids, hours, endMs, done -> client?.fetchHistoryUntil(ids, hours, endMs, done) },
+            fetchStateHistory = { id, hours, endMs, value, done -> client?.fetchStateHistory(id, hours, endMs, value, done) },
             subscribeForecast = { id, kind, onForecast -> client?.subscribeForecast(id, kind, onForecast) ?: {} },
-            subscribeWs = { msg, onEvent, onError ->
-                val c = client
-                if (c != null) c.subscribeWs(msg, onEvent, onError) else { onError(null); {} }
-            },
-            subscribeWsFresh = { message, onEvent, onError ->
-                val c = client
-                if (c != null) c.subscribeWsFresh(message, onEvent, onError) else { onError(null); {} }
-            },
+            subscribeWs = requests::subscribe,
+            subscribeWsFresh = requests::subscribeFresh,
             subscribeTemplate = { tpl, onRendered ->
                 client?.subscribeTemplate(tpl, onRendered) ?: {}
             },
-            subscribeWsStarted = { msg, onStarted, onEvent, onError ->
-                val c = client
-                // On this connection only: the island starts its subscriptions again itself after a reconnect (each
-                // page's own `resubscribe` and `preCheck`), so the client doesn't hold them.
-                if (c != null) c.subscribeWs(msg, onEvent, onError, resubscribe = false, onStarted = onStarted) else { onError(null); {} }
-            },
+            subscribeWsStarted = requests::subscribeStarted,
             // One set of players for the page and this Home Assistant: each kind's player is looked up as a camera asks,
             // so WebRTC's counts once it registers.
             cameraPlayers = pageCameraPlayers(activity, main, haBase, { tokenFor(haBase) }, { client }, store),
@@ -1113,6 +1129,7 @@ class VitroEngine(
             )
             listener.ownClient = wsClient
             client = wsClient
+            follows.source = wsClient::followWhile
             configured = listener::onDashboardConfig
             // Islands holding the registries keep them, now from this Home Assistant.
             if (registryFeed.held) registryFeed.attach()
@@ -1252,6 +1269,7 @@ class VitroEngine(
                 fallbackFresh = true
             }
             // The island server stays up: a locked-down fallback allows its port, and only it, for the process.
+            follows.settle()
             retireClient()
             client?.close()
             client = null
@@ -1304,7 +1322,7 @@ class VitroEngine(
             NativePanels.close(vitroView)
             VitroCardContext.clearImageCache()
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(base)
-            retireClient(); registryFeed.detach()
+            follows.settle(); retireClient(); registryFeed.detach()
             client?.close(); client = null
         }
 
@@ -1334,9 +1352,13 @@ class VitroEngine(
         }
 
         /** With no client the request could never be sent. Report it immediately with HA's toast. */
-        private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) {
-            client?.let { return it.callServiceWithOutcome(domain, service, data, target, done) }
-            done(ServiceCallOutcome.REFUSED)
+        private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
+            callServiceWithError(domain, service, data, target) { outcome, _ -> done(outcome) }
+
+        private fun callServiceWithError(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome, JSONObject?) -> Unit) {
+            vitroView.session?.stateDraws?.acted() // TalkBack and a web card act without a touch: what comes next may be the answer
+            client?.let { return it.callServiceWithError(domain, service, data, target, done) }
+            done(ServiceCallOutcome.REFUSED, null)
             if (!disposed) vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(ServiceCallFailure.message(domain, service, null, null), durationMs = ServiceCallFailure.TOAST_MS))
         }
 
@@ -1588,6 +1610,7 @@ class VitroEngine(
 
             override fun onAccessKnown() {
                 warm.onAccessKnown()
+                pageWatchers.forEach { it() } // the panel's name came with them
                 post { vitroView.refreshHeader(); if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit) }
             }
 

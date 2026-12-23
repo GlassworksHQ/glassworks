@@ -5713,7 +5713,8 @@ the same as `w498/history-graph-two`, which has its own known entry. What differ
 
 - **Where the gate looks.** `debug/slot_ssim.py` ports `ParityGates.worstSsim` and prints the worst squares of one
   slot. It reads 0.48 and 0.49 here (the report's 0.50 and 0.49), and at both widths the worst square is the bottom-right
-  corner: the join button (`mdi:speaker-multiple`), not the text.
+  corner: the join button (`mdi:speaker-multiple`), not the text. It shows squares where they start; since #3628 the
+  report may have judged one with only a line's soft edge a few px over.
 - **The glyphs, side by side** (white ink in the bottom row of each crop, device px, b032 of shard 8):
 
   | Width | Side | Play | Browse | Join |
@@ -11150,3 +11151,31 @@ The times of every screen of six CI runs (51200252468, 51200278051, 51204294061,
 ### Result
 
 `MAX_ISLAND_LOAD` in `lib/batches.mjs` caps a screen's island work at twelve ordinary pages, and a Bubble Card or mini-media-player page counts for three. That leaves four of either on a screen. The whole corpus takes 9 more screens (1056 instead of 1047), about 380 s more in all by the planner's own weights, and still 31 shards. A flat limit of four pages would have taken 65 more screens and two more shards.
+
+## Small text a third of a pixel over scored as a wrong shape (#3729, 2026-12-23)
+
+### Question
+
+`w498/gas-flow-sankey` and `w498/rtl-he-gas-flow-sankey` failed the shape check (SSIM 0.41 and 0.42, the limit is 0.50), with everything else about them right. The other 170 water and gas pictures matched. What differs?
+
+### What we tried
+
+From the pictures of umbra's device run of `5ff140f663` (API 29 emulator, GeckoView, density 1.5):
+
+- **The letters.** Each letter's middle, in "Ground floor", "Kitchen", "Fireplace" and "Untracked consumption", 7 to 10 CSS px tall: most are within 0.02 device px, and some sit 0.25 to 0.45 px further right in Home Assistant. It comes in steps of about a quarter px and doesn't add up along a word. **Verified.** Why is **not known** (below).
+- **Drawing the names with exact advances** (`SUBPIXEL_TEXT_FLAG` and `LINEAR_TEXT_FLAG`): all 172 pictures scored the same to the last digit. A dead end.
+- **Drawing them letter by letter**, each letter's advance rounded to 1/60 CSS px as Gecko does in its layout: `w498/gas-flow-sankey` went from 0.41 to 0.66, but `w498/energy-sankey` from 0.77 to 0.63 and `w498/water-sankey` from 0.73 to 0.65, and the Hebrew one stayed at 0.42. So that isn't the rule, or not all of it, and it would cost every panel a draw call a letter. A dead end.
+- **The square that failed.** One in the whole picture: it holds the band behind the text, flat, and the tail of the last letter at its very edge. The check lets Vitro's square sit up to 2 CSS px away, in whole CSS px. The word is between two of those places.
+
+- **A finer check.** Trying a square that fails at half CSS px too brought the crop from 0.47 to 0.63, and kept a missing (0.10), another (0.17), a backwards (0.22 to 0.36) and a misplaced label (0.14 to 0.23) red. But it let through what #3628's tests hold as wrong: with half steps over the whole 2 px, a chart line 2 px off or 3 px short passed, and a label with other last letters came to 0.503. With half a px sideways only, a line 3 px short still passed (measured with a Python port of the check). Not used.
+- **Another height.** One grid row taller (`grid_options: rows: 7`), where the names are a little larger: the two pictures at 498 px scored 0.45 and 0.41. Still red.
+
+### Result
+
+The check stays as it is. Only the numbers under the names (`show_values`) make the names small enough to fall between two steps, so `gas-flow-sankey` draws without them now. `rtl-he-gas-flow-sankey` is left out. The two would have checked the live gas flow's numbers beside its meters, at 498 px in English and at four widths in Hebrew. What holds that instead:
+
+- `gas-flow-sankey-no-meter` draws the numbers of a live gas flow at all four widths, and the live water flow draws them with its meters, through the same code.
+- `theGasOfNowIsInItsMetersUnit` holds the unit, and `EnergyOracleTest` compares the nodes, the bands and the numbers with what Home Assistant's own card gives for a home with gas meters.
+- `rtl-he-water-sankey` is the mirrored flow in Hebrew, over a period. A live flow in Hebrew has no picture case.
+
+**Not checked:** why Gecko places those letters where it does.

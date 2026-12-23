@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 
@@ -18,8 +19,8 @@ import org.json.JSONObject
 internal object PictureTooltip {
     /** [raw]'s tooltip, its actions defaulting to `more-info`, and [name] the entity's name ("" without one). */
     fun of(raw: JSONObject, name: String = ""): String {
-        val tap = action(raw.optJSONObject("tap_action") ?: MORE_INFO, name, hold = false)
-        val hold = action(raw.optJSONObject("hold_action") ?: MORE_INFO, name, hold = true)
+        val tap = action(raw.actionOf("tap_action") ?: MORE_INFO, name, hold = false)
+        val hold = action(raw.actionOf("hold_action") ?: MORE_INFO, name, hold = true)
         return tap + (if (tap.isNotEmpty() && hold.isNotEmpty()) "\n" else "") + hold
     }
 

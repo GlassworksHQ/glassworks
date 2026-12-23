@@ -34,6 +34,8 @@ export GW_VITRO_PARITY_HA="$release"   # the candidate RELEASES key
 python3 "$p/frontend_pin.py"
 python3 "$p/hacore.py"
 node "$p/locale-data.mjs"
+node "$p/locale-data.mjs" --ranges-firefox    # FIREFOX=<path>, the GeckoView pin's major version
+node "$p/locale-data.mjs" --formats-firefox
 node "$p/branches.mjs" fetch
 node "$p/branches.mjs"
 python3 "$p/sweep.py"

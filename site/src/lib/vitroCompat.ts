@@ -817,7 +817,7 @@ function verdict(card: Obj): Verdict {
   const type = cardType(card);
   const reasons = new Set<string>();
   const notes = new Set<string>();
-  // A built-in card Vitro has no renderer for (`map`, the energy graphs): the island can't draw it, so its view opens in
+  // A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view opens in
   // HA's frontend (WebFallback). A custom card goes to its island.
   if (!type.startsWith("custom:") && !CORE.has(type)) return { native: false, frontend: true, reasons: [`the built-in \`${type}\` card`], notes: [] };
   // A shortcut whose default label or icon only HA's frontend knows, and an iframe of HA's own pages (WebFallback).
@@ -870,6 +870,8 @@ function verdict(card: Obj): Verdict {
     return { native: true, reasons: [], notes: [...notes] };
   }
   if (reasons.size > 0 && buildsOneThatOpensItself(card)) return opens;
+  // A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
+  if (reasons.size === 0 && type === BUBBLE && optString(card, "styles", "").toLowerCase().includes("var(")) notes.add("colors from your theme: check on the panel");
   return { native: reasons.size === 0, reasons: [...reasons], notes: [...notes] };
 }
 
@@ -1153,10 +1155,14 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if (Number.isNaN(hours) || (Number.isFinite(hours) && !Number.isInteger(hours)) || hours < 1) {
         reasons.add("mini-graph-card `hours_to_show` that isn't a whole number of hours");
       }
-      const show = isObj(card.show) ? card.show : {};
-      const extrema = optBool(show, "extrema") || optBool(show, "average");
-      if (extrema && hours > 24) reasons.add("mini-graph-card `show.extrema` over more than 24 hours");
+      const map = Array.isArray(card.state_map) ? card.state_map : [];
+      if (map.some((m) => m == null)) reasons.add("mini-graph-card with an empty `state_map` entry (the card shows an error)");
       if (entities) {
+        const numeric = (e: unknown) => {
+          const id = isObj(e) ? e.entity : e;
+          return typeof id !== "string" || ["sensor", "input_number", "number", "counter"].includes(id.split(".")[0]);
+        };
+        if (map.length === 0 && !entities.every(numeric)) reasons.add("mini-graph-card graphs only numbers without a `state_map`");
         let secondaries = 0;
         for (let i = 1; i < entities.length; i++) {
           const e = entities[i];
@@ -1467,6 +1473,9 @@ function markdownReasons(content: string): string[] {
 /** Which CSS a sheet holds, so selectors and properties are checked against what Vitro draws there. */
 type Sheet = "card" | "stack" | "markdownCard" | "markdownContent" | "clockCard" | "clockDigital";
 
+/** Whether a style's Jinja, first opening mark to last closing one, names card-mod's `browser` (`CardModTemplate.named`). */
+const namesBrowser = (css: string) => /\bbrowser\b/.test(css.match(/\{[{%][\s\S]*[}%]\}/)?.[0] ?? "");
+
 function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<string>) {
   const cardMod = card.card_mod;
   if (!isObj(cardMod)) return;
@@ -1495,6 +1504,8 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
       continue;
     }
     if (css.trim() === "") continue;
+    // An ID card-mod makes up for each browser: only its own script has one.
+    if (namesBrowser(css)) reasons.add(`card_mod \`${key}\` \`browser\` isn't supported here`);
     const sheet: Sheet =
       key === "ha-markdown$"
         ? "markdownContent"
@@ -1827,7 +1838,8 @@ function placementRank(selector: string, card: Obj, type: string): number {
 
 function surfaceClasses(card: Obj, type: string, host: Set<string>): Set<string> {
   const names = new Set<string>();
-  const enabled = (key: string, fallback = false) => isObj(card[key]) ? card[key].action !== "none" : fallback;
+  const enabled = (key: string, fallback = false) =>
+    isObj(card[key]) ? card[key].action !== "none" : typeof card[key] === "string" && card[key] !== "" ? true : fallback;
   const action = (tap = true) => enabled("tap_action", tap) || enabled("hold_action") || enabled("double_tap_action");
   if (type === "custom:button-card") {
     for (const name of host) names.add(name);
@@ -2284,6 +2296,10 @@ function hasUnsupportedAnalogFaceBackground(card: Obj): boolean {
   return lower.includes("gradient(") && !isSupportedStrictGradient(last);
 }
 
+/** The checker sees the dashboard, not what's in a theme it names. */
+const THEME_CARD_MOD_NOTE = "card-mod styles from your theme: only the card's own are drawn (`card-mod-card`, or `.` in `card-mod-card-yaml`). Check on the panel";
+const namesTheme = (o: Obj) => typeof o.theme === "string" && !["", "default", "Backend-selected"].includes(o.theme.trim());
+
 // ---- The dashboard (CompatChecker.walk) ----
 
 /**
@@ -2303,6 +2319,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
+  if (namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
   // What a closed pop-up holds isn't part of its view.
   if (drawsNothing(card)) {
     view.tier2++;
@@ -2427,6 +2444,7 @@ export function auditDashboard(input: string): VitroAuditResult {
     // view option checks run, replacing any saved `cards`. Generated cards can still send the view to HA's frontend
     // (`map` when a `geo_location` exists),
     // so report it as "check on the panel" instead of PASS.
+    if (namesTheme(v)) view.warnings.push(`${name}: ${THEME_CARD_MOD_NOTE}`);
     const originalStates = isOriginalStates(v);
     let viewForCheck = v;
     if (originalStates) {

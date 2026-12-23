@@ -21,7 +21,7 @@ internal class MiniGraphGraph(
     val points: Double,
     /** The entity's `aggregate_func`, else the card's (`main.js:117`). */
     val aggregate: String,
-    /** `getFirstDefinedItem(entity.smoothing, config.smoothing, !binary_sensor)` (`main.js:119-123`). */
+    /** `getFirstDefinedItem(entity.smoothing, config.smoothing, …)` (`main.js:119-123`), true with neither. */
     val smoothing: Boolean,
     /** `[show.fill ? 0 : line_width, line_width]` (`main.js:114`). */
     val marginX: Double,

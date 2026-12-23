@@ -1,0 +1,263 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/*
+ * How the bars and stacks are laid out is ported to Kotlin from Apache ECharts 6.1.0 (https://github.com/apache/echarts),
+ * Copyright 2017-2026 The Apache Software Foundation, under the Apache License 2.0 (LICENSES/Apache-2.0.txt):
+ * `src/layout/barGrid.ts`, `src/chart/bar/BarView.ts` and `src/coord/scaleRawExtentInfo.ts`. Changed: only what Home
+ * Assistant's energy charts use, on Android's own canvas.
+ */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import dev.glassworks.engine.vitro.energy.EnergyAxis
+import dev.glassworks.engine.vitro.energy.EnergyCap
+import dev.glassworks.engine.vitro.energy.EnergyColor
+import dev.glassworks.engine.vitro.energy.EnergyPoint
+import dev.glassworks.engine.vitro.energy.EnergySeries
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+/** An energy series' color in the theme in force, opaque ([EnergyColor.of]). */
+internal fun EnergyColor.of(theme: ResolvedTheme): Int = graph?.let { HaGraphColors.byIndex(theme, it) } ?: (Color.BLACK or of(theme.dark) { name ->
+    // The color of one of several is only the theme's own; the base has HA's default.
+    val key = name.removePrefix("--")
+    when {
+        name != prop -> theme.vars[key]?.let(ThemeResolver::parseColor)
+        // HA's default is the disabled text's color.
+        key == "state-unavailable-color" && key !in theme.vars -> theme.disabledTextColor
+        else -> theme.color(key)
+    }
+})
+
+/**
+ * HA's energy charts as ECharts 6.1.0 lays them out: stacks of bars side by side at each period (`layout/barGrid.ts`,
+ * `chart/bar/BarView.ts`), or stacked lines, on a value axis from zero and a time axis with half a bar's room at both
+ * ends (`coord/scaleRawExtentInfo.ts`' `containShape`), in `getCommonOptions`' grid.
+ */
+internal class EnergyChart(
+    val series: List<EnergySeries>,
+    val axis: EnergyAxis,
+    val unit: String?,
+    /** The series the legend hides: still there, with no data. */
+    private val hidden: Set<String> = emptySet(),
+) {
+    /** A series' points in the axis' window, each from the one under it ([from]) to its own value on top ([to]). */
+    class Stacked(val series: EnergySeries, val points: List<EnergyPoint>, val from: DoubleArray, val to: DoubleArray)
+
+    val stacked: List<Stacked> = run {
+        // By stack: the running sum at each time, up and down (ECharts' `samesign`). On the main thread, for each tap on
+        // the legend too: a power chart has some 14,000 points.
+        val up = HashMap<String, HashMap<Long, Double>>()
+        val down = HashMap<String, HashMap<Long, Double>>()
+        series.map { s ->
+            val points = if (s.id in hidden) emptyList() else s.points.filter { it.x in axis.min..axis.max }
+            val from = DoubleArray(points.size)
+            val to = DoubleArray(points.size)
+            points.forEachIndexed { i, p ->
+                val sums = (if (p.y > 0 || p.y == 0.0 && up[s.stack]?.get(p.x) != null) up else down).getOrPut(s.stack) { HashMap() }
+                val under = sums[p.x] ?: 0.0
+                from[i] = under
+                to[i] = ECharts.addSafe(under, p.y)
+                if (p.y != 0.0) sums[p.x] = to[i]
+            }
+            Stacked(s, points, from, to)
+        }
+    }
+
+    private val drawn = stacked.filter { it.points.isNotEmpty() }
+    val empty: Boolean get() = drawn.isEmpty()
+
+    /** The shortest time between two bars, which is as wide as a bar's place is; 0.8 of the axis when all are at one. */
+    private val band: Double = run {
+        val times = drawn.filter { it.series.line == null }.flatMap { s -> s.points.map { it.x } }.distinct().sorted()
+        if (times.isEmpty()) 0.0 else times.zipWithNext { a, b -> (b - a).toDouble() }.minOrNull() ?: ((axis.max - axis.min) * LONE_BAR)
+    }
+    private val first = axis.min - band / 2
+    private val span = (axis.max + band / 2 - first).coerceAtLeast(1.0)
+
+    private val low = min(0.0, drawn.minOfOrNull { it.to.min() } ?: 0.0)
+    private val high = max(0.0, drawn.maxOfOrNull { it.to.max() } ?: 0.0)
+    private val scale = ECharts.valueScale(low, high, null, null, 0.0)
+    private val digits = HaChartFormat.yFractionDigits(low, high, true)
+
+    /** How wide a bar is where a place is [place] wide, and where each stack's starts from the place's middle. */
+    internal fun columns(place: Float): Pair<Float, Map<String, Float>> {
+        val stacks = series.filter { it.line == null }.map { it.stack }.distinct()
+        val n = stacks.size
+        if (n == 0) return 0f to emptyMap()
+        val between = place * max(35 - n * 4, 15) / 100f
+        val width = max(1f, min(BAR_MAX, max(0f, place - between) / (n + (n - 1) * BAR_GAP)))
+        val all = width * (n + (n - 1) * BAR_GAP)
+        return width to stacks.withIndex().associate { (i, s) -> s to -all / 2 + i * width * (1 + BAR_GAP) }
+    }
+
+    /** The chart where it's laid out: its grid and what's at each place, CSS px. */
+    inner class Layout(private val widthCss: Float, heightCss: Float) {
+        private val labels = if (empty) emptyList() else scale.ticks.map { HaChartFormat.number(it, if (it == 0.0) 0 else digits, digits) }
+        private val minutes = floor((axis.max - axis.min) / 60_000.0)
+        private val days = minutes / 60 / 24
+        private val ticks = ECharts.timeTicks(
+            axis.min, axis.max, axis.splits ?: TIME_SPLITS, if (days >= 89) 28 * ECharts.DAY else if (days > 2) ECharts.DAY else null,
+        )
+
+        // Months are named whatever the axis' length.
+        private val labelMinutes = if (axis.splits != null) max(minutes, MONTHS) else minutes
+        private fun share(ms: Long) = (ms - first) / span
+        private fun raw(ms: Long) = EDGE + share(ms) * (widthCss - 2 * EDGE)
+
+        val grid: RectF = run {
+            var left = EDGE + (labels.maxOfOrNull { ChartView.width(it) + ChartText.LABEL_PAD_X + LABEL_GAP } ?: 0f)
+            var right = EDGE
+            // A time label past the grid as configured takes the grid in by its overflow over its share of the axis.
+            for (l in timeLabelLayout(ticks, ::raw, labelMinutes)) {
+                val p = share(l.tick.value)
+                val over = EDGE - l.left
+                val past = l.right - (widthCss - EDGE)
+                if (over > 0 && 1 - p > 1e-4) left = max(left, EDGE + (over / (1 - p)).toFloat())
+                if (past > 0 && p > 1e-4) right = max(right, EDGE + (past / p).toFloat())
+            }
+            RectF(left, TOP + if (labels.isEmpty()) 0f else ChartText.LABEL_H / 2, widthCss - right, heightCss - LABEL_GAP - ChartText.X_LABEL_H)
+        }
+
+        fun x(ms: Long): Float = (grid.left + share(ms) * grid.width()).toFloat()
+        fun y(v: Double): Float = (grid.bottom - (v - scale.min) / (scale.max - scale.min) * grid.height()).toFloat()
+
+        /** A place's width, and its bars ([columns]). */
+        val bars = columns((band / span).toFloat() * grid.width())
+
+        val timeLabels = timeLabelLayout(ticks, { x(it).toDouble() }, labelMinutes, ::raw)
+
+        fun scene(ctx: VitroCardContext): ChartScene {
+            val t = ctx.theme
+            val s = ChartScene()
+            val lines = Path()
+            val marks = Path()
+            fun snap(at: Float) = ECharts.subPixel(at.toDouble(), 1f)
+            if (!empty) for (v in scale.ticks) snap(y(v)).let { lines.moveTo(grid.left, it); lines.lineTo(grid.right, it); marks.moveTo(grid.left - TICK, it); marks.lineTo(grid.left, it) }
+            for (tick in ticks) snap(x(tick.value)).let { lines.moveTo(it, grid.top); lines.lineTo(it, grid.bottom) }
+            for (l in timeLabels) snap(x(l.tick.value)).let { marks.moveTo(it, grid.bottom); marks.lineTo(it, grid.bottom + TICK) }
+            snap(grid.left).let { marks.moveTo(it, grid.top); marks.lineTo(it, grid.bottom) }
+            s.stroke(ChartScene.Stroke(lines, t.dividerColor, 1f, null))
+            s.stroke(ChartScene.Stroke(marks, t.dividerColor, 1f, null))
+            // ECharts' order: by `z`, and in one the bars, the areas under lines, then the lines.
+            for (z in drawn.map { it.series.z }.distinct().sorted()) {
+                val here = drawn.filter { it.series.z == z }
+                here.filter { it.series.line == null }.forEach { bars(s, t, it) }
+                val paths = here.filter { it.series.line != null }.map { it to line(it) }
+                for ((d, line) in paths) if (d.series.line == EnergySeries.Line.POWER) area(s, t, d, line)
+                for ((d, line) in paths) stroke(s, t, d, line)
+            }
+            for ((i, v) in (if (empty) emptyList() else scale.ticks).withIndex()) s.text(ChartScene.Text(labels[i], grid.left - LABEL_GAP, y(v), Paint.Align.RIGHT, t.primaryTextColor, false))
+            if (!unit.isNullOrBlank()) s.text(ChartScene.Text(unit, grid.left, grid.top - 2f - ChartText.NAME_H / 2, Paint.Align.LEFT, t.primaryTextColor, false, rtl = pageRtl()))
+            for (l in timeLabelTexts(timeLabels, grid.bottom + LABEL_GAP + ChartText.X_LABEL_H / 2, t.primaryTextColor)) s.text(l)
+            return s
+        }
+
+        /** The time of the bar or point nearest to [x], for a tap in the grid; null outside it, or with nothing there. */
+        fun timeAt(x: Float, y: Float): Long? {
+            if (!grid.contains(x, y)) return null
+            return times.minByOrNull { abs(x(it) - x) }
+        }
+
+        /** Every time the chart has a point at, in order. */
+        val times: List<Long> get() = drawn.filter { it.series.line != EnergySeries.Line.ZERO }.flatMap { d -> d.points.map { it.x } }.distinct().sorted()
+
+        /** ECharts' axis pointer at [time], a dashed line, with a dot on each of the lines there. */
+        fun pointer(time: Long, t: ResolvedTheme): ChartScene {
+            val s = ChartScene()
+            val at = ECharts.subPixel(x(time).toDouble(), 1f)
+            s.stroke(ChartScene.Stroke(Path().apply { moveTo(at, grid.top); lineTo(at, grid.bottom) }, t.color("info-color"), 1f, null, floatArrayOf(4f, 2f)))
+            for (d in drawn) {
+                if (d.series.line == null || d.series.line == EnergySeries.Line.ZERO) continue
+                val i = d.points.indexOfFirst { it.x == time }
+                if (i >= 0) s.fill(ChartScene.Fill(Path().apply { addCircle(x(time), y(d.to[i]), POINT, Path.Direction.CW) }, d.series.color?.of(t) ?: t.primaryTextColor, null))
+            }
+            return s
+        }
+
+        /** A series' bars, each cut to the grid, half see-through in a 1 px border. */
+        private fun bars(s: ChartScene, t: ResolvedTheme, d: Stacked) {
+            val (width, offsets) = bars
+            val offset = offsets.getValue(d.series.stack)
+            val path = Path()
+            for ((i, p) in d.points.withIndex()) {
+                if (p.y == 0.0) continue
+                val left = max(x(p.x) + offset, grid.left)
+                val right = min(x(p.x) + offset + width, grid.right)
+                if (right < left) continue
+                val box = RectF(left, y(max(d.from[i], d.to[i])), right, y(min(d.from[i], d.to[i])))
+                val r = if (p.cap == EnergyCap.TOP || p.cap == EnergyCap.BOTTOM) min(CORNER, min(box.width() / 2, box.height())) else 0f
+                val up = p.cap == EnergyCap.TOP
+                path.addRoundRect(box, if (up) floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) else floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r), Path.Direction.CW)
+            }
+            val color = d.series.color?.of(t) ?: return
+            s.fill(ChartScene.Fill(path, see(color, if (d.series.compare) 0x32 else 0x7F), null))
+            s.stroke(ChartScene.Stroke(path, see(color, if (d.series.compare) 0x7F else 0xFF), 1f, null, miter = true))
+        }
+
+        private fun smooth(line: EnergySeries.Line?) = if (line == EnergySeries.Line.POWER || line == EnergySeries.Line.USAGE) 0.4 else 0.0
+        private fun xs(d: Stacked) = DoubleArray(d.points.size) { x(d.points[it].x).toDouble() }
+
+        private fun line(d: Stacked) = Path().also { ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.to[i]).toDouble() }, smooth(d.series.line), it, 1f) }
+
+        /** The area between a line and the one it's stacked on, fading toward the axis. */
+        private fun area(s: ChartScene, t: ResolvedTheme, d: Stacked, line: Path) {
+            val path = Path(line)
+            ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.from[i]).toDouble() }, smooth(d.series.line), path, 1f, reverse = true, continuePath = true)
+            path.close()
+            val box = RectF().also { @Suppress("DEPRECATION") path.computeBounds(it, true) }
+            val color = d.series.color?.of(t) ?: return
+            val (outer, inner) = if (d.series.stack == "positive") box.top to box.bottom else box.bottom to box.top
+            // From 0.75 to 0.25, at the 0.7 ECharts draws an area. One of no height has no gradient to speak of.
+            val shader = if (box.height() <= 0f) null else LinearGradient(0f, outer, 0f, inner, see(color, 0x86), see(color, 0x2D), Shader.TileMode.CLAMP)
+            s.fill(ChartScene.Fill(path, if (shader == null) see(color, 0x2D) else color, ECharts.lineClip(grid, 1f), shader))
+        }
+
+        private fun stroke(s: ChartScene, t: ResolvedTheme, d: Stacked, line: Path) {
+            val color = d.series.color?.of(t) ?: t.primaryTextColor
+            val (width, dash) = when (d.series.line) {
+                EnergySeries.Line.FORECAST -> 1.5f to floatArrayOf(7f, 5f)
+                EnergySeries.Line.USAGE -> 1.5f to floatArrayOf(7f, 2f)
+                EnergySeries.Line.ZERO -> 1.5f to null
+                else -> 1f to null
+            }
+            s.stroke(ChartScene.Stroke(line, color, width, ECharts.lineClip(grid, width), dash))
+        }
+    }
+
+    companion object {
+        /** `FALLBACK_BAND_WIDTH_RATIO`. */
+        private const val LONE_BAR = 0.8
+        private const val BAR_MAX = 50f
+        private const val BAR_GAP = 0.1f
+
+        /** The grid as configured: 15 px over it and 1 at its sides. */
+        private const val TOP = 15f
+        private const val EDGE = 1f
+        private const val LABEL_GAP = 8f
+        private const val TICK = 5f
+        private const val POINT = 3f
+        private const val CORNER = 4f
+        private const val TIME_SPLITS = 6
+
+        /** Long enough for `formatTimeLabel` to name months. */
+        private const val MONTHS = 90.0 * 24 * 60
+
+        /** [color] as see-through as [alpha] (0 to 255). */
+        internal fun see(color: Int, alpha: Int) = (color and 0xFFFFFF) or (alpha shl 24)
+    }
+}

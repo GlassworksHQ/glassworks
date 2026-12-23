@@ -65,6 +65,7 @@ class HacsParityWaveTest {
         haBase = FakeHaServer.BASE,
         store = store,
         theme = theme,
+        haConfig = { JSONObject("""{"unit_system": {"temperature": "°C"}}""") },
         resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { domain, service, data, _ -> calls += Call("$domain.$service", data ?: JSONObject()) },
@@ -300,12 +301,13 @@ class HacsParityWaveTest {
     @Test
     fun mushroomClimateStepsTheTargetAndSwitchesToTheModes() {
         val st = store(entity("climate.ac", "heat", "temperature" to 22.0, "current_temperature" to 19.5, "target_temp_step" to 0.5,
-            "temperature_unit" to "°C", "hvac_action" to "heating", "hvac_modes" to listOf("off", "heat", "cool", "auto")))
+            "hvac_action" to "heating", "hvac_modes" to listOf("off", "heat", "cool", "auto")))
         val card = dev.glassworks.engine.vitro.cards.MushroomClimateCardView(context(st),
             card("""{"type": "custom:mushroom-climate-card", "entity": "climate.ac", "show_temperature_control": true, "hvac_modes": ["heat", "cool", "off"]}"""))
         idle()
-        assertTrue(card.texts().toString(), "Heat \u2E31 19.5 °C" in card.texts() && "22.0" in card.texts())
+        assertTrue(card.texts().toString(), "Heat \u2E31 19.5\u00A0°C" in card.texts() && "22.0" in card.texts())
         card.click("Increase")
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals("climate.set_temperature", calls.last().service)
         assertEquals(22.5, calls.last().data.getDouble("temperature"), 0.0)
         // The other control's button: the modes the entity has and the card lists, in HA's order (no auto).
@@ -947,6 +949,6 @@ class HacsParityWaveTest {
         assertEquals(1, tiers[CardTier.WEB_ISLAND])
         assertTrue(CardRouter.followsAllEntities(view))
         assertTrue("lock.a" in CardRouter.referencedEntities(view))
-        assertEquals(31, CardRouter.NATIVE_HACS_TYPES.size)
+        assertEquals(33, CardRouter.NATIVE_HACS_TYPES.size)
     }
 }

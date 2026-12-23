@@ -17,11 +17,13 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.DateRangePicker
 import dev.glassworks.engine.vitro.cards.EnergyCompareCardView
 import dev.glassworks.engine.vitro.cards.EnergyDateSelectionCardView
-import dev.glassworks.engine.vitro.cards.EnergyPresets
+import dev.glassworks.engine.vitro.cards.EnergyChoices
 import dev.glassworks.engine.vitro.cards.StatisticCardView
+import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.energy.EnergyRanges
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -63,6 +65,12 @@ class EnergyDateSelectionTest {
     private val asked = ArrayList<String>()
     private var answers = true
 
+    /** The home's meters, whether its preferences can't be read, and the requests of a statistics graph. */
+    private var grids = listOf("sensor.in")
+    private var prefsRefused = false
+    private val graphs = ArrayList<JSONObject>()
+    private var graphAnswer: JSONObject? = JSONObject()
+
     /** Refuses the next request for metadata, as before Home Assistant is connected. */
     private var refused = false
 
@@ -73,11 +81,11 @@ class EnergyDateSelectionTest {
 
     private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) {
         when (msg.getString("type")) {
-            "energy/get_prefs" -> done(true, JSONObject().put("energy_sources", JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in")))
+            "energy/get_prefs" -> if (prefsRefused) done(false, null, JSONObject().put("code", "unknown_error")) else done(true, JSONObject().put("energy_sources", JSONArray(grids.map { JSONObject().put("type", "grid").put("stat_energy_from", it) }))
                 .put("device_consumption", JSONArray()).put("device_consumption_water", JSONArray()).put("device_consumption_gas", JSONArray()), null)
             "energy/info" -> done(true, JSONObject().put("cost_sensors", JSONObject()).put("solar_forecast_domains", JSONArray()), null)
             "recorder/get_statistics_metadata" -> if (refused) { refused = false; done(false, null, null) } else done(true, JSONArray().put(JSONObject().put("statistic_id", "energy:meter").put("name", "Tariff meter").put("statistics_unit_of_measurement", "kWh")), null)
-            "recorder/statistics_during_period" -> {
+            "recorder/statistics_during_period" -> if (msg.getJSONArray("types").length() > 1) { graphs += msg; done(graphAnswer != null, graphAnswer, null) } else {
                 asked += local(msg.getString("start_time")) + " " + local(msg.getString("end_time"))
                 if (answers) done(true, JSONObject(), null)
             }
@@ -126,7 +134,7 @@ class EnergyDateSelectionTest {
         HaLocale.deviceZoneChanged(null)
     }
 
-    private fun prefs() = RuntimeEnvironment.getApplication().getSharedPreferences("ha_page_storage", Context.MODE_PRIVATE)
+    private fun prefs() = RuntimeEnvironment.getApplication().getSharedPreferences("vitro_energy", Context.MODE_PRIVATE)
     private fun idle() = repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
@@ -187,10 +195,10 @@ class EnergyDateSelectionTest {
             assertEquals(said + "Now", texts(other))
         }
         val base = dev.glassworks.auth.OAuth.origin(FakeHaServer.BASE)
-        assertEquals(mapOf("kept:$base/energy-default-period-_energy_lovelace" to "yesterday"), prefs().all)
+        assertEquals(mapOf("$base/period/energy_lovelace" to "yesterday"), prefs().all)
         // Yesterday never has today in it: Now forgets it.
         tap(card, "Now")
-        assertEquals(mapOf("kept:$base/energy-default-period-_energy_lovelace" to "today"), prefs().all)
+        assertEquals(mapOf("$base/period/energy_lovelace" to "today"), prefs().all)
     }
 
     @Test
@@ -454,6 +462,65 @@ class EnergyDateSelectionTest {
         }
     }
 
+    /** Energy choices have preferences of their own, and take over what an earlier version kept beside the page's storage, once (#3678). */
+    @Test
+    fun aChoiceFromAnEarlierVersionStays() {
+        val base = dev.glassworks.auth.OAuth.origin(FakeHaServer.BASE)
+        val old = RuntimeEnvironment.getApplication().getSharedPreferences("ha_page_storage", Context.MODE_PRIVATE)
+        old.edit().clear().putString("kept:$base/energy-default-period-_energy_a", "this_week").putString("kept:$base/energy-combine-sources-_energy_a", "true")
+            .putString("kept:$base/energy-devices-graph-chart-type", "\"pie\"").putString("kept:$base/energy-default-period-_energy_b", "next_week").commit()
+        webStorage = JSONObject().put("energy-default-period-_energy_a", "today")
+        repeat(2) {
+            val choices = EnergyChoices(ctx)
+            assertEquals("this_week", choices.period("energy_a"))
+            assertEquals(true, choices.combine("energy_a"))
+            assertEquals("pie", choices.shape)
+            assertEquals("not a period", null, choices.period("energy_b"))
+        }
+        assertTrue("moved: ${old.all}", old.all.isEmpty())
+        assertEquals(setOf("$base/period/energy_a", "$base/combine/energy_a", "$base/shape"), prefs().all.keys)
+        // The app went after the new one was written and before the old one was removed: what's been chosen since stays.
+        EnergyChoices(ctx).setPeriod("energy_a", EnergyRanges.Preset.TODAY)
+        old.edit().putString("kept:$base/energy-default-period-_energy_a", "this_week").commit()
+        assertEquals("today", EnergyChoices(ctx).period("energy_a"))
+    }
+
+    /** A panel that moves to another Home Assistant starts without the old one's choices, and finds them again if it goes back. */
+    @Test
+    fun anotherHomeAssistantHasItsOwnChoices() {
+        fun at(base: String) = EnergyChoices(VitroCardContext(
+            context = ctx.context, haBase = base, store = ctx.store, theme = ctx.theme, resources = emptyList(), accessToken = { null },
+            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        ))
+        val old = RuntimeEnvironment.getApplication().getSharedPreferences("ha_page_storage", Context.MODE_PRIVATE)
+        old.edit().clear().putString("kept:http://192.0.2.10:8123/energy-combine-sources-_energy_a", "true").commit()
+        at("http://192.0.2.10:8123").run { setPeriod("energy_a", EnergyRanges.Preset.THIS_YEAR); shape = "pie"; hiddenInPie = setOf("sensor.car"); hiddenByHour = setOf("sensor.tv") }
+        at("http://192.0.2.20:8123").run {
+            assertEquals(null, period("energy_a"))
+            assertEquals("nor what an earlier version kept", null, combine("energy_a"))
+            assertEquals(null, shape)
+            assertEquals(emptySet<String>(), hiddenInPie + hiddenByHour)
+        }
+        at("http://192.0.2.10:8123").run {
+            assertEquals(listOf<Any?>("this_year", true, "pie", setOf("sensor.car"), setOf("sensor.tv")), listOf(period("energy_a"), combine("energy_a"), shape, hiddenInPie, hiddenByHour))
+        }
+    }
+
+    @Test
+    fun onlyWhatTheEnergyCardsChooseIsKept() {
+        val choices = EnergyChoices(ctx)
+        choices.shape = "table"
+        assertTrue(prefs().all.isEmpty())
+        choices.hiddenInPie = setOf("sensor.car", "x".repeat(300))
+        assertEquals(setOf("sensor.car"), choices.hiddenInPie)
+        assertEquals("the two legends hide their own", emptySet<String>(), choices.hiddenByHour)
+        prefs().edit().putString(prefs().all.keys.single(), "{}").commit()
+        assertEquals("and it's checked as it's read", emptySet<String>(), choices.hiddenInPie)
+        dev.glassworks.web.HaPageStorage.closed = true
+        try { choices.setCombine("energy_a", true) } finally { dev.glassworks.web.HaPageStorage.closed = false }
+        assertEquals("nothing after a reset", null, choices.combine("energy_a"))
+    }
+
     @Test
     fun thePeriodStartsFromTheOneHAsWebUiHeldUntilOneIsPickedHere() {
         webStorage = JSONObject().put("energy-default-period-_energy_lovelace", "this_month").put("energy-default-period-_energy_other", "this_year")
@@ -461,11 +528,11 @@ class EnergyDateSelectionTest {
         show(card)
         assertEquals("November", texts(card).first())
         assertTrue("it's read, never copied", prefs().all.isEmpty())
-        assertEquals("this_month", EnergyPresets(ctx).get("energy_lovelace"))
-        assertEquals("this_year", EnergyPresets(ctx).get("energy_other"))
-        assertNull(EnergyPresets(ctx).get("energy_none"))
+        assertEquals("this_month", EnergyChoices(ctx).period("energy_lovelace"))
+        assertEquals("this_year", EnergyChoices(ctx).period("energy_other"))
+        assertNull(EnergyChoices(ctx).period("energy_none"))
         tap(open(card), "Yesterday")
-        assertEquals("yesterday", EnergyPresets(ctx).get("energy_lovelace"))
+        assertEquals("yesterday", EnergyChoices(ctx).period("energy_lovelace"))
     }
 
     @Test
@@ -487,6 +554,143 @@ class EnergyDateSelectionTest {
         (card.parent as View).visibility = View.VISIBLE
         idle()
         assertEquals("2026-11-11T06:00:00.000Z 2026-11-12T06:00:00.000Z", read.last())
+    }
+
+    @Test
+    fun combiningSourcesIsForTheWholeCollectionAndTheNextTime() {
+        val word = "Combine sources"
+        fun items(card: EnergyDateSelectionCardView) = texts(menu(card))
+        val plain = picker(",collection_key:'energy_a'")
+        show(plain)
+        assertTrue("only when the card says so", word !in items(plain))
+        val single = picker(",show_combine_sources:true,collection_key:'energy_b'")
+        show(single)
+        assertTrue("one meter: nothing to combine", word !in items(single))
+        grids = listOf("sensor.in", "sensor.night")
+        val card = picker(",show_combine_sources:true,collection_key:'energy_c'")
+        val got = ArrayList<Boolean?>()
+        ctx.session.energyCollection("energy_c").subscribe { got += it.combineSources }
+        show(card)
+        // Its sources are apart once a picker offers to combine them (the power chart's would be one).
+        assertEquals(false, got.last())
+        tap(menu(card), word)
+        assertEquals(true, got.last())
+        assertEquals("true", prefs().all.entries.single { it.key.endsWith("/combine/energy_c") }.value)
+        assertEquals(true, EnergyChoices(ctx).combine("energy_c"))
+        assertEquals("nobody has chosen", null, EnergyChoices(ctx).combine("energy_d"))
+        // Names the filter on the page's storage takes for a credential's (#3678).
+        for (key in listOf("energy_auth", "energy_session", "energy_token-room")) {
+            assertEquals(null, EnergyChoices(ctx).combine(key))
+            EnergyChoices(ctx).setCombine(key, true)
+            assertEquals(key, true, EnergyChoices(ctx).combine(key))
+            EnergyChoices(ctx).setCombine(key, false)
+            assertEquals(key, false, EnergyChoices(ctx).combine(key))
+        }
+        // HA's web UI has chosen on this panel.
+        webStorage = JSONObject().put("energy-combine-sources-_energy_d", "false")
+        assertEquals(false, EnergyChoices(ctx).combine("energy_d"))
+    }
+
+    /** The home summary makes the energy collection first and knows of no choice: a picker's saved one counts all the same (#3625 review). */
+    @Test
+    fun aSavedChoiceCountsForACollectionMadeWithoutIt() {
+        grids = listOf("sensor.in", "sensor.night")
+        EnergyChoices(ctx).setCombine("energy_c", true)
+        EnergyChoices(ctx).setCombine("energy_d", true)
+        val got = ArrayList<Boolean?>()
+        ctx.session.energyCollection("energy_c").subscribe { got += it.combineSources }
+        idle()
+        show(picker(",show_combine_sources:true,collection_key:'energy_c'"))
+        assertEquals(true, got.last())
+        // One that was chosen since on this page stays.
+        val chosen = ctx.session.energyCollection("energy_d")
+        chosen.setCombineSources(false)
+        chosen.subscribe { got += it.combineSources }
+        show(picker(",show_combine_sources:true,collection_key:'energy_d'"))
+        assertEquals(false, got.last())
+    }
+
+    /**
+     * Shown again with no energy data to be had, a graph asks for the period it had, as Home Assistant's does: its card keeps
+     * `_energyStart` and `_energyEnd` and asks with them as it's connected (hui-statistics-graph-card.ts:140-147 and 424-431).
+     */
+    @Test
+    fun aGraphShownAgainWithoutEnergyDataKeepsThePeriodItHad() = withGraphWork {
+        val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'statistics-graph',entities:['sensor.in'],energy_date_selection:true}")))
+        show(card)
+        val had = graphs.last().toString()
+        val parent = card.parent as View
+        parent.visibility = View.INVISIBLE
+        idle()
+        prefsRefused = true
+        ctx.session.energyCollection("energy_lovelace").refresh()
+        idle()
+        parent.visibility = View.VISIBLE
+        shadowOf(Looper.getMainLooper()).idleFor(6, TimeUnit.SECONDS)
+        assertEquals(had, graphs.last().toString())
+    }
+
+    @Test
+    fun aStatisticsGraphIsOverThePickedPeriodByWhatSuitsIt() = withGraphWork {
+        fun graph(more: String) = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'statistics-graph',entities:['sensor.in']$more}")))
+        fun last() = graphs.last().let { Triple(it.getString("period"), local(it.getString("start_time")), it.optString("end_time").ifEmpty { null }?.let(::local)) }
+        val card = picker()
+        val following = graph(",energy_date_selection:true")
+        show(card, following)
+        assertEquals(Triple("hour", "2026-11-12T00:00", "2026-11-12T23:59"), last())
+        assertEquals("not over its own days first", 1, graphs.size)
+        val c = ctx.session.energyCollection("energy_lovelace")
+        fun pick(from: String, to: String) {
+            c.setPeriod(Instant.parse(from).toEpochMilli(), Instant.parse(to).toEpochMilli())
+            c.refresh()
+            idle()
+        }
+        pick("2026-11-01T05:00:00Z", "2026-12-01T05:59:59.999Z")
+        assertEquals("day", last().first)
+        pick("2026-01-01T06:00:00Z", "2027-01-01T05:59:59.999Z")
+        assertEquals(Triple("month", "2026-01-01T00:00", "2026-12-31T23:59"), last())
+        // One of its own stays; and without the option the days before now.
+        show(graph(",energy_date_selection:true,period:'week'"))
+        assertEquals("week", last().first)
+        show(graph(""))
+        assertEquals(Triple("hour", "2026-10-13T10:08", null), last())
+    }
+
+    @Test
+    fun aPeriodWhoseStatisticsDontComeNeverShowsAnothers() = withGraphWork {
+        fun row(start: String) = JSONObject().put("start", Instant.parse(start).toEpochMilli()).put("end", Instant.parse(start).toEpochMilli() + 3_600_000).put("mean", 20.0)
+        graphAnswer = JSONObject().put("sensor.in", JSONArray().put(row("2026-11-12T12:00:00Z")).put(row("2026-11-12T13:00:00Z")))
+        val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'statistics-graph',entities:['sensor.in'],energy_date_selection:true}")))
+        // The chart is worked out on a thread of its own.
+        fun settle() = repeat(20) { idle(); Thread.sleep(10) }
+        show(card)
+        settle()
+        val chart = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartView>().single()
+        assertTrue("today's", chart.isShown)
+        graphAnswer = null
+        val c = ctx.session.energyCollection("energy_lovelace")
+        c.setPeriod(Instant.parse("2026-10-01T05:00:00Z").toEpochMilli(), Instant.parse("2026-11-01T04:59:59.999Z").toEpochMilli())
+        c.refresh()
+        settle()
+        assertFalse(chart.isShown)
+        assertEquals(listOf("Loading statistics…"), texts(card))
+        // Asked again by itself, and drawn once it's there.
+        graphAnswer = JSONObject().put("sensor.in", JSONArray().put(row("2026-10-05T05:00:00Z")).put(row("2026-10-06T05:00:00Z")))
+        val before = graphs.size
+        shadowOf(Looper.getMainLooper()).idleFor(61, TimeUnit.SECONDS)
+        settle()
+        assertEquals(before + 1, graphs.size)
+        assertTrue(chart.isShown)
+    }
+
+    @Test
+    fun aStatisticsGraphWithoutEnergyDataDrawsItsLastDays() = withGraphWork {
+        prefsRefused = true
+        val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'statistics-graph',entities:['sensor.in'],energy_date_selection:true}")))
+        show(card)
+        assertEquals(0, graphs.size)
+        shadowOf(Looper.getMainLooper()).idleFor(6, TimeUnit.SECONDS)
+        assertEquals("2026-10-13T10:08", local(graphs.single().getString("start_time")))
     }
 
     @Test

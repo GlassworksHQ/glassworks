@@ -6,6 +6,8 @@
 // keys HA's code reads for each built-in card and a view, and a top-level key a spec doesn't list and HA doesn't read
 // isn't checked.
 
+import { cssPaint } from "./vitroCssPaint";
+import { cssSheet } from "./vitroCssSheet";
 import { dataImageProblem, isDataUri } from "./vitroDataImages";
 
 type Spec = unknown;
@@ -16,6 +18,7 @@ export interface NativeOptionsSchema {
   common: Record<string, Spec>;
   cards: Record<string, Spec>;
   view: Spec;
+  ignored: IgnoredOptions;
   [key: string]: unknown;
 }
 
@@ -47,13 +50,15 @@ const join = (path: string, value: string | null) => (value === null ? path : pa
 /** JSON equality for the scalars a `values` list holds. */
 const same = (a: unknown, b: unknown) => a === b;
 
-class Walk {
+export class Walk {
   readonly reasons = new Set<string>();
   constructor(
     private readonly schema: NativeOptionsSchema,
     private readonly subject: string,
     /** The keys HA reads from the config's top level, or null when that isn't known. */
     private readonly read: Set<string> | null = null,
+    /** Whether nothing reads a key of the object at a path (`ignored`), or null when no card is checked. */
+    private readonly ignores: ((path: string, key: string) => boolean) | null = null,
   ) {}
 
   private fail(path: string, detail: string | null = null, why: string | null = null) {
@@ -84,6 +89,27 @@ class Walk {
     this.checkObject(value, spec, path, extra);
   }
 
+  /** The first thing in a flat CSS text that `lists` doesn't hold, in the text's order (NativeOptions.Walk.sheetProblem). */
+  private sheetProblem(value: unknown, lists: Obj): string | null {
+    if (typeof value !== "string") return "not text";
+    const rules = cssSheet(value);
+    if (typeof rules === "string") return rules;
+    const named = (what: string, text: string) => (/^[.:]?[A-Za-z0-9_-]{1,64}$/.test(text) ? `the ${what} \`${text}\`` : `a ${what} Vitro doesn't list`);
+    for (const { selectors, declarations } of rules) {
+      for (const selector of selectors) {
+        if (!has(lists, selector)) return named("selector", selector);
+        const properties = (this.resolve(lists[selector]) as Obj).keys as Obj;
+        for (const [name, given] of declarations) {
+          if (!has(properties, name)) return named("property", name);
+          const walk = new Walk(this.schema, this.subject, null);
+          walk.check(given, properties[name], "", null);
+          if (walk.reasons.size) return `a value of ${named("property", name)}`;
+        }
+      }
+    }
+    return null;
+  }
+
   private checkObject(value: unknown, spec: Obj, path: string, extra: Obj | null) {
     const why = typeof spec.why === "string" && spec.why ? spec.why : null;
     if (has(spec, "gap")) {
@@ -98,6 +124,12 @@ class Walk {
       } else {
         this.check(value, image.otherwise, path, extra);
       }
+    } else if (has(spec, "paint")) {
+      const names = new Set((this.resolve("@cssNamedOpaque") as { values: string[] }).values);
+      if (typeof value !== "string" || !cssPaint(value, String(spec.paint), names)) this.fail(path, null, why);
+    } else if (has(spec, "sheet")) {
+      const problem = this.sheetProblem(value, spec.sheet as Obj);
+      if (problem !== null) this.fail(path, problem, why);
     } else if (has(spec, "pattern")) {
       if (typeof value !== "string" || !new RegExp(String(spec.pattern)).test(value)) this.fail(path, null, why);
     } else if (has(spec, "range")) {
@@ -131,6 +163,7 @@ class Walk {
         const at = path === "" ? k : `${path}.${k}`;
         // A top-level key HA never reads: HA ignores it, and so does Vitro.
         if (sub === undefined && path === "" && this.read !== null && !this.read.has(k)) continue;
+        if (sub === undefined && this.ignores?.(path, k)) continue;
         if (sub === undefined) this.fail(SAFE.test(k) ? at : join(path, "an option"), null, why);
         else this.check(v, sub, at, null);
       }
@@ -142,7 +175,7 @@ class Walk {
     } else if (has(spec, "anyOf")) {
       const options = spec.anyOf as Spec[];
       const tries = options.map((o) => {
-        const w = new Walk(this.schema, this.subject, this.read);
+        const w = new Walk(this.schema, this.subject, this.read, this.ignores);
         w.check(value, o, path, extra);
         return w;
       });
@@ -178,11 +211,42 @@ class Walk {
   }
 }
 
+/** What `ignored` in native-options.json holds: the keys nothing reads, each with its proof. */
+export interface IgnoredOptions {
+  anyCard: Record<string, string>;
+  anyCardExcept: string[];
+  haActions: Record<string, string>;
+  cards: Record<string, Record<string, string>>;
+}
+
+/** A template that names `config`, or runs another that may: one it includes or extends gets the context, an import on request. */
+const CONFIG_READER = /config|include|extends|with\s+context/;
+
+const readsConfig = (template: unknown): boolean => typeof template === "string" && CONFIG_READER.test(template);
+
+const ACTION_ENTITY_KEYS = ["entity", "camera_image", "image_entity"];
+const ACTION_KEYS = ["tap_action", "hold_action", "double_tap_action"];
+
+/** Whether nothing reads a key of `card`, a `type` card's config, at a path in it (IgnoredKeys.kt). */
+function ignoredKeys(list: IgnoredOptions, type: string, card: Obj): (path: string, key: string) => boolean {
+  const own = has(list.cards, type) ? list.cards[type] : {};
+  const anywhere = !list.anyCardExcept.includes(type);
+  // A markdown card's template is given its whole config, and its actions the entity keys handleAction reads.
+  const markdown = (key: string) =>
+    has(own, "*") && !readsConfig(card.content) && (!ACTION_ENTITY_KEYS.includes(key) || !ACTION_KEYS.some((a) => has(card, a)));
+  return (path, key) => {
+    const parent = path.replace(/\[\d+\]/g, "[]");
+    if (has(own, parent === "" ? key : `${parent}.${key}`)) return true;
+    if (parent === "") return (anywhere && has(list.anyCard, key)) || markdown(key);
+    return !type.startsWith("custom:") && parent.endsWith("_action") && has(list.haActions, key);
+  };
+}
+
 /** Why a `type` card's config isn't drawn exactly natively (NativeOptions.cardReasons): empty when it is, or undeclared. */
 export function cardOptionReasons(schema: NativeOptionsSchema, type: string, card: Obj, reads?: HaReads): string[] {
   if (!has(schema.cards, type)) return [];
   const read = reads && has(reads.cards, type) ? new Set(reads.cards[type]) : null;
-  const w = new Walk(schema, `\`${type}\``, read);
+  const w = new Walk(schema, `\`${type}\``, read, ignoredKeys(schema.ignored, type, card));
   w.check(card, schema.cards[type], "", schema.common as Obj);
   return [...w.reasons];
 }

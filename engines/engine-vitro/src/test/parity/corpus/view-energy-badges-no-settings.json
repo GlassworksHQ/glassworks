@@ -1,0 +1,48 @@
+{
+ "title": "Energy badges in a home without energy settings, between two entity badges (#3829)",
+ "view_config": {
+  "badges": [
+   {
+    "type": "entity",
+    "entity": "switch.fan"
+   },
+   {
+    "type": "power-total"
+   },
+   {
+    "type": "water-total"
+   },
+   {
+    "type": "entity",
+    "entity": "sensor.outdoor"
+   }
+  ],
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "switch.fan"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "sensor.outdoor": {
+    "state": "7.4",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "state_class": "measurement",
+     "device_class": "temperature",
+     "friendly_name": "Outdoor"
+    }
+   }
+  }
+ }
+}

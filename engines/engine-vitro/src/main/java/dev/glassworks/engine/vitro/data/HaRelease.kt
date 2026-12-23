@@ -52,6 +52,18 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A vertical tile (and a Mushroom 5 card) straight in a sections grid reserves its info block (`fixedInfoHeight`), and vertical tiles use 8 px side padding. */
     TILE_FIXED_INFO_HEIGHT(2026, 8),
 
+    /** A light group's members get a color slider while its More Info is in color mode; before, no control. */
+    LIGHT_GROUP_MEMBER_COLOR(2026, 11),
+
+    /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
+    STATE_BADGE_PICTURE_CORNERS(2026, 11),
+
+    /**
+     * `formatEntityName` with no name builds one from the registries: the device and the entity's own name, or the own
+     * name alone where the entity has an area of its own. Before, the friendly name.
+     */
+    DEFAULT_NAME_FROM_REGISTRY(2026, 11),
+
     /** Line charts' down-sampling keeps a frame's last value, and the sensor card's graph holds a quiet stretch flat. */
     GRAPH_DOWN_SAMPLING(2026, 12),
 

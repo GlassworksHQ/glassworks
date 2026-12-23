@@ -120,7 +120,7 @@ internal object EntityRowControls {
             in InputRows.TEXT -> InputRows.text(ctx, row, name, rowContentWidth)
             in InputRows.DATES -> InputRows.dateTime(ctx, row, name, rowContentWidth)
             else -> null
-        }
+        }?.apply { view.keepsTouchesFromRow() }
 
     // ---- colors (HA's `--ha-color-*`, light and dark) ----
 
@@ -227,10 +227,10 @@ internal object EntityRowControls {
         row: EntityRowConfig,
         name: () -> String,
         rowContentWidth: () -> Int,
-        label: (EntityState?) -> String,
+        label: (EntityState?) -> String, guardTap: Boolean = false,
         press: (EntityState) -> Unit,
     ): Control {
-        val button = plainButton(ctx)
+        val button = plainButton(ctx).also { if (guardTap) dev.glassworks.engine.vitro.ui.ActionGestures.guardTap(it) }
         val strip = ButtonStrip(ctx, rowContentWidth)
         strip.addView(button, buttonParams(ctx, last = true))
         var current: EntityState? = null
@@ -461,7 +461,7 @@ internal object EntityRowControls {
      * dialog, titled and confirmed with the action), and the code goes with the call.
      */
     private fun lockControl(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control =
-        singleButton(ctx, row, name, rowContentWidth, { s -> lockLabel(if (s?.state == "locked") "unlock" else "lock") }) { s ->
+        singleButton(ctx, row, name, rowContentWidth, { s -> lockLabel(if (s?.state == "locked") "unlock" else "lock") }, guardTap = true) { s ->
             val service = if (s.state == "locked") "unlock" else "lock"
             val send = { code: String? ->
                 val data = JSONObject().put("entity_id", row.entity)
@@ -578,7 +578,6 @@ internal object EntityRowControls {
         fun setDisabled(d: Boolean) {
             disabled = d
             isEnabled = !d
-            isClickable = !d
             fill.setColor(if (d) formBackgroundDisabled(ctx) else formBackground(ctx))
             linePaint.color = fieldLine(ctx)
             alpha = if (d) 0.5f else 1f
@@ -768,7 +767,7 @@ internal object EntityRowControls {
         val slider = HaRowSlider(ctx) { v -> setValue(ctx, entityId, v) }
 
         init {
-            addView(slider)
+            addView(slider.also { if (stateCardFlex != null) SliderAccess.lockSheet(it) })
             addView(state)
         }
 

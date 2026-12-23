@@ -233,8 +233,9 @@ class StateControlCardsTest {
         fun touchMode() = BrightnessDialView::class.java.getDeclaredField("touchMode").apply { isAccessible = true }.getInt(dial)
         // A drag on the ring starts, then the light goes unavailable.
         val t = android.os.SystemClock.uptimeMillis()
-        val ringX = 200f + 400f * 145f / 320f
-        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, ringX, 200f, 0))
+        // The thumb at 50 % is at the top.
+        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 200f - 400f * 145f / 320f, 0))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(60, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertTrue("a drag is under way", touchMode() != 0)
         store.putLocal(EntityState("light.desk", "unavailable", dimmable + ("friendly_name" to "Desk")))
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -302,10 +303,11 @@ class StateControlCardsTest {
         dial.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
         dial.layout(0, 0, 400, 400)
         val t = android.os.SystemClock.uptimeMillis()
-        // A drag on the ring's right (about 63 %), then the system takes the gesture.
-        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f + 400f * 145f / 320f, 200f, 0))
+        // The thumb dragged from the top to the ring's right, then the system takes the gesture.
+        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 200f - 400f * 145f / 320f, 0))
+        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 60, android.view.MotionEvent.ACTION_MOVE, 200f + 400f * 145f / 320f, 200f, 0))
         assertFalse(dial.contentDescription.toString(), "50" in dial.contentDescription.toString())
-        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 20, android.view.MotionEvent.ACTION_CANCEL, 200f, 200f, 0))
+        dial.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 80, android.view.MotionEvent.ACTION_CANCEL, 200f, 200f, 0))
         assertTrue(dial.contentDescription.toString(), "50" in dial.contentDescription.toString())
         val info = android.view.accessibility.AccessibilityNodeInfo.obtain()
         dial.onInitializeAccessibilityNodeInfo(info)
@@ -318,7 +320,7 @@ class StateControlCardsTest {
         // Default: tap toggles.
         val (card, dial) = light("on", dimmable + ("brightness" to 128))
         dial.performClick()
-        assertEquals("light.toggle", calls.single().service)
+        assertEquals("light.turn_off", calls.single().service)
         // HA's #info has no action: tapping the name does nothing.
         all(card).filterIsInstance<TextView>().filter { it.text == "Desk" }.forEach { assertFalse(it.isClickable); assertFalse((it.parent as View).isClickable) }
         // A configured tap_action replaces the toggle.
@@ -357,7 +359,7 @@ class StateControlCardsTest {
         val (unknown, unknownDial) = light("unknown", mapOf("supported_color_modes" to listOf("brightness")))
         assertEquals(listOf("Unknown", "Desk"), visibleTexts(unknown))
         unknownDial.performClick()
-        assertEquals("light.toggle", calls.single().service)
+        assertEquals("light.turn_off", calls.single().service)
     }
 
     @Test
@@ -468,6 +470,7 @@ class StateControlCardsTest {
         assertEquals("Target, 50.0 °C, Currently 48\u00A0°C", dial.contentDescription.toString())
         // The − and + set the tank through water_heater.set_temperature.
         all(card).single { it.contentDescription == "Increase temperature" }.performClick()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals("water_heater.set_temperature", calls.single().service)
         assertEquals(50.5, calls.single().data!!.getDouble("temperature"), 0.0)
     }
@@ -501,6 +504,7 @@ class StateControlCardsTest {
         assertTrue(all(card).none { it.contentDescription?.toString() == "Power" || (it as? TextView)?.text?.toString() == "Normal" })
         // The + adds one step and sends humidifier.set_humidity with a whole number.
         all(card).single { it.contentDescription == "Raise target humidity" }.performClick()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals("humidifier.set_humidity", calls.single().service)
         assertEquals(46, calls.single().data!!.get("humidity"))
         // Unavailable: no target, no buttons, the state as the label.

@@ -1,0 +1,169 @@
+{
+ "case": "mini-graph-card-state-map-bars-light",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b77121abd6736354ace40fe6e0ce2ff621375ea5f55a7f5ece5bd3dd0b9b128e",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 231
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 214.2,
+   "type": "mini-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "House Mode",
+   "x": 17,
+   "y": 20.39,
+   "w": 95.38,
+   "h": 20,
+   "size": 16.8,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": true,
+   "text": "Night, with <b>every</b> light in the house off and all of the doors locked",
+   "x": 17,
+   "y": 57.3,
+   "w": 1062.91,
+   "h": 39,
+   "size": 33.6,
+   "weight": 300,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none",
+   "cut": 30
+  }
+ ],
+ "states": {
+  "input_select.house_mode": {
+   "s": "night",
+   "a": {
+    "options": [
+     "home",
+     "away",
+     "night"
+    ],
+    "friendly_name": "House Mode"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "input_select"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_select.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_select.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_select.entity_component._.state_attributes.editable.state.true": "Yes",
+    "component.input_select.entity_component._.state_attributes.options.name": "Options"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "input_select.house_mode"
+    ],
+    "start_time": "2026-11-11T17:00:00.000Z",
+    "end_time": "2026-11-12T17:00:00.000Z",
+    "minimal_response": true,
+    "no_attributes": true,
+    "significant_changes_only": true,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "input_select.house_mode",
+      "state": "home",
+      "attributes": {},
+      "last_changed": "2026-11-11T17:00:00+00:00",
+      "last_updated": "2026-11-11T17:00:00+00:00"
+     },
+     {
+      "state": "away",
+      "last_changed": "2026-11-11T20:08:00+00:00"
+     },
+     {
+      "state": "home",
+      "last_changed": "2026-11-12T00:08:00+00:00"
+     },
+     {
+      "state": "night",
+      "last_changed": "2026-11-12T04:08:00+00:00"
+     },
+     {
+      "state": "home",
+      "last_changed": "2026-11-12T09:08:00+00:00"
+     },
+     {
+      "state": "night",
+      "last_changed": "2026-11-12T14:08:00+00:00"
+     }
+    ]
+   ]
+  }
+ ]
+}

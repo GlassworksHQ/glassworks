@@ -13,7 +13,6 @@ import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
-import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -65,7 +64,7 @@ internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision?
             ?.let { WebFallback.Decision(it, WebFallback.AUTO_ENTITIES) }
         ?: WebFallback.haIframeDecision(view, haOrigin())
         ?: islands.scriptVerdict(view, resourcesList).let { v ->
-            IslandBudget.reason(v.islands, islandBudget)?.let { WebFallback.Decision(it) }
+            webCardReason(v.islands, bubbleWebCards(view, v.bubbles).size, v.scripts)
                 ?: v.bubble?.let { WebFallback.Decision(it, "custom:bubble-card") }
         }
 

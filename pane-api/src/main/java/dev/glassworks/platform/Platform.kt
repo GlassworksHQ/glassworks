@@ -171,6 +171,9 @@ open class PlatformApi(
     /** `Paint.getUnderlinePosition` and `getUnderlineThickness` read the font's own underline (Android 10). */
     val hasPaintUnderlineMetrics: Boolean get() = apiLevel >= 29
 
+    /** `TextView.setJustificationMode` (API 26): CSS's `text-align: justify`. */
+    val hasTextJustification: Boolean get() = apiLevel >= 26
+
     /** `Paint.getFontVariationSettings` exists (Android 8). Below it, a paint has no variation settings. */
     val hasPaintFontVariations: Boolean get() = apiLevel >= 26
 

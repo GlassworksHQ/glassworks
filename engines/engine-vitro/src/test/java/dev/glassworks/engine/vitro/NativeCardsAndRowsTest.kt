@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.cards.SmallCardConfigs
 import dev.glassworks.engine.vitro.cards.StatisticCardView
 import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.ToggleCommands
 import dev.glassworks.engine.vitro.cards.ToggleGroupCardView
 import dev.glassworks.engine.vitro.cards.featureCssColor
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -142,7 +143,7 @@ class NativeCardsAndRowsTest {
         // The light toggles (HA's toggle domain default); the row itself doesn't act.
         all(c).filterIsInstance<TextView>().first { it.text == "Run" }.performClick()
         idle()
-        assertEquals(listOf("light" to "toggle"), calls.map { it.first to it.second })
+        assertEquals(listOf("light" to "turn_on"), calls.map { it.first to it.second })
         all(c).filterIsInstance<TextView>().first { it.text == "Go" }.performClick()
         assertEquals(listOf("/lovelace/night"), navigations)
         assertTrue(icons(c).contains("mdi:bed"))
@@ -233,7 +234,7 @@ class NativeCardsAndRowsTest {
         assertEquals(2, icons(c).size)
         val chips = all(c).filter { it.isClickable && it !is EntitiesCardView }
         chips.first().performClick()
-        assertEquals(listOf("light" to "toggle"), calls.map { it.first to it.second })
+        assertEquals(listOf("light" to "turn_off"), calls.map { it.first to it.second })
     }
 
     @Test fun anEntitiesCardsButtonsHeaderAndFooterSitAroundItsRows() {
@@ -267,8 +268,8 @@ class NativeCardsAndRowsTest {
         chip.performClick()
         // A scene's tap is `scene.turn_on` over the one it was given; a sensor's toggles too (the buttons row opens it),
         // as HA's toggleEntity does it: `turnOnOffEntity`, its own domain's `turn_off` for a state not in STATES_OFF.
-        assertEquals("a light toggles, a scene turns on, a sensor turns off",
-            listOf("light" to "toggle", "scene" to "turn_on", "sensor" to "turn_off"), calls.map { it.first to it.second })
+        assertEquals("a light that is on turns off, a scene turns on, a sensor turns off",
+            listOf("light" to "turn_off", "scene" to "turn_on", "sensor" to "turn_off"), calls.map { it.first to it.second })
     }
 
     @Test fun aButtonsHeaderAndFootersEntitiesAreSubscribed() {
@@ -528,7 +529,7 @@ class NativeCardsAndRowsTest {
             "card":{"type":"entities"},"filter":{"include":[{"entity_id":"light.desk"}]}}""")
         val matches = AutoEntitiesFilter.evaluate(c.raw, store.ordered(), store::get)
         val matched = AutoEntitiesFilter.innerCard(c.raw, matches)
-        assertEquals("light.desk", matched.raw.optJSONArray("entities")?.optString(0))
+        assertEquals("light.desk", matched.raw.optJSONArray("entities")?.optJSONObject(0)?.optString("entity"))
         assertNull(WebFallback.cardReason(c))
         c.raw.put("entities", JSONArray().put("cover.new"))
         assertNull(WebFallback.cardReason(c))
@@ -743,8 +744,8 @@ class NativeCardsAndRowsTest {
         idle()
         assertEquals(listOf("Lights", "1 of 2 on"), texts(v))
         assertNotNull(all(v).firstOrNull { it.contentDescription == "Turn Lights off" })
-        assertEquals("press", ToggleGroupCardView.toggleAction("button", false))
-        assertEquals("close_cover", ToggleGroupCardView.toggleAction("cover", false))
+        assertEquals("press", ToggleCommands.toggleAction("button", false))
+        assertEquals("close_cover", ToggleCommands.toggleAction("cover", false))
     }
 
     @Test fun aShortcutShowsItsLabelOrItsActionsDefault() {

@@ -223,6 +223,7 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
                             it.put("volume_level", vol)
                         }
                     }
+                    sl.showWhileSliding({ eid?.let { ctx.store[it] } }, { st, at -> st.with("volume_level", Math.round(at * 100f) / 100.0) }) { setSecondary(stateLine(it)) }
                     slider = sl
                     // `mushroom-slider { flex: 1 }`.
                     volumeGroup.addView(sl, LinearLayout.LayoutParams(0, buttonPx, 1f))

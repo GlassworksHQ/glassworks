@@ -780,11 +780,10 @@ class EntityRowViewTest {
         assertTrue(rows[0].performClick())
         assertTrue(rows[1].performClick())
         assertEquals(listOf("light.desk", "sensor.temp"), moreInfo)
-        assertTrue(rows[1].performLongClick())
-        assertEquals(listOf("light.desk", "sensor.temp", "sensor.temp"), moreInfo)
+        assertFalse("no hold_action: HA has no hold (#3639)", rows[1].isLongClickable)
         assertFalse("hold_action none: no long press", rows[2].isLongClickable)
         assertTrue(rows[0].switch!!.performClick())
-        assertEquals("light" to "toggle", calls.last().first to calls.last().second)
+        assertEquals("light" to "turn_off", calls.last().first to calls.last().second)
         assertEquals("light.desk", calls.last().third!!.optString("entity_id"))
     }
 
@@ -844,7 +843,8 @@ class EntityRowViewTest {
         root.requests = 0
         for ((v, shown) in listOf("12345" to "12,345\u00A0W", "7" to "7\u00A0W")) {
             put("sensor.power", v, "friendly_name" to "Desk power", "unit_of_measurement" to "W")
-            idle()
+            // The second number comes right after the first: it may wait for others ([dev.glassworks.engine.vitro.ui.StateDraws]).
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(dev.glassworks.engine.vitro.ui.StateDraws.WINDOW_MS))
             assertEquals(shown, row.stateText.toString())
             assertEquals("no layout asked above the row for $v", 0, root.requests)
             assertFalse(root.isLayoutRequested)

@@ -10,10 +10,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.BubbleConditions
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
-import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -47,6 +48,9 @@ internal class BubbleSubButtonLayer(
         BubbleSubButtonView(ctx, card, b, colors, wire, inBottom = subs.bottom.any { b in it.buttons }, atStart = grid == BubbleSubButtons.Grid.TWO_ROWS).also(::addView)
     }
 
+    /** The ones at the card's end, without those along its bottom. */
+    val atEnd: List<View> get() = subs.main.flatMap { it.buttons }.map(views::getValue)
+
     /** Every entity a sub-button shows or its conditions read. */
     val entities: Set<String> = views.values.flatMapTo(LinkedHashSet()) { it.entities }
 
@@ -67,8 +71,8 @@ internal class BubbleSubButtonLayer(
 
     // ---- conditions on the window's width and on who is signed in, which no entity tells
 
-    private val checksScreen = views.values.any { v -> v.conditions.any { it.dependsOnScreen() } }
-    private val checksUser = views.values.any { v -> v.conditions.any { it.dependsOnUser() } }
+    private val checksScreen = views.values.any { it.conditions.dependsOnScreen }
+    private val checksUser = views.values.any { it.conditions.dependsOnUser }
     private var unwatchUser: (() -> Unit)? = null
     private fun checkAgain() = views.values.forEach { it.check() }
 
@@ -104,13 +108,16 @@ internal class BubbleSubButtonLayer(
 
     private val layout = BubbleSubLayout(subs, grid, rowSize, rowHeight, rowGap) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
 
+    /** What the card has after the ones at its end, CSS px: a media player's own buttons. */
+    var after: () -> Float = { 0f }
+
     /** The width the buttons at the end take, CSS px. */
     fun endWidth(): Float = layout.mainWidth
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec); val h = MeasureSpec.getSize(heightMeasureSpec)
         setMeasuredDimension(w, h)
-        layout.place(w / ctx.dp, h / ctx.dp, top, from = least)
+        layout.place(w / ctx.dp, h / ctx.dp, top, from = least, after = after())
         for ((b, box) in layout.boxes) {
             val v = views.getValue(b)
             v.exact(box)
@@ -154,12 +161,12 @@ internal class BubbleSubButtonView(
     private val raw = button.raw
     private val cardEntity = card.text("entity")
     private val entity: String? = raw.text("entity") ?: cardEntity
-    val conditions: List<VisibilityCondition> = VisibilityCondition.parseList(raw.optJSONArray("visibility") ?: raw.optJSONObject("visibility")?.let { org.json.JSONArray().put(it) })
+    val conditions = BubbleConditions.of(raw.opt("visibility"))
     private val hidesWithCard = raw.optBoolean("hide_when_parent_unavailable", false) && cardEntity != null
     val entities: Set<String> = LinkedHashSet<String>().apply {
         entity?.let(::add)
         if (hidesWithCard) cardEntity?.let(::add)
-        conditions.forEach { it.referencedEntities(this) }
+        conditions.referencedEntities(this)
     }
 
     /** A press held on it does something of its own. */
@@ -185,10 +192,11 @@ internal class BubbleSubButtonView(
     init {
         addView(line, LayoutParams(0, 0)); addView(icon, LayoutParams(0, 0)); addView(picture, LayoutParams(0, 0))
         clipToOutline = true
+        val tap = wire.action(raw.optJSONObject("tap_action"), "more-info", entity)
         val acts = wire.act(
-            this, wire.action(raw.optJSONObject("tap_action"), "more-info", entity), wire.action(raw.optJSONObject("hold_action"), "none", entity),
+            this, tap, wire.action(raw.optJSONObject("hold_action"), "none", entity),
             wire.action(raw.optJSONObject("double_tap_action"), "none", entity).takeIf { it.action != "none" }, entity, radius * ctx.dp,
-        ) { raw.text("name") ?: line.wholeText.toString().ifEmpty { null } ?: entity?.let { ctx.store[it]?.friendlyName ?: it } }
+        ) { raw.text("name")?.let(ButtonCardCompat::decodeName) ?: line.wholeText.toString().ifEmpty { null } ?: entity?.let { ctx.store[it]?.friendlyName ?: it } ?: bubbleActionLabel(tap) }
         // One without any action keeps the card's from running at the end of the card, and lets it through along the bottom.
         if (!acts) {
             isClickable = !inBottom
@@ -216,16 +224,12 @@ internal class BubbleSubButtonView(
     fun check() {
         val shows = when {
             hidesWithCard && cardEntity?.let { ctx.store[it] }?.state == "unavailable" -> false
-            conditions.isNotEmpty() -> conditions.all(::holds)
+            conditions.any -> conditions.hold(ctx.now(), { ctx.store[it] }, ctx.windowWidthDp(), ctx.haUser().optString("id", "").ifEmpty { null })
             else -> line.wholeText.isNotEmpty() || showsIcon
         }
         val now = if (shows) VISIBLE else GONE
         if (visibility != now) visibility = now
     }
-
-    private fun holds(c: VisibilityCondition) = VisibilityCondition.evaluateAt(
-        c, ctx.now(), { ctx.store[it] }, ctx.windowWidthDp(), ctx.haUser().optString("id", "").ifEmpty { null }, ctx.scope.viewColumns,
-    )
 
     private val ticking: (EntityState, Long) -> String? = { s, now -> if (content != null && BubbleStateLine.ages(s, content)) text(s, now) else null }
     private fun show(text: String) {
@@ -238,7 +242,7 @@ internal class BubbleSubButtonView(
 
     /** `buildDisplayedState`: the name, then the state line's parts, its first letter a capital. */
     private fun text(s: EntityState?, now: Long): String {
-        val name = raw.nullishText("name") ?: s?.attributes?.get("friendly_name") as? String ?: ""
+        val name = raw.nullishText("name")?.let(ButtonCardCompat::decodeName) ?: s?.attributes?.get("friendly_name") as? String ?: ""
         val parts = ArrayList<String>()
         if (raw.optBoolean("show_name", false) && name.isNotEmpty() && name != "unknown") parts += name
         if (content != null && s != null) parts += BubbleStateLine.parts(s, content, now, ctx.haConfig(), capitalTimes = false, name = name)

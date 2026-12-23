@@ -277,7 +277,7 @@ object ParityCompare {
             // centre is then its first [RefText.shown] lines', a glyph height and a line height each after, as [haLines]
             // counts them (#2987).
             val haLh = t.lh
-            val haMid = if (t.shown != null && haLh != null && ParityViews.elided(vt, start, endOffset + 1)) {
+            val haMid = if (t.shown != null && haLh != null && (vt.endOf(idx, needle) < idx + needle.length || ParityViews.elided(vt, start, endOffset + 1))) {
                 t.box.y + (contentHeight(references, t) + (t.shown - 1) * haLh) / 2
             } else t.box.y + t.box.h / 2
             val anchor = if (fieldDx == null && rawDx != null) {
@@ -310,7 +310,7 @@ object ParityCompare {
     fun wrapCheck(ref: ParityReference, all: List<RefText>, t: RefText, vt: VitroText, idx: Int, needle: String, density: Float, showsLine: (Int) -> Boolean = { true }): String? {
         val layout = vt.layout ?: return null
         val first = layout.getLineForOffset(vt.offsets[idx])
-        val last = layout.getLineForOffset(vt.offsets[idx + needle.length - 1])
+        val last = layout.getLineForOffset(vt.offsets[vt.endOf(idx, needle) - 1])
         val vitroLines = last - first + 1
         val lines = haLines(t.box.h, contentHeight(all, t), t.lh ?: lineHeight(vt, first, last, density))
         if (ref.textRev >= ParityReference.TEXT_REV_BREAKS) {
@@ -326,6 +326,9 @@ object ParityCompare {
         return if (lines == vitroLines) null
         else "“${needle.take(40)}”: $lines line(s) in HA (text height ${num(t.box.h)} px), $vitroLines in Vitro"
     }
+
+    /** Where [needle], matched at [idx], ends in the run: at the run's own end when it holds the text cut, with a "…" for the rest (#3798). */
+    private fun VitroText.endOf(idx: Int, needle: String): Int = minOf(idx + needle.length, normalized.length)
 
     /**
      * The lines HA's text takes, from its record's height (#2589): the range's box runs from its first line's glyph top
@@ -370,7 +373,7 @@ object ParityCompare {
      */
     fun wrapDiff(vt: VitroText, idx: Int, needle: String, ha: List<Int>, showsLine: ((Int) -> Boolean)? = null): String? {
         val layout = vt.layout ?: return null
-        val end = idx + needle.length
+        val end = vt.endOf(idx, needle)
         val later = layout.getLineForOffset(vt.offsets[idx]) + 1..layout.getLineForOffset(vt.offsets[end - 1])
         val upTo = if (showsLine == null) later.last else later.lastOrNull(showsLine) ?: later.first - 1
         val vitro = (later.first..upTo).map { line ->
@@ -396,7 +399,7 @@ object ParityCompare {
      */
     fun ellipsisDiff(vt: VitroText, idx: Int, needle: String, shown: Int, ha: Int?): String? {
         val layout = vt.layout ?: return null
-        val end = idx + needle.length
+        val end = vt.endOf(idx, needle)
         val line = layout.getLineForOffset(vt.offsets[idx]) + shown - 1
         val vitro = if (line < layout.lineCount && layout.getEllipsisCount(line) > 0) {
             val at = layout.getLineStart(line) + layout.getEllipsisStart(line)
@@ -405,7 +408,12 @@ object ParityCompare {
             k - idx
         } else if (ha != null && idx == 0 && vt.normalized.endsWith('…')) {
             vt.normalized.length - 1
-        } else null
+        } else ownCut(vt, layout)?.let { at ->
+            // A GeckoCutText that places the "…" itself: its layout has it as text, and no ellipsis of Android's.
+            var k = idx
+            while (k < end && vt.offsets[k] < at) k++
+            (k - idx).takeIf { it < needle.length }
+        }
         if (vitro == ha || (vitro != null && ha != null && abs(vitro - ha) <= CUT_TOLERANCE)) return null
         // A reference written wrong: a cut past its text fails the case with that, never the run.
         if (ha != null && (ha < 0 || ha > needle.length)) return "“${needle.take(40)}”: an ellipsis at $ha is past its ${needle.length} characters"
@@ -416,6 +424,13 @@ object ParityCompare {
             else -> "${follows(ha)} in HA, ${follows(vitro)} in Vitro"
         }
         return "“${needle.take(40)}”: line $shown's ellipsis follows $side"
+    }
+
+    /** How many of [vt]'s chars its [layout] shows before a "…" that isn't in the text, on one line; null with none. */
+    private fun ownCut(vt: VitroText, layout: android.text.Layout): Int? {
+        val shown = layout.text.toString().trimStart('\u200e', '\u200f')
+        val at = shown.length - 1
+        return at.takeIf { layout.lineCount == 1 && shown.endsWith('…') && it < vt.text.length && vt.text.startsWith(shown.substring(0, it)) }
     }
 
     /**

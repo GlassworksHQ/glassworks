@@ -10,7 +10,6 @@
    "arm": "true"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "energy-date-selection",
   "show_combine_sources": true

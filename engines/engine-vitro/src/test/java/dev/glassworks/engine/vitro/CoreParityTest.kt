@@ -419,7 +419,8 @@ class CoreParityTest {
                "features": [{"type": "toggle"}, {"type": "light-brightness"}]}""",
         ))
         // The toggle comes first in the config, so it's the one beside the info; the brightness goes below it.
-        assertNotNull(t.all().firstOrNull { it.contentDescription == "On" })
+        assertNotNull(t.all().firstOrNull { it.tag == "tile-feature:toggle" })
+        assertNotNull(t.all().firstOrNull { it.contentDescription == "Toggle" })
         assertEquals(1, t.all().count { it is dev.glassworks.engine.vitro.cards.HaHorizontalSliderView })
         assertEquals(2, dev.glassworks.engine.vitro.ui.HaGridSize.of(card(
             """{"type": "tile", "entity": "light.desk", "features_position": "inline",
@@ -470,24 +471,31 @@ class CoreParityTest {
         TileCardView(context(store, calls), card("""{"type": "tile", "entity": "$entity", "features": [$feature]}"""))
 
     @Test
-    fun toggleFeatureTurnsOnAndOffAndLocks() {
+    fun toggleFeatureTurnsOnAndOff() {
         val store = EntityStore()
         store.putLocal(EntityState("light.desk", "off", emptyMap()))
-        store.putLocal(EntityState("lock.front", "locked", emptyMap()))
         val calls = ArrayList<Call>()
         val light = tile(store, calls, "light.desk", """{"type": "toggle"}""")
-        assertTrue(light.byDescription("Off").isSelected)
-        light.byDescription("On").performClick()
+        val sw = light.byDescription("Toggle")
+        val infoOff = android.view.accessibility.AccessibilityNodeInfo.obtain()
+        sw.onInitializeAccessibilityNodeInfo(infoOff)
+        assertFalse(infoOff.isChecked)
+        sw.performClick()
         assertEquals("light.turn_on light.desk", calls.last().toString())
-        assertTrue(light.byDescription("On").isSelected)
-        light.byDescription("Off").performClick()
+        val infoOn = android.view.accessibility.AccessibilityNodeInfo.obtain()
+        sw.onInitializeAccessibilityNodeInfo(infoOn)
+        assertTrue(infoOn.isChecked)
+        sw.performClick()
         assertEquals("light.turn_off light.desk", calls.last().toString())
 
-        val lock = tile(store, calls, "lock.front", """{"type": "toggle"}""")
-        lock.byDescription("Unlock").performClick()
-        assertEquals("lock.unlock lock.front", calls.last().toString())
-        lock.byDescription("Lock").performClick()
-        assertEquals("lock.lock lock.front", calls.last().toString())
+        // assumed_state shows explicit Turn off and Turn on buttons.
+        calls.clear()
+        store.putLocal(EntityState("light.desk", "off", mapOf("assumed_state" to true)))
+        ShadowLooper.idleMainLooper()
+        light.byDescription("Turn on").performClick()
+        assertEquals("light.turn_on light.desk", calls.last().toString())
+        light.byDescription("Turn off").performClick()
+        assertEquals("light.turn_off light.desk", calls.last().toString())
     }
 
     @Test

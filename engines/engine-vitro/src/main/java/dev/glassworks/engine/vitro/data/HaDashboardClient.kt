@@ -367,6 +367,13 @@ class HaDashboardClient(
         entities.followEntities(entityIds, first, additive)
 
     /**
+     * Follows [entityIds] beside the page's until the returned handle is called (a More Info dialog's group members):
+     * those nothing else follows, in one `subscribe_entities` of their own, on this connection and the next ones. Then it
+     * ends, and the states only it brought leave the store. Any thread.
+     */
+    fun followWhile(entityIds: Set<String>): () -> Unit = entities.followWhile(entityIds)
+
+    /**
      * Asks now for [entityIds]' missing display data (state words, icons), as their snapshot would, for More Info of an
      * entity outside the dashboard's (#1744). True while their words are on their way (connected, still missing). Any thread.
      */
@@ -413,6 +420,11 @@ class HaDashboardClient(
 
     internal fun callServiceWithOutcome(
         domain: String, service: String, serviceData: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit,
+    ) = callServiceWithError(domain, service, serviceData, target) { outcome, _ -> done(outcome) }
+
+    /** [callServiceWithOutcome] with HA's error object beside a refusal, for a dialog that shows it in place. */
+    internal fun callServiceWithError(
+        domain: String, service: String, serviceData: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome, JSONObject?) -> Unit,
     ) {
         val msg = JSONObject().put("type", "call_service").put("domain", domain).put("service", service)
         if (serviceData != null) msg.put("service_data", serviceData)
@@ -422,10 +434,10 @@ class HaDashboardClient(
             val lost = error == null || isTransportError(res)
             // HA counts a restart or core update that takes the connection with it as successful.
             if (res.optBoolean("success", false) || (lost && ServiceCallFailure.willDisconnect(domain, service, serviceData))) {
-                done(ServiceCallOutcome.ACCEPTED)
+                done(ServiceCallOutcome.ACCEPTED, null)
                 return
             }
-            done(if (lost) ServiceCallOutcome.UNKNOWN else ServiceCallOutcome.REFUSED)
+            done(if (lost) ServiceCallOutcome.UNKNOWN else ServiceCallOutcome.REFUSED, error.takeIf { !lost })
             if (!closed.get()) reportServiceFailure(domain, service, if (lost) null else error)
         }
         // Not queued (no connection): the caller hears it now, so an optimistic write rolls back.
@@ -472,6 +484,12 @@ class HaDashboardClient(
     /** [fetchHistory] for the [hours] before [endMs]: a graph whose window ends with the day or the hour. */
     fun fetchHistoryUntil(entityIds: List<String>, hours: Int, endMs: Long, onPoints: (Map<String, List<HistoryPoint>>) -> Unit) =
         history.fetch(entityIds, endMs - hours.coerceAtLeast(1) * 3_600_000L, endMs, onPoints)
+
+    /** [fetchHistory], or [fetchHistoryUntil] with an [endMs], of one entity whose states [value] reads ([HistoryReads.fetchStates]). */
+    fun fetchStateHistory(entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, onPoints: (List<HistoryPoint>) -> Unit) {
+        val end = endMs ?: VitroClock.now()
+        history.fetchStates(entityId, end - hours.coerceAtLeast(1) * 3_600_000L, endMs ?: (end + 60_000L), value, onPoints)
+    }
 
     /**
      * The forecast of weather [entityId] (`weather/subscribe_forecast`), held open as HA's weather card holds it: every

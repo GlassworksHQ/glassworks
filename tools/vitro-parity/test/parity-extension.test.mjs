@@ -792,6 +792,22 @@ test('panel pages seed or clear HA recorder localStorage keys before HA boots (#
   assert.equal(cleared.context.localStorage.getItem('logbookSourceFilters'), null);
 });
 
+test("no page starts from the shape an earlier page's devices chart wrote", () => {
+  class Storage {
+    getItem(k) { return this[`_${k}`] ?? null; }
+    setItem(k, v) { this[`_${k}`] = String(v); }
+    removeItem(k) { delete this[`_${k}`]; }
+  }
+  const localStorage = new Storage();
+  localStorage.setItem('energy-devices-graph-chart-type', '"pie"');
+  const page = boot({ extra: { Storage, localStorage } }).context.localStorage;
+  assert.equal(page.getItem('energy-devices-graph-chart-type'), null);
+  page.setItem('energy-devices-graph-chart-type', '"bar"');
+  page.setItem('something', 'else');
+  assert.equal(page.getItem('energy-devices-graph-chart-type'), null);
+  assert.equal(page.getItem('something'), 'else');
+});
+
 test('panel URL with back=1 pushes a history entry when history.length is 1 (#2122)', () => {
   const withBack = boot({
     pathname: '/logbook',

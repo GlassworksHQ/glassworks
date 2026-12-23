@@ -208,10 +208,10 @@ carry it.
   2026-11-20.
 - **button-card** (the card's config merging, its `state:` matching, its color rules and its stylesheet's grid
   layouts, for Vitro's native `custom:button-card`). MIT, Copyright (c) 2018, Alexandre Garcia. Ported from
-  https://github.com/custom-cards/button-card at tag `v7.0.1` (`src/button-card.ts`, `src/helpers.ts`,
-  `src/styles.ts`, `src/common/state_color.ts`) to Kotlin in
+  https://github.com/custom-cards/button-card at tag `v7.1.1` (`src/button-card.ts`, `src/helpers.ts`,
+  `src/styles.ts`, `src/common/state_color.ts`, `src/common/compute_state_display.ts` and what it formats with) to Kotlin in
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/ButtonCardModel.kt`, `CustomButtonCard.kt`,
-  `ButtonCardCss.kt` and `ButtonCardGrid.kt`, and to TypeScript in `site/src/lib/vitroButtonCard.ts`. Those files stay under MIT.
+  `ButtonCardCss.kt`, `ButtonCardGrid.kt` and `ButtonCardText.kt`, and to TypeScript in `site/src/lib/vitroButtonCard.ts`. Those files stay under MIT.
 - **clock-weather-card** (its config resolution, forecast rows, temperature bars, number and temperature formatting
   and layout, and its own words in `locales/*.json`, for Vitro's native `custom:clock-weather-card`). MIT, Copyright
   (c) 2026 Patrick Kissling. Ported from https://github.com/pkissling/clock-weather-card at tag `v3.1.0` to Kotlin in
@@ -256,9 +256,10 @@ carry it.
   NOTICE file. `tools/vitro-parity/fuse-oracle.mjs` runs the original on the real Fuse.js to check the port; Fuse.js is
   a development dependency of that tool, not in the APK.
 - **Apache ECharts** (how the charts of Vitro's native history, statistics and energy cards are laid out: their axes and
-  ticks, the labels that make way for others, step and smooth lines, clipping and sampling). Apache-2.0
-  (`LICENSES/Apache-2.0.txt`). Ported from https://github.com/apache/echarts tag `6.1.0`, the version Home Assistant's
-  frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `HistoryCharts.kt` and `StatisticsChartData.kt` of
+  ticks, the labels that make way for others, step and smooth lines, bars, a donut and its labels, clipping and
+  sampling). Apache-2.0 (`LICENSES/Apache-2.0.txt`). Ported from https://github.com/apache/echarts tag `6.1.0`, the
+  version Home Assistant's frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `HistoryCharts.kt`,
+  `StatisticsChartData.kt`, `EnergyChart.kt` and `EnergyDevicesChart.kt` of
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/`, whose ported parts stay under Apache-2.0; each
   file says which sources it follows. ECharts itself isn't in the app. Its time axis' levels (`src/scale/Time.ts`) were
   copied from **d3.js**: BSD-3-Clause, Copyright 2010-2016 Mike Bostock (`LICENSES/BSD-3-Clause.txt`),
@@ -269,11 +270,22 @@ carry it.
   >
   > This product includes software developed at
   > The Apache Software Foundation (https://www.apache.org/).
-- **zrender** (the canvas library ECharts draws with: where thin lines meet whole pixels, and how large its canvas is, for
-  the same charts). BSD-3-Clause, Copyright (c) 2017, Baidu Inc. (`LICENSES/BSD-3-Clause.txt`). Ported from
-  https://github.com/ecomfe/zrender tag `6.1.0`, the version Home Assistant's frontend 20261125.5 pins, to Kotlin in
-  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/HaChart.kt`, whose ported parts stay under
-  BSD-3-Clause. zrender itself isn't in the app.
+- **zrender** (the canvas library ECharts draws with: where thin lines meet whole pixels, how large its canvas is, a
+  slice's round corners and where a text may wrap, for the same charts). BSD-3-Clause, Copyright (c) 2017, Baidu Inc.
+  (`LICENSES/BSD-3-Clause.txt`). Ported from https://github.com/ecomfe/zrender tag `6.1.0`, the version Home
+  Assistant's frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `EnergyDevicesChart.kt` and `ZrText.kt` of
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/`, whose ported parts stay under BSD-3-Clause.
+  zrender itself isn't in the app.
+- **Home Assistant's flow diagrams** (what an energy, power, water or gas flow is made of, where its nodes and links go, and how large
+  its names are, for Vitro's native `energy-sankey`, `power-sankey`, `water-sankey`, `water-flow-sankey`, `gas-sankey` and
+  `gas-flow-sankey` cards). Apache-2.0 (`LICENSES/Apache-2.0.txt`), Home Assistant contributors.
+  Ported from https://github.com/home-assistant/frontend tag `20261125.5`
+  (`src/resources/echarts/components/sankey/sankey-layout.ts`, `src/components/chart/ha-sankey-chart.ts`) to Kotlin in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/energy/SankeyLayout.kt`; the cards
+  (`src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts`, `hui-power-sankey-card.ts`, `common/sankey.ts`, and
+  `cards/water-gas/hui-water-gas-sankey-card.ts`, `hui-water-gas-flow-sankey-card.ts`) in
+  `EnergySankey.kt` beside it; and `src/components/chart/fit-label-font-size.ts` in `ZrText.fit` (`cards/ZrText.kt`). They
+  stay under Apache-2.0, and each file says what changed. `tools/vitro-parity/energy-oracle.mjs` runs the original to check the port.
 - **rrule.js** (its `RRule.toText`, a recurrence rule in words, for the event details of Vitro's calendar card).
   BSD-3-Clause, Copyright 2010, Jakub Roztocil <jakub@roztocil.name> and Lars Schöning
   (`LICENSES/BSD-3-Clause.txt`). Ported from rrule.js 2.8.1 (https://github.com/jkbrzt/rrule, the version
@@ -401,7 +413,9 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   weekday and day-period names and week data it formats numbers, dates, times and durations with. They are **Unicode CLDR** data, captured by
   `tools/vitro-parity/locale-data.mjs` from the `Intl` of Chromium 141.0.7390.37, as `languages.json` records (ICU 74
   data with CLDR 44.1, read from that build's `icudtl.dat`), with `dateShortRange.*` (and any month names those ranges
-  need) captured from Firefox 159.0 (`--ranges-firefox`, matching our GeckoView 159 pin and recorded as `rangesFirefox`),
+  need), `currency` (how money is written) and the formats `lib/localeformats.mjs` lists captured from Firefox 159.0
+  (`--ranges-firefox`, `--currency-firefox` and `--formats-firefox`, matching our GeckoView 159 pin and recorded as
+  `rangesFirefox`, `currencyFirefox` and `formatsFirefox`),
   and, for the 16 languages whose tables say
   `"source":"node"`, from Node.js's ICU, whose version `languages.json` records (ICU 78.3 with CLDR 48.0 since the
   2026-12-18 capture; a `locale-data.mjs --duration-only` run records the Node.js ICU of their narrow unit amounts
