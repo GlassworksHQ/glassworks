@@ -834,7 +834,7 @@ class LovelaceModelTest {
             ),
         )
         assertEquals(
-            listOf(TodoItem("a1", "Milk", false), TodoItem("b2", "Eggs", true), TodoItem("No uid", "No uid", false)),
+            listOf(TodoItem("a1", "Milk", false), TodoItem("b2", "Eggs", true), TodoItem("No uid", "No uid", false, noStatus = true)),
             items,
         )
         assertTrue(TodoListCardView.parseItems(null).isEmpty())

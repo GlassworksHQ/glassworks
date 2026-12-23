@@ -204,6 +204,7 @@ internal class TodoItemEditDialog(
         val updated = item.copy(
             summary = if (summaryChanged) summary else item.summary,
             completed = if (statusChanged) checked else item.completed,
+            noStatus = item.noStatus && !statusChanged,
             description = if (descriptionChanged) description.ifEmpty { null } else item.description,
             due = dueWire,
         )

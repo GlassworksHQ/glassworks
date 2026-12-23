@@ -538,6 +538,8 @@
  "ui.panel.lovelace.cards.todo-list.clear_items": "Supprimer les éléments terminés",
  "ui.panel.lovelace.cards.todo-list.delete_confirm_text": "{number} {number, plural,\n  one {élément sera définitivement supprimé}\n  other {éléments seront définitivement supprimés}\n} de la liste des tâches.",
  "ui.panel.lovelace.cards.todo-list.delete_confirm_title": "Supprimer les éléments terminés ?",
+ "ui.panel.lovelace.cards.todo-list.delete_item": "Supprimer l'élément",
+ "ui.panel.lovelace.cards.todo-list.no_status_items": "Aucun statut",
  "ui.panel.lovelace.cards.todo-list.no_unchecked_items": "Vous n'avez aucune tâche à faire !",
  "ui.panel.lovelace.cards.todo-list.reorder_items": "Réorganiser les éléments",
  "ui.panel.lovelace.cards.todo-list.today": "Aujourd'hui",

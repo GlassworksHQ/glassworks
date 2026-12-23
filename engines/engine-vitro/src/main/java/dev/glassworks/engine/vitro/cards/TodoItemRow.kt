@@ -29,6 +29,7 @@ import kotlin.math.roundToInt
 
 /** One item of a `todo.*` list, as `todo/item/subscribe` sends it. */
 /** [pending]: added here and not yet listed by Home Assistant (its [uid] is made up; a real one can look alike). */
+/** [noStatus]: its `status` is null, neither done nor to do. */
 /** [due]: a date (`2026-11-26`) or a date and time; [description] and [completedTime] as HA keeps them. */
 data class TodoItem(
     val uid: String,
@@ -38,7 +39,11 @@ data class TodoItem(
     val due: String? = null,
     val description: String? = null,
     val completedTime: String? = null,
-)
+    val noStatus: Boolean = false,
+) {
+    /** `needs_action`. */
+    val active: Boolean get() = !completed && !noStatus
+}
 
 /**
  * HA's `_getDueDate` (`hui-todo-list-card.ts:713-719`): a date-only string is due at the end of that day in the device
@@ -60,21 +65,25 @@ internal fun todoDueMs(raw: String?): Long? {
     }
 }
 
-/**
- * HA's due line: "Today" for a date due today, else the relative time ("In 2 days", "Last week"), and whether
- * it's past. A date is due at the end of its day; a date and time at that instant.
- */
-internal fun todoDueText(item: TodoItem, now: Long): Pair<String, Boolean>? {
-    val raw = item.due ?: return null
-    val dueMs = todoDueMs(raw) ?: return null
-    val tz = HaLocale.deviceTimeZone()
-    val today = 'T' !in raw && Calendar.getInstance(tz).run {
+/** Whether [item] is due on a date, and that date is today. */
+internal fun todoDueToday(item: TodoItem, now: Long): Boolean {
+    val dueMs = todoDueMs(item.due) ?: return false
+    return 'T' !in item.due.orEmpty() && Calendar.getInstance(HaLocale.deviceTimeZone()).run {
         timeInMillis = now
         val d = get(Calendar.YEAR) * 400 + get(Calendar.DAY_OF_YEAR)
         timeInMillis = dueMs
         d == get(Calendar.YEAR) * 400 + get(Calendar.DAY_OF_YEAR)
     }
-    val label = if (today) HaText.ui("ui.panel.lovelace.cards.todo-list.today")
+}
+
+/**
+ * HA's due line: "Today" for a date due today, else the relative time ("In 2 days", "Last week"), and whether
+ * it's past. A date is due at the end of its day; a date and time at that instant.
+ */
+internal fun todoDueText(item: TodoItem, now: Long): Pair<String, Boolean>? {
+    val dueMs = todoDueMs(item.due) ?: return null
+    val tz = HaLocale.deviceTimeZone()
+    val label = if (todoDueToday(item, now)) HaText.ui("ui.panel.lovelace.cards.todo-list.today")
     else HaFormat.capitalize(HaFormat.relativeTime(dueMs, now, zone = tz))
     return label to (dueMs < now)
 }

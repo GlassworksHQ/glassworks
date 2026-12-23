@@ -6,11 +6,8 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
-import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
-import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -25,12 +22,8 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
-import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.GeckoCutText
-import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
@@ -46,6 +39,14 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 
 /** Native HA `todo-list` card (`hui-todo-list-card`): live items, checkboxes, completed section and add row. */
 class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
+    /** The list's `supported_features` ([TodoFeature]): what HA offers on it. */
+    private var features = 0
+
+    /**
+     * hui-todo-list-card's `unavailable`: the list is unavailable or unknown, and every control on it is disabled (the
+     * add field and its button, each row and its checkbox, drawn at half opacity) until it's back.
+     */
+    private var unavailable = false
     /**
      * HA 2026.12's rows (`ha-list-item-option`, an `ha-row-item`): 12 px above and below, a 1.6 line height, the text
      * 24 px after the checkbox, and no 8 px padding around the list; before, `ha-check-list-item` rows of 40 px (21 px
@@ -61,7 +62,16 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         activeMenu.action(anchor, ctx.theme, "sort", label, ::openReorderInFrontend)
     }
     private val activeBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val completedDivider = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
+
+    /** HA's "No status" section, for items whose `status` is null: its menu shows when there's no active section above. */
+    private val noStatusDivider = divider()
+    private val noStatusMenu = HaDropdownPopup()
+    private val noStatusHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.no_status_items")) { anchor ->
+        val label = HaText.ui("ui.panel.lovelace.cards.todo-list.reorder_items")
+        noStatusMenu.action(anchor, ctx.theme, "sort", label, ::openReorderInFrontend)
+    }
+    private val noStatusBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val completedDivider = divider()
     private val completedMenu = HaDropdownPopup()
     private val completedHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.checked_items")) { anchor ->
         val label = HaText.ui("ui.panel.lovelace.cards.todo-list.clear_items")
@@ -77,17 +87,22 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val addRow: LinearLayout
     private val plus: View
 
-    /**
-     * hui-todo-list-card's `unavailable`: the list is unavailable or unknown, and every control on it is disabled (the
-     * add field and its button, each row and its checkbox, drawn at half opacity) until it's back.
-     */
-    private var unavailable = false
-
-    /** The list's `supported_features` (CREATE 1, DELETE 2, UPDATE 4, MOVE 8, …): what HA offers on it. */
-    private var features = 0
     private val sortMode = config.raw.text("display_order") ?: "none"
     /** `item_tap_action`: `edit` (HA's default) opens the edit dialog on row tap; `toggle` toggles completion. */
-    private val itemTapAction = config.raw.text("item_tap_action") ?: "edit"
+    private val rows = TodoRows(ctx, modern, toggles = config.raw.text("item_tap_action") == "toggle", host = object : TodoRowHost {
+        override val features get() = this@TodoListCardView.features
+        override val unavailable get() = this@TodoListCardView.unavailable
+        override fun toggle(item: TodoItem) = this@TodoListCardView.toggle(item)
+        override fun edit(item: TodoItem) = openEditDialog(item)
+        override fun delete(item: TodoItem) = this@TodoListCardView.delete(item)
+    })
+    private val dueClock = TodoDueClock(ctx, rows) { !paused && isAttachedToWindow && failure == null }
+
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        dueClock.restart()
+    }
+
     internal var editDialog: TodoItemEditDialog? = null
         private set
 
@@ -166,9 +181,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
         list.addView(activeHeader, LinearLayout.LayoutParams(MATCH_PARENT, headerPx(activeHeader)))
         list.addView(activeBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        list.addView(completedDivider, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
-            topMargin = ctx.px(10f); bottomMargin = ctx.px(10f)
-        })
+        list.addView(noStatusDivider, dividerLp())
+        list.addView(noStatusHeader, LinearLayout.LayoutParams(MATCH_PARENT, headerPx(noStatusHeader)))
+        list.addView(noStatusBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        list.addView(completedDivider, dividerLp())
         list.addView(completedHeader, LinearLayout.LayoutParams(MATCH_PARENT, headerPx(completedHeader)))
         list.addView(completedBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         col.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -176,10 +192,12 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         renderItems()
     }
 
-    private fun todoLabel(size: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
-        extLabel(ctx, size, color, weight, cut).apply {
-            if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
-        }
+    private fun divider() = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
+
+    /** `.divider`: 1 px, 10 px above and below. */
+    private fun dividerLp() = LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
+        topMargin = ctx.px(10f); bottomMargin = ctx.px(10f)
+    }
 
     // HA's h2 has .83em above and below it. Its menu, when visible, sets a fixed minimum.
     private fun headerCss(h: LinearLayout): Float {
@@ -200,7 +218,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-        addView(todoLabel(14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(sectionTitle().apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(FrameLayout(ctx.context).apply {
             contentDescription = "$title menu"
             addView(MdiIconView(ctx.context).apply { setIcon("mdi:dots-vertical", ctx.theme.primaryTextColor) },
@@ -211,6 +229,11 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 setGuardedClickListener { onMenu(this) }
             }
         }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
+    }
+
+    /** Made while [rows] may not be yet (the headers are the card's first fields). */
+    private fun sectionTitle(): TextView = extLabel(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+        if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
     }
 
     private fun headerRow() = if (modern) TodoHeaderRow(ctx.context) else LinearLayout(ctx.context)
@@ -266,7 +289,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             if (!itemsLive) fetch(eid)
         }
         subscribeItems(eid)
-        track { itemsSub?.invoke(); itemsSub = null; ctx.main.removeCallbacks(resubscribe); endRead(); editDialog?.close(); editDialog = null }
+        track { itemsSub?.invoke(); itemsSub = null; ctx.main.removeCallbacks(resubscribe); dueClock.stop(); endRead(); editDialog?.close(); editDialog = null }
+        dueClock.restart()
     }
 
     /**
@@ -292,6 +316,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         itemsSub?.invoke()
         itemsSub = null
         ctx.main.removeCallbacks(resubscribe)
+        dueClock.stop()
         endRead()
         editDialog?.close()
         editDialog = null
@@ -369,19 +394,42 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val eid = config.entity ?: return
         // A row just added has no Home Assistant uid yet: nothing to update until the list comes back with it. An
         // unavailable list or one without UPDATE_TODO_ITEM takes no change (hui-todo-list-card.ts:937-941).
-        if (item.pending || unavailable || features and UPDATE == 0) return
-        val now = !item.completed
-        val flipped = item.copy(completed = now)
+        if (item.pending || unavailable || features and TodoFeature.UPDATE == 0) return
+        // `status === "needs_action" ? "completed" : "needs_action"`: an item without a status becomes active.
+        val now = !item.completed && !item.noStatus
+        val flipped = item.copy(completed = now, noStatus = false)
         items = items.map { if (it.uid == item.uid) flipped else it }
         fetchGeneration++ // a fetch already in flight must not undo the optimistic flip
         renderItems()
         callTodo(
             "update_item",
-            JSONObject().put("entity_id", eid).put("item", item.uid).put("status", if (now) "completed" else "needs_action"),
+            JSONObject().put("entity_id", eid).put("item", item.uid).put("status", if (now) "completed" else "needs_action").apply {
+                // `updateItem` sends the name with it.
+                if (item.summary.isNotEmpty()) put("rename", item.summary)
+            },
         ) {
             // Rejected: undo this flip at once (unless the row changed since), then read the list to reconcile.
             if (items.any { it === flipped }) {
                 items = items.map { if (it === flipped) item else it }
+                renderItems()
+            }
+            fetch(eid)
+        }
+    }
+
+    /** hui-todo-list-card's `_deleteItem`: gone at a tap, with no question. */
+    private fun delete(item: TodoItem) {
+        val eid = config.entity ?: return
+        if (item.pending || unavailable || features and TodoFeature.DELETE == 0) return
+        val before = items
+        items = items.filter { it.uid != item.uid }
+        val without = items
+        fetchGeneration++
+        renderItems()
+        callTodo("remove_item", JSONObject().put("entity_id", eid).put("item", JSONArray().put(item.uid))) {
+            // Rejected: it's back, unless the list changed since.
+            if (items === without) {
+                items = before
                 renderItems()
             }
             fetch(eid)
@@ -442,20 +490,28 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      */
     private fun applyFeatures(s: EntityState?) {
         val next = (s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
-        val updateChanged = (next and UPDATE != 0) != (features and UPDATE != 0)
+        val rowsChanged = (next xor features) and (TodoFeature.UPDATE or TodoFeature.DELETE) != 0
         features = next
-        addRow.visibility = if (!hideCreate && features and CREATE != 0) VISIBLE else GONE
-        activeHeader.getChildAt(1).visibility = if (features and MOVE != 0 && sortMode == "none") VISIBLE else GONE
-        completedHeader.getChildAt(1).visibility = if (features and DELETE != 0) VISIBLE else GONE
-        for (h in listOf(activeHeader, completedHeader)) {
+        addRow.visibility = if (!hideCreate && features and TodoFeature.CREATE != 0) VISIBLE else GONE
+        placeMenus()
+        for (h in listOf(activeHeader, noStatusHeader, completedHeader)) {
             val px = headerPx(h)
             (h.layoutParams as? LinearLayout.LayoutParams)?.takeIf { it.height != px }?.let { it.height = px; h.layoutParams = it }
         }
-        if (updateChanged && items.isNotEmpty()) renderItems() else snapList()
+        if (rowsChanged && items.isNotEmpty()) renderItems() else snapList()
     }
 
-    /** The rows [renderItems] put in each box, CSS px each ([rowHeightCss]), for [snapList]. */
+    /** `_renderMenu`: reorder is in the first section's header, the active one's or, without it, the "No status" one's. */
+    private fun placeMenus() {
+        val reorders = features and TodoFeature.MOVE != 0 && sortMode == "none"
+        activeHeader.getChildAt(1).visibility = if (reorders) VISIBLE else GONE
+        noStatusHeader.getChildAt(1).visibility = if (reorders && items.none { it.active }) VISIBLE else GONE
+        completedHeader.getChildAt(1).visibility = if (features and TodoFeature.DELETE != 0) VISIBLE else GONE
+    }
+
+    /** The rows [renderItems] put in each box, CSS px each ([TodoRows.rowHeightCss]), for [snapList]. */
     private var activeRowsCss = FloatArray(0)
+    private var noStatusRowsCss = FloatArray(0)
     private var doneRowsCss = FloatArray(0)
     private var listBottomPx = Float.NaN
     override val exactHeightPx: Float
@@ -484,7 +540,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             if (h.visibility != VISIBLE) return
             box(h, headerCss(h) * d)
         }
-        fun rows(b: LinearLayout, css: FloatArray): Boolean {
+        fun boxes(b: LinearLayout, css: FloatArray): Boolean {
             if (b.visibility != VISIBLE) return true
             if (b.childCount != css.size) return false
             for (i in css.indices) box(b.getChildAt(i), css[i] * d)
@@ -492,28 +548,31 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
         header(activeHeader)
         listBottomPx = Float.NaN
-        if (!rows(activeBox, activeRowsCss)) {
+        if (!boxes(activeBox, activeRowsCss)) {
             roundedCompletedSection()
             return
         }
-        if (completedDivider.visibility != VISIBLE) {
-            listBottomPx = y
-            return
+        fun dividerRow(v: View) {
+            if (v.visibility != VISIBLE) return
+            val lp = v.layoutParams as LinearLayout.LayoutParams
+            val above = Math.round(y)
+            y += 10f * d
+            val top = Math.round(y)
+            val h = Math.round(y + d) - top
+            y += d
+            val below = Math.round(y + 10f * d) - Math.round(y)
+            y += 10f * d
+            if (lp.topMargin != top - above || lp.height != h || lp.bottomMargin != below) {
+                lp.topMargin = top - above; lp.height = h; lp.bottomMargin = below
+                v.layoutParams = lp
+            }
         }
-        val lp = completedDivider.layoutParams as LinearLayout.LayoutParams
-        val above = Math.round(y)
-        y += 10f * d
-        val top = Math.round(y)
-        val h = Math.round(y + d) - top
-        y += d
-        val below = Math.round(y + 10f * d) - Math.round(y)
-        y += 10f * d
-        if (lp.topMargin != top - above || lp.height != h || lp.bottomMargin != below) {
-            lp.topMargin = top - above; lp.height = h; lp.bottomMargin = below
-            completedDivider.layoutParams = lp
-        }
+        dividerRow(noStatusDivider)
+        header(noStatusHeader)
+        if (!boxes(noStatusBox, noStatusRowsCss)) return
+        dividerRow(completedDivider)
         header(completedHeader)
-        if (rows(completedBox, doneRowsCss)) listBottomPx = y
+        if (boxes(completedBox, doneRowsCss)) listBottomPx = y
     }
 
     /** The divider's and the completed header's own rounded sizes, as [snapList] leaves them when its walk ends early. */
@@ -533,151 +592,31 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
 
     private fun renderItems() {
-        activeBox.removeAllViews()
-        completedBox.removeAllViews()
-        val active = sortTodoItems(items.filter { !it.completed }, sortMode)
-        val done = sortTodoItems(items.filter { it.completed }, sortMode)
-        active.forEach { activeBox.addView(itemRow(it), LinearLayout.LayoutParams(MATCH_PARENT, rowHeight(it))) }
-        activeRowsCss = FloatArray(active.size) { rowHeightCss(active[it]) }
-        activeHeader.visibility = if (active.isNotEmpty()) VISIBLE else GONE
-        if (active.isEmpty()) {
-            activeBox.addView(todoLabel(14f, ctx.theme.primaryTextColor).emptyTodoMessage(ctx, modern))
+        rows.clear()
+        val active = sortTodoItems(items.filter { it.active }, sortMode)
+        val open = sortTodoItems(items.filter { it.noStatus }, sortMode)
+        val done = if (hideCompleted) emptyList() else sortTodoItems(items.filter { it.completed }, sortMode)
+        activeRowsCss = fill(activeBox, active)
+        noStatusRowsCss = fill(noStatusBox, open)
+        doneRowsCss = fill(completedBox, done)
+        if (active.isEmpty() && open.isEmpty()) {
+            activeBox.addView(rows.todoLabel(14f, ctx.theme.primaryTextColor).emptyTodoMessage(ctx, modern))
         }
-        val showCompleted = done.isNotEmpty() && !hideCompleted
-        completedDivider.visibility = if (showCompleted) VISIBLE else GONE
-        completedHeader.visibility = if (showCompleted) VISIBLE else GONE
-        completedBox.visibility = if (showCompleted) VISIBLE else GONE
-        if (showCompleted) {
-            done.forEach { completedBox.addView(itemRow(it), LinearLayout.LayoutParams(MATCH_PARENT, rowHeight(it))) }
-        }
-        doneRowsCss = FloatArray(done.size) { rowHeightCss(done[it]) }
+        fun show(v: View, on: Boolean) { v.visibility = if (on) VISIBLE else GONE }
+        show(activeHeader, active.isNotEmpty())
+        show(noStatusDivider, open.isNotEmpty() && active.isNotEmpty())
+        for (v in listOf(noStatusHeader, noStatusBox)) show(v, open.isNotEmpty())
+        for (v in listOf(completedDivider, completedHeader, completedBox)) show(v, done.isNotEmpty())
+        placeMenus()
         snapList()
+        dueClock.restart()
     }
 
-    /** ha-check-list-item: 20 px in, a 20 px square checkbox, 8 px, then the summary (struck through when done). */
-    private fun itemRow(item: TodoItem): View {
-        val toggles = itemTapAction == "toggle"
-        val canUpdate = features and UPDATE != 0
-        val row = if (modern) TodoItemRow(ctx.context, item.completed) else LinearLayout(ctx.context)
-        row.apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(20f), 0, ctx.px(20f), 0)
-            setGuardedClickListener { if (toggles) toggle(item) else openEditDialog(item) }
-            // ha-list-item-option and its ha-checkbox are `disabled` while the list is unavailable.
-            isClickable = !unavailable
-            isEnabled = !unavailable
-        }
-        if (toggles) {
-            VitroAccess.role(row, A11yRole.CHECKBOX) { item.completed }
-        } else {
-            VitroAccess.role(row, A11yRole.BUTTON)
-        }
-        val box = if (modern) HaCheckbox(ctx, item.completed, mixed = false) else FrameLayout(ctx.context).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = 4f * ctx.dp
-                setStroke(ctx.px(2f), if (item.completed) CHECKED else 0xFF7A7A7A.toInt())
-                setColor(if (item.completed) CHECKED else Color.TRANSPARENT)
-            }
-            if (item.completed) addView(MdiIconView(ctx.context).apply { setIcon("mdi:check-bold", Color.WHITE) },
-                FrameLayout.LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))
-        }
-        if (unavailable || !canUpdate) box.alpha = 0.5f
-        if (!toggles) {
-            val checkLabel = item.summary.ifEmpty { HaText.ui("ui.components.todo.item.completed") }
-            VitroAccess.role(box, A11yRole.CHECKBOX, checkLabel) { item.completed }
-            val boxActive = !unavailable && canUpdate
-            box.setGuardedClickListener { toggle(item) }
-            box.isClickable = boxActive
-            box.isEnabled = boxActive
-            box.isFocusable = boxActive
-        }
-        row.addView(box, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(if (modern) 24f else 8f) })
-        // A one-line row's summary is clipped at its box with no "…": the ellipsis is on the item's text box, and the
-        // summary sits in `.column`, a block of its own inside it, which the ellipsis never reaches (GeckoCutText.clip).
-        // HA 2026.12: `ha-row-item`'s `.headline` (ha-row-item.ts:195-198) around `<div slot="headline" class="column">`
-        // (hui-todo-list-card.ts:769-770, frontend 20261125.1). Before 2026.12: mwc's `.mdc-deprecated-list-item__text`
-        // (mwc-list 0.27.0, mwc-list-item.css) around `.column` (hui-todo-list-card.ts:748-749, frontend 20261028.5).
-        // A multiline row's summary: see below.
-        val clipped = !isMultiline(item)
-        val text = todoLabel(14f, ctx.theme.primaryTextColor, cut = clipped).apply {
-            this.text = item.summary
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER_VERTICAL
-            if (!modern && item.completed) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-            if (clipped) (this as GeckoCutText).clip = true
-        }
-        if (row is TodoItemRow) row.summary = text
-        if (!isMultiline(item)) {
-            row.addView(text, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            return row
-        }
-        // A multiline row: the summary and each extra line 21 px tall (14 / 12 px text), 8 px above and below. From HA
-        // 2026.12, `.multiline .column { white-space: normal }` (hui-todo-list-card.ts, its styles): the summary and the
-        // due line wrap on the row's 1.6 line height, and the description shows up to 3 lines (`-webkit-line-clamp: 3`),
-        // so in a narrow card the row is as tall as its lines ([wrapRows]).
-        val wraps = modern
-        if (wraps) {
-            text.maxLines = Int.MAX_VALUE
-            text.ellipsize = null
-            // Fill the first line before wrapping, as white-space: normal does (#3128).
-            text.cssWrap()
-            lineBox(ctx, text, 14f, 1.6f, cumulative = true)
-        } else {
-            // Before 2026.12, mwc's text box is `white-space: nowrap` for every line of the row: the summary is one line,
-            // cut at the column's edge with no "…" (#2936). The same label and line box as before, so where it fits it
-            // draws as it did. Until #2927 fixed #2882, the device run drew 2026.11 cases against HA 2026.12, which is
-            // why this once read as wrapping in 2026.11 too.
-            text.ellipsize = null
-            text.setHorizontallyScrolling(true)
-        }
-        fun lineLp() = LinearLayout.LayoutParams(MATCH_PARENT, if (wraps) WRAP_CONTENT else ctx.px(21f))
-        val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(text, lineLp())
-        var descView: TextView? = null
-        item.description?.let { d ->
-            descView = todoLabel(12f, ctx.theme.secondaryTextColor).apply {
-                this.text = d
-                maxLines = if (wraps) 3 else 1
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER_VERTICAL
-                if (wraps) lineBox(ctx, this, 12f, 1.6f, cumulative = true)
-            }
-            column.addView(descView, lineLp())
-        }
-        var dueView: TextView? = null
-        todoDueText(item, ctx.now())?.let { (label, overdue) ->
-            // `.due`: a 14 px clock, then the time, in the secondary color (`--warning-color` once overdue, unless
-            // the item is done: `.completed .due.overdue` is the secondary color again). A flex row centered on its
-            // items: the clock stays in the middle of a time that wraps.
-            val color = if (overdue && !item.completed) ctx.theme.color("warning-color") else ctx.theme.secondaryTextColor
-            val time = todoLabel(12f, color).apply {
-                this.text = label
-                if (wraps) lineBox(ctx, this, 12f, 1.6f, cumulative = true) else {
-                    // Before 2026.12, mwc's `white-space: nowrap`: the time is one line, cut at the column's edge (#2936).
-                    maxLines = 1
-                    setHorizontallyScrolling(true)
-                }
-            }
-            dueView = time
-            val clock = MdiIconView(ctx.context).apply { setIcon("mdi:clock", color) }
-            if (row is TodoItemRow) row.clock = clock
-            // `.due { display: flex; align-items: center }` in both: the clock (`ha-svg-icon`, 14 px wide, `flex-shrink: 1`) and
-            // the time share the column, so in a narrow card the clock gives up width too and the time keeps more of it
-            // than a fixed clock would leave ([DueRow]). Before 2026.12 the time doesn't wrap (mwc's `nowrap`): it keeps its
-            // whole width, the clock shrinks to what's left, and the column clips a time that's wider still (#2936).
-            column.addView(DueRow(ctx.context, ctx.px(14f), ctx.px(4f), nowrap = !wraps).apply {
-                addView(clock)
-                addView(time)
-            }, lineLp())
-        }
-        row.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (row is TodoItemRow) {
-            row.description = descView
-            row.due = dueView
-        }
-        return row
+    /** Puts [list]'s rows in [box]; their heights, CSS px. */
+    private fun fill(box: LinearLayout, list: List<TodoItem>): FloatArray {
+        box.removeAllViews()
+        list.forEach { box.addView(rows.row(it), LinearLayout.LayoutParams(MATCH_PARENT, rows.rowHeight(it))) }
+        return FloatArray(list.size) { rows.rowHeightCss(list[it]) }
     }
 
     /**
@@ -693,7 +632,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             for (i in css.indices) {
                 val row = box.getChildAt(i) as? TodoItemRow ?: continue
                 if (row.summary.maxLines == 1) continue
-                val h = multilineHeight(lines(row.summary), lines(row.description) + lines(row.due))
+                val h = rows.multilineHeight(lines(row.summary), lines(row.description) + lines(row.due))
                 if (abs(css[i] - h) <= 0.01f) continue
                 css[i] = h
                 changed = true
@@ -704,10 +643,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             return changed
         }
         val a = update(activeBox, activeRowsCss)
-        val d = completedBox.visibility == VISIBLE && update(completedBox, doneRowsCss)
-        val activeChanged = (activeHeader as TodoHeaderRow).updateLines()
-        val doneChanged = (completedHeader as TodoHeaderRow).updateLines()
-        if (!a && !d && !activeChanged && !doneChanged) return false
+        val n = update(noStatusBox, noStatusRowsCss)
+        val d = update(completedBox, doneRowsCss)
+        val headers = listOf(activeHeader, noStatusHeader, completedHeader).map { (it as TodoHeaderRow).updateLines() }
+        if (!a && !n && !d && headers.none { it }) return false
         snapList()
         return true
     }
@@ -716,24 +655,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
         if (wrapRows()) super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
-
-    private fun isMultiline(item: TodoItem) = item.due != null || item.description != null
-
-    private fun rowHeight(item: TodoItem): Int =
-        if (modern) (rowHeightCss(item) * ctx.dp).roundToInt() else ctx.px(rowHeightCss(item))
-
-    /** A row's height in CSS px. */
-    private fun rowHeightCss(item: TodoItem): Float {
-        val extra = (if (item.due != null) 1 else 0) + (if (item.description != null) 1 else 0)
-        if (!modern) return if (isMultiline(item)) 16f + 21f * (1 + extra) else 40f
-        // `ha-row-item`: 12 px above and below; a multiline row's column has 8 px more on each side.
-        if (!isMultiline(item)) return 24f + maxOf(20f, 14f * 1.6f * ctx.theme.fontScale)
-        return multilineHeight(1, extra)
-    }
-
-    // The column keeps its padding even when a supplied date has no displayable time.
-    private fun multilineHeight(summaryLines: Int, extraLines: Int): Float =
-        40f + (14f * summaryLines + 12f * extraLines) * 1.6f * ctx.theme.fontScale
 
     /** Test hooks: whether the add row shows, and the active box's rows. */
     internal val addRowVisible: Boolean get() = addRow.visibility == VISIBLE
@@ -758,12 +679,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         /** How long a rejected item subscription waits before it's asked for again. */
         private const val RESUBSCRIBE_MS = 30_000L
-        /** HA's checked checkbox: its brand fill (#009ac7, measured). */
-        private const val CHECKED = 0xFF009AC7.toInt()
-        private const val CREATE = 1
-        private const val DELETE = 2
-        private const val UPDATE = 4
-        private const val MOVE = 8
 
         /** Reads `{ items: [{ uid, summary, status }] }`, a `todo/item/subscribe` event. */
         fun parseItems(result: JSONObject?): List<TodoItem> {
@@ -780,6 +695,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     due = str("due"),
                     description = str("description"),
                     completedTime = str("completed"),
+                    // `item.status || null`.
+                    noStatus = str("status") == null,
                 )
             }
         }
