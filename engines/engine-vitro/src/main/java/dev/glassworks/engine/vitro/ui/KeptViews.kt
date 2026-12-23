@@ -26,8 +26,9 @@ internal interface Draft {
  * - When Android runs low on memory ([lowMemory]) all go at once but the one visited last. Only then do views with web cards
  *   go: their pages load anew. Android 14 and later tell no app in front, so there it's time alone.
  *
- * One view at a time while the main thread is idle, and never under a finger, a sheet, the keyboard or a build. A dropped
- * view is built again as it opens, scrolled to where it was. What a card remembers by itself (an opened expander, a
+ * One view at a time while the main thread is idle, and never under a finger, a sheet, the keyboard or a build. Its cards
+ * leave the page a few at a time ([takeApart]): a heavy view's in one go took 137 ms on the Shelly XL. A dropped view is
+ * built again as it opens, scrolled to where it was. What a card remembers by itself (an opened expander, a
  * hidden legend entry) starts over, as it does after a change of theme. Main thread.
  */
 internal class KeptViews(private val owner: VitroView) {
@@ -41,6 +42,10 @@ internal class KeptViews(private val owner: VitroView) {
     private var low = false
     private var waiting = false
     private val look = Runnable { look() }
+
+    /** Dropped trees with cards still on them, hidden. */
+    private val apart = ArrayDeque<View>()
+    private val takeApart = Runnable { takeApart() }
 
     /** View [index] is the one on screen from now on. */
     fun shown(index: Int) {
@@ -61,7 +66,12 @@ internal class KeptViews(private val owner: VitroView) {
     }
 
     /** The page is gone: nothing waits for it. */
-    fun stop() = owner.mainHandler.removeCallbacks(look)
+    fun stop() {
+        owner.mainHandler.removeCallbacks(look)
+        owner.mainHandler.removeCallbacks(takeApart)
+        apart.forEach(::releaseBuildListeners)
+        apart.clear()
+    }
 
     /** Drops built view [index], which opens again where it's scrolled to now. */
     fun drop(index: Int) {
@@ -69,8 +79,31 @@ internal class KeptViews(private val owner: VitroView) {
         val y = scrollOf(owner.viewCache[index])?.scrollY ?: 0
         if (view != null && y > 0) owner.viewCache.droppedScrolls[owner.viewCache.viewKey(view)] = y
         left -= index
-        owner.dropView(index, keepIslands = false)
+        apart += owner.forgetView(index, keepIslands = false)
+        owner.mainHandler.removeCallbacks(takeApart)
+        owner.mainHandler.post(takeApart)
     }
+
+    /** Takes dropped cards off the page for [SLICE_MS], and goes on after the next frame. */
+    private fun takeApart() {
+        if (owner.session?.stateDraws?.fingerOn == true || owner.scheduler.building != null) {
+            if (apart.isNotEmpty()) owner.mainHandler.postDelayed(takeApart, SOON_MS)
+            return
+        }
+        val end = SystemClock.uptimeMillis() + SLICE_MS
+        while (apart.isNotEmpty() && SystemClock.uptimeMillis() < end) {
+            val tree = apart.first()
+            val card = lastCard(tree)
+            releaseBuildListeners(card)
+            (card.parent as? ViewGroup)?.removeView(card)
+            if (card === tree) apart.removeFirst()
+        }
+        if (apart.isNotEmpty()) owner.mainHandler.postDelayed(takeApart, FRAME_MS)
+    }
+
+    /** The last card in [v], or what's left of a layout with none. */
+    private fun lastCard(v: View): View =
+        if (v is ViewGroup && v !is CardSurface && v.childCount > 0) lastCard(v.getChildAt(v.childCount - 1)) else v
 
     /** View [index] was built: it goes back to where it was scrolled as it was dropped. */
     fun built(index: Int) {
@@ -124,5 +157,8 @@ internal class KeptViews(private val owner: VitroView) {
         const val KEEP_MS = 10 * 60_000L
         const val KEEP_LAST_MS = 30 * 60_000L
         private const val BUSY_MS = 5_000L
+        private const val SOON_MS = 250L
+        private const val SLICE_MS = 8L
+        private const val FRAME_MS = 16L
     }
 }

@@ -216,6 +216,28 @@ class KeptViewsTest {
         assertNull("the view itself is gone", tree.get())
     }
 
+    /** Its cards leave a few at a time; the view can be opened again meanwhile, and is a new one. */
+    @Test
+    fun aViewOpenedAgainWhileItsOldCardsLeaveIsWhole() {
+        val vv = page()
+        vv.go("long")
+        val old = vv.viewCache[1]!!
+        vv.go("lights"); vv.go("home")
+        vv.session!!.stateDraws.touched(false)
+        vv.keptViews.drop(1)
+        assertTrue("its cards are still there, hidden", old.parent != null && old.visibility == View.GONE)
+        vv.session!!.stateDraws.touched(true)
+        vv.go("long")
+        assertNotSame(old, vv.viewCache[1])
+        var cards = 0
+        vv.forEachCard(vv.viewCache[1]!!) { cards++ }
+        assertEquals("all of the new one's", 40, cards)
+        vv.session!!.stateDraws.touched(false)
+        minutes(1)
+        assertNull("the old one is gone", old.parent)
+        assertEquals("and no other view is hurt", setOf(0, 1, 2), vv.kept)
+    }
+
     @Test
     fun aPageThatEndsLeavesNoTimer() {
         val vv = page()
