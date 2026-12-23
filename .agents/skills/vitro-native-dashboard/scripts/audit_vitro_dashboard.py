@@ -892,12 +892,20 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
     variables = cfg.get("variables") if isinstance(cfg.get("variables"), dict) else {}
     if any(isinstance(v, dict) and v.get("force_eval") is True for v in variables.values()):
         return "variables with force_eval"
-    fields = cfg.get("custom_fields") if isinstance(cfg.get("custom_fields"), dict) else {}
-    if any(isinstance(v, dict) and "card" in v for v in fields.values()):
-        return "a card in custom_fields"
     if cfg.get("state") is not None and not isinstance(cfg.get("state"), list):
         return "a state: that isn't a list"
     texts = [cfg] + [st for st in (cfg.get("state") or []) if isinstance(st, dict)]
+    # ButtonCardCompat.checkCustomFields: the card's own and each state's.
+    for fields in (t["custom_fields"] for t in texts if isinstance(t.get("custom_fields"), dict)):
+        for name, v in fields.items():
+            if isinstance(v, dict) and "card" in v:
+                return "a card in custom_fields"
+            if isinstance(v, (dict, list)):
+                return "custom_fields that aren't text"
+            if isinstance(v, str) and _is_html(v):
+                return "HTML in custom_fields"
+            if not re.fullmatch(r"[a-zA-Z_][\w-]*", name, re.A):
+                return "a custom field whose name isn't a grid area name"
     if any(isinstance(t.get(k), str) and _is_html(t[k]) for t in texts for k in ("name", "label", "state_display")):
         return "HTML in its texts"
     # The name picker's `text` parts (one, or a list) go into the same HTML.

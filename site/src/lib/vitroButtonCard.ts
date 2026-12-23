@@ -215,6 +215,7 @@ function checkFields(o: Obj, where: string, out: string[]) {
     if (isObj(v)) out.push(v.card ? `\`${where}.${k}\` holds a card` : `\`${where}.${k}\` isn't text`);
     else if (Array.isArray(v)) out.push(`\`${where}.${k}\` isn't text`);
     else if (typeof v === "string" && !isJs(v) && isHtml(v)) out.push(`\`${where}.${k}\` holds HTML`);
+    if (!/^[a-zA-Z_][\w-]*$/.test(k)) out.push(`\`${where}.${k}\` isn't a grid area name`);
   }
 }
 
