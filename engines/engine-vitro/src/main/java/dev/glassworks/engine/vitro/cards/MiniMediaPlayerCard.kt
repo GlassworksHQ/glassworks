@@ -189,7 +189,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     // ---- colors (style.ts:4-76): the card's own variables over HA's, and white over the art.
 
-    private fun themeColor(name: String): Int? = look.color(name)
+    private fun themeColor(name: String): Int? = look.ownColor(name)
 
     private val accent: Int get() = (if (onArt) themeColor("mini-media-player-overlay-accent-color") else null) ?: themeColor("mini-media-player-accent-color") ?: ctx.theme.accentColor
     private val baseText: Int get() = themeColor("mini-media-player-base-color") ?: ctx.theme.primaryTextColor

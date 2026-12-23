@@ -55,7 +55,7 @@ class MmpThemeTest {
 
     private fun card(options: String = "", vararg vars: Pair<String, String>): MiniMediaPlayerCardView {
         if (store["media_player.den"] == null) player("paused")
-        val theme = ThemeResolver.resolve(ThemeCatalog(), true).let { it.copy(vars = it.vars + vars) }
+        val theme = ThemeResolver.resolve(ThemeCatalog(), true).let { it.copy(vars = it.vars + vars, themeDeclared = it.themeDeclared + vars) }
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
             callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -128,7 +128,7 @@ class MmpThemeTest {
     fun aBackgroundPictureFillsTheCardUnlessCoverArtIsOverIt() {
         fun art(c: View) = all(c).filterIsInstance<MmpArtView>().single()
         val c = card(""", "background": "/local/a.jpg", "artwork": "cover"""")
-        val view = art(c)
+        val view = art(c).apply { layout(0, 0, 500, 100) }
         view.backdrop = picture(Color.GREEN)
         assertEquals("no veil over it", Color.GREEN, pixel(view, 100, 10))
         view.bitmap = picture(Color.RED)

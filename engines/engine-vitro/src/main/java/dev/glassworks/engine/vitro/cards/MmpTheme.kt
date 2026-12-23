@@ -15,7 +15,7 @@ internal class MmpTheme(private val theme: ResolvedTheme) {
     /** [name]'s value with every `var()` in it filled in; null when it has none. */
     fun text(name: String): String? = theme.vars[name]?.let { ThemeResolver.resolveValue(it, theme.vars, 0) }?.trim()?.ifEmpty { null }
 
-    fun color(name: String): Int? = ThemeResolver.parseColor(text(name))
+    fun ownColor(name: String): Int? = ThemeResolver.parseColor(text(name))
 
     private fun number(name: String): Float? = text(name)?.toFloatOrNull()?.takeIf { it.isFinite() }
 
@@ -40,8 +40,8 @@ internal class MmpTheme(private val theme: ResolvedTheme) {
     val artworkOpacity: Float = opacity("mini-media-player-artwork-opacity")
     private fun opacity(name: String): Float = (number(name) ?: text(name)?.removeSuffix("%")?.toFloatOrNull()?.div(100f) ?: 1f).coerceIn(0f, 1f)
 
-    /** How far in the track's times start: `calc(var(--ha-card-border-radius, 4px) / 2)` and their 6 px (progress.js l. 157-168). */
-    val timesInset: Float = (theme.vars["ha-card-border-radius"]?.let { ThemeResolver.parseDimensionDp(text("ha-card-border-radius"), 4f) } ?: 4f) / 2f + 6f
+    /** How far in the track's times start: `calc(var(--ha-card-border-radius, 4px) / 2)` and their 6 px (progress.js l. 157-168). Home Assistant declares no such corners itself. */
+    val timesInset: Float = (if ("ha-card-border-radius" in theme.themeDeclared) ThemeResolver.parseDimensionDp(text("ha-card-border-radius"), 4f) else 4f) / 2f + 6f
 
     /** The card's own background at its opacity; none behind cover art that lets the page through. Null: as the theme has it. */
     fun surface(onArt: Boolean): Int? = when {
