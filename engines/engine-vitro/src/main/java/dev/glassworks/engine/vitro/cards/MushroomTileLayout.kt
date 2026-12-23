@@ -179,6 +179,9 @@ internal fun TileCardView.buildMushroomTemplate() {
         orientation = LinearLayout.VERTICAL
         gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
         if (fixedInfo) {
+            // `--ha-tile-info-min-height: 48px`, the lines centered in it: a name alone keeps the height of two.
+            gravity = Gravity.CENTER
+            minimumHeight = ctx.px(48f)
             addView(FrameLayout(ctx.context).apply {
                 addView(primary, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             }, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(32f)).apply { bottomMargin = ctx.px(2f) })
