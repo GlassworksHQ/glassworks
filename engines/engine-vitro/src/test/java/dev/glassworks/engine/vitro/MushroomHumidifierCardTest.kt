@@ -131,10 +131,10 @@ class MushroomHumidifierCardTest {
     @Test fun aTapTogglesUnlessTheConfigSaysOtherwise() {
         put("on", "current_humidity" to 41)
         humidifier().performClick()
-        assertEquals(listOf("humidifier.toggle humidifier.bedroom"), calls)
+        assertEquals(listOf("humidifier.turn_off humidifier.bedroom"), calls)
         // No toggle on the icon of its own: the icon is part of the state item, whose tap is the card's.
         humidifier(""", "tap_action": {"action": "more-info"}""").performClick()
-        assertEquals(listOf("humidifier.toggle humidifier.bedroom"), calls)
+        assertEquals(listOf("humidifier.turn_off humidifier.bedroom"), calls)
         assertEquals(listOf("humidifier.bedroom"), moreInfo)
     }
 

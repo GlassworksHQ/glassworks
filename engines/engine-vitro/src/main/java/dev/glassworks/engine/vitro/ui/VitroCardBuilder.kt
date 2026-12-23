@@ -6,11 +6,11 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
 import android.view.View.LAYER_TYPE_HARDWARE
 import android.view.View.LAYER_TYPE_NONE
-import android.view.View.LAYOUT_DIRECTION_RTL
 import android.view.View.OnAttachStateChangeListener
 import android.view.View.VISIBLE
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -314,12 +314,15 @@ internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextVie
     return cssBlockText(ctx, size, color).apply {
         text = title
         setCssLetterSpacing(-0.012f)
-        textAlignment = when (v("ha-stack-title-text-align")?.lowercase()) {
-            "center" -> View.TEXT_ALIGNMENT_CENTER
-            "end" -> View.TEXT_ALIGNMENT_VIEW_END
-            "right" -> if (layoutDirection == LAYOUT_DIRECTION_RTL) View.TEXT_ALIGNMENT_VIEW_START else View.TEXT_ALIGNMENT_VIEW_END
-            "left" -> if (layoutDirection == LAYOUT_DIRECTION_RTL) View.TEXT_ALIGNMENT_VIEW_END else View.TEXT_ALIGNMENT_VIEW_START
-            else -> View.TEXT_ALIGNMENT_VIEW_START
+        // By gravity: a `textAlignment` does nothing in an app without `supportsRtl`, as none of ours has it. Start and end are
+        // the paragraph's, which has the page's direction; `left` and `right` are the screen's.
+        val rtl = pageRtl(this)
+        gravity = when (v("ha-stack-title-text-align")?.lowercase()) {
+            "center" -> Gravity.CENTER_HORIZONTAL
+            "end" -> Gravity.END
+            "right" -> if (rtl) Gravity.START else Gravity.END
+            "left" -> if (rtl) Gravity.END else Gravity.START
+            else -> Gravity.START
         }
         lineBox(ctx, this, size, 1.2f, gecko = true)
         setPadding(ctx.px(16f), ctx.px(24f), ctx.px(16f), ctx.px(16f))

@@ -36,7 +36,9 @@ import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
+import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.windowWidthDp
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -88,6 +90,23 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** Conditional elements' children whose conditions read the clock or the user: checked each second, and as the card resumes. */
     private val timedChecks = ArrayList<() -> Unit>()
+
+    /** Those whose conditions read the window's width (HA's media query listener): checked as it changes. */
+    private val screenChecks = ArrayList<() -> Unit>()
+
+    private fun checkScreen() {
+        if (screenChecks.isNotEmpty()) runGuarded("resize") { screenChecks.forEach { it() } }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        checkScreen()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        checkScreen() // A detached card may have missed the resize.
+    }
 
     private val timedTick = object : Runnable {
         override fun run() {
@@ -243,10 +262,10 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         if (conditions.isNotEmpty()) showWhile(view, conditions)
     }
 
-    /** Shows [view] while [conditions] pass, checked again as their entities change, and each second for the clock or the user. */
+    /** Shows [view] while [conditions] pass, checked again as their entities or the window's width change, and each second for the clock or the user. */
     private fun showWhile(view: View, conditions: List<VisibilityCondition>) {
         val update = {
-            val widthDp = (resources.displayMetrics.widthPixels / ctx.dp).toInt()
+            val widthDp = ctx.windowWidthDp()
             val userId = ctx.haUser().optString("id", "").ifEmpty { null }
             val shown = conditions.all { VisibilityCondition.evaluateAt(it, ctx.now(), ctx.store::get, widthDp, userId, ctx.scope.viewColumns) }
             view.visibility = if (shown) VISIBLE else GONE
@@ -254,6 +273,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         val refs = LinkedHashSet<String>()
         conditions.forEach { it.referencedEntities(refs) }
         refs.forEach { id -> observe(id) { update() } }
+        if (conditions.any { it.dependsOnScreen() }) screenChecks += update
         if (conditions.any { it.dependsOnTime() || it.dependsOnUser() }) {
             if (timedChecks.isEmpty()) {
                 renewing {
