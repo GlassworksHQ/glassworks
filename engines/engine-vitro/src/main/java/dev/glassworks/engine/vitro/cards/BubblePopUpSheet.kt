@@ -92,7 +92,7 @@ internal class BubblePopUpSheet(
     init {
         addView(scrim, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(shell)
-        shell.setPaneTitle(raw.text("name") ?: raw.text("entity")?.let { ctx.store[it]?.friendlyName ?: it } ?: popUp.hash.removePrefix("#"))
+        shell.setPaneTitle(raw.text("name")?.let(dev.glassworks.engine.vitro.compat.ButtonCardCompat::decodeText) ?: raw.text("entity")?.let { ctx.store[it]?.friendlyName ?: it } ?: popUp.hash.removePrefix("#"))
     }
 
     /** `_hasHeaderContent` (create.js): without an entity, a name, an icon or a sub-button the header holds the close button alone. */
@@ -237,12 +237,27 @@ internal class BubblePopUpSheet(
     }
     private var follows = false
 
+    /** Where the press began, until it's clear which way it goes. */
+    private var from: android.graphics.PointF? = null
+    private val slop = android.view.ViewConfiguration.get(ctx.context).scaledTouchSlop
+
+    /** `handleTouchMove`: a touch that starts sideways or up is never the sheet's, wherever it goes then. */
+    private fun aim(ev: MotionEvent) {
+        val start = from ?: return
+        val across = ev.x - start.x
+        val down = ev.y - start.y
+        if (kotlin.math.hypot(across, down) <= slop) return
+        from = null
+        if (kotlin.math.abs(across) > kotlin.math.abs(down) || down < 0f) follows = false
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (dismissed) return true
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             drag.reset() // the last touch's, which `slide_to_close` may keep from seeing this press
             follows = slides(ev)
-        }
+            from = android.graphics.PointF(ev.x, ev.y)
+        } else if (ev.actionMasked == MotionEvent.ACTION_MOVE) aim(ev)
         return (follows && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
     }
 

@@ -1176,6 +1176,11 @@
       "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[))[\\s\\S]*$",
       "why": "Bubble renders templates (Jinja or its JavaScript) itself"
     },
+    "bubbleName": {
+      "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[|<[a-zA-Z/!]|&(?!(amp|lt|gt|quot|apos|nbsp|deg);)[a-zA-Z]+;))[\\s\\S]*$",
+      "why": "Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself",
+      "note": "What counts as HTML is ButtonCardCompat.isHtml's; the card draws the characters these references stand for. A name or a state from Home Assistant stays plain text"
+    },
     "bubbleIcon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
     "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws a pop-up's header in Bubble's normal and large layouts"},
     "bubbleLayouts": {"values": ["normal", "large", "large-2-rows", "large-sub-buttons-grid"]},
@@ -1226,7 +1231,7 @@
           ],
           "why": "Bubble makes a select entity's sub-button a menu"
         },
-        "name": "@bubbleText",
+        "name": "@bubbleName",
         "icon": "@bubbleIcon",
         "force_icon": "@bool",
         "show_name": "@bool",
@@ -1325,7 +1330,7 @@
         "card_type": "any",
         "button_type": "any",
         "entity": "@bubbleEntity",
-        "name": "@bubbleText",
+        "name": "@bubbleName",
         "icon": "@bubbleIcon",
         "force_icon": "@bool",
         "show_name": "@bool",
@@ -1406,7 +1411,7 @@
         "card_type": "any",
         "button_type": "any",
         "entity": "@bubbleEntity",
-        "name": "@bubbleText",
+        "name": "@bubbleName",
         "icon": "@bubbleIcon",
         "force_icon": "@bool",
         "show_name": "@bool",
@@ -2799,7 +2804,7 @@
           "keys": {
             "card_type": "any",
             "entity": {"entity": ["media_player"]},
-            "name": "@bubbleText",
+            "name": "@bubbleName",
             "icon": "@bubbleIcon",
             "force_icon": "@bool",
             "show_name": "@bool",
@@ -2841,7 +2846,7 @@
               ]
             },
             "entity": "@bubbleEntity",
-            "name": "@bubbleText",
+            "name": "@bubbleName",
             "icon": "@bubbleIcon",
             "force_icon": "@bool",
             "show_name": "@bool",

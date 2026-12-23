@@ -3746,6 +3746,11 @@
         "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[))[\\s\\S]*$",
         "why": "Bubble renders templates (Jinja or its JavaScript) itself"
       },
+      "bubbleName": {
+        "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[|<[a-zA-Z/!]|&(?!(amp|lt|gt|quot|apos|nbsp|deg);)[a-zA-Z]+;))[\\s\\S]*$",
+        "why": "Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself",
+        "note": "What counts as HTML is ButtonCardCompat.isHtml's; the card draws the characters these references stand for. A name or a state from Home Assistant stays plain text"
+      },
       "bubbleIcon": {
         "anyOf": [
           "@icon",
@@ -3926,7 +3931,7 @@
             ],
             "why": "Bubble makes a select entity's sub-button a menu"
           },
-          "name": "@bubbleText",
+          "name": "@bubbleName",
           "icon": "@bubbleIcon",
           "force_icon": "@bool",
           "show_name": "@bool",
@@ -4155,7 +4160,7 @@
           "card_type": "any",
           "button_type": "any",
           "entity": "@bubbleEntity",
-          "name": "@bubbleText",
+          "name": "@bubbleName",
           "icon": "@bubbleIcon",
           "force_icon": "@bool",
           "show_name": "@bool",
@@ -4421,7 +4426,7 @@
           "card_type": "any",
           "button_type": "any",
           "entity": "@bubbleEntity",
-          "name": "@bubbleText",
+          "name": "@bubbleName",
           "icon": "@bubbleIcon",
           "force_icon": "@bool",
           "show_name": "@bool",
@@ -8498,7 +8503,7 @@
                   "media_player"
                 ]
               },
-              "name": "@bubbleText",
+              "name": "@bubbleName",
               "icon": "@bubbleIcon",
               "force_icon": "@bool",
               "show_name": "@bool",
@@ -8591,7 +8596,7 @@
                 ]
               },
               "entity": "@bubbleEntity",
-              "name": "@bubbleText",
+              "name": "@bubbleName",
               "icon": "@bubbleIcon",
               "force_icon": "@bool",
               "show_name": "@bool",

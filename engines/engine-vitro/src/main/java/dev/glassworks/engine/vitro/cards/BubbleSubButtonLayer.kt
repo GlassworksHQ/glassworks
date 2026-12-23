@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
@@ -195,7 +196,7 @@ internal class BubbleSubButtonView(
         val acts = wire.act(
             this, tap, wire.action(raw.optJSONObject("hold_action"), "none", entity),
             wire.action(raw.optJSONObject("double_tap_action"), "none", entity).takeIf { it.action != "none" }, entity, radius * ctx.dp,
-        ) { raw.text("name") ?: line.wholeText.toString().ifEmpty { null } ?: entity?.let { ctx.store[it]?.friendlyName ?: it } ?: bubbleActionLabel(tap) }
+        ) { raw.text("name")?.let(ButtonCardCompat::decodeText) ?: line.wholeText.toString().ifEmpty { null } ?: entity?.let { ctx.store[it]?.friendlyName ?: it } ?: bubbleActionLabel(tap) }
         // One without any action keeps the card's from running at the end of the card, and lets it through along the bottom.
         if (!acts) {
             isClickable = !inBottom
@@ -245,7 +246,7 @@ internal class BubbleSubButtonView(
 
     /** `buildDisplayedState`: the name, then the state line's parts, its first letter a capital. */
     private fun text(s: EntityState?, now: Long): String {
-        val name = raw.nullishText("name") ?: s?.attributes?.get("friendly_name") as? String ?: ""
+        val name = raw.nullishText("name")?.let(ButtonCardCompat::decodeText) ?: s?.attributes?.get("friendly_name") as? String ?: ""
         val parts = ArrayList<String>()
         if (raw.optBoolean("show_name", false) && name.isNotEmpty() && name != "unknown") parts += name
         if (content != null && s != null) parts += BubbleStateLine.parts(s, content, now, ctx.haConfig(), capitalTimes = false, name = name)
