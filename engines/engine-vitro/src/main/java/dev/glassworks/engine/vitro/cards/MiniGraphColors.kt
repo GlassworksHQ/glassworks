@@ -25,10 +25,10 @@ internal class MiniGraphColors(
      * `computeColor(state, i)` (`main.js:670-693`): the entity's own `color`, else its threshold color for [state] (the
      * threshold below it, blended toward the one above), else its `line_color`.
      */
-    fun color(state: String?, i: Int): Int = color(jsNumber(state), i)
+    fun of(state: String?, i: Int): Int = of(jsNumber(state), i)
 
-    /** [color] for a value on the graph. */
-    fun color(value: Double, i: Int): Int = own.getOrNull(i) ?: thresholdColor(value) ?: line.getOrNull(i) ?: 0xFF000000.toInt()
+    /** [of] for a value on the graph. */
+    fun of(value: Double, i: Int): Int = own.getOrNull(i) ?: thresholdColor(value) ?: line.getOrNull(i) ?: 0xFF000000.toInt()
 
     // Each color is resolved once, on whichever thread asks first: a graph asks for one a point.
     private val own: List<Int?> by lazy { config.entities.map { it.color?.let(resolve) } }

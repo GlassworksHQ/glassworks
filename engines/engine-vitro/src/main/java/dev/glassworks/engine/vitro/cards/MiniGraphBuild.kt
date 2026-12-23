@@ -44,7 +44,7 @@ internal class MiniGraphBuild(private val mg: MiniGraphConfig, private val color
 
     private fun bars(g: MiniGraphGraph, i: Int, position: Int, total: Int): MiniGraphChart.Series {
         val bars = g.bars(position, total, mg.barSpacing)
-        return MiniGraphChart.Series(null, null, null, colors.color(0.0, i), null, null, bars, IntArray(bars.size) { colors.color(bars.v[it], i) }, entity = i)
+        return MiniGraphChart.Series(null, null, null, colors.of(0.0, i), null, null, bars, IntArray(bars.size) { colors.of(bars.v[it], i) }, entity = i)
     }
 
     private fun line(g: MiniGraphGraph, i: Int, e: MiniGraphConfig.Entity): MiniGraphChart.Series {
@@ -57,9 +57,9 @@ internal class MiniGraphBuild(private val mg: MiniGraphConfig, private val color
             fill = if (mg.showFill && e.showFill) g.fill(line, coords) else null,
             points = points,
             // Without thresholds a color doesn't follow the state, and with them the gradient draws the line.
-            color = colors.color(0.0, i),
+            color = colors.of(0.0, i),
             gradient = gradient,
-            pointColors = if (gradient != null && points != null) IntArray(points.size) { colors.color(points.v[it], i) } else null,
+            pointColors = if (gradient != null && points != null) IntArray(points.size) { colors.of(points.v[it], i) } else null,
             entity = i,
             // A smoothed line's points sit between two intervals and count as the later one (`i + 1`, graph.js:126).
             firstInterval = if (g.smoothing) 1 else 0,

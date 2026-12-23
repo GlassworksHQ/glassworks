@@ -295,10 +295,10 @@ class MiniGraphCardMathTest {
             "color_thresholds": [{"value": 10, "color": "#0000ff"}, {"value": 20, "color": "#00ff00"}, {"value": 30, "color": "#ff0000"}]}"""))
         var resolved = 0
         val colors = MiniGraphColors(mg) { css -> resolved++; dev.glassworks.engine.vitro.cards.ButtonCardCss.color(css) }
-        for (i in 0 until 10_000) colors.color(i / 250.0, 0)
+        for (i in 0 until 10_000) colors.of(i / 250.0, 0)
         assertTrue("$resolved colors read for 10,000 points", resolved <= 5)
-        assertEquals("half way between two", 0xFF008080.toInt(), colors.color(15.0, 0))
-        assertEquals("as the state's own text gives it", colors.color("15", 0), colors.color(15.0, 0))
+        assertEquals("half way between two", 0xFF008080.toInt(), colors.of(15.0, 0))
+        assertEquals("as the state's own text gives it", colors.of("15", 0), colors.of(15.0, 0))
     }
 
     @Test

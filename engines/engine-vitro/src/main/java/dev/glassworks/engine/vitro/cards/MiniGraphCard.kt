@@ -207,7 +207,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     /** The tip of a legend's name is a state, a bar's or a point's a value. */
     private fun tipText(t: MiniGraphTip) = if (t.point < 0) stateText(t.state) else valueText(t.value)
-    private fun tipColor(t: MiniGraphTip) = if (t.point < 0) colors.color(t.state, t.entity) else colors.color(t.value, t.entity)
+    private fun tipColor(t: MiniGraphTip) = if (t.point < 0) colors.of(t.state, t.entity) else colors.of(t.value, t.entity)
 
     /** `setTooltip` (`main.js:565-600`) for the touched bar or point, or none where a tap found neither (`mouseout`). */
     private fun tapGraph(hit: MiniGraphChart.Hit?) {
@@ -291,7 +291,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val t = tip
         val i0 = t?.entity ?: 0
         // `this.color`: the shown entity's color for its shown value (`shouldUpdate`, main.js:150-159).
-        val color0 = t?.let(::tipColor) ?: colors.color(s0?.state, 0)
+        val color0 = t?.let(::tipColor) ?: colors.of(s0?.state, 0)
         val value0 = t?.let(::tipText) ?: stateText(s0?.state)
         val name0 = if (t != null) computeName(i0) else mg.name ?: computeName(0)
         // The card is one control (its tap): TalkBack reads its name and state even when it shows neither, and a touched
@@ -309,12 +309,14 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         for (sv in listOfNotNull(primary, secondary)) {
             val main = sv === primary
             val i = if (main) i0 else sv.index
-            val color = if (main) color0 else colors.color(states[i]?.state, i)
+            val color = if (main) color0 else colors.of(states[i]?.state, i)
             setText(sv.value, if (main) value0 else stateText(states[i]?.state))
             setText(sv.uom, computeUom(i))
             val c = if (mg.entities.getOrNull(i)?.stateAdaptiveColor == true) color else text
             sv.value.setTextColor(c)
             sv.uom.setTextColor(c)
+            // An empty one keeps its place and isn't a control: a door has no unit to tap.
+            for (tv in listOf(sv.value, sv.uom)) tv.visibility = if (tv.text.isEmpty()) INVISIBLE else VISIBLE
             sv.indicator?.let { it.color = color; it.visibility = if (mg.entities[i].showIndicator) VISIBLE else GONE }
             sv.under?.let {
                 it.visibility = if (t == null) GONE else VISIBLE
@@ -324,7 +326,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         }
         for (item in legend) {
             setText(item.text, computeName(item.index))
-            item.dot.color = colors.color(states[item.index]?.state, item.index)
+            item.dot.color = colors.of(states[item.index]?.state, item.index)
         }
         layout.requestLayout()
     }
