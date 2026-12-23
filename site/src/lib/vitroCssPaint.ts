@@ -5,12 +5,13 @@ const SPACE = " \t\n\r\f";
 const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const DIGITS = "0123456789";
 
+type Component = "number" | "percentage" | "none";
+
 class Reader {
   at = 0;
   constructor(
     readonly text: string,
     private readonly names: ReadonlySet<string>,
-    private readonly fn: RegExp,
   ) {}
 
   run(chars: string): string {
@@ -42,7 +43,6 @@ class Reader {
 
   paint(depth: number): boolean {
     this.run(SPACE);
-    const start = this.at;
     if (this.eat("#")) return [3, 4, 6, 8].includes(this.run(DIGITS + "abcdefABCDEF").length);
     const word = this.run(LETTERS).toLowerCase();
     if (!this.eat("(")) return word === "transparent" || this.names.has(word);
@@ -60,8 +60,57 @@ class Reader {
       this.run(SPACE);
       return this.eat(")");
     }
-    this.until("()");
-    return this.eat(")") && this.fn.test(this.text.slice(start, this.at));
+    return this.colorFunction(word);
+  }
+
+  /** After `rgb(`, `hsl(` or `hwb(`: `defs.cssColorFunction`'s arguments, with commas or with spaces. */
+  private colorFunction(word: string): boolean {
+    const hue = ["hsl", "hsla", "hwb"].includes(word);
+    if (!hue && word !== "rgb" && word !== "rgba") return false;
+    const first = this.component(hue);
+    if (!first) return false;
+    const spaced = this.run(SPACE) !== "";
+    if (this.eat(",")) return word !== "hwb" && this.commas(hue, first);
+    if (!spaced || !this.component(false) || this.run(SPACE) === "" || !this.component(false)) return false;
+    this.run(SPACE);
+    if (this.eat("/")) {
+      this.run(SPACE);
+      if (!this.component(false)) return false;
+      this.run(SPACE);
+    }
+    return this.eat(")");
+  }
+
+  /** The rest of `rgb(1, 2, 3)`, all numbers or all percentages, or `hsl(1, 2%, 3%)`, and a fourth for the opacity. */
+  private commas(hue: boolean, first: Component): boolean {
+    if (first === "none" || (hue && first === "percentage")) return false;
+    const rest = hue ? "percentage" : first;
+    this.run(SPACE);
+    if (this.component(false) !== rest) return false;
+    this.run(SPACE);
+    if (!this.eat(",")) return false;
+    this.run(SPACE);
+    if (this.component(false) !== rest) return false;
+    this.run(SPACE);
+    if (this.eat(",")) {
+      this.run(SPACE);
+      const opacity = this.component(false);
+      if (!opacity || opacity === "none") return false;
+      this.run(SPACE);
+    }
+    return this.eat(")");
+  }
+
+  /** One argument: a number, a percentage, `none`, or for a [hue] an angle and no percentage. Null for anything else. */
+  private component(hue: boolean): Component | null {
+    const word = this.run(LETTERS).toLowerCase();
+    if (word) return word === "none" ? "none" : null;
+    if (!this.eat("+")) this.eat("-");
+    const whole = this.run(DIGITS);
+    if (whole.length > 6 || (this.eat(".") ? this.run(DIGITS) === "" : whole === "")) return null;
+    if (this.eat("%")) return hue ? null : "percentage";
+    const unit = this.run(LETTERS).toLowerCase();
+    return unit === "" || (hue && ["deg", "rad", "grad", "turn"].includes(unit)) ? "number" : null;
   }
 
   private variable(depth: number): boolean {
@@ -77,10 +126,10 @@ class Reader {
 }
 
 /** Whether a `paint` spec takes `text`: a "color", a "background" or a "border". */
-export function cssPaint(text: string, kind: string, names: ReadonlySet<string>, fn: RegExp): boolean {
+export function cssPaint(text: string, kind: string, names: ReadonlySet<string>): boolean {
   const bare = text.trim().toLowerCase();
   if ((kind !== "color" && bare === "none") || (kind === "border" && bare === "0")) return true;
-  const r = new Reader(text, names, fn);
+  const r = new Reader(text, names);
   if (kind === "border") {
     r.run(SPACE);
     if (!/^(?:[0-9](?:\.[0-9]{1,6})?|\.[0-9]{1,6})px$/.test(r.until(SPACE))) return false;
