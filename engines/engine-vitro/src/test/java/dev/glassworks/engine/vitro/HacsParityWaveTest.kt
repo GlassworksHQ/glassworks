@@ -305,7 +305,7 @@ class HacsParityWaveTest {
         val card = dev.glassworks.engine.vitro.cards.MushroomClimateCardView(context(st),
             card("""{"type": "custom:mushroom-climate-card", "entity": "climate.ac", "show_temperature_control": true, "hvac_modes": ["heat", "cool", "off"]}"""))
         idle()
-        assertTrue(card.texts().toString(), "Heat \u2E31 19.5 °C" in card.texts() && "22.0" in card.texts())
+        assertTrue(card.texts().toString(), "Heat \u2E31 19.5\u00A0°C" in card.texts() && "22.0" in card.texts())
         card.click("Increase")
         assertEquals("climate.set_temperature", calls.last().service)
         assertEquals(22.5, calls.last().data.getDouble("temperature"), 0.0)
