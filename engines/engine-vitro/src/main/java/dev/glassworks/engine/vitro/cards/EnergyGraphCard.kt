@@ -358,7 +358,7 @@ private class NoData(private val ctx: VitroCardContext, private val words: TextV
 }
 
 /** `.card-header`: the title and, at the row's end, the [chips]. */
-internal fun energyChartHeader(ctx: VitroCardContext, title: String, chips: Chips): View = ChartHeader(ctx, cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+internal fun energyChartHeader(ctx: VitroCardContext, title: String, chips: Chips): View = ChartHeader(ctx, cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
     text = title
     setCssLetterSpacing(HEADER_SPACING)
     lineBox(ctx, this, 24f, 1.2f, gecko = true)

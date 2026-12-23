@@ -85,7 +85,7 @@ class VerticalStackInCardView(
             // `card.header = config.title` (l. 154): ha-card's `h1.card-header` (frontend 20261125.1's ha-card.ts),
             // 24 px on `--ha-line-height-condensed` (1.2), -0.012em, `padding: var(--ha-space-5) var(--ha-space-4)
             // var(--ha-space-6)`, as the Markdown card's title.
-            val header = cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+            val header = cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
                 text = title
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))

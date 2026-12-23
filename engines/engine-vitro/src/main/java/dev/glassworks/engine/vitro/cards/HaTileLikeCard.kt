@@ -32,16 +32,17 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
 
     protected val iconView = MdiIconView(ctx.context)
     protected val iconFrame = FrameLayout(ctx.context)
-    protected val primary: TextView = smallText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
-    protected val secondary: TextView = smallText(ctx, 12f, ctx.theme.primaryTextColor)
+    private val style = TileInfoStyle(ctx)
+    protected val primary: TextView = style.primary.let { smallText(ctx, it.size, it.color, it.weight) }
+    protected val secondary: TextView = style.secondary.let { smallText(ctx, it.size, it.color, it.weight) }
     private val disc = GradientDrawable().apply { shape = GradientDrawable.OVAL }
     protected val row = LinearLayout(ctx.context)
     private val info = LinearLayout(ctx.context)
 
     /** ha-tile-info's lines, CSS px: the primary's 14 px on `--ha-line-height-normal` (1.6), the secondary's 12 px on
      *  `--ha-line-height-condensed` (1.2), both at the dashboard's font scale as the text is. */
-    private val primaryLine: Float get() = 22.4f * ctx.theme.fontScale
-    private val secondaryLine: Float get() = 14.4f * ctx.theme.fontScale
+    private val primaryLine: Float get() = style.primary.line * ctx.theme.fontScale
+    private val secondaryLine: Float get() = style.secondary.line * ctx.theme.fontScale
     private var fixedInfoApplied = false
 
     init {
@@ -64,8 +65,8 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
             primary.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
             secondary.gravity = primary.gravity
-            primary.setCssLetterSpacing(0.1f / 14f)
-            secondary.setCssLetterSpacing(0.4f / 12f)
+            primary.setCssLetterSpacing(style.primary.spacingEm)
+            secondary.setCssLetterSpacing(style.secondary.spacingEm)
             // Each line as wide as the info, its text centered in it when vertical: Android lays a centered line out at a
             // fraction of a px, where GeckoView centers HA's (`text-align: center`), not at the whole px a view lands on.
             // Their lines grow with the text: 14 px on 1.6 and 12 px on 1.2, at the dashboard's font scale.
@@ -177,8 +178,8 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             // `--ha-skeleton-border-radius`, `var(--ha-border-radius-sm)`.
             radius = (vars["ha-border-radius-sm"]?.trim()?.removeSuffix("px")?.toFloatOrNull() ?: 4f) * ctx.dp,
             maxWidth = 140f * ctx.dp,
-            // `.indicator { height: 0.75em }` of the 12 px line.
-            barHeight = 0.75f * 12f * ctx.theme.fontScale * ctx.dp,
+            // `.indicator { height: 0.75em }` of the secondary line's text.
+            barHeight = 0.75f * style.secondary.size * ctx.theme.fontScale * ctx.dp,
             waveWidth = 400f * ctx.dp,
             rtl = { pageRtl(secondary) },
             animating = { AnimatorScale.animating(context) },

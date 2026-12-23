@@ -13,7 +13,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.View
 import dev.glassworks.engine.vitro.ui.pageRtl
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.platform.Platform
@@ -31,7 +30,7 @@ import kotlin.math.roundToInt
  * |---|---|---|
  * | Track | `fill-disabled-quiet-resting` (neutral 95 light, 10 dark) | `fill-primary-normal-resting` (primary 90, 10) |
  * | Border | `border-neutral-normal` (neutral 60, 50) | `border-primary-loud` (primary 40) |
- * | Thumb | `on-neutral-normal` (neutral 40, 60) | `on-primary-normal` (primary 40, 60) |
+ * | Thumb and its border | `on-neutral-normal` (neutral 40, 60) | `on-primary-normal` (primary 40, 60) |
  *
  * The thumb casts `--ha-box-shadow-s`. Before, the switch drew `--primary-color` for the thumb and border and an 18 %
  * wash of it for the track, which on the device run's toggle rows was a darker thumb on a lighter track than HA's.
@@ -189,7 +188,16 @@ internal class HaSwitchView(private val ctx: VitroCardContext, private val endAl
             canvas.drawCircle(cx, cy + ctx.dp, outer, shadows[i])
         }
         canvas.drawCircle(cx, cy, thumbR, thumb)
+        // The thumb's own 1 px border, over its edge: the thumb's color unless a theme sets one of the two.
+        val thumbBorder = HaMotion.lerpColor(c.offThumbBorder, c.onThumbBorder, p)
+        if (thumbBorder != thumb.color) {
+            thumbRing.color = thumbBorder
+            thumbRing.strokeWidth = borderPx
+            canvas.drawCircle(cx, cy, thumbR - borderPx / 2f, thumbRing)
+        }
     }
+
+    private val thumbRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     private val shadows = Array(2) { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
     private val shadowKeys = FloatArray(2) { Float.NaN }
@@ -211,16 +219,17 @@ internal class HaSwitchView(private val ctx: VitroCardContext, private val endAl
     private class Colors(
         val offTrack: Int, val offBorder: Int, val offThumb: Int,
         val onTrack: Int, val onBorder: Int, val onThumb: Int,
+        val offThumbBorder: Int, val onThumbBorder: Int,
     )
 
     private var colorsFor: dev.glassworks.engine.vitro.theme.ResolvedTheme? = null
     private var colorsCache: Colors? = null
 
-    /** The six colors for the card's theme, read once per theme. */
+    /** The colors for the card's theme, read once per theme. */
     private fun colors(): Colors {
         val theme = ctx.theme
         colorsCache?.takeIf { colorsFor === theme }?.let { return it }
-        fun pick(switchVar: String, token: String): Int = varColor(switchVar) ?: theme.color(token)
+        fun pick(switchVar: String, token: String): Int = ctx.cssVarColor(switchVar) ?: theme.color(token)
         return Colors(
             offTrack = pick("ha-switch-background-color", "ha-color-fill-disabled-quiet-resting"),
             offBorder = pick("ha-switch-border-color", "ha-color-border-neutral-normal"),
@@ -228,13 +237,9 @@ internal class HaSwitchView(private val ctx: VitroCardContext, private val endAl
             onTrack = pick("ha-switch-checked-background-color", "ha-color-fill-primary-normal-resting"),
             onBorder = pick("ha-switch-checked-border-color", "ha-color-border-primary-loud"),
             onThumb = pick("ha-switch-checked-thumb-background-color", "ha-color-on-primary-normal"),
+            offThumbBorder = pick("ha-switch-thumb-border-color", "ha-color-on-neutral-normal"),
+            onThumbBorder = pick("ha-switch-checked-thumb-border-color", "ha-color-on-primary-normal"),
         ).also { colorsCache = it; colorsFor = theme }
-    }
-
-    private fun varColor(name: String): Int? {
-        val vars = ctx.theme.vars
-        val raw = vars[name] ?: return null
-        return ThemeResolver.parseColor(ThemeResolver.resolveValue(raw, vars, 0))
     }
 
     private companion object {
