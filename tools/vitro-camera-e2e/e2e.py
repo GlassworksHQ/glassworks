@@ -48,7 +48,12 @@ TRANSPORTS = {
     "webrtc": ("camera.clarity_cam_1", "WEB_RTC"),
     "hls": ("camera.clarity_hls_1", "HLS"),
     "mjpeg": ("camera.vitro_e2e_mjpeg", "MJPEG"),
+    # WebRTC from a camera like a Nest doorbell: picky about the offer, and with a sound (home.py).
+    "doorbell": ("camera.vitro_e2e_doorbell", "WEB_RTC"),
 }
+WEBRTC = ("webrtc", "doorbell")
+# libwebrtc's threads while it plays a sound and while it records one (/proc's comm). A dashboard camera does neither.
+AUDIO_THREADS = re.compile(r"AudioTrackJava|AudioRecordJav")
 # Threads a process keeps for good once something used them, shared by every stream: Vitro's image loader pool,
 # media3's static BackgroundExecutor (androidx.media3.common.util, "ExoPlayer:BackgroundExecutor"; a player's own
 # thread is "ExoPlayer:Playback", and that one must go), Android's binder pools, which grow when MediaCodec is
@@ -302,7 +307,7 @@ def run_transport(dev, fake, probe, name, base_url, budget_ms, out, seam_require
     cam, kind = TRANSPORTS[name]
     r.update({"transport": name, "camera": cam, "kind": kind})
     # On screen WebRTC and its HLS fallback look the same: only the seam tells them apart.
-    seam_required = seam_required or name == "webrtc"
+    seam_required = seam_required or name in WEBRTC
     url = f"{base_url}/{DASHBOARD}"
 
     # 1. A fresh app on the view without a camera: the threads it runs without any stream.
@@ -352,7 +357,7 @@ def run_transport(dev, fake, probe, name, base_url, budget_ms, out, seam_require
     sid = first["id"] if first else None
     served = fake.cameras()
     r["served"] = {k: [s for s in v if s.get("camera") == cam] for k, v in served.items() if isinstance(v, list)}
-    want = {"webrtc": "webrtc", "hls": "hls", "mjpeg": "mjpeg"}[name]
+    want = "webrtc" if name in WEBRTC else name
     if not r["served"][want]:
         raise Fail(f"{name}: the fake serves no {want} stream for {cam}: {served}")
 
@@ -363,6 +368,8 @@ def run_transport(dev, fake, probe, name, base_url, budget_ms, out, seam_require
     assert_rendered(r["render"], name)
     stream_threads = sorted(t for t in set(dev.threads()) - baseline)
     r["stream_threads"] = stream_threads
+    if name in WEBRTC:
+        r["audio"] = check_silent(name, dev.threads(), dev.shell("dumpsys audio", check=False), fake.cameras(), cam)
 
     # 4. Hidden: paused. Shown again: playing.
     dev.shell("input keyevent KEYCODE_HOME")
@@ -374,8 +381,8 @@ def run_transport(dev, fake, probe, name, base_url, budget_ms, out, seam_require
         r["hidden"] = inactive["event"] if inactive["event"] == "close" else "inactive"
         # WebRTC's paused session is closed at once, so its player would keep only its threads and EGL surface: Vitro
         # closes it, and opens a new one on show.
-        if name == "webrtc" and r["hidden"] != "close":
-            raise Fail("webrtc: hidden, the WebRTC player paused instead of closing")
+        if name in WEBRTC and r["hidden"] != "close":
+            raise Fail(f"{name}: hidden, the WebRTC player paused instead of closing")
     time.sleep(2.0)
     probe.poll()                # what came while it settled (a frame drawn just before the pause) isn't counted
     n_before = len(probe.events)
@@ -412,6 +419,8 @@ def run_transport(dev, fake, probe, name, base_url, budget_ms, out, seam_require
     time.sleep(1.0)
     r["render_after_resume"] = check_motion(dev)
     assert_rendered(r["render_after_resume"], f"{name} after resume")
+    if name in WEBRTC:
+        r["audio_after_resume"] = check_silent(name, dev.threads(), dev.shell("dumpsys audio", check=False), fake.cameras(), cam)
 
     # 4b. HA restarts: WebRTC comes back (the other transports' players don't wait for HA's websocket).
     if name == "webrtc" and sid:
@@ -439,7 +448,7 @@ def run_transport(dev, fake, probe, name, base_url, budget_ms, out, seam_require
         raise Fail(f"{name}: HLS fetches for {cam} continue after the card went: {r['served_after_close']['hls']}")
     # libwebrtc's shared parts (its factory's threads, the EGL thread) stay WEBRTC_LINGER_S after the last WebRTC
     # player, for one that comes soon after: they must be gone by then.
-    deadline = time.monotonic() + (WEBRTC_LINGER_S + 10 if name == "webrtc" else 0)
+    deadline = time.monotonic() + (WEBRTC_LINGER_S + 10 if name in WEBRTC else 0)
     while True:
         leaked = sorted(t for t in (set(dev.threads()) - baseline) & set(stream_threads) if not SHARED_THREADS.search(t))
         if not leaked or time.monotonic() >= deadline:
@@ -511,6 +520,21 @@ def live_streams(cams):
             + [("webrtc", s["camera"]) for s in cams["webrtc"]])
 
 
+def check_silent(name, threads, dumpsys_audio, cams, cam):
+    """A dashboard camera is silent: it opens no audio output or microphone and takes no audio focus, whether or not the
+    camera sends a sound. A doorbell must be sending one, or this shows nothing."""
+    sound = max([s.get("sound", 0) for s in cams["webrtc"] if s["camera"] == cam] or [0])
+    if name == "doorbell" and not sound:
+        raise Fail(f"{name}: the camera sends no sound, so its silence can't be checked")
+    open_audio = sorted({t for t in threads if AUDIO_THREADS.search(t)})
+    if open_audio:
+        raise Fail(f"{name}: a silent camera opened audio: {open_audio}")
+    stack = re.search(r"Audio Focus stack entries.*?\n(.*?)\n\s*\n", dumpsys_audio, re.S)
+    if stack and PKG in stack.group(1):
+        raise Fail(f"{name}: a silent camera took the audio focus: {stack.group(1).strip()}")
+    return {"sound_frames_sent": sound, "focus_read": bool(stack)}
+
+
 def check_paused(name, cam, pause):
     """While hidden, the fake sends no MJPEG frames and serves no HLS fetches for the camera."""
     b, a = pause["before"], pause["after"]
@@ -572,7 +596,7 @@ def run_one(dev, fake, probe, name, a, api, results):
     results.append(r)
     log(f"{name}: start")
     try:
-        if name == "webrtc" and not fake.cameras().get("webrtc_available"):
+        if name in WEBRTC and not fake.cameras().get("webrtc_available"):
             raise Fail("the fake has no WebRTC peer (run serve.py from webrtcenv.py's venv)")
         run_transport(dev, fake, probe, name, a.base, a.first_frame_budget_ms, a.out, a.seam == "required", r)
         r["ok"] = True

@@ -8,6 +8,8 @@ starts it. The cameras are Clarity's own (tools/perf/dashboards.py), so the WebR
   /clarity-ref/webrtc   camera.clarity_cam_1, offering HLS and WebRTC: HA's frontend plays WebRTC
   /clarity-ref/hls      camera.clarity_hls_1, offering HLS only
   /clarity-ref/mjpeg    camera.vitro_e2e_mjpeg, without HA's STREAM feature: the MJPEG proxy stream
+  /clarity-ref/doorbell camera.vitro_e2e_doorbell, offering WebRTC only, as a Nest doorbell does: it refuses an offer
+                        without audio, video and a data channel in that order, and it sends a sound (#3910)
   /clarity-ref/none     no camera (a view to switch to)
 
 All three are the same 640x360 stream (camera.py's 360p profile: a moving test pattern with a burnt-in counter).
@@ -34,6 +36,9 @@ import dashboards as _clarity  # noqa: E402
 
 DASHBOARD = _clarity.DASHBOARD
 MJPEG_CAMERA = "camera.vitro_e2e_mjpeg"
+DOORBELL = "camera.vitro_e2e_doorbell"
+# The cameras that are like a Nest, and the data channel HA names for each (webrtc.py check_nest_offer).
+WEBRTC_DOORBELLS = {DOORBELL: "dataSendChannel"}
 WEBRTC_CAMERAS = True       # fakeha.serve: this home's cameras are Clarity's, so its WebRTC peer serves them
 
 # Per view: its camera (None: the view has none) and what HA's frontend plays it with.
@@ -41,12 +46,13 @@ VIEWS = {
     "webrtc": ("camera.clarity_cam_1", "web_rtc"),
     "hls": ("camera.clarity_hls_1", "hls"),
     "mjpeg": (MJPEG_CAMERA, "mjpeg"),
+    "doorbell": (DOORBELL, "web_rtc"),
     "none": (None, None),
 }
 
-CAMERA_PROFILES = dict(_clarity.CAMERA_PROFILES, **{MJPEG_CAMERA: "360p"})
+CAMERA_PROFILES = dict(_clarity.CAMERA_PROFILES, **{MJPEG_CAMERA: "360p", DOORBELL: "360p"})
 # camera/capabilities for the stream cameras; the MJPEG one has no STREAM feature, so the frontend never asks.
-CAMERA_STREAM_TYPES = dict(_clarity.CAMERA_STREAM_TYPES, **{MJPEG_CAMERA: []})
+CAMERA_STREAM_TYPES = dict(_clarity.CAMERA_STREAM_TYPES, **{MJPEG_CAMERA: [], DOORBELL: ["web_rtc"]})
 
 REMOVED = set()
 
@@ -66,6 +72,10 @@ def states():
     out[MJPEG_CAMERA] = dict(base, entity_id=MJPEG_CAMERA, state="idle", attributes={
         "friendly_name": "Camera MJPEG", "access_token": token,
         "entity_picture": f"/api/camera_proxy/{MJPEG_CAMERA}?token={token}", "supported_features": 0})
+    token = "e2e-" + DOORBELL.split(".")[1]
+    out[DOORBELL] = dict(base, entity_id=DOORBELL, state="idle", attributes={
+        "friendly_name": "Doorbell", "access_token": token,
+        "entity_picture": f"/api/camera_proxy/{DOORBELL}?token={token}", "supported_features": 2})
     return out
 
 

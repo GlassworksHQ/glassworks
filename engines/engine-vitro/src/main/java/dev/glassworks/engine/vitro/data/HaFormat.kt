@@ -122,14 +122,20 @@ object HaFormat {
         return data.formatNumber(bd, min, max, grouping = options?.useGrouping ?: true, negative = negative)
     }
 
-    /** The decimal `Intl` formats for [value]: the string's own digits when it is a plain decimal, else the double's. */
+    /**
+     * The decimal `Intl` formats for [value]. HA hands it `Number(num)`, whose shortest digits a decimal of up to 15 has
+     * itself; a longer one is the double's: `12345678901234567890` is 12,345,678,901,234,567,000.
+     */
     private fun decimalOf(num: Any?, value: Double): BigDecimal {
         if (num is String) {
             val t = jsTrim(num)
-            if (isPlainDecimal(t)) runCatching { return BigDecimal(t).abs() }
+            if (t.length <= EXACT_DIGITS && isPlainDecimal(t)) runCatching { return BigDecimal(t).abs() }
         }
         return BigDecimal(value.toString()).abs()
     }
+
+    /** A double keeps every decimal of this many digits. */
+    private const val EXACT_DIGITS = 15
 
     /**
      * [t] is a decimal as JavaScript writes one: `[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?`, read by hand. Every number
@@ -296,7 +302,7 @@ object HaFormat {
     fun formatTimeWithSeconds(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("timeSeconds.${hc(locale)}", ms, locale)
     /** `formatTimeWeekday`: "Thursday 9:07 AM". */
     fun formatTimeWeekday(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("weekdayTime.${hc(locale)}", ms, locale)
-    /** `formatTime24h`: en-GB's "9:07", whatever the language. */
+    /** `formatTime24h`: en-GB's "09:07", whatever the language. */
     fun formatTime24h(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("time.h23", ms, locale, "en-GB")
     /** The hour alone (`{hour: "numeric"}`), as HA's charts label an axis. */
     fun formatHour(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("hour.${hc(locale)}", ms, locale)

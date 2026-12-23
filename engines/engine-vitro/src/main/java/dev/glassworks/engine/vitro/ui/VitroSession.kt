@@ -53,6 +53,12 @@ class VitroSession(
     /** [fetchHistory] for a window of `hours` that ends at `endMs` rather than now. Without one (tests) it ends now. */
     val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
         { ids, hours, _, done -> fetchHistory(ids, hours, done) },
+    /**
+     * The history of one entity whose states `value` reads as numbers (null leaves one out), for the `hours` before `endMs`
+     * or, with null, before now. The default (tests, no engine) never answers.
+     */
+    val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit =
+        { _, _, _, _, _ -> },
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
     /** Loopback micro-host server + GeckoView [Page] factory for Tier 3 Custom Card Islands (zero WebView). */
     val islandServer: VitroIslandServer? = null,
@@ -65,6 +71,8 @@ class VitroSession(
     val subscribeForecast: (entityId: String, forecastType: String, onForecast: (List<ForecastDay>) -> Unit) -> () -> Unit = { _, _, _ -> {} },
     /** HA's `auth/current_user` result (`id`, `name`, `is_admin`, `is_owner`), empty until it arrives. */
     val haUser: () -> JSONObject = { JSONObject() },
+    /** The `id` of the user this connection has named, for what only some users may skip; null until it has. */
+    val knownUserId: () -> String? = { null },
     /**
      * The players a live camera can use ([CameraPlayers]: HLS and MJPEG, and WebRTC once its player registers).
      * Null (tests, no engine): no player, so live cameras poll snapshots.
@@ -254,6 +262,9 @@ class VitroSession(
 
     /** The image loader's GETs: redirects followed hop by hop, the panel's token on HA's own origin only ([HaFetch]). */
     internal val http: HaFetch by lazy { HaFetch({ haBase }, accessToken) }
+
+    /** Shared per-entity cache and live subscription for `config/entity_registry/get` (numeric favorite tile features). */
+    internal val entityRegistryEntries: EntityRegistryEntries by lazy { EntityRegistryEntries(this) }
 
     /** HA's energy collections on this page's connection, by key (HA's `connection._energy_<key>`). Main thread. */
     private val energyCollections = HashMap<String, EnergyCollection>()

@@ -13,6 +13,7 @@ import {
   topLevelAtRules,
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
+import { confirmationNotes } from "./vitroNativeOptions";
 
 const repo = join(import.meta.dirname, "../../..");
 const python = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"), "utf8");
@@ -40,7 +41,7 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
     expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
     expect(published.nativeCoreTypes).toHaveLength(69);
-    expect(published.nativeHacsTypes).toHaveLength(31);
+    expect(published.nativeHacsTypes).toHaveLength(33);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
@@ -786,10 +787,33 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     });
   });
 
+  it("says that a named theme's other card-mod styles aren't drawn", () => {
+    const warnings = (view: object, card: object) => auditDashboard(JSON.stringify({ views: [{ ...view, cards: [{ type: "tile", entity: "light.a", ...card }] }] })).warnings.filter((w) => w.includes("card-mod styles from your theme"));
+    expect(warnings({}, {})).toEqual([]);
+    expect(warnings({}, { theme: "default" })).toEqual([]);
+    expect(warnings({}, { theme: "Glass" })).toHaveLength(1);
+    expect(warnings({ theme: "Glass" }, {})).toHaveLength(1);
+  });
+
   it("says that a Bubble Card's colors from the theme are for the panel to check", () => {
     const styled = (styles: string) => native({ type: "custom:bubble-card", card_type: "separator", name: "Den", styles });
     expect(styled(".bubble-line { background: VAR(--my-panel) }").join()).toMatch(/colors from your theme: check on the panel$/);
     expect(styled(".bubble-line { background: red }")).toEqual([]);
+  });
+
+  it("says which rows of an entities card don't ask for their confirmation", () => {
+    const rows = (...entities: unknown[]) => native({ type: "entities", entities });
+    const sure = { text: "Sure?" };
+    expect(rows(...["script.a", "scene.a", "button.a", "input_button.a", "lock.a"].map((entity) => ({ entity, confirmation: sure })))).toEqual([]);
+    const [note, ...more] = rows("sun.sun", { entity: "switch.pump", confirmation: sure });
+    expect(note).toMatch(/`entities\[1\]`: Home Assistant doesn't ask for a `confirmation` on this row, so Vitro doesn't either\./);
+    expect(more).toEqual([]);
+    expect(rows({ type: "conditional", conditions: [], row: { entity: "switch.pump", confirmation: true } }).join()).toContain("`entities[0].row`");
+    expect(rows({ type: "button", entity: "scene.a", confirmation: true })).toHaveLength(1);
+    expect(rows({ entity: "switch.pump", confirmation: false })).toEqual([]);
+    expect(rows({ type: "custom:slider-entity-row", entity: "light.a", confirmation: true })).toHaveLength(1);
+    const noted = (type: string) => confirmationNotes(published.nativeOptions, { entities: [{ type, entity: "lock.a", confirmation: true }] });
+    for (const type of ["lock-entity", "script-entity", "scene-entity", "button-entity", "input-button-entity", "custom:acme-row"]) expect(noted(type), type).toEqual([]);
   });
 
   it("notes the known gaps of a native card without sending it to an island", () => {
@@ -954,6 +978,27 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     native(icon({ color: "rgba(255, 0, 0, .5)", left: "33.33333333%", width: "40px", height: "auto", transform: "none" }));
     frontend({ type: "markdown", content: '<ha-alert alert-type="warning">Door open</ha-alert>' }, "`<ha-alert>`");
     frontend({ type: "markdown", content: "<details><summary>More</summary>x</details>" }, "`<details>`");
+    // GitHub's alerts and task lists, outside code (the same texts as CompatCheckerTest).
+    for (const type of ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning"]) {
+      for (const content of [`> [!${type}]\n> Door open`, `Hi\n\n>[!${type}] Door open`, `- a\n    > [!${type}]\n    > b`, `1. > [!${type}]`]) {
+        frontend({ type: "markdown", content }, "Markdown alerts");
+      }
+    }
+    for (const content of ["> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]"]) {
+      frontend({ type: "markdown", content }, "Markdown alerts");
+    }
+    for (const content of ["- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
+      "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b"]) {
+      frontend({ type: "markdown", content }, "Markdown checkboxes");
+    }
+    for (const content of [
+      "```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a", "[!NOTE] no quote",
+      "> [!HINT]", "> a quote", "- [link](/a)", "- []", "a - [ ] b", "[ ] a",
+      "```\n    ```\n- [ ] a\n```", "> ```\n> - [ ] a\n> ```", "- ```\n  - [ ] a\n  ```", "> a\n>\n> [!NOTE]", "> a\n> [!NOTE]",
+      "> - [!NOTE]", "- [ ]", "a\n2. [ ] b", "- - -", "* a\n\n      - [ ] code",
+    ]) {
+      native({ type: "markdown", content });
+    }
     // auto-entities builds an entities card: a filter it doesn't evaluate sends the view to HA's frontend.
     frontend({ type: "custom:auto-entities", filter: { include: [{ domain: "light", area: "kitchen" }] } }, "`filter.include[0].area`");
   });
@@ -1067,7 +1112,6 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   });
 
   it("matches Kotlin toDoubleOrNull() semantics for mini-graph-card numbers", () => {
-    const extrema = "mini-graph-card `show.extrema` over more than 24 hours";
     const wholeHours = "mini-graph-card `hours_to_show` that isn't a whole number of hours";
     const missingEndpoints = "mini-graph-card `color_thresholds` without a first and last `value`";
     const run = (card: Record<string, unknown>) => {
@@ -1075,15 +1119,14 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       expect(r.ok).toBe(true);
       return r.triggers[0].reasons;
     };
-    expect(run({ hours_to_show: "48d", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "48.5d" })).toContain(wholeHours);
     expect(run({ hours_to_show: "NaN" })).toContain(wholeHours);
-    expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).toContain(extrema);
-    expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).not.toContain(wholeHours);
-    expect(run({ hours_to_show: "0x30p0", show: { extrema: true } })).toContain(extrema);
-    expect(run({ hours_to_show: "0x30p0", show: { extrema: true } })).not.toContain(wholeHours);
-    expect(run({ hours_to_show: "48\u0001", show: { extrema: true } })).toContain(extrema);
-    expect(run({ hours_to_show: "48\ufeff", show: { extrema: true } })).not.toContain(extrema);
-    expect(run({ hours_to_show: "48\u0085", show: { extrema: true } })).not.toContain(extrema);
+    expect(run({ hours_to_show: "Infinity" })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "0x30.8p0" })).toContain(wholeHours);
+    expect(run({ hours_to_show: "0x30p0" })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "48.5\u0001" })).toContain(wholeHours);
+    expect(run({ hours_to_show: "48.5\ufeff" })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "48.5\u0085" })).not.toContain(wholeHours);
     expect(run({ color_thresholds: [{ value: "1_0", color: "#00ff00" }, { value: 30, color: "#ff0000" }] })).toContain(missingEndpoints);
     // Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
     expect(run({ entities: [{ entity: "sensor.a", color: null }] })).toContain(
@@ -1110,7 +1153,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     const t0 = performance.now();
     expect(run({ line_color: `rgb(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
     expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
-    expect(run({ hours_to_show: `${longDigits}x` })).not.toContain(extrema);
+    expect(run({ hours_to_show: `${longDigits}.5x` })).not.toContain(wholeHours);
     expect(performance.now() - t0).toBeLessThan(500);
   });
 

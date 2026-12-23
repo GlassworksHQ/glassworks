@@ -9,10 +9,15 @@ import os
 import pathlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'tools'))
+import scratch_git  # noqa: E402
+
+scratch_git.leave_the_real_one()
 PUBLISH = ROOT / 'tools/release/publish.sh'
 
 # gh's release commands over a folder: releases/<tag with / as %>/{meta.json, files/}. Logs every call.

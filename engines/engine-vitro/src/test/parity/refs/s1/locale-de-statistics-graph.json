@@ -1,0 +1,547 @@
+{
+ "case": "locale-de-statistics-graph",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b476e90e3f3e4821d400c94872ab63c634ef0f15c8c47ee56da74a750055424a",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 335
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 319,
+   "type": "hui-statistics-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Attic (Minimum)",
+   "x": 104.19,
+   "y": 274.8,
+   "w": 86.58,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Attic (Mittel)",
+   "x": 231.77,
+   "y": 274.8,
+   "w": 66.52,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Attic (Maximum)",
+   "x": 339.28,
+   "y": 274.8,
+   "w": 89.53,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.attic_temperature": {
+   "s": "20.6",
+   "a": {
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "state_class": "measurement",
+    "friendly_name": "Attic"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.attic_temperature",
+    "pl": "demo",
+    "en": "Attic"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Aus",
+    "component.sensor.entity_component._.state.on": "Ein",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Letzter Reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Mögliche Zustände",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "Zustandsklasse",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Messwert",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Messwinkel",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Summenwert",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Steigender Summenwert",
+    "component.sensor.entity_component.temperature.name": "Temperatur"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "de",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.attic_temperature"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.attic_temperature",
+     "display_unit_of_measurement": "°C",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "°C",
+     "unit_class": "temperature"
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-10T15:08:00.000Z",
+    "statistic_ids": [
+     "sensor.attic_temperature"
+    ],
+    "period": "hour",
+    "units": {
+     "temperature": "°C"
+    },
+    "types": [
+     "mean",
+     "min",
+     "max"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.attic_temperature": [
+     {
+      "start": 1794322800000,
+      "end": 1794326400000,
+      "mean": 19.95,
+      "min": 19.5,
+      "max": 20.4
+     },
+     {
+      "start": 1794326400000,
+      "end": 1794330000000,
+      "mean": 21,
+      "min": 20.9,
+      "max": 21.1
+     },
+     {
+      "start": 1794330000000,
+      "end": 1794333600000,
+      "mean": 21.45,
+      "min": 21.1,
+      "max": 21.8
+     },
+     {
+      "start": 1794333600000,
+      "end": 1794337200000,
+      "mean": 21.85,
+      "min": 21.5,
+      "max": 22.2
+     },
+     {
+      "start": 1794337200000,
+      "end": 1794340800000,
+      "mean": 22.9,
+      "min": 22.5,
+      "max": 23.3
+     },
+     {
+      "start": 1794340800000,
+      "end": 1794344400000,
+      "mean": 22.75,
+      "min": 22.6,
+      "max": 22.9
+     },
+     {
+      "start": 1794344400000,
+      "end": 1794348000000,
+      "mean": 23.5,
+      "min": 23.5,
+      "max": 23.5
+     },
+     {
+      "start": 1794348000000,
+      "end": 1794351600000,
+      "mean": 23.6,
+      "min": 23.4,
+      "max": 23.8
+     },
+     {
+      "start": 1794351600000,
+      "end": 1794355200000,
+      "mean": 23.05,
+      "min": 22.9,
+      "max": 23.2
+     },
+     {
+      "start": 1794355200000,
+      "end": 1794358800000,
+      "mean": 22.8,
+      "min": 22.7,
+      "max": 22.9
+     },
+     {
+      "start": 1794358800000,
+      "end": 1794362400000,
+      "mean": 23,
+      "min": 22.8,
+      "max": 23.2
+     },
+     {
+      "start": 1794362400000,
+      "end": 1794366000000,
+      "mean": 21.8,
+      "min": 21.5,
+      "max": 22.1
+     },
+     {
+      "start": 1794366000000,
+      "end": 1794369600000,
+      "mean": 21.45,
+      "min": 21.1,
+      "max": 21.8
+     },
+     {
+      "start": 1794369600000,
+      "end": 1794373200000,
+      "mean": 20.45,
+      "min": 20.3,
+      "max": 20.6
+     },
+     {
+      "start": 1794373200000,
+      "end": 1794376800000,
+      "mean": 19.95,
+      "min": 19.9,
+      "max": 20
+     },
+     {
+      "start": 1794376800000,
+      "end": 1794380400000,
+      "mean": 18.65,
+      "min": 18.3,
+      "max": 19
+     },
+     {
+      "start": 1794380400000,
+      "end": 1794384000000,
+      "mean": 18.2,
+      "min": 17.8,
+      "max": 18.6
+     },
+     {
+      "start": 1794384000000,
+      "end": 1794387600000,
+      "mean": 18.1,
+      "min": 17.9,
+      "max": 18.3
+     },
+     {
+      "start": 1794387600000,
+      "end": 1794391200000,
+      "mean": 17.65,
+      "min": 17.4,
+      "max": 17.9
+     },
+     {
+      "start": 1794391200000,
+      "end": 1794394800000,
+      "mean": 17.75,
+      "min": 17.7,
+      "max": 17.8
+     },
+     {
+      "start": 1794394800000,
+      "end": 1794398400000,
+      "mean": 17.75,
+      "min": 17.6,
+      "max": 17.9
+     },
+     {
+      "start": 1794398400000,
+      "end": 1794402000000,
+      "mean": 17.75,
+      "min": 17.7,
+      "max": 17.8
+     },
+     {
+      "start": 1794402000000,
+      "end": 1794405600000,
+      "mean": 18.3,
+      "min": 18.1,
+      "max": 18.5
+     },
+     {
+      "start": 1794405600000,
+      "end": 1794409200000,
+      "mean": 19.35,
+      "min": 19.3,
+      "max": 19.4
+     },
+     {
+      "start": 1794409200000,
+      "end": 1794412800000,
+      "mean": 19.75,
+      "min": 19.5,
+      "max": 20
+     },
+     {
+      "start": 1794412800000,
+      "end": 1794416400000,
+      "mean": 20.6,
+      "min": 20.4,
+      "max": 20.8
+     },
+     {
+      "start": 1794416400000,
+      "end": 1794420000000,
+      "mean": 21.65,
+      "min": 21.3,
+      "max": 22
+     },
+     {
+      "start": 1794420000000,
+      "end": 1794423600000,
+      "mean": 22.05,
+      "min": 21.8,
+      "max": 22.3
+     },
+     {
+      "start": 1794423600000,
+      "end": 1794427200000,
+      "mean": 22.65,
+      "min": 22.3,
+      "max": 23
+     },
+     {
+      "start": 1794427200000,
+      "end": 1794430800000,
+      "mean": 22.85,
+      "min": 22.5,
+      "max": 23.2
+     },
+     {
+      "start": 1794430800000,
+      "end": 1794434400000,
+      "mean": 23,
+      "min": 22.9,
+      "max": 23.1
+     },
+     {
+      "start": 1794434400000,
+      "end": 1794438000000,
+      "mean": 23.35,
+      "min": 23.1,
+      "max": 23.6
+     },
+     {
+      "start": 1794438000000,
+      "end": 1794441600000,
+      "mean": 23.6,
+      "min": 23.4,
+      "max": 23.8
+     },
+     {
+      "start": 1794441600000,
+      "end": 1794445200000,
+      "mean": 22.9,
+      "min": 22.7,
+      "max": 23.1
+     },
+     {
+      "start": 1794445200000,
+      "end": 1794448800000,
+      "mean": 22.5,
+      "min": 22,
+      "max": 23
+     },
+     {
+      "start": 1794448800000,
+      "end": 1794452400000,
+      "mean": 21.8,
+      "min": 21.7,
+      "max": 21.9
+     },
+     {
+      "start": 1794452400000,
+      "end": 1794456000000,
+      "mean": 20.95,
+      "min": 20.5,
+      "max": 21.4
+     },
+     {
+      "start": 1794456000000,
+      "end": 1794459600000,
+      "mean": 20.35,
+      "min": 20.1,
+      "max": 20.6
+     },
+     {
+      "start": 1794459600000,
+      "end": 1794463200000,
+      "mean": 19.25,
+      "min": 19.2,
+      "max": 19.3
+     },
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "mean": 19.3,
+      "min": 19.2,
+      "max": 19.4
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "mean": 18.4,
+      "min": 18.4,
+      "max": 18.4
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "mean": 17.55,
+      "min": 17.3,
+      "max": 17.8
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "mean": 17.5,
+      "min": 17.1,
+      "max": 17.9
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "mean": 17.6,
+      "min": 17.2,
+      "max": 18
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "mean": 17.85,
+      "min": 17.8,
+      "max": 17.9
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "mean": 17.6,
+      "min": 17.4,
+      "max": 17.8
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "mean": 18.55,
+      "min": 18.4,
+      "max": 18.7
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "mean": 18.6,
+      "min": 18.4,
+      "max": 18.8
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "mean": 19.5,
+      "min": 19.2,
+      "max": 19.8
+     }
+    ]
+   }
+  }
+ ]
+}

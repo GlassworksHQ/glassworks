@@ -128,18 +128,8 @@ class VitroEngine(
     /** Whether a page starts from what the last start kept on disk ([WarmStart]); tests and measurements turn it off. */
     internal var warmStart: Boolean = true
 
-    /** The app, once Vitro has seen it: where the island server keeps its port ([islandPort]). */
+    /** The app, once Vitro has seen it: where the island server keeps its port ([IslandPort]). */
     @Volatile private var appContext: Context? = null
-
-    /**
-     * The island server's port between app starts, in the app's preferences: the islands keep one origin, and the
-     * storage their cards keep there (#881). Before Vitro has seen the app, nothing is kept (a new port).
-     */
-    private val islandPort = object : VitroIslandServer.PortMemory {
-        private fun prefs() = appContext?.getSharedPreferences(ISLAND_PREFS, Context.MODE_PRIVATE)
-        override fun load(): Int = prefs()?.getInt(ISLAND_PORT, 0) ?: 0
-        override fun save(port: Int) { prefs()?.edit()?.putInt(ISLAND_PORT, port)?.apply() }
-    }
 
     /**
      * The island proxy's session again after Home Assistant refused its token (a 401 on a proxied `/api/` request): a
@@ -160,7 +150,7 @@ class VitroEngine(
         session = { activePage?.islandSession() ?: (null to null) },
         log = { msg -> Log.d(logTag, "island: ${forLog(msg)}") },
         resources = { activePage?.resourceUrls().orEmpty() },
-        portMemory = islandPort,
+        portMemory = IslandPort { appContext },
         // A request Home Assistant refused (401) is tried once more with the token this renews.
         renewSession = { done -> renewIslandSession(done) },
         // The Inter Vitro's own cards draw, for the island page's `@font-face` (a theme that names Inter): from the copy
@@ -764,7 +754,7 @@ class VitroEngine(
             pageUrl = { lastNativeUrl ?: currentUrl },
             watchPage = { onChange -> pageWatchers += onChange; ({ pageWatchers -= onChange }) },
             cardModPanel = { view -> cardModPanel(view.viewIndex) },
-            haUser = { client?.currentUser ?: JSONObject() },
+            haUser = { client?.currentUser ?: JSONObject() }, knownUserId = { client?.knownUserId },
             callService = { domain, service, data, target -> callService(domain, service, data, target) {} },
             watchEntity = { id -> main.post { watchRuntimeEntity(id) } }, loadDisplay = { ids -> client?.loadDisplayFor(ids) ?: false },
             // The walk and the view are the build's: a walk reported after a new config, or for a view not on screen, is
@@ -787,6 +777,7 @@ class VitroEngine(
             openMoreInfo = { entityId -> vitroView.openMoreInfo(entityId) },
             fetchHistory = { ids, hours, done -> client?.fetchHistory(ids, hours, done) },
             fetchHistoryUntil = { ids, hours, endMs, done -> client?.fetchHistoryUntil(ids, hours, endMs, done) },
+            fetchStateHistory = { id, hours, endMs, value, done -> client?.fetchStateHistory(id, hours, endMs, value, done) },
             subscribeForecast = { id, kind, onForecast -> client?.subscribeForecast(id, kind, onForecast) ?: {} },
             subscribeWs = requests::subscribe,
             subscribeWsFresh = requests::subscribeFresh,
@@ -851,6 +842,7 @@ class VitroEngine(
             cameraTalk.setActive(active)
             assist.setActive(active)
         }
+        override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
 
         init {
             // HA's own theme variables, read off the main thread before the first view resolves its theme.
@@ -1327,8 +1319,8 @@ class VitroEngine(
 
         /** Nothing of the last Home Assistant or sign-in carries over; its client closes first, so the clears stick. */
         private fun forgetServer() {
-            if (currentOrigin != null) vitroView.resetForServer()
-            currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(it) }
+            if (currentOrigin != null) { vitroView.resetForServer(); dev.glassworks.engine.vitro.data.HaDisplay.reset() }
+            currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.forgetServer(activity, it) }
             client?.close()
             cachedToken = null; cachedSession = null
             islandSurfaces.forget() // the last server's islands' surfaces: theirs, not to be kept or shown again
@@ -1848,10 +1840,6 @@ class VitroEngine(
 
     companion object {
         const val VERSION_NAME = "Vitro 0.0.1 (experimental)"
-
-        /** The preferences that keep the island server's port, and its key ([islandPort]). */
-        private const val ISLAND_PREFS = HaPageData.ISLAND_PREFS // the factory reset clears it
-        private const val ISLAND_PORT = "port"
 
         /** How long a view's first build waits for its first states. */
         private const val FIRST_STATES_WAIT_MS = 1_000L

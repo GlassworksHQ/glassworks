@@ -9,11 +9,14 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -26,7 +29,8 @@ import kotlin.math.roundToInt
  */
 internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg: MiniGraphConfig) : ViewGroup(ctx.context) {
     class Header(val name: TextView?, val icon: MdiIconView?)
-    class StateRow(val indicator: Dot?, val value: TextView, val uom: TextView)
+    /** Its [under] is the touched interval's times, or null in a secondary state (`renderStateTime`, `main.js:315-327`). */
+    class StateRow(val indicator: Dot?, val value: TextView, val uom: TextView, val under: TextView? = null)
     class LegendItem(val dot: Dot, val text: TextView) { var index = 0 }
     class InfoItem(val type: TextView, val value: TextView, val time: TextView)
 
@@ -36,8 +40,30 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     var legend: List<LegendItem> = emptyList()
         set(v) { field = v; v.forEach { addView(it.dot); addView(it.text) }; requestLayout() }
     var info: List<InfoItem> = emptyList()
-        set(v) { field = v; v.forEach { addView(it.type); addView(it.value); addView(it.time) }; requestLayout() }
+        set(v) {
+            field.forEach { removeView(it.type); removeView(it.value); removeView(it.time) }
+            field = v
+            v.forEach { addView(it.type); addView(it.value); addView(it.time) }
+            requestLayout()
+        }
     lateinit var chart: MiniGraphChart
+
+    /**
+     * In place of the graph, its legend and its labels when Home Assistant has no history for an entity: the card waits for
+     * it with its spinner (`renderGraph`, `main.js:329-354`), 28 px with 4 around it (`style.js:73-75`).
+     */
+    var spinner: View? = null
+        set(v) {
+            if (field === v) return
+            field?.let(::removeView)
+            field = v
+            v?.let(::addView)
+            val shown = if (v == null) VISIBLE else GONE
+            chart.visibility = shown
+            for (l in listOfNotNull(labels, labelsSecondary)) l.visibility = shown
+            legend.forEach { it.dot.visibility = shown; it.text.visibility = shown }
+            requestLayout()
+        }
     var labels: Labels? = null
         set(v) { field = v; requestLayout() }
     var labelsSecondary: Labels? = null
@@ -53,7 +79,12 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     fun text(size: Float, color: Int, weight: Int, lineHeight: Float, cut: Boolean = false): TextView =
         cssText(ctx, size, color, weight).apply {
             maxLines = 1
-            if (cut) ellipsize = TextUtils.TruncateAt.END
+            (this as? GeckoCutText)?.pageParagraph = true
+            if (cut) {
+                ellipsize = TextUtils.TruncateAt.END
+                // `white-space: nowrap`: cut between any two letters, where Android would first break the line at a word.
+                setHorizontallyScrolling(true)
+            }
             lineHeights[this] = size to lineHeight
         }
 
@@ -62,6 +93,13 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         // Upstream's size is a plain `font-size` in px, whatever the theme's font scale.
         text(fh, 0, Inter.REGULAR, 1.6f).apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, fh) }
     }
+
+    /**
+     * A right-to-left page's card runs from the right: every box is placed from its inline start and [place] turns it over.
+     * The stylesheet's margins are physical, though (`margin-right: .25rem`, `margin-left: 1.4em`), and stay on their side.
+     */
+    private var rtl = false
+    private var cardCss = 0f
 
     /** Texts that wrap ([infoItem]'s): their lines stack, each one CSS line box. */
     private val wrapping = HashSet<TextView>()
@@ -74,7 +112,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
 
     fun addAll() {
         header?.let { h -> h.name?.let(::addView); h.icon?.let(::addView) }
-        for (row in listOfNotNull(primary, secondary)) { row.indicator?.let(::addView); addView(row.value); addView(row.uom) }
+        for (row in listOfNotNull(primary, secondary)) { row.indicator?.let(::addView); addView(row.value); addView(row.uom); row.under?.let(::addView) }
         addView(chart)
         // The labels sit over the graph (`position: absolute`, style.js:322-334).
         labels?.let(::addView)
@@ -124,41 +162,67 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     }
 
     private fun place(v: View, x: Float, y: Float, w: Float = widthCss(v), h: Float = v.measuredHeight / dp) {
-        boxes.getOrPut(v) { RectF() }.set(x, y, x + w, y + h)
+        val left = if (rtl) cardCss - x - w else x
+        boxes.getOrPut(v) { RectF() }.set(left, y, left + w, y + h)
     }
 
     /** The graph fills the card to its bottom edge, in one laid out [extra] px taller than it measured too ([reachDown]). */
     fun graphReachesDown(extra: Int) {
-        if (extra <= 0) return
+        if (extra <= 0 || spinner != null) return
         layout(left, top, right, bottom + extra)
         chart.reachDown(extra)
         // Their columns end where the graph does (`top: 0; bottom: 0`, style.js:322-334), the lower label at its foot.
         for (l in listOfNotNull(labels, labelsSecondary)) if (l.parent === this) l.layout(l.left, l.top, l.right, l.bottom + extra)
     }
 
+    /** Whether ([x], [y]), px in the card, is on the graph or a legend's name. */
+    fun showsByTouch(x: Float, y: Float): Boolean {
+        fun on(v: View) = v.visibility == VISIBLE && x >= left + v.left && x < left + v.right && y >= top + v.top && y < top + v.bottom
+        return on(chart) || legend.any { on(it.text) }
+    }
+
     /** Everything over the graph, CSS px, as the last measure placed it. */
     private var rowsCss = 0f
 
     /** The card's content in a cell [widthPx] wide, before rounding. */
-    fun exactHeightPx(widthPx: Float): Float = rowsCss * dp + chart.exactHeightFor(widthPx)
+    fun exactHeightPx(widthPx: Float): Float = rowsCss * dp + if (spinner == null) chart.exactHeightFor(widthPx) else (SPINNER + 8f) * dp
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val wPx = MeasureSpec.getSize(widthMeasureSpec)
         val w = wPx / dp
+        rtl = pageRtl(this)
+        cardCss = w
         var y = 16f
         header?.let { h -> y += measureHeader(h, w, y) + 16f }
         primary?.let { p ->
             // `.states`: the state's line box is the value's 1.2em of 2.4em (style.js:197-202).
             val rowH = 2.88f * fs
             var x = 16f
-            p.indicator?.let { d ->
+            p.indicator?.takeIf { it.visibility != GONE }?.let { d ->
                 d.measure(MeasureSpec.makeMeasureSpec(px(10f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(10f), MeasureSpec.EXACTLY))
                 x += 10f
             }
-            measureStates(p, secondary, x - 16f, y, w, rowH)
+            val stateW = measureStates(p, secondary, x - 16f, y, w, rowH)
+            p.under?.takeIf { it.visibility != GONE }?.let { t ->
+                // `bottom: -1.1rem; left: 0` of the state's box, on one line of its .95rem; the page's rem is 14 px.
+                natural(t)
+                val lh = 1.6f * UNDER
+                val top = y + rowH + 1.1f * 14f - lh
+                // From the state's left edge on either page, so a long one runs out of a right-to-left card.
+                place(t, if (rtl) 16f + stateW - widthCss(t) else 16f, top)
+                baselines[t] = baselineFrom(t, top * dp, 1.6f)
+            }
             y += rowH + 16f
         }
         if (info.isNotEmpty()) y += measureInfo(w, y)
+        spinner?.let { s ->
+            val px = px(SPINNER)
+            s.measure(MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY))
+            rowsCss = y
+            place(s, (w - SPINNER) / 2, y + 4f, SPINNER, SPINNER)
+            setMeasuredDimension(wPx, exactHeightPx(wPx.toFloat()).roundToInt())
+            return
+        }
         if (legend.isNotEmpty()) y += measureLegend(w, y)
         chart.measure(MeasureSpec.makeMeasureSpec(wPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val chartH = chart.measuredHeight / dp
@@ -218,7 +282,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
      * indicator, the value, `.25rem` and the unit). When they don't fit, both shrink in proportion to that width (both
      * have `min-width: 0`), as a 150 px card shows them; the primary alone is at most the row wide (`max-width: 100%`).
      */
-    private fun measureStates(p: StateRow, s: StateRow?, indicator: Float, y: Float, w: Float, rowH: Float) {
+    private fun measureStates(p: StateRow, s: StateRow?, indicator: Float, y: Float, w: Float, rowH: Float): Float {
         val avail = w - 32f
         val pv = natural(p.value)
         val pu = natural(p.uom)
@@ -237,9 +301,9 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
                 sw = sBasis - over * sBasis / (pBasis + sBasis)
             }
             sw = sw.coerceAtLeast(0f)
-            layoutState(s, w - 16f - sw, y, sw, 0f, sv, rowH)
+            layoutState(s, w - 16f - sw - (if (rtl) 1.4f * fs else 0f), y, sw, 0f, sv, rowH)
         }
-        layoutState(p, 16f, y, pw.coerceAtLeast(0f), indicator, pv, rowH)
+        return pw.coerceAtLeast(0f).also { layoutState(p, 16f, y, it, indicator, pv, rowH) }
     }
 
     /**
@@ -248,13 +312,14 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
      * fit, on the line box's bottom at .6. The indicator dot (`style.js:169-172`) leads it, centered.
      */
     private fun layoutState(row: StateRow, x: Float, y: Float, width: Float, indicator: Float, valueNatural: Float, rowH: Float) {
-        row.indicator?.let { place(it, x, y + (rowH - 10f) / 2, 10f, 10f) }
+        row.indicator?.takeIf { it.visibility != GONE }?.let { place(it, x, y + (rowH - 10f) / 2, 10f, 10f) }
         val inner = (width - indicator).coerceAtLeast(0f)
         val vw = minOf(valueNatural, (inner - 3.5f).coerceAtLeast(0f))
         val uw = (inner - vw - 3.5f).coerceAtLeast(0f)
         measureExactly(row.value, x + indicator, vw)
         measureExactly(row.uom, x + indicator + vw + 3.5f, uw)
-        place(row.value, x + indicator, y, vw)
+        // Its .25rem is on its right: between it and the card's edge in a right-to-left page.
+        place(row.value, x + indicator + (if (rtl) 3.5f else 0f), y, vw)
         baselines[row.value] = baselineFrom(row.value, y * dp, 1.2f)
         place(row.uom, x + indicator + vw + 3.5f, y + rowH - 2.24f * fs, uw)
     }
@@ -306,15 +371,13 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         info.forEachIndexed { k, it ->
             val first = k == 0
             val last = k == n - 1 && !first
-            val align = when {
-                first -> android.view.Gravity.START
-                last -> android.view.Gravity.END
-                else -> android.view.Gravity.CENTER_HORIZONTAL
-            }
             var ty = y
             for (t in listOf(it.type, it.value, it.time)) {
-                t.gravity = align
                 measureExactly(t, x, width[k])
+                // The first item's lines start at its left and the last one's end at its right (`text-align`), on either page;
+                // a text that doesn't fill its item hugs the item's inline start or end (`align-items`).
+                val hugs = rtl && t.lineCount <= 1
+                t.gravity = if (!first && !last) Gravity.CENTER_HORIZONTAL else if (first != hugs) Gravity.LEFT else Gravity.RIGHT
                 // Each line is one 1.6em line box, stacked unrounded as the page stacks them (not each view's rounded
                 // height, which drifts a device px down three rows); an empty span has no line (the average's time).
                 val h = if (t.text.isEmpty()) 0f else t.lineCount.coerceAtLeast(1) * 1.6f * fs
@@ -352,7 +415,8 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             for (i in k until end) {
                 val it = legend[i]
                 place(it.dot, x + m, rowY + m + (itemH - 10f) / 2, 10f, 10f)
-                place(it.text, x + m + 10f + m, rowY + m + (itemH - lh) / 2)
+                // Its gap to the dot is on its left, so past it in a right-to-left page.
+                place(it.text, x + m + 10f + (if (rtl) 0f else m), rowY + m + (itemH - lh) / 2)
                 x += outer[i] + gap
             }
             rowY += itemH + 2 * m
@@ -368,12 +432,13 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         l.chartExactPx = chart.exactHeightFor(w * dp)
         l.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val lw = l.measuredWidth / dp
-        place(l, if (right) w - lw else 0f, y, lw, h)
+        // Both columns are on the right in a right-to-left page, the primary one its margin of 10 px in.
+        place(l, if (rtl) (if (right) 0f else 10f) else if (right) w - lw else 0f, y, lw, h)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         for ((v, box) in boxes) {
-            if (v.parent !== this) continue
+            if (v.parent !== this || v.visibility == GONE) continue
             val x = px(box.left)
             val y = baselines[v]?.let { it.roundToInt() - v.baseline } ?: px(box.top)
             v.layout(x, y, x + v.measuredWidth, y + if (v is Labels) px(box.height()) else v.measuredHeight)
@@ -381,6 +446,12 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     }
 
     internal companion object {
+        /** `ha-spinner size="small"`, CSS px. */
+        const val SPINNER = 28f
+
+        /** `.state__time`'s `.95rem`, CSS px. */
+        const val UNDER = 0.95f * 14f
+
         /**
          * A box's width in device px between its edges snapped to the px grid: `round((x + w) * dp) - round(x * dp)`. The
          * box laid out at `round(x * dp)` then ends where the next box, starting at `x + w`, begins.
@@ -445,7 +516,8 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             setMeasuredDimension(kotlin.math.max(chipW(top), chipW(bottom)) + 2 * pad, chartHeightPx)
         }
 
-        private val right: Boolean get() = this === labelsSecondary
+        /** `align-items`: the primary column's start or the secondary's end, on the right. */
+        private val right: Boolean get() = (this === labelsSecondary) != rtl
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val w = r - l

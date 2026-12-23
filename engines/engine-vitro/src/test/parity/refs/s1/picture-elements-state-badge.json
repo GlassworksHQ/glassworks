@@ -172,7 +172,8 @@
    "size": 12.6,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "cut": 8
   },
   {
    "slot": 0,

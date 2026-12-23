@@ -59,6 +59,22 @@ class LogbookWindowTest {
         assertEquals(listOf(6, 5, 2, 1), shown)
     }
 
+    @Test fun emptyMessagesDoNotPileUpWhileTheListIsScrolled() {
+        window.live(false, 100.0)
+        repeat(1_000) { take(now = 100) }
+        assertEquals("one says that the card has loaded", 1, window.held)
+        assertTrue(window.live(true, 100.0))
+        assertEquals(emptyList<Int>(), shown)
+        window.live(false, 100.0)
+        repeat(1_000) { take(now = 100) }
+        assertEquals(0, window.held)
+        take(1, now = 100)
+        take(now = 100)
+        assertEquals(1, window.held)
+        assertTrue(window.live(true, 100.0))
+        assertEquals(listOf(1), shown)
+    }
+
     @Test fun rowsWaitWhileTheListIsScrolledButNoMoreThanFit() {
         take(1, 2, now = 100)
         window.live(false, 100.0)

@@ -55,6 +55,8 @@ data class EntityRowConfig(
     val nameSpec: Any? = null,
     /** An entity row's `action_name`: the label of a script's Run and a scene's Activate button. */
     val actionName: String? = null,
+    /** What an entity row's button asks first: a script, scene, button or lock row's. HA doesn't ask it for the row's own actions. */
+    val confirmation: ActionConfirmation? = null,
     /** A `secondary_info` value in HA 2026.12 form: a string or a list of strings (null when absent). */
     val secondaryInfoSpec: Any? = null,
     /** `time_format` (or migrated legacy `format`) on an entity/attribute row, or null when unset. */
@@ -136,7 +138,13 @@ data class EntityRowConfig(
             }
         }
 
-        private fun JSONObject.rowTimeFormat(): String? = HaTimestamp.format(opt("time_format")) ?: HaTimestamp.format(opt("format"))
+        /**
+         * `migrateTimeFormatConfig`: `format` is `time_format`'s old name, for a row or a glance entity without that key. A blank
+         * `time_format` wins too, and a custom row keeps its own `format`.
+         */
+        private fun JSONObject.rowTimeFormat(): String? = HaTimestamp.format(
+            if (has("time_format")) opt("time_format") else opt("format").takeUnless { str("type")?.startsWith("custom:") == true },
+        )
 
         /** `name: ""`, which a row that requires a name refuses (`!config.name`); `[]` and a part are truthy in JS. */
         private fun JSONObject.emptyName(): Boolean = opt("name") == ""
@@ -274,7 +282,7 @@ data class EntityRowConfig(
                 tapAction = item.takeIf { it.has("tap_action") }?.actionOr("tap_action", "more-info"),
                 holdAction = item.actionOf("hold_action")?.let { ActionConfig.parse(it) },
                 doubleTapAction = ActionConfig.doubleTap(item),
-                rowType = rowType, raw = if (keepRaw) item else null,
+                rowType = rowType, raw = if (keepRaw) item else null, confirmation = ActionConfig.parseConfirmation(item),
                 hidesState = item.opt("show_state") == false,
                 showsState = item.opt("show_state") == true,
                 attribute = item.str("attribute"),

@@ -1,0 +1,54 @@
+{
+ "title": "To-do list: a list that deletes but doesn't update has a delete button on each row (#3690)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "todo-list",
+  "entity": "todo.chores"
+ },
+ "fixture": {
+  "states": {
+   "todo.chores": {
+    "state": "2",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Chores",
+     "supported_features": 2
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "todo": {
+   "todo.chores": [
+    {
+     "summary": "Replace the hallway bulb",
+     "uid": "item-1",
+     "status": "needs_action",
+     "due": "@D+2",
+     "description": null
+    },
+    {
+     "summary": "Descale the kettle",
+     "uid": "item-2",
+     "status": "needs_action",
+     "due": null,
+     "description": null
+    },
+    {
+     "summary": "Clean the dryer filter",
+     "uid": "item-3",
+     "status": "completed",
+     "due": null,
+     "description": null
+    }
+   ]
+  }
+ }
+}

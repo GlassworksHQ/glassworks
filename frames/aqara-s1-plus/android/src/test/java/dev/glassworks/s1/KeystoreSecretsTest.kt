@@ -378,7 +378,7 @@ class KeystoreSecretsTest {
         // panel data by HaPageData, and the shards' store, crash sentinel, update checks and each shard's own settings
         // (#940), and in the Play build which built-in shards are on (#2483): all through ShardFiles.open.
         assertEquals(
-            setOf("SecretFiles.kt", "PaneFiles.kt", "WallBase.kt", "TimerOverlay.kt", "SetupPrefs.kt", "AudioHalo.kt", "HaPageStorage.kt", "VitroEngine.kt",
+            setOf("SecretFiles.kt", "PaneFiles.kt", "WallBase.kt", "TimerOverlay.kt", "SetupPrefs.kt", "AudioHalo.kt", "HaPageStorage.kt", "IslandPort.kt",
                 "MoreInfoCamera.kt", "EnergyChoices.kt", "HaPageData.kt", "ShardFiles.kt"),
             opens,
         )

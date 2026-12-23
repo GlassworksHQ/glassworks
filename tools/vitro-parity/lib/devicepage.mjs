@@ -528,7 +528,9 @@ export async function pageProbe(opts, topLevelViewCards) {
   // (CI caught `more-info-update-notes` captured with its notes missing). The run waits for none
   // (DeviceParityRun: `dialogPending`). Only the dialog's own spinners count: ones in its composed subtree (the
   // dialog host holding it, its shadow trees and the content slotted into them), shown, and drawn inside its
-  // box. A card's spinner on the page under the dialog can't hold the dialog's readiness.
+  // box. A card's spinner on the page under the dialog can't hold the dialog's readiness. Nor can the one in a camera's
+  // Talk button (`more-info-camera`'s ha-button): it is what connecting looks like, and a case that shows it never
+  // stops. Counted, it held both sides for half their time, and the frame mark got what was left (#3967).
   let dialogPending = 0;
   const hass = document.querySelector('home-assistant')?.hass;
   // HA 20261125.1 also falls back to MJPEG when STREAM players fail. Like computeMJPEGStreamUrl,
@@ -625,6 +627,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
     dialogPending = all.filter((e) => {
       if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;
+      if (e.parentElement?.localName === 'ha-button' && e.getRootNode().host?.localName === 'more-info-camera') return false;
       if (!inHost(e, owner)) return false;
       const b = e.getBoundingClientRect();
       if (!(b.width > 0 && b.height > 0)) return false;
@@ -2058,7 +2061,7 @@ export function moreInfoDialog(opts) {
 /**
  * HA's confirmation (`dialog-box`) or code-entry (`dialog-enter-code`) dialog for `opts.dialogKind` (#2212):
  * returns `{el, mode, host}` once the dialog surface is drawn, else clicks the card's real trigger (tile tap for
- * `confirm`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
+ * `confirm`, or an entities row's button, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
  * every 5 s until open. When `opts.freeze` is set and the dialog has a focused text input, hides its blinking caret
  * (`caretColor = 'transparent'`) without blurring focus so the focused label/border state stays intact across captures.
  * Runs inside HA's page: self-contained, as [pageProbe].
@@ -2111,6 +2114,11 @@ export function actionDialog(opts) {
       target = (tc && tc.shadowRoot && (tc.shadowRoot.querySelector('[role="button"]') || tc.shadowRoot.querySelector('.background')))
         || (tile && tile.shadowRoot && (tile.shadowRoot.querySelector('.background') || tile.shadowRoot.querySelector('ha-card')))
         || find(document, 'hui-button-card');
+      if (!target) {
+        // An entities row's own button (#3886): its `ha-button`, which the row's own tap doesn't get.
+        const row = ['script', 'scene', 'button', 'input-button', 'lock'].map((r) => find(document, `hui-${r}-entity-row`)).find(Boolean);
+        target = (row && row.shadowRoot && row.shadowRoot.querySelector('ha-button')) || null;
+      }
     } else if (kind === 'code-number') {
       const feat = find(document, 'hui-alarm-modes-card-feature');
       const sel = feat && feat.shadowRoot && find(feat.shadowRoot, 'ha-control-select');

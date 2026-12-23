@@ -126,6 +126,8 @@ NATIVE_HACS_TYPES = {
     "custom:swipe-card",
     "custom:weather-card",
     "custom:mod-card",
+    "custom:gap-card",
+    "custom:layout-break",
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
@@ -752,6 +754,34 @@ def _ignored_keys(ctype: str, card: dict):
     return ignores
 
 
+def confirmation_notes(card: dict) -> list[str]:
+    """A note for each row of an entities card with a `confirmation` HA doesn't ask for (IgnoredKeys.confirmationNotes)."""
+    rule = NATIVE_OPTIONS["rowConfirmation"]
+    notes: list[str] = []
+
+    def check(row, at: str):
+        if not isinstance(row, dict):
+            return
+        if row.get("type") == "conditional":
+            check(row.get("row"), f"{at}.row")
+        entity = row.get("entity")
+        domain = entity.split(".")[0] if isinstance(entity, str) else ""
+        kind = str(row.get("type") or "")
+        if kind.startswith("custom:"):
+            may = kind not in rule["customThatDont"]
+        else:
+            may = kind in rule["asksTypes"] if kind else domain in rule["asks"]
+        if may:
+            return
+        if js_truthy(row.get("confirmation")):
+            notes.append(f"`{at}`: {rule['note']}")
+
+    entities = card.get("entities")
+    for i, row in enumerate(entities if isinstance(entities, list) else []):
+        check(row, f"entities[{i}]")
+    return notes
+
+
 def native_option_reasons(card: dict, ctype: str) -> list[str]:
     """What a native card's config holds that it doesn't draw as HA does (NativeOptions.cardReasons)."""
     spec = NATIVE_OPTIONS["cards"].get(ctype)
@@ -1275,10 +1305,14 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
         hours = 24.0
     if math.isnan(hours) or (math.isfinite(hours) and not hours.is_integer()) or hours < 1:
         add("mini-graph-card `hours_to_show` that isn't a whole number of hours")
-    show = card.get("show") if isinstance(card.get("show"), dict) else {}
-    if (_opt_bool(show, "extrema") or _opt_bool(show, "average")) and hours > 24:
-        add("mini-graph-card `show.extrema` over more than 24 hours")
+    state_map = card.get("state_map") if isinstance(card.get("state_map"), list) else []
+    if any(m is None for m in state_map):
+        add("mini-graph-card with an empty `state_map` entry (the card shows an error)")
     if entities is not None:
+        ids = [e.get("entity") if isinstance(e, dict) else e for e in entities]
+        numeric = ("sensor", "input_number", "number", "counter")
+        if not state_map and any(isinstance(i, str) and i.split(".")[0] not in numeric for i in ids):
+            add("mini-graph-card graphs only numbers without a `state_map`")
         secondaries = sum(1 for e in entities[1:] if isinstance(e, dict) and _opt_bool(e, "show_state"))
         if secondaries > 1:
             add("mini-graph-card with `show_state` on more than one secondary entity")
@@ -2080,6 +2114,108 @@ def pop_up_reason(card: dict) -> str | None:
 
 # A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
 THEME_COLORS_NOTE = "colors from your theme: check on the panel"
+# The script sees the dashboard, not what's in a theme it names.
+THEME_CARD_MOD_NOTE = "card-mod styles from your theme: only the card's own are drawn (`card-mod-card`, or `.` in `card-mod-card-yaml`). Check on the panel"
+
+
+def names_theme(config: dict) -> bool:
+    theme = config.get("theme")
+    return isinstance(theme, str) and theme.strip() not in ("", "default", "Backend-selected")
+
+
+MD_ALERT = re.compile(r"\[!(?:caution|important|note|tip|warning)\]", re.IGNORECASE)
+MD_QUOTE = re.compile(r" {0,3}> ?")
+MD_ITEM = re.compile(r"( {0,3}(?:[-*+]|[0-9]{1,9}[.)]))( +|\Z)")
+MD_FENCE = re.compile(r" {0,3}(?:(`{3,})[^`]*|(~{3,}).*)\Z")
+MD_HEADING = re.compile(r" {0,3}#{1,6}(?: |\Z)")
+
+
+def _md_rule(rest):
+    """A rule across the card: three or more of one mark."""
+    marks = rest.replace(" ", "")
+    return re.match(r" {0,3}[-*_]", rest) is not None and len(marks) >= 3 and marks == marks[0] * len(marks)
+
+
+def _md_starts_block(rest):
+    """Whether `rest` ends the paragraph above it."""
+    return bool(re.match(r" {0,3}(?:>|(?:[-*+]|1[.)]) +[^ ])", rest) or MD_HEADING.match(rest) or MD_FENCE.match(rest) or _md_rule(rest))
+
+
+def _md_spaces(rest):
+    return len(rest) - len(rest.lstrip(" "))
+
+
+def _md_enter(boxes, rest):
+    """How many of the quotes and list items in `boxes` the line is in, and what's left of it."""
+    for inside, box in enumerate(boxes):
+        quote = MD_QUOTE.match(rest) if box["width"] == 0 else None
+        if quote is None and (box["width"] == 0 or (rest and _md_spaces(rest) < box["width"])):
+            return inside, rest
+        rest = rest[quote.end() if quote else box["width"]:]
+    return len(boxes), rest
+
+
+def _md_open(boxes, rest, paragraph):
+    """Opens the quotes and list items `rest` starts: what's left of it, whether the paragraph goes on, whether one is a task."""
+    task = False
+    while rest:
+        quote = MD_QUOTE.match(rest)
+        item = None if quote or _md_rule(rest) or (paragraph and not _md_starts_block(rest)) else MD_ITEM.match(rest)
+        if not quote and not item:
+            break
+        for box in boxes:
+            box["first"] = False
+        paragraph = False
+        width = 0
+        if item:
+            spacing = len(item.group(2))
+            width = len(item.group(1)) + (spacing if 1 <= spacing <= 4 else 1)
+        boxes.append({"width": width, "first": not item})
+        rest = rest[quote.end() if quote else width:]
+        if item and re.match(r" {0,3}\[[ xX]\] +[^ ]", rest):
+            task = True
+    return rest, paragraph, task
+
+
+def markdown_form_reasons(content):
+    """GitHub's alerts and task lists outside code blocks, which HA draws as an alert box and checkboxes (MarkdownForms, and
+    the site's markdownFormReasons). An alert is a quote whose first line says so."""
+    alert = task = paragraph = False
+    fence = None
+    boxes = []  # the quotes (width 0) and list items the line is in, and whether each still waits for its first line
+    for raw in content.split("\n"):
+        inside, rest = _md_enter(boxes, raw.replace("\t", "    ").rstrip())
+        if fence and inside < fence["depth"]:
+            fence = None
+        if fence:
+            code = rest.lstrip(" ")
+            if _md_spaces(rest) < 4 and len(code) >= len(fence["mark"]) and code == fence["mark"][0] * len(code):
+                fence = None
+            elif fence["first"] and MD_ALERT.search(rest):
+                alert = True
+            continue
+        if inside < len(boxes):
+            # A paragraph goes on without its quote's or item's marks.
+            if paragraph and rest and not _md_starts_block(rest) and not MD_ITEM.match(rest):
+                continue
+            del boxes[inside:]
+            paragraph = False
+        rest, paragraph, ticked = _md_open(boxes, rest, paragraph)
+        task = task or ticked
+        if not rest:
+            paragraph = False
+            continue
+        first = bool(boxes) and boxes[-1]["first"]
+        if boxes:
+            boxes[-1]["first"] = False
+        opened = MD_FENCE.match(rest)
+        if opened:
+            fence = {"mark": opened.group(1) or opened.group(2), "depth": len(boxes), "first": first}
+        elif first and MD_ALERT.search(rest):
+            alert = True
+        paragraph = not opened and not _md_rule(rest) and not MD_HEADING.match(rest) and (paragraph or _md_spaces(rest) < 4)
+    return (["Markdown alerts (`> [!NOTE]`) aren't drawn natively"] if alert else []) + (
+        ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] if task else [])
 
 
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
@@ -2119,6 +2255,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             frontend += [f"Markdown <{t.lower()}> isn't drawn natively"
                          for t in re.findall(r"<([a-zA-Z][a-zA-Z0-9-]*)", str(card.get("content") or ""))
                          if t.lower() in UNDRAWN_MARKDOWN_TAGS]
+            frontend += markdown_form_reasons(str(card.get("content") or ""))
         if ctype == "entity-filter" and _has_unsafe_entity_filter_regex(card):
             frontend.append("an entity-filter regex with nested quantifiers")
         if ctype == "custom:auto-entities" and _has_unsafe_auto_entities_regex(card):
@@ -2168,8 +2305,12 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         triggers.append(trigger if opens_itself(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
+    if ctype == "entities":
+        warnings += [f"  WARN  {loc}: {note}" for note in confirmation_notes(card)]
     if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
         warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
+    if names_theme(card):
+        warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
     children = produced_cards(card, ctype, False)
     param = generated_param(card) if ctype == "custom:auto-entities" else None
     if param:
@@ -2294,7 +2435,7 @@ def audit(data: dict) -> int:
         vname = view.get("path") or view.get("title") or f"view_{vi}"
         vcounts = {"tier1": 0, "tier2": 0, "tier3": 0}
         vtriggers: list[str] = []
-        vwarnings: list[str] = []
+        vwarnings: list[str] = [f"  WARN  {vname}: {THEME_CARD_MOD_NOTE}"] if names_theme(view) else []
 
         original_states = is_original_states(view)
         view_for_check = view
