@@ -1,3 +1,9 @@
+public final class dev/glassworks/voice/AddressDownload {
+	public fun <init> (Ljava/lang/String;J)V
+	public final fun stop ()V
+	public final fun to (Ljava/io/File;)Ldev/glassworks/voice/CustomFailure;
+}
+
 public abstract interface class dev/glassworks/voice/CustomFailure {
 }
 
