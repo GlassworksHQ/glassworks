@@ -229,7 +229,7 @@ internal object EntityRowSupport {
         val current = ctx.store[entityId]
         val flipped = current?.takeIf { it.state == "on" || it.state == "off" }?.copy(state = if (on) "on" else "off")
         ctx.callOptimistic(
-            flipped, if (domain == "group") "homeassistant" else domain, ToggleGroupCardView.toggleAction(domain, on),
+            flipped, if (domain == "group") "homeassistant" else domain, ToggleCommands.toggleAction(domain, on),
             JSONObject().put("entity_id", entityId), answered = answered,
         )
     }

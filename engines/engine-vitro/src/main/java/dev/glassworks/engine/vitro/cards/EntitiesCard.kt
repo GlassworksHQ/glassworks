@@ -221,7 +221,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     if (ids.isEmpty()) return@setGuardedClickListener
                     val turnOn = !masterSwitch.isOn
                     masterSwitch.setOn(turnOn)
-                    for ((domain, service, targets) in ToggleGroupCardView.callsFor(ids.mapNotNull { ctx.store[it] }, turnOn)) {
+                    for ((domain, service, targets) in ToggleCommands.callsFor(ids.mapNotNull { ctx.store[it] }, turnOn)) {
                         ctx.callService(domain, service, JSONObject().put("entity_id", JSONArray(targets)), null)
                     }
                 }

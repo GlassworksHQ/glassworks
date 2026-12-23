@@ -76,32 +76,8 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
     private fun toggle() {
         val first = entities.firstOrNull() ?: return
         val domain = first.substringBefore('.')
-        val service = toggleAction(domain, onEntities().isEmpty())
+        val service = ToggleCommands.toggleAction(domain, onEntities().isEmpty())
         ctx.callService(domain, service, JSONObject().put("entity_id", JSONArray(entities)), null)
-    }
-
-    companion object {
-        /** HA's `getToggleAction`: the domain's own on and off services, else `turn_on` / `turn_off`. */
-        fun toggleAction(domain: String, on: Boolean): String {
-            val special = mapOf(
-                "button" to ("press" to null), "input_button" to ("press" to null), "scene" to ("turn_on" to null),
-                "cover" to ("open_cover" to "close_cover"), "lock" to ("unlock" to "lock"),
-                "valve" to ("open_valve" to "close_valve"),
-            )[domain]
-            return if (special != null) (if (on) special.first else special.second ?: special.first) else if (on) "turn_on" else "turn_off"
-        }
-
-        /**
-         * HA's `turnOnOffEntities` (the entities card's header switch): the calls that turn [states] [on], leaving out what is
-         * already, each a domain, its service and the ids. All in one `homeassistant` call but those whose domain has a
-         * command of its own: a valve isn't turned on, it's opened.
-         */
-        fun callsFor(states: List<EntityState>, on: Boolean): List<Triple<String, String, List<String>>> =
-            states.filter { (it.state in STATES_OFF) == on }
-                .groupBy({ if (toggleAction(it.domain, true) != "turn_on") it.domain else "homeassistant" }, { it.entityId })
-                .map { (domain, ids) -> Triple(domain, toggleAction(domain, on), ids) }
-
-        private val STATES_OFF = setOf("closed", "locked", "off")
     }
 }
 

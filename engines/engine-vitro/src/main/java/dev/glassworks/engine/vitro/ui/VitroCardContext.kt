@@ -16,7 +16,7 @@ import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.navigationPath
 import dev.glassworks.engine.vitro.camera.CameraPlayers
-import dev.glassworks.engine.vitro.cards.ToggleGroupCardView
+import dev.glassworks.engine.vitro.cards.ToggleCommands
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -383,8 +383,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // toggle-entity.ts: a state in STATES_OFF is turned on, any other off, an unknown one too, each with the domain's own
         // command (getToggleAction; a group's is `homeassistant`'s). A `<domain>.toggle` leaves it to HA core, which turns an
         // unknown light on. Only for an entity the page hasn't heard of yet is that all there is.
-        val turnOn = cur?.state in STATES_OFF
-        val service = if (cur == null && domain in TOGGLE_DOMAINS) "toggle" else ToggleGroupCardView.toggleAction(domain, turnOn)
+        val turnOn = cur?.state in ToggleCommands.STATES_OFF
+        val service = if (cur == null && domain in TOGGLE_DOMAINS) "toggle" else ToggleCommands.toggleAction(domain, turnOn)
         val targetDomain = if (domain == "group") "homeassistant" else domain
         // Optimistic local state flip for instant native responsiveness (undone if HA turns the call down).
         val flipped = cur?.takeIf { domain != "script" && it.state in setOf("on", "off") }?.copy(state = if (turnOn) "on" else "off")
@@ -660,9 +660,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
         /** The domains whose toggle opens and closes. */
         private val OPENING_DOMAINS = setOf("cover", "valve")
-
-        /** HA's `STATES_OFF` (`common/const.ts`): its toggle turns these on, and every other state off. */
-        private val STATES_OFF = setOf("closed", "locked", "off")
 
         /**
          * The domains whose own `toggle` service [toggleEntity] calls for an entity the page hasn't heard of yet. Whether a

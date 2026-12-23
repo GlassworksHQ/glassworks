@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.cards.SmallCardConfigs
 import dev.glassworks.engine.vitro.cards.StatisticCardView
 import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.ToggleCommands
 import dev.glassworks.engine.vitro.cards.ToggleGroupCardView
 import dev.glassworks.engine.vitro.cards.featureCssColor
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -743,8 +744,8 @@ class NativeCardsAndRowsTest {
         idle()
         assertEquals(listOf("Lights", "1 of 2 on"), texts(v))
         assertNotNull(all(v).firstOrNull { it.contentDescription == "Turn Lights off" })
-        assertEquals("press", ToggleGroupCardView.toggleAction("button", false))
-        assertEquals("close_cover", ToggleGroupCardView.toggleAction("cover", false))
+        assertEquals("press", ToggleCommands.toggleAction("button", false))
+        assertEquals("close_cover", ToggleCommands.toggleAction("cover", false))
     }
 
     @Test fun aShortcutShowsItsLabelOrItsActionsDefault() {
