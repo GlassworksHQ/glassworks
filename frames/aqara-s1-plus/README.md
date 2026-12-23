@@ -350,6 +350,7 @@ Detailed engineering notes for the Aqara S1 Plus ([see all research notes](../..
 - [root.md](research/root.md): Persistent Magisk root, root helper threat model, first-boot adb provisioning, and `fel-install.sh`
 - [web-installer.md](research/web-installer.md): WebUSB installer design spec (FEL, fastboot, byte-exact boot patching, per-OS setup)
 - [screen-policy.md](research/screen-policy.md): Investigating Aqara's stock night Do Not Disturb rule and replacing it
+- [system-dialogs.md](research/system-dialogs.md): Aqara's white accent color hides the buttons of Android's dialogs, and the setting that makes them readable
 - [debloat.md](research/debloat.md): Aqara package inventory, reversible de-bloating, and cloud daemon Wi-Fi watchdog
 - [aqara-egress.md](research/aqara-egress.md): Everything that sends data to Aqara, and how the frame agent blocks it
 - [bases.md](research/bases.md): Wall base variants, communication path, and kiosk driver architecture
