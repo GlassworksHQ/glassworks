@@ -36,9 +36,9 @@ internal class MoreInfoBadge(private val ctx: VitroCardContext, private val enti
     }
 
     fun bind(s: EntityState?) {
-        // `stateColorCss`: an active entity in its state's color and an unavailable one in `--state-unavailable-color`; an
-        // inactive one in the icon color (the badge's `--state-inactive-color: initial`).
-        val tint = s?.takeIf { it.isActive || it.state == "unavailable" }?.let { HaStateColor.of(ctx, it) } ?: ctx.theme.stateIconColor
+        // `stateColorCss`, where HA colors the state (an update available is orange), else the icon color: the badge's
+        // `--state-inactive-color: initial` keeps an inactive state (a skipped update is off) in that.
+        val tint = s?.let { HaStateColor.of(ctx, it, inactiveDefault = false) } ?: ctx.theme.stateIconColor
         icon.setIcon(MdiIcons.resolveIconName(null, s), tint)
         picture.bind(ctx, EntityRowSupport.rowPictureUrl(EntityRowConfig(entity = entityId), s), corners())
     }

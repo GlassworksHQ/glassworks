@@ -42,6 +42,8 @@ import com.sun.net.httpserver.HttpServer
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MoreInfoBadgeTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    /** Pictures come once it's at zero. */
+    @Volatile private var answers = java.util.concurrent.CountDownLatch(0)
     private val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val server = HttpServer.create(java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
 
@@ -50,6 +52,7 @@ class MoreInfoBadgeTest {
         val red = ByteArrayOutputStream().also { Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         server.createContext("/") { x ->
             asked += x.requestURI.toString()
+            answers.await(10, TimeUnit.SECONDS)
             if (x.requestURI.path == "/missing") x.sendResponseHeaders(404, -1) else { x.sendResponseHeaders(200, red.size.toLong()); x.responseBody.write(red) }
             x.close()
         }
@@ -86,8 +89,10 @@ class MoreInfoBadgeTest {
     private fun MoreInfoBadge.icon() = all(this).filterIsInstance<MdiIconView>().single().visibility == View.VISIBLE
 
     @Test fun thePictureTakesTheIconsPlaceInTheThemesCorners() {
+        answers = java.util.concurrent.CountDownLatch(1)
         val b = badge("sensor.a", "2026.12.0", "entity_picture" to "/a.png", "entity_picture_local" to "/local-a.png")
         assertTrue("the icon until it comes", b.icon())
+        answers.countDown()
         settle("/local-a.png")
         assertTrue("the local one first", asked.none { it.startsWith("/a.png") })
         assertEquals(Color.RED, b.pixel(20, 20))
