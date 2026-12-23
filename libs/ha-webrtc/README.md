@@ -152,7 +152,7 @@ of the same release:
 | Step | Home Assistant's frontend | ha-webrtc |
 |---|---|---|
 | Configuration | `camera/webrtc/get_client_config` | The same; `iceServers`, `iceTransportPolicy` and `dataChannel` |
-| Peer | recvonly audio, then recvonly video; the data channel if HA names one | The same. The sound is played only with `Options(audio = true)`, since dashboard cameras are muted |
+| Peer | recvonly audio, then recvonly video; the data channel if HA names one | The same with `Options(audio = true)`, which plays the sound. Without it, as dashboard cameras are muted, audio is offered only when HA names a data channel: Google Nest cameras refuse an offer without all three, and unheard sound costs a panel work |
 | Offer | `camera/webrtc/offer` as a subscription | The same |
 | Local candidates | Held until the `session` event, then `camera/webrtc/candidate` | The same |
 | Remote candidates | `addIceCandidate`; neither `sdpMid` nor `sdpMLineIndex` means mid `"0"` | The same, held until the answer is set |
