@@ -50,7 +50,7 @@ class OfflineRelaysTest {
     private inner class RelayPane(n: Int) : Pane, LocalRelays {
         override val id = "relay"
         override fun homeAssistantAway(away: Boolean) { heard += away }
-        override val localRelays = (1..n).map { i -> LocalRelay(i, { states[i - 1] }, { if (throws) error("no node"); if (!refuses) states[i - 1] = it }, name = { if (i == 1) called else secondCalled }) }
+        override val localRelays = (1..n).map { i -> LocalRelay(i, { states.getOrNull(i - 1) }, { if (throws) error("no node"); if (!refuses) states[i - 1] = it }, name = { when (i) { 1 -> called; 2 -> secondCalled; else -> "1 · Lamp" } }) }
     }
 
     private var panes: List<Pane> = listOf(RelayPane(2))
@@ -209,6 +209,47 @@ class OfflineRelaysTest {
         called = "Lamp"
         run(2)
         assertTrue(texts().containsAll(listOf("Lamp", "Relay 2")))
+    }
+
+    @Test fun aNumberInFrontNeverMakesAnothersName() {
+        panes = listOf(RelayPane(3)) // the third is called "1 · Lamp"
+        called = "Lamp"
+        secondCalled = "Lamp"
+        up = false
+        run(24)
+        assertTrue(texts().containsAll(listOf("1 · Lamp", "2 · Lamp", "3 · 1 · Lamp")))
+    }
+
+    @Test fun aDashboardThatLoadedAfterAllHasTheFullGrace() {
+        run(4)
+        relays.pageFailed()
+        relays.pageLoaded()
+        up = false
+        run(12)
+        assertNull(screen())
+        run(12)
+        assertEquals(2, cards().size)
+    }
+
+    @Test fun aDashboardThatFailedDuringSetupAndThenLoadedHasTheFullGrace() {
+        val ha = base
+        base = null
+        run(4)
+        relays.pageFailed()
+        relays.pageLoaded()
+        base = ha
+        up = false
+        run(6)
+        assertNull(screen())
+    }
+
+    @Test fun anAnswerFromBeforeTheDashboardFailedDoesntCount() {
+        relays.tick(hasNetwork = true, screenOn = true) // answered, and not heard yet
+        up = false
+        relays.pageFailed()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("asked again at once", 2, checks)
+        assertEquals(2, cards().size)
     }
 
     @Test fun aDashboardThatFailedDuringSetupCountsOnceSetupIsDone() {

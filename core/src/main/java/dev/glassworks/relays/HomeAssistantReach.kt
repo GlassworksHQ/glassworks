@@ -48,6 +48,9 @@ class HomeAssistantReach(private val clock: () -> Long) {
         checkedAt = null
     }
 
+    /** The dashboard loaded after all: back to the full grace. */
+    fun pageLoaded() { pageFailed = false }
+
     /** Another Home Assistant, or none to ask: start over. */
     fun reset() {
         failures = 0

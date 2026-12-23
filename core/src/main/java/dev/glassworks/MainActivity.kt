@@ -1779,6 +1779,7 @@ open class MainActivity : Activity() {
         override fun onPageStop(success: Boolean) {
             if (webPageStarted) glassworks.afterFirstFrame.reached(if (success) "page loaded" else "page failed")
             if (success) {
+                offlineRelays.pageLoaded()
                 // In case the page never says it's ready (no web extension, a frontend that fails).
                 handler.removeCallbacks(hideLoading)
                 pageStoppedAt = SystemClock.uptimeMillis()

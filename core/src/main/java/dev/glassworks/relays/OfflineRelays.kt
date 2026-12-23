@@ -39,6 +39,8 @@ class OfflineRelays(
     /** The dashboard failed to load while there was no Home Assistant to ask: setup still covers the screen. */
     private var failedEarly = false
     private var checking = false
+    /** The dashboard failed to load while a check ran: that one may have been answered before. */
+    private var failedMeanwhile = false
     private var shown = false
     private var destroyed = false
 
@@ -87,7 +89,14 @@ class OfflineRelays(
     fun pageFailed() {
         val base = asked ?: run { failedEarly = true; return }
         reach.pageFailed()
-        if (!checking) check(base)
+        if (checking) failedMeanwhile = true else check(base)
+    }
+
+    /** The dashboard loaded: an earlier failure says nothing any more. */
+    fun pageLoaded() {
+        failedEarly = false
+        failedMeanwhile = false
+        reach.pageLoaded()
     }
 
     private fun tell(switchers: List<LocalRelays>, away: Boolean) {
@@ -103,7 +112,10 @@ class OfflineRelays(
             val ok = runCatching { answers(base) }.getOrDefault(false)
             main.post {
                 checking = false
+                val old = failedMeanwhile
+                failedMeanwhile = false
                 if (destroyed || base != asked) return@post
+                if (ok && old) { check(base); return@post }
                 val was = reach.unreachable
                 reach.checked(ok)
                 if (reach.unreachable != was) sync() // now, not at the next tick

@@ -270,10 +270,13 @@ class OfflineRelayScreen(
     private fun nameOf(number: Int) =
         relay(number)?.name?.invoke() ?: if (relays.size == 1) T("panel.relays.one") else T("panel.relays.relay", "n" to number.toString())
 
-    /** Its name, with its number in front when another relay goes by the same one: they switch different things. */
+    /**
+     * Its name. When two relays go by the same one, every card has its number in front: they switch different things,
+     * and a number on those two alone could make the name of a third ("1 · Lamp").
+     */
     private fun titleOf(number: Int): String {
-        val name = nameOf(number)
-        return if (relays.any { it.number != number && nameOf(it.number).equals(name, ignoreCase = true) }) "$number · $name" else name
+        val names = relays.map { nameOf(it.number).lowercase() }
+        return if (names.toSet().size < names.size) "$number · ${nameOf(number)}" else nameOf(number)
     }
 
     private inner class Card(val number: Int) {
