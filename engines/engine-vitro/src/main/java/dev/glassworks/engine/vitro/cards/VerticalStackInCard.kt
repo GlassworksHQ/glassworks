@@ -18,12 +18,10 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactRow
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
-import dev.glassworks.engine.vitro.ui.ExactTextBlock
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.SpillTouch
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.styleVars
 
 /**
@@ -82,16 +80,8 @@ class VerticalStackInCardView(
         // past the card's border rather than being clipped by the surface or a hardware layer.
         contentSpills = true
         config.title?.takeIf { it.isNotEmpty() }?.let { title ->
-            // `card.header = config.title` (l. 154): ha-card's `h1.card-header` (frontend 20261125.1's ha-card.ts),
-            // 24 px on `--ha-line-height-condensed` (1.2), -0.012em, `padding: var(--ha-space-5) var(--ha-space-4)
-            // var(--ha-space-6)`, as the Markdown card's title.
-            val header = cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
-                text = title
-                setCssLetterSpacing(-0.012f)
-                setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
-                lineBox(ctx, this, 24f, 1.2f, gecko = true)
-            }
-            column.addView(ExactTextBlock(ctx.context, header, 20f, 24f, 1.2f * header.textSize), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            // `card.header = config.title` (l. 154).
+            column.addView(haCardHeader(ctx, title), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         // A row of one card wraps it (as HA's horizontal stack does here): MATCH_PARENT alone in a WRAP_CONTENT row.
         val childHeight = if (horizontal && config.childCards.size >= 2) MATCH_PARENT else WRAP_CONTENT

@@ -1,0 +1,357 @@
+{
+ "case": "entities-simple-rows",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0093fa888bd0b87f0d2961d3d2ebba416c263a041fedcaca4be723da96c69ca3",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 335
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 318.78,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garden mower",
+   "x": 73,
+   "y": 28.8,
+   "w": 91.2,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Mowing",
+   "x": 433.28,
+   "y": 28.8,
+   "w": 49.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Phone",
+   "x": 73,
+   "y": 76.8,
+   "w": 39.67,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Unknown",
+   "x": 425.14,
+   "y": 76.8,
+   "w": 57.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Door",
+   "x": 73,
+   "y": 116,
+   "w": 29.89,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "20 minutes ago",
+   "x": 73,
+   "y": 138.39,
+   "w": 96.44,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Idle",
+   "x": 460.47,
+   "y": 127.19,
+   "w": 22.53,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Map",
+   "x": 73,
+   "y": 177.58,
+   "w": 27.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Unknown",
+   "x": 425.14,
+   "y": 177.58,
+   "w": 57.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kitchen satellite",
+   "x": 73,
+   "y": 225.58,
+   "w": 99.41,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Idle",
+   "x": 460.47,
+   "y": 225.58,
+   "w": 22.53,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Back mower",
+   "x": 73,
+   "y": 273.58,
+   "w": 77.16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Unavailable",
+   "x": 411.3,
+   "y": 273.58,
+   "w": 71.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "assist_satellite.kitchen": {
+   "s": "idle",
+   "a": {
+    "friendly_name": "Kitchen satellite",
+    "supported_features": 0
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "camera.door": {
+   "s": "idle",
+   "a": {
+    "friendly_name": "Door",
+    "supported_features": 0,
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?v=1"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "image.map": {
+   "s": "unknown",
+   "a": {
+    "friendly_name": "Map"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "lawn_mower.back": {
+   "s": "unavailable",
+   "a": {
+    "friendly_name": "Back mower",
+    "supported_features": 7
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "lawn_mower.garden": {
+   "s": "mowing",
+   "a": {
+    "friendly_name": "Garden mower",
+    "supported_features": 7
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "notify.phone": {
+   "s": "unknown",
+   "a": {
+    "friendly_name": "Phone",
+    "supported_features": 0
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "assist_satellite",
+    "camera",
+    "image",
+    "lawn_mower",
+    "notify"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "assist_satellite": {
+     "_": {
+      "default": "mdi:account-voice"
+     }
+    },
+    "camera": {
+     "_": {
+      "default": "mdi:video",
+      "state": {
+       "off": "mdi:video-off"
+      }
+     }
+    },
+    "image": {
+     "_": {
+      "default": "mdi:image"
+     }
+    },
+    "lawn_mower": {
+     "_": {
+      "default": "mdi:robot-mower"
+     }
+    },
+    "notify": {
+     "_": {
+      "default": "mdi:message"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.assist_satellite.entity_component._.state.idle": "Idle",
+    "component.assist_satellite.entity_component._.state.listening": "Listening",
+    "component.assist_satellite.entity_component._.state.processing": "Processing",
+    "component.assist_satellite.entity_component._.state.responding": "Responding",
+    "component.camera.entity_component._.state.idle": "Idle",
+    "component.camera.entity_component._.state.recording": "Recording",
+    "component.camera.entity_component._.state.streaming": "Streaming",
+    "component.camera.entity_component._.state_attributes.access_token.name": "Access token",
+    "component.camera.entity_component._.state_attributes.brand.name": "Brand",
+    "component.camera.entity_component._.state_attributes.frontend_stream_type.name": "Stream type",
+    "component.camera.entity_component._.state_attributes.frontend_stream_type.state.hls": "HLS",
+    "component.camera.entity_component._.state_attributes.frontend_stream_type.state.webrtc": "WebRTC",
+    "component.camera.entity_component._.state_attributes.model_name.name": "Model",
+    "component.camera.entity_component._.state_attributes.motion_detection.name": "Motion detection",
+    "component.camera.entity_component._.state_attributes.motion_detection.state.false": "Disabled",
+    "component.camera.entity_component._.state_attributes.motion_detection.state.true": "Enabled",
+    "component.lawn_mower.entity_component._.state.docked": "Docked",
+    "component.lawn_mower.entity_component._.state.error": "Error",
+    "component.lawn_mower.entity_component._.state.idle": "Idle",
+    "component.lawn_mower.entity_component._.state.mowing": "Mowing",
+    "component.lawn_mower.entity_component._.state.paused": "Paused",
+    "component.lawn_mower.entity_component._.state.returning": "Returning"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

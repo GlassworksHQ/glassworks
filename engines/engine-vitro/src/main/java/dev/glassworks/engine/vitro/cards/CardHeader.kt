@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.ExactTextBlock
 import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.startLinesAt
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -58,6 +59,21 @@ internal fun cardHeader(
     return CardHeaderRow(ctx.context, tv, chevron, ctx.px(24f), 20f * ctx.dp, centerLink).apply {
         setPadding(ctx.px(16f), Math.round(20f * ctx.dp), ctx.px(16f), 0)
     }
+}
+
+/**
+ * ha-card's own `h1.card-header` with [title] alone (frontend 20261125.5's ha-card.ts), as a card that sets `header`
+ * has it: 24 px on `--ha-line-height-condensed` (1.2), -0.012em, `padding: var(--ha-space-5) var(--ha-space-4)
+ * var(--ha-space-6)`.
+ */
+internal fun haCardHeader(ctx: VitroCardContext, title: String): View {
+    val header = cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+        text = title
+        setCssLetterSpacing(-0.012f)
+        setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
+        lineBox(ctx, this, 24f, 1.2f, gecko = true)
+    }
+    return ExactTextBlock(ctx.context, header, 20f, 24f, 1.2f * header.textSize)
 }
 
 /**

@@ -612,7 +612,7 @@ private fun panelViewSlots(viewRoot: View): List<View> {
         ?: ((viewRoot as? android.widget.LinearLayout)?.takeIf { it.childCount > 0 }?.let { it.getChildAt(it.childCount - 1) } as? android.widget.FrameLayout)
         ?: return emptyList()
     if (frame is android.widget.ScrollView && frame !is dev.glassworks.engine.vitro.ui.PanelScrollView) return emptyList()
-    return (0 until frame.childCount).map { frame.getChildAt(it) }
+    return (0 until frame.childCount).map { frame.getChildAt(it).let { c -> (c as? dev.glassworks.engine.vitro.ui.PanelWarning)?.card ?: c } }
         .filter { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 }
 }
 

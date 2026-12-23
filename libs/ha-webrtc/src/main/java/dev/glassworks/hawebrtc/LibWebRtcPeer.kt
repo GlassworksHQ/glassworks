@@ -18,10 +18,10 @@ import livekit.org.webrtc.VideoTrack
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * A [WebRtcPeer] on libwebrtc: one `PeerConnection` that offers audio, then video, both recvonly, then the data channel
- * the camera names, as HA's frontend does whether or not it's muted. Some cameras (Google's Nest) refuse an offer without
- * all three in that order (#3910). [audio] says only whether the sound is played ([Playout]). Its frames are drawn by [view]. A frame counts ([WebRtcPeer.Events.onFrame]) when [view]
- * shows it, not when it is decoded: the renderer drops frames while it has no surface to draw on.
+ * A [WebRtcPeer] on libwebrtc: one `PeerConnection` that offers audio where it's needed, then video, both recvonly, then
+ * the data channel the camera names. [audio] says whether the sound is played ([Playout]). Its frames are drawn by [view].
+ * A frame counts ([WebRtcPeer.Events.onFrame]) when [view] shows it, not when it is decoded: the renderer drops frames
+ * while it has no surface to draw on.
  */
 internal class LibWebRtcPeer(
     private val factory: PeerConnectionFactory,
@@ -79,7 +79,11 @@ internal class LibWebRtcPeer(
                 val both = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
                 audioChannel = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, both)
                 check(replaceMicrophone(true)) { "Cannot attach microphone" }
-            } else {
+            } else if (heard || config.dataChannel != null) {
+                // Sound that isn't played still costs its receiving and decoding (#3970), so only a camera that needs it in
+                // the offer is asked for it muted. Google's Nest refuses an offer without audio, video and a data channel in
+                // that order (#3910), and in Home Assistant only the Nest integration names a data channel. HA's own
+                // frontend asks every camera.
                 val sound = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvonly).receiver.track()
                 // Silent even while another player on the screen is heard.
                 if (!heard) sound?.setEnabled(false)
