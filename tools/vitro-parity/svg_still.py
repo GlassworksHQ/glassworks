@@ -6,10 +6,12 @@ off (`MeteoconView.STILL_MS`). Only what those icons use is read: endless `anima
 dash offset, and `animateTransform` that translates or rotates, linear or eased with `keySplines`.
 """
 import re
-import xml.etree.ElementTree as ET
 
 STILL_MS = 300
-SVG = "{http://www.w3.org/2000/svg}"
+NAME = r"[A-Za-z_][\w:.-]*"
+ATTRIBUTE = re.compile(rf"\s+({NAME})\s*=\s*(\"[^\"<]*\"|'[^'<]*')")
+# A comment, a declaration, or a tag with its attributes.
+MARKUP = re.compile(rf"<!--.*?-->|<\?.*?\?>|<(?P<close>/?)(?P<name>{NAME})(?P<attributes>(?:{ATTRIBUTE.pattern})*)\s*(?P<empty>/?)>", re.S)
 
 
 def _ease(x, x1, y1, x2, y2):
@@ -33,7 +35,7 @@ def _numbers(text):
 def value(el, ms):
     """What the animation [el] sets [ms] after the picture loaded, as numbers."""
     if el.get("repeatCount") != "indefinite" or el.get("calcMode", "linear") not in ("linear", "spline"):
-        raise ValueError(f"an animation the still can't show: {el.attrib}")
+        raise ValueError(f"an animation the still can't show: {el}")
     values = [_numbers(v) for v in el.get("values").split(";") if v.strip()]
     times = _numbers(el.get("keyTimes").replace(";", " ")) if el.get("keyTimes") else [i / (len(values) - 1) for i in range(len(values))]
     turn = float(el.get("dur").rstrip("s")) * 1000
@@ -45,20 +47,62 @@ def value(el, ms):
     return [a + (b - a) * f for a, b in zip(values[i], values[i + 1])]
 
 
+def _attributes(text):
+    return {name: quoted[1:-1] for name, quoted in ATTRIBUTE.findall(text)}
+
+
+def _stand(el, name, ms):
+    """The attribute an animation sets on the element it is in, and its value at [ms]."""
+    now = " ".join(f"{n:.4f}" for n in value(el, ms))
+    if name == "animate":
+        return el["attributeName"], now
+    if el.get("type") not in ("translate", "rotate"):
+        raise ValueError(f"an animation the still can't show: {el}")
+    return "transform", f"{el['type']}({now})"
+
+
 def still(svg, ms=STILL_MS):
-    """[svg] (bytes) with its animations standing at [ms]; as it is when it has none."""
+    """[svg] (bytes) with its animations standing at [ms]; as it is when it has none.
+
+    It reads the tags itself: these icons are plain elements and attributes, and what isn't is an error. Everything but the
+    animations, and the tags they're in, stays byte for byte.
+    """
     if b"<animate" not in svg:
         return svg
-    ET.register_namespace("", SVG[1:-1])
-    root = ET.fromstring(svg)
-    for parent in root.iter():
-        for el in [c for c in parent if c.tag in (SVG + "animate", SVG + "animateTransform")]:
-            now = " ".join(f"{n:.4f}" for n in value(el, ms))
-            if el.tag == SVG + "animateTransform":
-                if el.get("type") not in ("translate", "rotate"):
-                    raise ValueError(f"an animation the still can't show: {el.attrib}")
-                parent.set("transform", f"{el.get('type')}({now})")
-            else:
-                parent.set(el.get("attributeName"), now)
-            parent.remove(el)
-    return ET.tostring(root)
+    text = svg.decode()
+    out, elements, at = [], [], 0       # elements: the open ones, as [name, where its tag is in out, what it is given]
+    given = []
+    for m in MARKUP.finditer(text):
+        between = text[at:m.start()]
+        if "<" in between:
+            raise ValueError(f"not a tag the still can read: {between[between.index('<'):][:60]!r}")
+        out.append(between)
+        at = m.end()
+        name = m["name"]
+        if not name:
+            out.append(m[0])
+            continue
+        if m["close"]:
+            if not elements or elements[-1][0] != name:
+                raise ValueError(f"</{name}> closes nothing")
+            elements.pop()
+            if name not in ("animate", "animateTransform"):
+                out.append(m[0])
+            continue
+        if name in ("animate", "animateTransform"):
+            if not elements:
+                raise ValueError(f"<{name}> is in no element")
+            attribute, now = _stand(_attributes(m["attributes"]), name, ms)
+            elements[-1][2][attribute] = now
+        else:
+            out.append(m[0])
+        if not m["empty"]:
+            elements.append([name, len(out) - 1, {}])
+            given.append(elements[-1])
+    if elements or "<" in text[at:]:
+        raise ValueError(f"<{elements[-1][0]}> stays open" if elements else "the picture ends in a tag")
+    for name, where, attributes in given:
+        if attributes:
+            own = _attributes(MARKUP.fullmatch(out[where])["attributes"]) | attributes
+            out[where] = f"<{name}" + "".join(f' {k}="{v}"' for k, v in own.items()) + ">"
+    return ("".join(out) + text[at:]).encode()

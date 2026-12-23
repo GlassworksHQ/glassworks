@@ -1,7 +1,6 @@
 """The animated weather icons the fake serves standing still (svg_still.py)."""
 import sys
 import unittest
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -17,13 +16,12 @@ SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><g id="cl
 
 class SvgStillTest(unittest.TestCase):
     def test_each_animation_leaves_the_value_it_has_at_the_moment(self):
-        root = ET.fromstring(svg_still.still(SVG.encode()))
-        self.assertEqual([], [e.tag for e in root.iter() if "animate" in e.tag])
-        cloud, drop = root[0], root[1]
-        self.assertEqual("translate(0.0000 -0.2450)", cloud.get("transform"))
-        # An animated transform replaces the element's own, as SMIL's does.
-        self.assertEqual("translate(0.0000 16.7886)", drop.get("transform"))
-        self.assertEqual("0.6667", drop.get("opacity"))
+        self.assertEqual(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">'
+            '<g id="cloud" transform="translate(0.0000 -0.2450)"><path d="M0 0h9"/></g>'
+            # An animated transform replaces the element's own, as SMIL's does.
+            '<path id="drop" transform="translate(0.0000 16.7886)" d="M52 83v12" opacity="0.6667"></path></svg>',
+            svg_still.still(SVG.encode()).decode())
 
     def test_a_picture_without_animations_is_served_as_it_is(self):
         body = b'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h9"/></svg>'
@@ -33,6 +31,15 @@ class SvgStillTest(unittest.TestCase):
         for was, change in (('calcMode="spline"', 'calcMode="paced"'), ('repeatCount="indefinite"', 'repeatCount="3"'), ('type="translate"', 'type="scale"')):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 svg_still.still(SVG.replace(was, change).encode())
+
+    def test_what_it_cannot_read_is_an_error(self):
+        for was, change in (("</g>", ""), ("</g>", "</svg>"), ('d="M0 0h9"/>', "d=M0/>"), ("</svg>", "</svg"), ('<path d="M0 0h9"/>', "<![CDATA[x]]>")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                svg_still.still(SVG.replace(was, change).encode())
+
+    def test_an_animation_with_a_tag_of_its_own_to_close_goes_whole(self):
+        svg = '<svg><g><animate attributeName="opacity" dur="1s" repeatCount="indefinite" values="1;0"></animate></g></svg>'
+        self.assertEqual('<svg><g opacity="0.7000"></g></svg>', svg_still.still(svg.encode()).decode())
 
 
 if __name__ == "__main__":
