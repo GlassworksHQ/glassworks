@@ -43,7 +43,15 @@ internal object MoreInfoVacuumPresenter : MoreInfoPresenter {
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val view = MoreInfoVacuumView(host.ctx, entityId) { VacuumCleanAreas.open(host, entityId) }
         MoreInfoFlex.mount(host, view)
-        return MoreInfoBinding(view::update)
+        val battery = VacuumBattery(host.ctx, entityId) { view.update(host.ctx.store[entityId]) }
+        return object : MoreInfoBinding {
+            override fun bind(state: EntityState?) {
+                battery.follow()
+                view.update(state)
+            }
+
+            override fun release() = battery.release()
+        }
     }
 }
 
@@ -219,17 +227,14 @@ internal class MoreInfoVacuumView(
     }
 
     /**
-     * The device's battery (`findBatteryEntity`: its first sensor or binary sensor with the `battery` device class),
-     * its level in percent unless it's a binary sensor, and `ha-battery-icon` (charging from the device's
+     * The device's battery ([VacuumBattery]: `findBatteryEntity`, a sensor with the `battery` device class before a binary
+     * sensor), its level in percent unless it's a binary sensor, and `ha-battery-icon` (charging from the device's
      * `battery_charging` binary sensor).
      */
     private fun bindBattery() {
-        val device = HaDisplay.registry[entityId]?.deviceId
-        val siblings = if (device == null) emptyList() else HaDisplay.registry.filterValues { it.deviceId == device }.keys.toList()
-        val level = siblings.firstOrNull { id ->
-            val st = ctx.store[id]
-            st != null && st.deviceClass == "battery" && st.domain in setOf("sensor", "binary_sensor")
-        }?.let { ctx.store[it] }
+        val siblings = VacuumBattery.siblings(entityId)
+        val batteries = siblings.mapNotNull { ctx.store[it] }.filter { it.deviceClass == "battery" }
+        val level = batteries.firstOrNull { it.domain == "sensor" } ?: batteries.firstOrNull { it.domain == "binary_sensor" }
         // "NaN" and "Infinity" parse, but aren't a level (HA's `isNaN` check): no battery, as for any other text.
         val percent = level?.state?.toDoubleOrNull()?.takeIf { it.isFinite() }
         if (level == null || (level.domain != "binary_sensor" && percent == null)) {
