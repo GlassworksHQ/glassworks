@@ -246,9 +246,10 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             bar.setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
             addView(bar, LayoutParams(MATCH_PARENT, ctx.px(48f), Gravity.BOTTOM))
         } else if (config.type == "picture-glance") {
-            // hui-picture-glance-card's .box: rgba(0,0,0,.3), 4 px 8 px padding, 48 px tall; the title 16 px / 500 on
-            // a 32 px line 8 px in; then the entities' 40 px icon buttons in two rows, the ones that open More Info and
-            // the ones that toggle, spread out as the box's `justify-content: space-between` does.
+            // hui-picture-glance-card's .box: rgba(0,0,0,.3), 4 px 8 px padding, as tall as what's in it (48 px with icons,
+            // 40 with a title alone, #3707); the title 16 px / 500 on a 32 px line 8 px in; then the entities' 40 px icon
+            // buttons in two rows, the ones that open More Info and the ones that toggle, spread out as the box's
+            // `justify-content: space-between` does.
             caption.textSize = ctx.scaledSp(16f)
             caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(16f))
             val forceDialog = config.raw.optBoolean("force_dialog", false)
@@ -260,7 +261,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 VitroAccess.notAControl(this)
                 setBackgroundColor(0x4D000000)
                 setPadding(ctx.px(16f), ctx.px(4f), ctx.px(8f), ctx.px(4f))
-                minimumHeight = ctx.px(48f)
+                if (!config.title.isNullOrEmpty()) minimumHeight = ctx.px(8f + 32f * ctx.theme.fontScale)
                 addView(caption, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(buildGlanceIcons(dialogs, dialog = true, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(buildGlanceIcons(toggles, dialog = false, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))

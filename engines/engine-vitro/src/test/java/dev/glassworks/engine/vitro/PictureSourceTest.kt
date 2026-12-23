@@ -10,7 +10,9 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.util.Base64
+import android.view.View
 import android.widget.ImageView
+import dev.glassworks.engine.vitro.cards.GlanceBar
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
@@ -206,5 +208,23 @@ class PictureSourceTest {
         val image = card("""{"type": "picture-glance", "image": "${png(Color.RED)}", "entities": [], "state_filter": {"unavailable": "sepia(100%)"}}""")
         awaitColor(image)
         assertNotNull(image(image).colorFilter)
+    }
+
+    // ---- the bar (#3707)
+
+    @Test
+    fun aGlancesBarIsAsTallAsWhatIsInIt() {
+        put("light.a", "on")
+        val dp = activity.resources.displayMetrics.density
+        fun bar(more: String): Float {
+            val card = card("""{"type": "picture-glance", "image": "${png(Color.RED)}", "aspect_ratio": "16:9"$more}""")
+            idleMainLooper()
+            card.measure(View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            return (0 until card.childCount).map { card.getChildAt(it) }.filterIsInstance<GlanceBar>().single().measuredHeight / dp
+        }
+        assertEquals("a title: its 32 px line", 40f, bar(""", "title": "Front", "entities": []"""), 0.5f)
+        assertEquals("icons", 48f, bar(""", "entities": ["light.a"]"""), 0.5f)
+        assertEquals("both", 48f, bar(""", "title": "Front", "entities": ["light.a"]"""), 0.5f)
+        assertEquals("neither: its padding", 8f, bar(""", "entities": []"""), 0.5f)
     }
 }
