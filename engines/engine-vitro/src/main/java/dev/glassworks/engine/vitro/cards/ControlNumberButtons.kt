@@ -42,6 +42,10 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
 
     init {
         background = featureFill(ctx)
+        // HA's tile lets no click out of its features (`ha-tile-container`): not one on the number, nor on a button that's off,
+        // which stays clickable for that and does nothing.
+        isClickable = true
+        VitroAccess.notAControl(this)
         addView(value, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(minus, LayoutParams(ctx.px(35f), MATCH_PARENT, Gravity.START))
         addView(plus, LayoutParams(ctx.px(35f), MATCH_PARENT, Gravity.END))
@@ -75,7 +79,7 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
     /** Shows [v], written as [text], in [unit], named [name]; − stops at [min] and + at [max]. */
     fun bind(name: String, v: Double?, text: String?, unit: String, min: Double?, max: Double?, disabled: Boolean) {
         number = text
-        unitPart = "${HaFormat.blankBeforeUnit(unit)}$unit"
+        unitPart = if (unit.isEmpty()) "" else "${HaFormat.blankBeforeUnit(unit)}$unit"
         showValue()
         value.contentDescription = text?.let { "$name, $it$unitPart" } ?: name
         val fg = if (disabled) disabledColor(ctx) else ctx.theme.primaryTextColor
@@ -84,7 +88,6 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
         for ((button, off) in listOf(minus to (disabled || (min != null && at <= min)), plus to (disabled || (max != null && at >= max)))) {
             button.alpha = if (off) 0.4f else 1f
             button.isEnabled = !off
-            button.isClickable = !off
             (button.getChildAt(0) as? MdiIconView)?.tintColor = fg
         }
     }
