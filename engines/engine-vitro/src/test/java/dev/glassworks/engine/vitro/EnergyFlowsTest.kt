@@ -555,10 +555,12 @@ class EnergyFlowsTest {
         for (type in listOf("energy-sankey", "power-sankey")) {
             val c = show(card(type))
             fun tall() = Math.round(c.height / ctx.dp)
-            /** Whether the card is laid out again in a window that size. */
-            fun turns(w: Int, h: Int): Boolean {
-                c.dispatchConfigurationChanged(window(w, h))
-                return c.isLayoutRequested.also { idle() }
+            /** Whether the flow is drawn again in a window that size. */
+            fun turns(w: Int, h: Int, card: View = c): Boolean {
+                val before = chart(card).builtScene
+                card.dispatchConfigurationChanged(window(w, h))
+                idle()
+                return chart(card).builtScene !== before
             }
             assertEquals("$type, a wide window", 400, tall())
             for ((w, h) in listOf(800 to 900, 451 to 900, 451 to 501)) assertFalse("$type at $w x $h", turns(w, h))
@@ -570,8 +572,7 @@ class EnergyFlowsTest {
             assertTrue("$type: 500 high", turns(1000, 500))
             assertEquals(500, tall())
             val own = show(card(type, ",layout:'horizontal'"))
-            own.dispatchConfigurationChanged(window(400, 900))
-            assertFalse("$type with a layout of its own", own.isLayoutRequested)
+            assertFalse("$type with a layout of its own", turns(400, 900, own))
         }
     }
 
