@@ -58,6 +58,14 @@ class ThermostatNumberPlaceTest {
         }
         override fun drawText(text: String, x: Float, y: Float, paint: Paint) { note(text, x, paint); super.drawText(text, x, y, paint) }
         override fun drawText(text: CharSequence, start: Int, end: Int, x: Float, y: Float, paint: Paint) { note(text.substring(start, end), x, paint); super.drawText(text, start, end, x, y, paint) }
+        override fun drawText(text: String, start: Int, end: Int, x: Float, y: Float, paint: Paint) { note(text.substring(start, end), x, paint); super.drawText(text, start, end, x, y, paint) }
+        override fun drawText(text: CharArray, index: Int, count: Int, x: Float, y: Float, paint: Paint) { note(String(text, index, count), x, paint); super.drawText(text, index, count, x, y, paint) }
+        override fun drawTextRun(text: CharArray, index: Int, count: Int, contextIndex: Int, contextCount: Int, x: Float, y: Float, isRtl: Boolean, paint: Paint) {
+            note(String(text, index, count), x, paint); super.drawTextRun(text, index, count, contextIndex, contextCount, x, y, isRtl, paint)
+        }
+        override fun drawTextRun(text: CharSequence, start: Int, end: Int, contextStart: Int, contextEnd: Int, x: Float, y: Float, isRtl: Boolean, paint: Paint) {
+            note(text.substring(start, end), x, paint); super.drawTextRun(text, start, end, contextStart, contextEnd, x, y, isRtl, paint)
+        }
     }
 
     private fun check(what: String, view: View, height: Int, want: List<Pair<String, Double>>, width: Int = 486) {
@@ -66,7 +74,8 @@ class ThermostatNumberPlaceTest {
         val rec = Recorder(Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888))
         view.draw(rec)
         for ((text, x) in want) {
-            val got = rec.starts.first { it.first == text }.second - view.width / 2f
+            val drawn = rec.starts.firstOrNull { it.first == text } ?: throw AssertionError("$what: no '$text' in ${rec.starts.map { it.first }}")
+            val got = drawn.second - view.width / 2f
             assertEquals("$what: '$text'", x, got.toDouble(), 0.2)
         }
     }
