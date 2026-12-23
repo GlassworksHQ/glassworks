@@ -33,7 +33,9 @@ The rules are in `components/slider`: `helpers.js` turns a state into a percenta
 | A press becomes a slide | After 200 ms, or once it moves 2 px sideways and at most 4 px up or down |
 | A press is a scroll | More than 10 px up or down, and 4 px more than sideways |
 | A press is a tap | Under 5 px of movement. Past that nothing is tapped, slide or not |
+| With `tap_to_slide` | A press slides at once. It's the page's scroll after all when it moves over 10 px up or down before 4 px sideways |
 | While it slides | The icon and the name fade away, and the number shows at the end |
+| No number | With `slider_value_position: hidden`, on a color's gradient, and with `tap_to_slide` |
 | When the finger lifts | One service call. With `slider_live_update` also one every 200 ms on the way |
 | A light | Never goes under 1%, so a slide doesn't turn it off, unless `tap_to_slide` or `allow_light_slider_to_0` is set |
 | From the page's first 30 px | No slide: Home Assistant's sidebar opens from there |

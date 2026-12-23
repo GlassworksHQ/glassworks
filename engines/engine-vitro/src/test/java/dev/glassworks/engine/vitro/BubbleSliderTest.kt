@@ -8,9 +8,11 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Color
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubbleSliderFrame
 import dev.glassworks.engine.vitro.cards.BubbleSubButtonView
@@ -84,9 +86,11 @@ class BubbleSliderTest {
     private val did = ArrayList<String>()
     private val store = EntityStore().apply {
         putLocal(EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp", "brightness" to 128)))
+        putLocal(EntityState("input_number.target", "13", mapOf("friendly_name" to "Target", "min" to 0, "max" to 70, "step" to 1)))
         putLocal(EntityState("sensor.battery", "40", mapOf("friendly_name" to "Battery", "unit_of_measurement" to "%")))
     }
     private var scrolls = false
+    private lateinit var scroller: ScrollView
 
     private fun show(more: String = "", entity: String = "light.lamp"): BubbleSliderFrame {
         val ctx = VitroCardContext(
@@ -100,10 +104,11 @@ class BubbleSliderTest {
             override fun requestDisallowInterceptTouchEvent(disallow: Boolean) { scrolls = !disallow; super.requestDisallowInterceptTouchEvent(disallow) }
         }
         page.addView(card, FrameLayout.LayoutParams(500, 100).apply { leftMargin = 100 })
-        activity.setContentView(page)
+        page.minimumHeight = 3000
+        activity.setContentView(ScrollView(activity).also { it.addView(page); scroller = it })
         ShadowLooper.idleMainLooper()
-        page.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
-        page.layout(0, 0, 960, 600)
+        scroller.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        scroller.layout(0, 0, 960, 600)
         did.clear()
         return ParityViews.all(page).filterIsInstance<BubbleSliderFrame>().single()
     }
@@ -159,6 +164,175 @@ class BubbleSliderTest {
         assertFalse(s.dragging)
         s.send(MotionEvent.ACTION_CANCEL, 320f, 60f)
         assertEquals(emptyList<String>(), did)
+    }
+
+    /** `detectScrollIntent`: with `tap_to_slide` a press slides at once, until it turns out to be the page's scroll. */
+    @Test fun aScrollThatStartsOnATapToSlideCardIsThePages() {
+        for (more in listOf(""", "tap_to_slide": true""", """, "tap_to_slide": true, "slider_live_update": true""")) {
+            val s = show(more)
+            s.send(MotionEvent.ACTION_DOWN, 400f, 40f)
+            assertTrue(s.dragging)
+            for (y in listOf(36f, 33f, 20f, 0f, -40f, -90f)) { pass(16); s.send(MotionEvent.ACTION_MOVE, 402f, y) }
+            assertFalse(s.dragging)
+            assertTrue("the page scrolls: ${scroller.scrollY}", scroller.scrollY > 20)
+            s.send(MotionEvent.ACTION_UP, 402f, -90f)
+            pass(800)
+            assertEquals("nothing sent$more", emptyList<String>(), did)
+            assertEquals(50.2f, s.track.at, 0.1f)
+        }
+        // Along the slider first, it's a slide whatever comes after.
+        val s = show(""", "tap_to_slide": true""")
+        s.send(MotionEvent.ACTION_DOWN, 250f, 40f)
+        for ((x, y) in listOf(256f to 40f, 300f to 20f, 375f to -60f)) { pass(16); s.send(MotionEvent.ACTION_MOVE, x, y) }
+        s.send(MotionEvent.ACTION_UP, 375f, -60f)
+        assertEquals(listOf("""light.turn_on {"brightness":191}"""), did)
+        assertEquals(0, scroller.scrollY)
+    }
+
+    @Test fun theNumberShowsOnlyWhileAFingerSlidesWhereBubbleShowsOne() {
+        for (more in listOf("", """, "slider_value_position": "center"""")) {
+            val s = show(more)
+            s.send(MotionEvent.ACTION_DOWN, 200f); pass(16); s.send(MotionEvent.ACTION_MOVE, 300f)
+            assertEquals("$more: ${s.number.wholeText}", View.VISIBLE, s.number.visibility)
+            s.send(MotionEvent.ACTION_UP, 300f)
+            assertEquals(more, View.GONE, s.number.visibility)
+        }
+        for (more in listOf(
+            """, "slider_value_position": "hidden"""", """, "light_slider_type": "hue"""", """, "light_slider_type": "saturation"""",
+            """, "light_slider_type": "white_temp"""", """, "tap_to_slide": true""",
+        )) {
+            val s = show(more)
+            s.send(MotionEvent.ACTION_DOWN, 200f)
+            for (x in listOf(260f, 300f, 340f)) { pass(16); s.send(MotionEvent.ACTION_MOVE, x) }
+            assertTrue(more, s.dragging)
+            assertEquals(more, View.GONE, s.number.visibility)
+            s.send(MotionEvent.ACTION_UP, 340f)
+            assertEquals(more, View.GONE, s.number.visibility)
+        }
+        val s = show()
+        s.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("a key moved it", listOf("""light.turn_on {"brightness":130}"""), did)
+        assertEquals("no number after a key", View.GONE, s.number.visibility)
+        assertTrue(s.track.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+        assertEquals("nor after TalkBack", View.GONE, s.number.visibility)
+    }
+
+    private fun BubbleSliderFrame.key(code: Int, action: Int) =
+        KeyEvent(action, code).let { if (action == KeyEvent.ACTION_DOWN) track.onKeyDown(code, it) else track.onKeyUp(code, it) }
+    private fun BubbleSliderFrame.press(code: Int): Boolean = key(code, KeyEvent.ACTION_DOWN).also { key(code, KeyEvent.ACTION_UP) }
+
+    /** Animations take their time, a frame every 16 ms. */
+    private fun realFrames() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+    }
+
+    @Test fun aFillCutShortStandsWhereTheEntityIs() {
+        realFrames()
+        val s = show()
+        val home = activity.window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content)
+        fun away() { val v = home.getChildAt(0); home.removeAllViews(); pass(50); home.addView(v); pass(50) }
+        store.putLocal(EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp", "brightness" to 255)))
+        pass(100)
+        assertTrue("on its way: ${s.track.at}", s.track.at < 99f)
+        away()
+        assertEquals("the page left on the way", 100f, s.track.at)
+        s.send(MotionEvent.ACTION_DOWN, 200f); pass(16); s.send(MotionEvent.ACTION_MOVE, 300f)
+        assertEquals(60f, s.track.at, 0.01f)
+        away()
+        assertEquals("and under a finger", 100f, s.track.at)
+        assertEquals(emptyList<String>(), did)
+    }
+
+    @Test fun talkBackHasItsName() {
+        fun said(more: String, entity: String = "light.lamp") = show(more, entity).track.createAccessibilityNodeInfo().contentDescription?.toString()
+        assertEquals("Lamp", said(""))
+        assertEquals("Over the table", said(""", "name": "Over the table""""))
+        assertEquals("Lamp", said(""", "show_name": false"""))
+    }
+
+    /** A light turned off or gone while a key is down stays that way. */
+    @Test fun anUpdateThatTurnsItOffEndsAKeysEdit() {
+        for (gone in listOf("off", "unavailable")) {
+            store.putLocal(EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp", "brightness" to 128)))
+            val s = show()
+            assertTrue(s.key(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.ACTION_DOWN))
+            store.putLocal(EntityState("light.lamp", gone, mapOf("friendly_name" to "Lamp")))
+            pass(50)
+            s.key(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.ACTION_UP)
+            assertEquals(gone, emptyList<String>(), did)
+            pass(600)
+            assertEquals(gone, 0f, s.track.at)
+        }
+        store.putLocal(EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp", "brightness" to 128)))
+        val s = show()
+        s.key(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.ACTION_DOWN)
+        store.putLocal(EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp", "brightness" to 200)))
+        pass(50)
+        s.key(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.ACTION_UP)
+        assertEquals("another brightness doesn't replace the edit", listOf("""light.turn_on {"brightness":130}"""), did)
+        // A key while the fill is still on its way.
+        realFrames()
+        store.putLocal(EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp", "brightness" to 255)))
+        pass(100)
+        s.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        pass(600)
+        assertEquals("the fill stays where the key put it", 99f, s.track.at)
+    }
+
+    @Test fun aKeyAlwaysMovesOneRealStep() {
+        store.putLocal(EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp", "brightness" to 3)))
+        val low = show()
+        assertFalse("already at 1%: the key moves the focus on", low.press(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertEquals(emptyList<String>(), did)
+        store.putLocal(EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp")))
+        assertFalse("nor does it turn one on that is off", show().press(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertEquals(emptyList<String>(), did)
+
+        val target = "input_number.target"
+        fun value(v: Any, max: Number, step: Number) = store.putLocal(EntityState(target, "$v", mapOf("friendly_name" to "Target", "min" to 0, "max" to max, "step" to step)))
+        for ((max, step) in listOf(70 to 1, 300 to 1, 70 to 4, 7 to 0.5)) {
+            val steps = Math.floor(max / step.toDouble()).toInt()
+            for (k in 1 until steps step maxOf(1, steps / 40)) for ((key, by) in listOf(KeyEvent.KEYCODE_DPAD_RIGHT to 1, KeyEvent.KEYCODE_DPAD_LEFT to -1)) {
+                value(k * step.toDouble(), max, step)
+                show(entity = target).press(key)
+                assertEquals("$k of $steps steps of $step, by $by", (k + by) * step.toDouble(), JSONObject(did.single().substringAfter(' ')).getDouble("value"), 1e-9)
+            }
+        }
+        store.putLocal(EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp", "brightness" to 128)))
+        show(""", "step": 10""").press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("a light by its card's step", listOf("""light.turn_on {"brightness":153}"""), did)
+    }
+
+    @Test fun aTinyStepIsSentWhole() {
+        store.putLocal(EntityState("number.tiny", "0.0000005", mapOf("friendly_name" to "Tiny", "min" to 0, "max" to 0.000001, "step" to 0.0000001)))
+        show(entity = "number.tiny").slide(200f, 150f)
+        assertEquals(3e-7, JSONObject(did.single().substringAfter(' ')).getDouble("value"), 1e-12)
+    }
+
+    /** The slide is the first finger's: a second one doesn't move it, nor take it over. */
+    @Test fun aSecondFingerDoesNotTakeTheSlide() {
+        val s = show()
+        fun send(action: Int, vararg at: Pair<Int, Float>) {
+            val root = activity.window.decorView
+            val on = IntArray(2).also(s::getLocationInWindow)
+            val ids = Array(at.size) { i -> MotionEvent.PointerProperties().apply { id = at[i].first; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+            val points = Array(at.size) { i -> MotionEvent.PointerCoords().apply { x = on[0] + at[i].second; y = on[1] + 25f; pressure = 1f; size = 1f } }
+            MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, at.size, ids, points, 0, 0, 1f, 1f, 0, 0, 0, 0).let { root.dispatchTouchEvent(it); it.recycle() }
+        }
+        down = SystemClock.uptimeMillis()
+        send(MotionEvent.ACTION_DOWN, 0 to 200f); pass(16)
+        send(MotionEvent.ACTION_MOVE, 0 to 300f); pass(16)
+        send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 0 to 300f, 1 to 50f); pass(16)
+        send(MotionEvent.ACTION_MOVE, 0 to 375f, 1 to 60f); pass(16)
+        assertEquals(75.0, s.percentage, 0.01)
+        send(MotionEvent.ACTION_POINTER_UP, 0 to 375f, 1 to 60f)
+        assertEquals("ends with its own value", listOf("""light.turn_on {"brightness":191}"""), did)
+        assertFalse(s.dragging)
+        send(MotionEvent.ACTION_MOVE, 1 to 100f); pass(300)
+        send(MotionEvent.ACTION_UP, 1 to 100f); pass(300)
+        assertEquals("the other finger does nothing", 1, did.size)
+        assertEquals(75.0, s.percentage, 0.01)
     }
 
     @Test fun aCancelledSlideGoesBackAndSendsNothing() {

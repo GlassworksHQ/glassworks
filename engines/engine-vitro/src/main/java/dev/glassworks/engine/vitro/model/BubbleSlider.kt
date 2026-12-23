@@ -9,6 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.RoundingMode
+import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
@@ -127,7 +128,7 @@ internal class BubbleSlider(private val raw: JSONObject, private val entity: Str
             "cover" -> listOf(if (tilt) call("set_cover_tilt_position", "tilt_position" to rounded(within).toInt()) else call("set_cover_position", "position" to rounded(within).toInt()))
             "fan" -> listOf(call("set_percentage", "percentage" to rounded(within).toInt()))
             "climate" -> listOfNotNull(if (on) null else call("turn_on"), call("set_temperature", "temperature" to BigDecimal(value).setScale(1, RoundingMode.HALF_UP).toDouble()))
-            "number", "input_number" -> listOf(call("set_value", "value" to tidy(value)))
+            "number", "input_number" -> listOf(call("set_value", "value" to tidy(value, step(s))))
             else -> emptyList()
         }
     }
@@ -135,11 +136,12 @@ internal class BubbleSlider(private val raw: JSONObject, private val entity: Str
     /** A light's hue (degrees) and saturation (percent) as its gradient reads them: the middle of the wheel, full, without one. */
     fun hs(s: EntityState?): Pair<Double, Double> = s?.pair("hs_color") ?: ((if (color == "hue") 0.0 else 180.0) to 100.0)
 
-    /** One step of the entity in percent, at least one, as a key moves it. */
-    fun keyStep(s: EntityState?): Int {
-        if (s == null || domain == "light" || domain == "media_player") return 1
+    /** How many steps of the entity, or of its card's `step`, make the whole slider: what keys count in. A volume goes out in whole percents. */
+    fun keySteps(s: EntityState?): Int {
+        if (s == null || color != null) return 100
         val range = max(s) - min(s)
-        return if (range > 0) rounded(step(s) / range * 100).toInt().coerceIn(1, 100) else 1
+        val step = step(s).let { if (domain == "media_player") maxOf(it, 1.0) else it }
+        return if (range > 0 && step > 0) ceil(range / step - 1e-6).coerceIn(1.0, MOST_STEPS).toInt() else 100
     }
 
     private fun kelvins(s: EntityState): Pair<Double, Double> {
@@ -162,8 +164,12 @@ internal class BubbleSlider(private val raw: JSONObject, private val entity: Str
         /** `parseFloat`. */
         fun leading(text: String): Double? = LEADING.find(text)?.value?.trim()?.toDoubleOrNull()
 
-        /** A whole number goes out as one, as JSON writes it. A step's rounding noise (0.30000000000000004) goes too. */
-        fun tidy(v: Double): Any = if (v == floor(v)) v.toLong() else BigDecimal(v).setScale(6, RoundingMode.HALF_UP).stripTrailingZeros().toDouble()
+        /** A whole number goes out as one, as JSON writes it. A step's rounding noise (0.30000000000000004) goes too, not the digits a tiny [step] has. */
+        fun tidy(v: Double, step: Double = 1.0): Any = if (v == floor(v)) v.toLong()
+            else BigDecimal(v).setScale(maxOf(6, BigDecimal(step.toString()).stripTrailingZeros().scale()), RoundingMode.HALF_UP).stripTrailingZeros().toDouble()
+
+        /** More than anyone presses a key for, and still a whole number of the slider. */
+        const val MOST_STEPS = 1_000_000.0
 
         fun EntityState.number(key: String): Double? = when (val v = attributes[key]) { is Number -> v.toDouble(); is String -> leading(v); else -> null }
         fun EntityState.pair(key: String): Pair<Double, Double>? {

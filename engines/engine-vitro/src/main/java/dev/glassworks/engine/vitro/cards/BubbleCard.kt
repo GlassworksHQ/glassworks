@@ -137,6 +137,9 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     private var pictureFailed: String? = null
     private var pictureFailedAt = 0L
 
+    /** What TalkBack calls a slider button's slider. */
+    private var cardLabel: (() -> CharSequence?)? = null
+
     /** The button's icon and picture views (null for a separator). */
     private var iconView: View? = null
     private var picture: ImageView? = null
@@ -268,7 +271,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         }
         val radius = palette.buttonRadius(rowHeightVar ?: 56f) * ctx.dp
         val slider = if (buttonType == "slider" && eid != null) BubbleSlider(raw, eid, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C") else null
-        val sliderFrame = slider?.let { BubbleSliderFrame(ctx, raw, it, palette, radius) { c -> ctx.callService(c.domain, c.service, c.data.put("entity_id", eid), null) } }
+        val sliderFrame = slider?.let { BubbleSliderFrame(ctx, raw, it, palette, radius, label = { cardLabel?.invoke() }) { c -> ctx.callService(c.domain, c.service, c.data.put("entity_id", eid), null) } }
         val container = (sliderFrame ?: FrameLayout(ctx.context)).apply {
             background = GradientDrawable().apply {
                 cornerRadius = radius
@@ -360,6 +363,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         fun label(tap: ActionConfig): () -> CharSequence? = {
             name.text?.toString()?.ifEmpty { null } ?: eid?.let { ctx.store[it]?.friendlyName } ?: eid ?: actionLabel(tap)
         }
+        cardLabel = label(buttonTap)
         if (showIcon && wireActions(iconContainer, iconTap, iconHold, iconDouble, eid, oval = palette.iconRadius() == null, radius = (palette.iconRadius() ?: 0f) * ctx.dp, label(iconTap))) {
             iconTarget = iconContainer
         }

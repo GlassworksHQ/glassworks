@@ -31,6 +31,7 @@ import org.json.JSONObject
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -39,19 +40,22 @@ import kotlin.math.roundToInt
  * entity's value, and the finger that moves it.
  *
  * A press becomes a slide after 200 ms, or at once when it moves sideways (`detectImmediateDrag`); one that moves up or
- * down is the page's scroll, and a short one stays the card's tap. With `tap_to_slide` a press slides at once. The value
- * is sent when the finger lifts, and every 200 ms on the way with `slider_live_update`.
+ * down is the page's scroll, and a short one stays the card's tap. With `tap_to_slide` a press slides at once, and is let
+ * go when it turns out to be a scroll (`detectScrollIntent`). The value is sent when the finger lifts, and every 200 ms on
+ * the way with `slider_live_update`.
  */
 @SuppressLint("ViewConstructor")
 internal class BubbleSliderFrame(
     private val ctx: VitroCardContext, private val raw: JSONObject, private val slider: BubbleSlider, private val palette: BubbleColors,
     /** The card's corners, px, which the fill has too. */
     private val radius: Float,
+    /** What TalkBack calls it: the card's name. */
+    private val label: () -> CharSequence?,
     private val send: (BubbleSlider.Call) -> Unit,
 ) : FrameLayout(ctx.context) {
     internal val track = Track()
     /** The number a finger slides to, `.bubble-range-value`: over the card's end while it slides. */
-    internal val number = BubbleTextLine(ctx, 14f, 400, scrolling = false).apply { visibility = GONE; VitroAccess.notAControl(this) }
+    internal val number = BubbleTextLine(ctx, 14f, 400, scrolling = false).apply { shown = false; VitroAccess.notAControl(this) }
     /** A color slider's cursor, over the card's own parts (`z-index: 1`). */
     private val cursor = object : View(ctx.context) {
         init { VitroAccess.notAControl(this) }
@@ -81,11 +85,14 @@ internal class BubbleSliderFrame(
 
     fun render(s: EntityState?) {
         val same = shown && s === state
+        val wasOn = on
         state = s
         on = s != null && palette.isStateOn(s)
         track.tint(palette.sliderFill(s, raw))
         isEnabled = s != null && s.state != "unavailable"
         if (!isEnabled) cancel()
+        // A key's edit goes on over a new value, but doesn't turn on what has just been turned off.
+        if (track.editing) if (!isEnabled || wasOn && !on) track.stopEditing() else return
         // A slide leaves it where the finger did until Home Assistant answers (`_sliderSyncedState`).
         if (dragging || same) return
         val at = slider.percentage(s, on)
@@ -129,6 +136,10 @@ internal class BubbleSliderFrame(
     internal var dragging = false
         private set
     private var pressed = false
+    /** The finger whose touch it is, by its pointer id. */
+    private var finger = 0
+    /** A press with `tap_to_slide` moved far enough along the slider to be a slide, not the page's scroll (`hasPrimaryAxisIntent`). */
+    private var meant = false
     /** The press moved too far for a tap (`movementThreshold`): what's under it lets go of it, slide or not. */
     private var moved = false
     private var held = false
@@ -147,36 +158,49 @@ internal class BubbleSliderFrame(
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 cancel()
+                finger = ev.getPointerId(0)
                 held = holdsAt(ev.x, ev.y)
                 moved = false
                 pressed = isEnabled && !slider.readOnly && !fromEdge(ev) && !held
                 downX = ev.x; downY = ev.y
                 if (pressed) if (taps) start(ev.x, ev.y) else postDelayed(hold, HOLD_MS)
             }
-            MotionEvent.ACTION_MOVE -> if (dragging) slideTo(ev.x, ev.y) else {
-                val along = abs(if (vertical) ev.y - downY else ev.x - downX) / ctx.dp
-                val across = abs(if (vertical) ev.x - downX else ev.y - downY) / ctx.dp
-                if (!held && maxOf(along, across) > TAP) moved = true
-                if (!pressed) return moved
-                if (along >= 2 && across <= INTENT || along > IMMEDIATE && along >= across) {
-                    start(ev.x, ev.y)
-                } else if (across > SCROLL && across > along + INTENT) {
-                    cancel()
-                }
+            MotionEvent.ACTION_MOVE -> {
+                val i = ev.findPointerIndex(finger)
+                if (i >= 0) move(ev.getX(i), ev.getY(i))
             }
-            MotionEvent.ACTION_UP -> {
-                val was = dragging
-                if (was) {
-                    slideTo(ev.x, ev.y, last = true)
-                    end()
-                    deliver(percentage, last = true)
-                }
-                cancel()
-                return was
-            }
+            // Another finger stays: it's nobody's.
+            MotionEvent.ACTION_POINTER_UP -> if (ev.getPointerId(ev.actionIndex) == finger && release(ev.getX(ev.actionIndex), ev.getY(ev.actionIndex))) moved = true
+            MotionEvent.ACTION_UP -> return if (ev.getPointerId(0) == finger) release(ev.x, ev.y) else moved
             MotionEvent.ACTION_CANCEL -> cancel()
         }
         return dragging || moved
+    }
+
+    private fun move(x: Float, y: Float) {
+        val along = abs(if (vertical) y - downY else x - downX) / ctx.dp
+        val across = abs(if (vertical) x - downX else y - downY) / ctx.dp
+        if (dragging) {
+            if (along >= INTENT) meant = true
+            if (!meant && across > SCROLL) { moved = true; cancel() } else slideTo(x, y)
+            return
+        }
+        if (!held && maxOf(along, across) > TAP) moved = true
+        if (!pressed) return
+        if (along >= 2 && across <= INTENT || along > IMMEDIATE && along >= across) start(x, y)
+        else if (across > SCROLL && across > along + INTENT) cancel()
+    }
+
+    /** The finger lifts at ([x], [y]). True when it was sliding. */
+    private fun release(x: Float, y: Float): Boolean {
+        val was = dragging
+        if (was) {
+            slideTo(x, y, last = true)
+            end()
+            deliver(percentage, last = true)
+        }
+        cancel()
+        return was
     }
 
     /** HA's sidebar opens from the first 30 px of the page's edge (`isSidebarSwipeStart`). */
@@ -188,10 +212,15 @@ internal class BubbleSliderFrame(
     /** A part of the card with a hold of its own keeps its press; with `tap_to_slide`, the icon and the sub-buttons keep theirs. */
     internal var holdsAt: (Float, Float) -> Boolean = { _, _ -> false }
 
+    /** `syncSliderValuePosition`: none on a color's gradient. */
+    private val showsNumber = !taps && slider.color == null && raw.text("slider_value_position") != "hidden"
+
     private fun start(x: Float, y: Float) {
         removeCallbacks(hold)
         motion?.cancel()
         dragging = true
+        // One that a hold or a move started is a slide whatever comes next.
+        meant = !taps
         parent?.requestDisallowInterceptTouchEvent(true)
         // `calculateInitialCoordinate`: a relative slide goes on from where the fill is.
         downX = x; downY = y
@@ -199,7 +228,7 @@ internal class BubbleSliderFrame(
         if (taps) return
         val s = state
         if (s != null && s.domain == "climate" && !on) show(0.0) else slideTo(x, y)
-        if (slider.color == null && raw.text("slider_value_position") != "hidden") number.visibility = VISIBLE
+        number.shown = showsNumber
         content?.animate()?.alpha(0f)?.setDuration(FADE_MS)?.start()
         // `sliderAppear`
         scaleX = 0.96f; scaleY = 0.96f; alpha = 0.8f
@@ -218,10 +247,11 @@ internal class BubbleSliderFrame(
             else -> at
         }
         show(slider.kept(slider.visual((along / size * 100).toDouble())))
-        if (live && !last) deliver(percentage, last = false)
+        if (live && !last && meant) deliver(percentage, last = false)
     }
 
     private fun show(p: Double) {
+        motion?.cancel()
         percentage = p
         track.at = slider.visual(p).toFloat()
         number.setLine(state?.let { numberText(it, p) }.orEmpty())
@@ -236,7 +266,7 @@ internal class BubbleSliderFrame(
     private fun end() {
         dragging = false
         parent?.requestDisallowInterceptTouchEvent(false)
-        number.visibility = GONE
+        number.shown = false
         content?.animate()?.alpha(1f)?.setDuration(FADE_MS)?.start()
     }
 
@@ -254,6 +284,7 @@ internal class BubbleSliderFrame(
     override fun onDetachedFromWindow() {
         cancel()
         motion?.cancel()
+        track.at = slider.visual(percentage).toFloat()
         content?.run { animate().cancel(); alpha = 1f }
         animate().cancel(); scaleX = 1f; scaleY = 1f; alpha = 1f
         super.onDetachedFromWindow()
@@ -378,19 +409,28 @@ internal class BubbleSliderFrame(
         }
 
         private val access = AdjustableAccess(
-            min = { 0 }, max = { 100 }, step = { slider.keyStep(state) },
+            // In steps of the entity, not percent: a key moves one, whatever part of a percent it is. A light's lowest is 1%, or less when it's off.
+            min = { minOf(ceil(steps(slider.kept(0.0)) - 0.001).toInt(), now()) }, max = { slider.keySteps(state) }, step = { 1 },
             mirrored = { fill == Fill.RIGHT },
-            value = { this@BubbleSliderFrame.percentage.roundToInt() },
-            preview = { v -> show(slider.kept(v.toDouble())); VitroAccess.valueChanged(this) },
-            commit = { v -> if (this@BubbleSliderFrame.isEnabled) sendNow(slider.kept(v.toDouble())) },
+            value = ::now,
+            preview = { v -> show(percent(v)); VitroAccess.valueChanged(this) },
+            commit = { v -> if (this@BubbleSliderFrame.isEnabled) sendNow(percent(v)) },
             restore = { moveTo(slider.percentage(state, on), animate = false) },
-            valueText = { v -> state?.let { numberText(it, v.toDouble()) }.orEmpty() },
+            valueText = { v -> state?.let { numberText(it, percent(v)) }.orEmpty() },
         )
+        private fun steps(p: Double): Double = p / 100 * slider.keySteps(state)
+        private fun now(): Int = steps(percentage).roundToInt()
+        private fun percent(step: Int): Double = slider.kept(100.0 * step / slider.keySteps(state))
+
+        /** A key that moved it is still down. */
+        val editing: Boolean get() = access.editing
+        fun stopEditing() = access.cancel()
 
         init { if (slider.readOnly) VitroAccess.notAControl(this) else SliderAccess.install(this) }
 
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(info)
+            info.contentDescription = label()
             if (!slider.readOnly) access.onInitialize(info)
         }
         override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean =
