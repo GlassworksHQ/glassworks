@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -50,6 +51,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
     private var view: Details? = null
 
     fun show() {
+        if (!OpenWindows.canOpen(ctx.context)) return
         runCatching {
             val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
             val v = Details(ctx, event, color, onClose = ::close)
@@ -64,6 +66,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
             v.playEnter()
             dialog = d
             view = v
+            OpenWindows.add(OpenWindows.Window(ctx.context, showing = d::isShowing) { dialog = null; d.dismiss() })
         }
     }
 

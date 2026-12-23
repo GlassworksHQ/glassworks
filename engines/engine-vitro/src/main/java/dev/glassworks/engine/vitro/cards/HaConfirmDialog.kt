@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -81,7 +82,7 @@ internal object HaConfirmDialog {
     private fun busy(): Boolean {
         val owner = asking?.get() ?: return false
         // A page that went without closing its confirmation holds nothing up.
-        if (activityOf(owner)?.let { it.isFinishing || it.isDestroyed } == true) return false
+        if (OpenWindows.activityOf(owner)?.let { it.isFinishing || it.isDestroyed } == true) return false
         if (shown?.get()?.isShowing == true && shownGeneration == generation) return true
         return lookupSince >= 0 && android.os.SystemClock.elapsedRealtime() - lookupSince < LOOKUP_GRACE_MS
     }
@@ -119,7 +120,8 @@ internal object HaConfirmDialog {
         asking = java.lang.ref.WeakReference(ctx.context)
         val gen = ++generation
         lookupSince = android.os.SystemClock.elapsedRealtime()
-        actionName(ctx, action) { name -> show(ctx, gen, words(confirmation, name), onConfirm) }
+        val over = OpenWindows.viewOf(ctx.context)
+        actionName(ctx, action) { name -> show(ctx, gen, words(confirmation, name), onConfirm, over = over) }
     }
 
     /** What [confirmation] says for an action named [action], HA's own words where it has none. */
@@ -175,13 +177,6 @@ internal object HaConfirmDialog {
         ServiceNames.forget(haBase)
     }
 
-    /** The activity [context] is, or wraps (a card's font context wraps the page's). */
-    private fun activityOf(context: android.content.Context): android.app.Activity? {
-        var c: android.content.Context? = context
-        while (c != null && c !is android.app.Activity) c = (c as? android.content.ContextWrapper)?.baseContext
-        return c as? android.app.Activity
-    }
-
     /** What the dialog says. [destructive] styles the confirm button as danger and focuses Cancel instead (`dialog-box`). */
     internal data class Words(val title: String, val text: String, val dismiss: String, val confirm: String, val destructive: Boolean = false)
 
@@ -213,12 +208,14 @@ internal object HaConfirmDialog {
         names.load(ctx, domain, language) { ctx.main.post { done(names.name(domain, service, language)?.ifEmpty { plain } ?: plain) } }
     }
 
-    private fun show(ctx: VitroCardContext, gen: Int, words: Words, onConfirm: () -> Unit, onDismiss: () -> Unit = {}) {
+    /** [over]: the view it was asked on. */
+    private fun show(ctx: VitroCardContext, gen: Int, words: Words, onConfirm: () -> Unit, onDismiss: () -> Unit = {}, over: Int = OpenWindows.viewOf(ctx.context)) {
         // A close (the page went) or another ask since this one began: nothing to show.
         if (gen != generation || asking?.get() !== ctx.context) return
         lookupSince = -1L
-        val activity = activityOf(ctx.context)
-        if (activity != null && (activity.isFinishing || activity.isDestroyed)) {
+        val activity = OpenWindows.activityOf(ctx.context)
+        val gone = activity != null && (activity.isFinishing || activity.isDestroyed)
+        if (gone || over != OpenWindows.viewOf(ctx.context) || !OpenWindows.canOpen(ctx.context)) {
             asking = null
             onDismiss()
             return
@@ -226,14 +223,17 @@ internal object HaConfirmDialog {
         var settled = false
         lateinit var dialog: Dialog
         lateinit var view: ConfirmView
-        fun settle(confirmed: Boolean) {
+        var unwatch: () -> Unit = {}
+        fun settle(confirmed: Boolean, now: Boolean = false) {
             if (settled) return
             settled = true
+            unwatch()
             // Closed for its page meanwhile ([closeFor]): its OK runs nothing.
             val current = gen == generation
             if (current) asking = null
             if (confirmed && current) onConfirm() else if (!confirmed && current) onDismiss()
-            view.playExit { runCatching { if (dialog.isShowing) dialog.dismiss() } }
+            val dismiss = { runCatching { if (dialog.isShowing) dialog.dismiss() }; Unit }
+            if (now) dismiss() else view.playExit(dismiss)
         }
         val opened = runCatching {
             dialog = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
@@ -253,6 +253,10 @@ internal object HaConfirmDialog {
             shown = java.lang.ref.WeakReference(dialog)
             shownView = java.lang.ref.WeakReference(view)
             shownGeneration = gen
+            dialog.setOnDismissListener { unwatch() }
+            OpenWindows.add(OpenWindows.Window(ctx.context, showing = { dialog.isShowing }) { if (settled) dialog.dismiss() else settle(false, now = true) })
+            // What it asked may not hold any more once Home Assistant is back.
+            unwatch = ctx.watchConnection { up -> if (!up) ctx.main.post { settle(false, now = true) } }
         }
         if (opened.isFailure) {
             asking = null

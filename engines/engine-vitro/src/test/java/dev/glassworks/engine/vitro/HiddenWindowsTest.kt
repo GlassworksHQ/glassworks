@@ -58,15 +58,23 @@ class HiddenWindowsTest {
     private val store = EntityStore()
     private lateinit var vv: VitroView
     private val session by lazy {
-        testSession(store, callService = { d, s, _, _ -> did += "$d.$s" }, callWs = { m, done -> did += m.optString("service", m.optString("type")); done(true, JSONObject(), null) },
+        testSession(store, callService = { d, s, _, _ -> did += "$d.$s" }, callWs = ::ws,
             watchConnection = { f -> connection += f; { connection -= f } })
+    }
+    /** Only what acts is noted: a to-do is saved this way. */
+    private fun ws(m: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) {
+        if (m.optString("type") == "call_service") did += m.getString("service")
+        done(true, JSONObject(), null)
     }
     private val ctx by lazy { testContext(activity, store, session = session) }
 
     private enum class Fate { CLOSED, HIDDEN, STAYS }
 
     /** [showing]: it's there, hidden or not. [press]: the button that sends. */
-    private class Open(val dialog: Dialog?, val showing: () -> Boolean, val press: () -> Unit = {})
+    private class Open(val dialog: Dialog?, val showing: () -> Boolean, val press: () -> Unit = {}) {
+        /** Android says a hidden dialog isn't showing. */
+        constructor(dialog: Dialog, press: () -> Unit) : this(dialog, { !shadowOf(dialog).hasBeenDismissed() }, press)
+    }
 
     private val ways = mapOf<String, (Boolean) -> Unit>(
         "another view" to { away -> vv.navigateToView(if (away) "two" else "one") },
@@ -92,7 +100,7 @@ class HiddenWindowsTest {
         store.putLocal(EntityState("todo.home", "1", mapOf("supported_features" to 127)))
         vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.holdFirstBuildForStatesMs = 0
-        vv.useTestSession(accessToken = { FakeHaServer.TOKEN }, callService = { d, s, _, _ -> did += "$d.$s" })
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN }, callService = { d, s, _, _ -> did += "$d.$s" }, callWs = ::ws)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"path": "one", "cards": [
             {"type": "tile", "entity": "light.lamp", "tap_action": {"action": "toggle", "confirmation": {"text": "Sure?"}}},
             {"type": "entities", "entities": ["input_datetime.day"]}, {"type": "todo-list", "entity": "todo.home"}]}, {"path": "two", "cards": []}]}""")), null)
@@ -106,14 +114,14 @@ class HiddenWindowsTest {
     private fun confirmation(): Open {
         one<TileCardView>().performClick(); idle(500)
         val d = HaConfirmDialog.lastShown!!; val v = HaConfirmDialog.lastView!!
-        return Open(d, { d.isShowing }) { v.confirmButton.performClick() }
+        return Open(d) { v.confirmButton.performClick() }
     }
 
     private fun code(): Open {
         HaCodeDialog.ask(ctx, "text", "Disarm", onCancel = { did += "cancel" }) { did += "code" }; idle(300)
         val d = HaCodeDialog.lastShown!!; val v = HaCodeDialog.lastView!!
         v.codeInput.setText("1234")
-        return Open(d, { d.isShowing }) { all(v).filterIsInstance<HaButton>().last().performClick() }
+        return Open(d) { all(v).filterIsInstance<HaButton>().last().performClick() }
     }
 
     private fun date(): Open {
@@ -121,7 +129,7 @@ class HiddenWindowsTest {
         f.open(LocalDate.of(2026, 12, 24)) { did += "date $it" }; idle(300)
         val v = f.dialog!!.view!!
         val d = ShadowDialog.getLatestDialog()
-        return Open(d, { d.isShowing }) { v.buttons["ui.common.ok"]!!.performClick() }
+        return Open(d) { v.buttons["ui.common.ok"]!!.performClick() }
     }
 
     private fun todo(text: String?): Open {
@@ -132,12 +140,12 @@ class HiddenWindowsTest {
         if (text != null) v.summaryField.editor.setText(text)
         idle(); did.clear()
         val d = ShadowDialog.getLatestDialog()
-        return Open(d, { d.isShowing }) { if (e.view != null) v.saveButton.performClick() }
+        return Open(d) { if (e.view != null) v.saveButton.performClick() }
     }
 
     private fun color(): Open {
         val d = showLightColorInput(ctx, 0xffff0000.toInt()) { did += "color" }; idle()
-        return Open(d, { d.isShowing }) { d.getButton(AlertDialog.BUTTON_POSITIVE).performClick() }
+        return Open(d) { d.getButton(AlertDialog.BUTTON_POSITIVE).performClick() }
     }
 
     private fun popup(): Open = shadowOf(activity.application).latestPopupWindow.let { w -> Open(null, { w.isShowing }) }
@@ -224,7 +232,7 @@ class HiddenWindowsTest {
         for (ask in listOf<() -> Open>({
             HaConfirmDialog.ask(ctx, HaConfirmDialog.Words("Sure?", "Turn off?", "Cancel", "OK"), onConfirm = { did += "confirmed" }, onDismiss = { did += "cancel" }); idle(500)
             val d = HaConfirmDialog.lastShown!!; val v = HaConfirmDialog.lastView!!
-            Open(d, { d.isShowing }) { v.confirmButton.performClick() }
+            Open(d) { v.confirmButton.performClick() }
         }, ::code)) {
             did.clear()
             val w = ask()

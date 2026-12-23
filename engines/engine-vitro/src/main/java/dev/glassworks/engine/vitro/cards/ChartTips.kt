@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.PopupWindow
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -85,6 +86,7 @@ internal object ChartTips {
 
     fun show(ctx: VitroCardContext, chart: ChartView, tip: ChartTip, x: Float, y: Float, over: ChartScene? = null) {
         close()
+        if (!OpenWindows.canOpen(ctx.context, chart)) return
         val box = Box(ctx, tip, chart.rootView.width / ctx.dp - 2 * MARGIN, chart.rootView.height / ctx.dp - 2 * MARGIN)
         val root = chart.rootView
         val at = IntArray(2).also { chart.getLocationInWindow(it) }
@@ -107,6 +109,7 @@ internal object ChartTips {
             window.showAtLocation(chart, Gravity.TOP or Gravity.LEFT, Math.round(at[0] + left * dp), Math.round(at[1] + top * dp))
             shown = window
             owner = chart
+            OpenWindows.add(OpenWindows.Window(ctx.context, chart, showing = window::isShowing, close = window::dismiss))
             showing = tip
             chart.over = over
             @Suppress("DEPRECATION")

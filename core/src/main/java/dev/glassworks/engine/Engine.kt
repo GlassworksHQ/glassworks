@@ -165,6 +165,14 @@ interface Page {
     fun setCovered(covered: Boolean) {}
 
     /**
+     * The panel sleeps with its display on: the activity is about to draw black over the page ([dark] true), and takes the
+     * touch that wakes it. An engine closes or hides every window of its own first, a dialog or a menu: it would lie over
+     * the black, and that touch would land on it. False once the panel is awake and the finger that woke it is up. Does
+     * nothing by default, and after [close].
+     */
+    fun setDark(dark: Boolean) {}
+
+    /**
      * Ends the page for good: its content (scripts, timers, sockets) stops and the engine frees what it held. Its
      * view lets go of the engine's session and the session closes, so an activity that is destroyed (a recreate for a
      * new locale or font scale) leaves no live session holding it. The [view] stays where it is, empty. Every call

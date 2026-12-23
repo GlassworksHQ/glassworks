@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.camera.PlannedStream
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -170,8 +171,10 @@ internal class CameraStreamBadge(
         addView(label, spaced())
         isFocusable = true
         setOnGuardedClick {
-            if (dialog?.isShowing != true) {
-                dialog = CameraStreamInfo(ctx, status, supported()).show()
+            if (dialog?.isShowing != true && OpenWindows.canOpen(ctx.context, this)) {
+                dialog = CameraStreamInfo(ctx, status, supported()).show().also { d ->
+                    OpenWindows.add(OpenWindows.Window(ctx.context, this, showing = d::isShowing, close = d::dismiss))
+                }
                 reveal()
             }
         }

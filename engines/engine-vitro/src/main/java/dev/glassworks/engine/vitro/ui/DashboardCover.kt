@@ -19,7 +19,15 @@ internal class DashboardCover(private val owner: VitroView) {
     var covered = false
         private set
 
-    fun setDark(dark: Boolean) {}
+    /** The panel sleeps by drawing black over the page ([dev.glassworks.engine.Page.setDark]). */
+    var dark = false
+        private set
+
+    fun setDark(dark: Boolean) {
+        if (this.dark == dark) return
+        this.dark = dark
+        OpenWindows.follow(owner)
+    }
 
     /** The native cards wait now. */
     val resting: Boolean get() = covered && !owner.sheetOpen
@@ -27,8 +35,8 @@ internal class DashboardCover(private val owner: VitroView) {
     fun set(covered: Boolean) {
         if (this.covered == covered) return
         this.covered = covered
-        // A menu is a window of its own, over the screensaver, whatever is open under it.
-        if (covered) OpenMenus.follow(owner, onScreen = false)
+        // They're over the screensaver, whatever is open under it.
+        OpenWindows.follow(owner)
         // As the screensaver goes everything is there in full, what a time condition shows or hides too: no fade is left to see.
         HaMotion.settled {
             owner.updateCardsHidden()

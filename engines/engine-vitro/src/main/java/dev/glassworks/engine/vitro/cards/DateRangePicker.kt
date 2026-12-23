@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -95,7 +96,7 @@ internal class DateRangePicker(
         private set
 
     /** False when it can't open. */
-    fun show(): Boolean = runCatching {
+    fun show(): Boolean = OpenWindows.canOpen(ctx.context, anchor) && runCatching {
         val root = anchor.rootView
         val width = root.width / ctx.dp
         val short = root.height / ctx.dp <= SHEET_MAX_HEIGHT
@@ -112,16 +113,17 @@ internal class DateRangePicker(
         dialog = d
         view = v
         v.enter()
+        OpenWindows.add(OpenWindows.Window(ctx.context, anchor, input = true, dialog = { dialog }, showing = { d.isShowing }) { close(now = true); if (d.isShowing) d.dismiss() })
     }.isSuccess
 
-    fun close() {
+    fun close(now: Boolean = false) {
         val d = dialog ?: return
         val v = view
         dialog = null
         view = null
         onClosed()
         val dismiss = { runCatching { if (d.isShowing) d.dismiss() }; Unit }
-        if (v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.leave(dismiss)
+        if (now || v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.leave(dismiss)
     }
 
     /** The window over the page: the backdrop, and the popover or the sheet on it. */
@@ -201,7 +203,7 @@ internal class DateRangePicker(
 
         private fun picks(v: View, i: Int) {
             VitroAccess.role(v, A11yRole.BUTTON, presets[i])
-            v.setGuardedClickListener { close(); onPreset(i) }
+            v.setGuardedClickListener { if (dialog != null) { close(); onPreset(i) } }
         }
 
         /** `ha-list-item-button`s, 48 px each with 16 px beside their name. */
@@ -266,7 +268,7 @@ internal class DateRangePicker(
                 setGuardedClickListener { run() }
             }, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(40f)))
             add(accent = false, "ui.common.cancel") { close() }
-            add(accent = true, "ui.components.date-range-picker.select") { close(); onRange(days.first, days.last) }
+            add(accent = true, "ui.components.date-range-picker.select") { if (dialog != null) { close(); onRange(days.first, days.last) } }
         }
 
         private fun render() {

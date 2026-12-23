@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -109,12 +110,15 @@ internal object HaCodeDialog {
         onCancel: () -> Unit = {},
         onCode: (String) -> Unit,
     ) {
+        if (!OpenWindows.canOpen(ctx.context)) return onCancel()
         var settled = false
         lateinit var dialog: Dialog
         var view: EnterCodeView? = null
+        var unwatch: () -> Unit = {}
         fun settle(code: String?) {
             if (settled) return
             settled = true
+            unwatch()
             // The code lives only until it is answered: the field forgets it, whoever still holds the view.
             view?.forgetCode()
             if (code != null) onCode(code) else onCancel()
@@ -127,7 +131,7 @@ internal object HaCodeDialog {
             view = content
             dialog.setContentView(content)
             // However it goes (an answer, Back, a page that went away), the typed code goes with it.
-            dialog.setOnDismissListener { content.forgetCode() }
+            dialog.setOnDismissListener { content.forgetCode(); unwatch() }
             dialog.setOnCancelListener { settle(null) }
             dialog.window?.let { w ->
                 val drawsBehindKeyboard = w.keepPanelFullscreen(ctx.context)
@@ -144,6 +148,8 @@ internal object HaCodeDialog {
             dialog.show()
             shown = WeakReference(dialog)
             shownView = WeakReference(content)
+            OpenWindows.add(OpenWindows.Window(ctx.context, showing = { dialog.isShowing }) { settle(null) })
+            unwatch = ctx.watchConnection { up -> if (!up) ctx.main.post { settle(null) } }
         }
         if (shown.isFailure) settle(null)
     }

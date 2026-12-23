@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -88,7 +89,7 @@ internal class DatePickerDialog(
         private set
 
     /** False when it can't open. */
-    fun show(): Boolean = runCatching {
+    fun show(): Boolean = OpenWindows.canOpen(ctx.context) && runCatching {
         val c = ctx.context.resources.configuration
         val v = Layer(wide = c.screenWidthDp > SHEET_MAX_WIDTH && c.screenHeightDp > SHEET_MAX_HEIGHT)
         val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
@@ -103,16 +104,17 @@ internal class DatePickerDialog(
         dialog = d
         view = v
         v.enter()
+        OpenWindows.add(OpenWindows.Window(ctx.context, input = true, dialog = { dialog }, showing = { d.isShowing }) { close(now = true); if (d.isShowing) d.dismiss() })
     }.isSuccess
 
-    fun close() {
+    fun close(now: Boolean = false) {
         val d = dialog ?: return
         val v = view
         dialog = null
         view = null
         onClosed()
         val dismiss = { runCatching { if (d.isShowing) d.dismiss() }; Unit }
-        if (v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.leave(dismiss)
+        if (now || v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.leave(dismiss)
     }
 
     /** The window over the page: the scrim, and the dialog or the sheet on it. */
@@ -185,7 +187,7 @@ internal class DatePickerDialog(
                 addView(title.apply { gravity = start }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(4f) })
             onClear?.let { clear ->
-                addView(round("mdi:backspace", "ui.dialogs.date-picker.clear") { close(); clear() }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
+                addView(round("mdi:backspace", "ui.dialogs.date-picker.clear") { if (dialog != null) { close(); clear() } }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
             }
         }
 
@@ -217,7 +219,7 @@ internal class DatePickerDialog(
                 buttons[key] = this
             }, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(40f)).apply { if (accent) marginStart = ctx.px(12f) })
             add(accent = false, "ui.common.cancel") { close() }
-            add(accent = true, "ui.common.ok") { close(); onPick(pick.day ?: pick.today) }
+            add(accent = true, "ui.common.ok") { if (dialog != null) { close(); onPick(pick.day ?: pick.today) } }
         }
 
         private fun render() {

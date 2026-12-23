@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -113,7 +114,7 @@ internal class TodoItemEditDialog(
             ((canSetDueDate || canSetDueDateTime) && (hasTime != initialHasTime || dueDate != initialDueDate || dueTime != initialDueTime)) ||
             view?.timeField?.hasPendingEdit == true
 
-    fun show(): Boolean = runCatching {
+    fun show(): Boolean = OpenWindows.canOpen(ctx.context) && runCatching {
         val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
         val v = EditorView()
         d.setContentView(v)
@@ -134,11 +135,12 @@ internal class TodoItemEditDialog(
         dialog = d
         view = v
         v.playEnter()
+        OpenWindows.add(OpenWindows.Window(ctx.context, input = true, unsaved = ::isDirty, dialog = { dialog }, showing = { d.isShowing }) { close(now = true); if (d.isShowing) d.dismiss() })
     }.isSuccess
 
     /** Closes the editor and any picker or delete confirmation it opened, without sending unsaved edits. */
-    fun close() {
-        datePicker?.close()
+    fun close(now: Boolean = false) {
+        datePicker?.close(now)
         datePicker = null
         HaConfirmDialog.closeFor(ctx.context)
         val d = dialog ?: return
@@ -147,7 +149,7 @@ internal class TodoItemEditDialog(
         view = null
         onClosed()
         val dismiss = { runCatching { if (d.isShowing) d.dismiss() }; Unit }
-        if (v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.playExit(dismiss)
+        if (now || v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.playExit(dismiss)
     }
 
     private fun saveItem() {

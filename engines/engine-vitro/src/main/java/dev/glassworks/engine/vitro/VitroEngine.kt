@@ -843,6 +843,7 @@ class VitroEngine(
             assist.setActive(active)
         }
         override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
+        override fun setDark(dark: Boolean) = vitroView.cover.setDark(dark)
 
         init {
             // HA's own theme variables, read off the main thread before the first view resolves its theme.
@@ -989,7 +990,7 @@ class VitroEngine(
                 vitroView.run { dashboard?.views?.getOrNull(currentViewIndex)?.let { popUps.follow(it, url) } }
                 return
             }
-            assist.close()
+            assist.close(); dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView)
             val prevUrl = linkState.urlForHistory(currentUrl?.let(vitroView.popUps::plain), fallbackInFront(), handBack.active, history.lastOrNull(), ::sameDisplayedView); readyOnBuild = null
             handBack.clear()
             recorder.cancelMount()
