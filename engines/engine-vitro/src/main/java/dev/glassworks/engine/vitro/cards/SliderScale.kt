@@ -32,8 +32,8 @@ internal class SliderScale(
     /** [value] without the float's noise. */
     private fun clean(value: Double): Double = Math.round(value * decimals) / decimals
 
-    /** How many steps [distance] is, the last one cut short where it isn't a whole number of them. */
-    private fun count(distance: Double): Int = if (max > min && step > 0) ceil(distance / step - 1e-9).toInt().coerceAtLeast(0) else 0
+    /** How many steps [distance] is, the last one cut short where it isn't a whole number of them. [MOST] stands for more. */
+    private fun count(distance: Double): Int = if (max > min && step > 0) ceil(distance / step - 1e-9).coerceIn(0.0, MOST).toInt() else 0
 
     /** The value at [fraction] of the track. */
     fun valueAt(fraction: Float): Double = clean(min + fraction * (max - min))
@@ -45,6 +45,9 @@ internal class SliderScale(
 
     /** The steps from the range's start to its end by way of [value], which needn't be on one: 7 of 0–10 by twos is 7, 9, 10. */
     fun steps(value: Double): Int = index(value) + count(max - value)
+
+    /** A tenth of the range in steps, for the page keys: of all its steps, however many [steps] counts. */
+    fun tenth(): Double = if (max > min && step > 0) minOf((max - min) / step / 10, MOST - 1) else 0.0
 
     /** [value] (null: HA has none, and counts from 0) moved to step [to]: `boundedValue(value + step)`, or an end. */
     fun moved(value: Double?, to: Int): Double = when {
@@ -62,5 +65,13 @@ internal class SliderScale(
         if (value == null) return HaText.ui("state.default.unknown")
         val stepped = if (step > 0) ClimateTargets.roundToStep(Math.round(value / step) * step, step) else value
         return HaFormat.formatNumberWithUnit(bounded(stepped), unit)
+    }
+
+    private companion object {
+        /**
+         * The most steps counted on either side of a value: both sides and a tenth of them fit an `Int`. A value with more
+         * still moves by one step either way, since [moved] goes by how far a step is from [index].
+         */
+        const val MOST = 500_000_000.0
     }
 }

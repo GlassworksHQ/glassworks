@@ -59,10 +59,10 @@ class PictureElementsStyleTest {
         assertNull(reason("""{"type": "state-label", "entity": "sensor.t", "style": {"left": "10px", "top": "20px", "font-size": "20px", "color": "rgb(0, 128, 0)"}}"""))
         // CSS numbers may start at the point: `.5px`, `-.5%`.
         assertNull(reason("""{"type": "icon", "icon": "mdi:home", "style": {"left": ".5px", "top": "-.5%", "--mdc-icon-size": ".5px"}}"""))
-        // Styles Vitro doesn't draw yet, and a color name on a label: HA applies `color: red`, but Vitro claims only
-        // literal colors on icons/labels, so a name falls back.
+        // Styles Vitro doesn't draw yet, and a non-CSS color name on a label: HA theme names like `amber` aren't CSS colors.
         for (style in listOf(
-            """"color": "red"""",
+            """"color": "amber"""",
+            """"color": "hwb(120, 10%, 20%)"""",
             """"font-size": "1.5em"""",
             """"width": "50vw"""",
             """"width": "-10px"""",

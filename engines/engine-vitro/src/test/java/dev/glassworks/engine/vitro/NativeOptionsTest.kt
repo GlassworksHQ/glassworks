@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.cards.ButtonCardTemplates
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -118,7 +119,9 @@ class NativeOptionsTest {
     @Test
     fun eachFindingFallsBackAndEachPlainConfigStaysNative() {
         for (c in objects(cases.getJSONArray("cards"))) {
-            checkCase(c.getString("what"), JSONObject().put("cards", JSONArray().put(c.getJSONObject("card"))), c)
+            // As the dashboard's parse merges them.
+            val dashboard = JSONObject().put("button_card_templates", c.optJSONObject("templates")).put("views", JSONArray().put(JSONObject().put("cards", JSONArray().put(c.getJSONObject("card")))))
+            checkCase(c.getString("what"), ButtonCardTemplates.expandDashboard(dashboard).getJSONArray("views").getJSONObject(0), c)
         }
         for (c in objects(cases.getJSONArray("views"))) checkCase(c.getString("what"), c.getJSONObject("view"), c)
     }
@@ -339,8 +342,8 @@ class NativeOptionsTest {
         assertFalse(keep("""{"box_shadow": "yes"}""").isEmpty())
         assertTrue(keep("""{"background": true, "box_shadow": true}""").isEmpty())
         assertTrue(keep("""{"border_radius": true}""").isEmpty())
-        // An auto-entities entry without `entity` (a divider row) is one Vitro drops.
-        val entry = NativeOptions.cardReasons("custom:auto-entities", JSONObject("""{"type": "custom:auto-entities", "entities": [{"type": "divider"}]}"""))
+        // A mini-graph-card entity object without `entity` is missing a required key.
+        val entry = NativeOptions.cardReasons("custom:mini-graph-card", JSONObject("""{"type": "custom:mini-graph-card", "entities": [{"name": "Bare"}]}"""))
         assertTrue(entry.toString(), entry.any { "entities[0].entity` (missing)" in it })
     }
 

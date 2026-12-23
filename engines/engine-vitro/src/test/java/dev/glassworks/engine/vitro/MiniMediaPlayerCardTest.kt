@@ -1115,4 +1115,45 @@ class MiniMediaPlayerCardTest {
         assertTrue(reasons(""", "jump_amount": "5"""").isNotEmpty())
         assertTrue(reasons(""", "jump_amount": 5""").isEmpty())
     }
+
+    @Test
+    fun ownTapActionsRunCallServiceUrlNewTabAndIgnoreUnknownActions() {
+        // handleClick.js: call-service reads `service` + `service_data`; url reads `url` + `new_tab`; unknown is a no-op (#3371).
+        val svc = card(
+            store(entity("playing", *playing)),
+            """, "tap_action": {"action": "call-service", "service": "media_player.play_media", "service_data": {"entity_id": "media_player.den", "media_content_type": "music"}}""",
+        )
+        svc.performClick()
+        assertEquals("media_player.play_media", calls.last().service)
+        assertEquals("music", calls.last().data.getString("media_content_type"))
+
+        val url = card(
+            store(entity("playing", *playing)),
+            """, "tap_action": {"action": "url", "url": "https://example.com/radio", "new_tab": true}""",
+        )
+        url.performClick()
+        assertEquals("navigate:https://example.com/radio", actions.last())
+
+        val beforeCalls = calls.size
+        val beforeActions = actions.size
+        card(store(entity("playing", *playing)), """, "tap_action": {"action": "toggle"}""").performClick()
+        card(store(entity("playing", *playing)), """, "tap_action": {"action": "call-service", "service": ""}""").performClick()
+        card(store(entity("playing", *playing)), """, "tap_action": {"action": "call-service", "service": "no_dot"}""").performClick()
+        assertEquals(beforeCalls, calls.size)
+        assertEquals(beforeActions, actions.size)
+    }
+
+    @Test
+    fun scaleTwoPinsIconButtonToInlineStartAndOffsetsForStrut() {
+        val dp = activity.resources.displayMetrics.density
+        val v = laidOut(card(store(entity("playing", *playing)), """, "scale": 2"""), 500f)
+        val power = v.find("Power") as ViewGroup
+        val icon = power.getChildAt(0)
+        // Host is 80 x 51.3 CSS px; inner 48 px button is pinned at x=0 and shifted down by 3.30 CSS px.
+        assertEquals(80f * dp, power.width.toFloat(), 1.5f)
+        assertEquals(51.3f * dp, power.height.toFloat(), 1.5f)
+        assertEquals(0f, icon.left.toFloat(), 1f)
+        assertEquals(3.3f * dp, icon.top.toFloat(), 1.5f)
+        assertEquals(48f * dp, icon.width.toFloat(), 1f)
+    }
 }

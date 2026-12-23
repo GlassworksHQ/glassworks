@@ -561,7 +561,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * November one under the names (weight -51%, `s-calendar-title-living-room` at 672 px). The grid lays out what's
          * in it, in its own coordinates less [weeksTop].
          */
-        private val weeks = CalendarWeeksView(ctx.context)
+        private val weeks = CalendarWeeksView(ctx.context, ctx.dp, ctx.theme.color("ha-color-focus"))
 
         /** Where [weeks] starts in the grid (device px): the weekday row's bottom, where GeckoView snaps the scroller's clip. */
         private val weeksTop get() = (shift + (lineCss + headerCss) * ctx.dp).roundToInt()
@@ -656,6 +656,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     transformationMethod = PageParagraph
                     if (next <= today) alpha = 0.5f
                     isClickable = true
+                    VitroAccess.role(this, A11yRole.BUTTON)
                     setGuardedClickListener { popover?.dismiss(); popover = CalendarMorePopover.openForCell(ctx, this@CalendarCardView, weeks, this@MonthGrid, cols > 1, i, day, tz, all.filter { overlaps(it, day, next) }, ::colorOf, ::open) }
                 }
             }

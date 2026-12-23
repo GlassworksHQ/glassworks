@@ -100,6 +100,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A gauge's single level starts at `min`; before, at 0. */
     GAUGE_LEVEL_FROM_MIN(2026, 12),
 
+    /** A gauge segment's color goes through HA's `computeCssColor` (theme color names); before, raw CSS. */
+    GAUGE_SEGMENT_THEME_COLOR(2026, 12),
+
     /** `update/release_notes` takes the user's `language` (an older HA refuses the key). */
     RELEASE_NOTES_LANGUAGE(2026, 12),
 

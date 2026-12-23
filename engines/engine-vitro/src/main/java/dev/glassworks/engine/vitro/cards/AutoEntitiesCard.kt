@@ -4,24 +4,34 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.jsDateMs
 import dev.glassworks.engine.vitro.model.AutoEntitiesConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import dev.glassworks.engine.vitro.ui.releaseIslandsIn
 import dev.glassworks.engine.vitro.ui.endOnDrop
+import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+
+private val T = Catalog("vitro")
 
 /**
  * auto-entities' filter, sort and value rules over [EntityState]s. Pure, so it is tested off-device.
@@ -36,21 +46,50 @@ import java.util.concurrent.atomic.AtomicBoolean
  * order until a `sort` says otherwise; and an entity HA has no state for never matches a rule.
  */
 object AutoEntitiesFilter {
-    /** One matched entity and the `options` its include rule gives its row or card. */
-    data class Match(val entityId: String, val options: JSONObject?)
+    /** Row types auto-entities ignores when deciding `empty` (`main.ts:23,289-290`). */
+    private val HIDDEN_TYPES = setOf("section", "divider")
+
+    /**
+     * One matched entity and the `options` its include rule gives its row or card, or a pass-through row without an
+     * `entity` (a `section` or `divider` row in `entities:` or `filter.include`, [passthrough] non-null).
+     */
+    data class Match(val entityId: String, val options: JSONObject?, val passthrough: JSONObject? = null) {
+        val isEntity: Boolean get() = passthrough == null
+        fun isHiddenRow(): Boolean = passthrough?.text("type") in HIDDEN_TYPES
+    }
 
     /** The rule keys Vitro evaluates; the compatibility check reports the others. */
     internal val RULE_KEYS = setOf("domain", "entity_id", "state", "name", "attributes", "group", "not", "or", "and", "options", "sort")
 
+    /** Sentinel distinguishing a missing attribute/property (`undefined` in JS) from an explicit `null`. */
+    internal val UNDEFINED = Any()
+
+    /** Input length cap for regex/glob matching, matching `EntityFilterConfig.MAX_REGEX_INPUT`. */
+    internal const val MAX_REGEX_INPUT = 4096
+
     /** [states] in HA's `hass.states` order ([EntityStore.ordered]): unsorted matches keep it. */
-    fun evaluate(raw: JSONObject, states: Collection<EntityState>, lookup: (String) -> EntityState?): List<Match> {
+    fun evaluate(
+        raw: JSONObject,
+        states: Collection<EntityState>,
+        lookup: (String) -> EntityState?,
+        now: () -> Long = VitroClock::now,
+        formatState: (EntityState) -> String = HaStateDisplay::formatEntityState,
+    ): List<Match> {
         val out = ArrayList<Match>()
-        // Plain `entities:` first, as auto-entities lists them.
+        // Plain `entities:` first, as auto-entities lists them — passing through entries without `entity` (section/divider).
         raw.optJSONArray("entities")?.let { arr ->
             for (i in 0 until arr.length()) {
                 when (val e = arr.opt(i)) {
-                    is String -> out += Match(e, null)
-                    is JSONObject -> e.optString("entity", "").ifEmpty { null }?.let { out += Match(it, JSONObject(e.toString()).apply { remove("entity") }) }
+                    is String -> e.trim().takeIf { it.isNotEmpty() }?.let { out += Match(it, null) }
+                    is JSONObject -> {
+                        val id = e.optString("entity", "").ifEmpty { null }
+                        if (id != null) {
+                            val opts = JSONObject(e.toString()).apply { remove("entity") }
+                            out += Match(id, opts.takeIf { it.length() > 0 })
+                        } else {
+                            out += Match("", null, JSONObject(e.toString()))
+                        }
+                    }
                 }
             }
         }
@@ -60,42 +99,79 @@ object AutoEntitiesFilter {
         // Not sorted: auto-entities filters `Object.keys(hass.states)`, in the order HA added them.
         val ordered = states.toList()
         for (rule in include) {
-            val opts = rule.optJSONObject("options")
-            var ruleMatches = ordered.filter { matches(rule, it, lookup) }.map { Match(it.entityId, opts) }
+            // `main.ts:327`: an include entry carrying `type` (e.g. divider/section) is passed through verbatim.
+            if (rule.has("type") && !rule.isNull("type")) {
+                out += Match("", null, JSONObject(rule.toString()))
+                continue
+            }
+            val opts = rule.optJSONObject("options")?.takeIf { it.length() > 0 }
+            var ruleMatches = ordered.filter { matches(rule, it, lookup, now, formatState) }.map { Match(it.entityId, opts) }
             // A rule's own `sort` (and its `count`) applies to its matches before they join the others.
             rule.optJSONObject("sort")?.let { ruleMatches = sort(ruleMatches, it, lookup) }
             out += ruleMatches
         }
-        var result = out.filter { m -> val s = lookup(m.entityId); s == null || exclude.none { matches(it, s, lookup) } }
-        if (raw.optBoolean("unique", false)) result = result.distinctBy { it.entityId }
-        raw.optJSONObject("sort")?.let { result = sort(result, it, lookup) }
+        // Include -> Exclude -> Global sort -> Unique -> Global pagination (`main.ts:360-390`).
+        var result = out.filter { m ->
+            if (!m.isEntity) true
+            else {
+                val s = lookup(m.entityId)
+                s == null || exclude.none { matches(it, s, lookup, now, formatState) }
+            }
+        }
+        val globalSort = raw.optJSONObject("sort")
+        if (globalSort != null) result = sortOnly(result, globalSort, lookup)
+        if (raw.optBoolean("unique", false)) result = dedupeUnique(result)
+        if (globalSort != null) result = paginate(result, globalSort)
         return result
+    }
+
+    /** Deduplicates matches for `unique: true` (`compare_deep`), treating empty `{}` options as null. */
+    internal fun dedupeUnique(list: List<Match>): List<Match> = list.distinctBy { m ->
+        if (m.passthrough != null) "P|" + canonicalJson(m.passthrough)
+        else "E|${m.entityId}|" + (m.options?.takeIf { it.length() > 0 }?.let(::canonicalJson) ?: "")
+    }
+
+    /** Order-independent JSON string for structural `unique: true` (`compare_deep`) comparisons. */
+    private fun canonicalJson(v: Any?): String = when (v) {
+        null, JSONObject.NULL -> "null"
+        is JSONObject -> v.keys().asSequence().toList().sorted().joinToString(",", "{", "}") { k ->
+            JSONObject.quote(k) + ":" + canonicalJson(v.opt(k))
+        }
+        is JSONArray -> (0 until v.length()).joinToString(",", "[", "]") { i -> canonicalJson(v.opt(i)) }
+        is String -> JSONObject.quote(v)
+        else -> v.toString()
     }
 
     private fun rules(arr: JSONArray?): List<JSONObject> =
         if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
 
-    fun matches(rule: JSONObject, s: EntityState, lookup: (String) -> EntityState?): Boolean {
+    fun matches(
+        rule: JSONObject,
+        s: EntityState,
+        lookup: (String) -> EntityState?,
+        now: () -> Long = VitroClock::now,
+        formatState: (EntityState) -> String = HaStateDisplay::formatEntityState,
+    ): Boolean {
         val keys = rule.keys().asSequence().toList()
         if (keys.none { it != "options" && it != "sort" }) return false
         for (k in keys) {
             val v = rule.opt(k)
             val ok = when (k) {
                 "options", "sort" -> true
-                "domain" -> matchValue(v, s.domain)
-                "entity_id" -> matchValue(v, s.entityId)
-                "state" -> matchValue(v, s.state)
+                "domain" -> matchValue(v, s.domain, now)
+                "entity_id" -> matchValue(v, s.entityId, now)
+                "state" -> matchValue(v, s.state, now) || matchValue(v, formatState(s), now)
                 // The `friendly_name` attribute itself (`entity.attributes?.friendly_name`): an entity without one
                 // has no name to match, never the one Vitro makes up from its id.
-                "name" -> matchValue(v, s.attributes["friendly_name"] as? String)
+                "name" -> matchValue(v, if (s.attributes.containsKey("friendly_name")) s.attributes["friendly_name"] else UNDEFINED, now)
                 "attributes" -> (v as? JSONObject)?.let { attrs ->
-                    attrs.keys().asSequence().all { a -> matchValue(attrs.opt(a), attributeString(s, a)) }
+                    attrs.keys().asSequence().all { a -> matchValue(attrs.opt(a), attributeRaw(s, a.substringBefore(' ')), now) }
                 } ?: false
                 "group" -> (lookup(v?.toString().orEmpty())?.attributes?.get("entity_id") as? List<*>)?.any { it?.toString() == s.entityId } == true
                 // `not` over a rule Vitro can't evaluate is no match either, never everything.
-                "not" -> (v as? JSONObject)?.let { supported(it) && !matches(it, s, lookup) } ?: false
-                "or" -> (v as? JSONArray)?.let { arr -> (0 until arr.length()).any { i -> arr.optJSONObject(i)?.let { matches(it, s, lookup) } == true } } ?: false
-                "and" -> (v as? JSONArray)?.let { arr -> (0 until arr.length()).all { i -> arr.optJSONObject(i)?.let { matches(it, s, lookup) } == true } } ?: false
+                "not" -> (v as? JSONObject)?.let { supported(it) && !matches(it, s, lookup, now, formatState) } ?: false
+                "or" -> (v as? JSONArray)?.let { arr -> (0 until arr.length()).any { i -> arr.optJSONObject(i)?.let { matches(it, s, lookup, now, formatState) } == true } } ?: false
+                "and" -> (v as? JSONArray)?.let { arr -> (0 until arr.length()).all { i -> arr.optJSONObject(i)?.let { matches(it, s, lookup, now, formatState) } == true } } ?: false
                 else -> false
             }
             if (!ok) return false
@@ -104,7 +180,7 @@ object AutoEntitiesFilter {
     }
 
     /** True when every key of [rule], nested ones included, is one Vitro evaluates. */
-    private fun supported(rule: JSONObject): Boolean =
+    internal fun supported(rule: JSONObject): Boolean =
         // An empty rule, or one whose value has the wrong shape (`attributes: "x"`), matches nothing; negated it
         // would match everything.
         rule.keys().asSequence().any { it != "options" && it != "sort" } &&
@@ -114,7 +190,9 @@ object AutoEntitiesFilter {
                     "or", "and" -> (rule.opt(k) as? JSONArray)?.let { arr ->
                         (0 until arr.length()).all { i -> arr.optJSONObject(i)?.let(::supported) ?: false }
                     } ?: false
-                    "attributes" -> (rule.opt(k) as? JSONObject)?.let { a -> a.keys().asSequence().all { isPattern(a.opt(it)) } } ?: false
+                    "attributes" -> (rule.opt(k) as? JSONObject)?.let { a ->
+                        a.keys().asSequence().all { val av = a.opt(it); av == null || av === JSONObject.NULL || isPattern(av) }
+                    } ?: false
                     "options", "sort" -> true
                     // domain, entity_id, state, name, group: one value to match (`state: null` or an object is no rule).
                     else -> isPattern(rule.opt(k))
@@ -127,8 +205,19 @@ object AutoEntitiesFilter {
      */
     private fun isPattern(v: Any?): Boolean {
         if (v !is String) return v is Number || v is Boolean
-        if (v.length >= 2 && v.startsWith("/") && v.endsWith("/")) return compiled(v.substring(1, v.length - 1)) != null
-        if ('*' in v) return globRegex(v) != null
+        val pat = if (v.startsWith("$$")) v.substring(2) else v
+        if (pat.startsWith("/") && pat.endsWith("/")) {
+            val body = if (pat.length <= 2) "" else pat.substring(1, pat.length - 1)
+            return compiled(body) != null
+        }
+        if ('*' in pat) {
+            return if (pat.startsWith("/")) {
+                val body = if (pat.length <= 2) "" else pat.substring(1, pat.length - 1)
+                compiled(body) != null
+            } else {
+                globRegex(pat) != null
+            }
+        }
         return true
     }
 
@@ -147,7 +236,7 @@ object AutoEntitiesFilter {
     private val NO_REGEX = Any()
 
     /** [source] compiled once, or null when it isn't a valid regex. Any thread. */
-    private fun compiled(source: String): Regex? {
+    internal fun compiled(source: String): Regex? {
         val hit = synchronized(patterns) { patterns[source] }
         if (hit != null) return hit as? Regex
         val re = runCatching { Regex(source) }.getOrNull()
@@ -156,56 +245,122 @@ object AutoEntitiesFilter {
     }
 
     /**
-     * [re] found in [value]; false when matching throws (a pattern whose match recurses past the stack), so a
-     * config's pattern can't take the card's refresh down with it.
+     * [re] found in [value]; false over [MAX_REGEX_INPUT] chars or when matching throws (a pattern whose match recurses
+     * past the stack), so a config's pattern can't stall or crash the card's refresh.
      */
-    private fun found(re: Regex?, value: String): Boolean = re != null && runCatching { re.containsMatchIn(value) }.getOrNull() == true
+    internal fun found(re: Regex?, value: String): Boolean =
+        re != null && value.length <= MAX_REGEX_INPUT && runCatching { re.containsMatchIn(value) }.getOrNull() == true
 
-    /** An attribute as text, `a:b` reaching into a nested map. */
-    private fun attributeString(s: EntityState, key: String): String? {
+    /** Raw attribute value at pre-split [parts] (maps and indexed lists like `hs_color:1`), [UNDEFINED] when missing, or `null`. */
+    internal fun attributeRawPath(s: EntityState, parts: Array<String>): Any? {
         var cur: Any? = s.attributes
-        for (part in key.split(':')) {
-            cur = (cur as? Map<*, *>)?.get(part) ?: return null
-        }
-        return cur?.toString()
-    }
-
-    private val COMPARE = Regex("""^\s*(<=|>=|==|!=|<|>|=)\s*(.*)$""")
-
-    /** auto-entities' value match: exact, glob, `/regex/`, or a comparison; JSON true/false read as on/off. */
-    fun matchValue(pattern: Any?, value: String?): Boolean {
-        if (value == null) return false
-        val p = when (pattern) {
-            null, JSONObject.NULL -> return false
-            // YAML reads `on` as true: a boolean pattern matches a state's on/off and an attribute's true/false.
-            true -> return value == "on" || value == "true"
-            false -> return value == "off" || value == "false"
-            is Number -> {
-                val d = value.toDoubleOrNull()
-                return if (d != null) d == pattern.toDouble() else value == pattern.toString()
-            }
-            else -> pattern.toString()
-        }
-        if (p.length >= 2 && p.startsWith("/") && p.endsWith("/")) {
-            return found(compiled(p.substring(1, p.length - 1)), value)
-        }
-        COMPARE.find(p)?.let { m ->
-            val op = m.groupValues[1]
-            val rhs = m.groupValues[2].trim()
-            val a = value.toDoubleOrNull()
-            val b = rhs.toDoubleOrNull()
-            return when (op) {
-                "==", "=" -> if (a != null && b != null) a == b else value == rhs
-                "!=" -> if (a != null && b != null) a != b else value != rhs
-                else -> {
-                    if (a == null || b == null) return false
-                    when (op) { "<" -> a < b; "<=" -> a <= b; ">" -> a > b; else -> a >= b }
+        for (i in 0 until parts.size) {
+            val part = parts[i]
+            cur = when (cur) {
+                is Map<*, *> -> {
+                    if (!cur.containsKey(part)) return UNDEFINED
+                    cur[part]
                 }
+                is List<*> -> {
+                    val idx = part.toIntOrNull() ?: return UNDEFINED
+                    if (idx !in cur.indices || idx.toString() != part) return UNDEFINED
+                    cur[idx]
+                }
+                is JSONObject -> {
+                    if (!cur.has(part)) return UNDEFINED
+                    cur.opt(part)
+                }
+                is JSONArray -> {
+                    val idx = part.toIntOrNull() ?: return UNDEFINED
+                    if (idx !in 0 until cur.length() || idx.toString() != part) return UNDEFINED
+                    cur.opt(idx)
+                }
+                else -> return UNDEFINED
             }
         }
-        if ('*' in p && found(globRegex(p), value)) return true
-        return value == p
+        return if (cur === JSONObject.NULL) null else cur
     }
+
+    /** Raw attribute value at `a:b` (maps and indexed lists like `hs_color:1`), [UNDEFINED] when missing, or `null`. */
+    private fun attributeRaw(s: EntityState, key: String): Any? = attributeRawPath(s, key.split(':').toTypedArray())
+
+    /** An attribute as text, `a:b` reaching into a nested map or list (for `sort: { method: attribute }`). */
+    private fun attributeString(s: EntityState, key: String): String? {
+        val raw = attributeRaw(s, key)
+        return if (raw === UNDEFINED || raw == null) null else raw.toString()
+    }
+
+    internal val AGO_SUFFIX = Regex("""([mhd])\s+ago\s*$""", RegexOption.IGNORE_CASE)
+
+    /** ECMA-262 `QuoteJSONString`: unlike Android's `JSONObject.quote`, never escapes `/` as `\/`. */
+    private fun jsJsonQuote(s: String): String = buildString(s.length + 2) {
+        append('"')
+        for (i in 0 until s.length) {
+            when (val c = s[i]) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (c.code < 0x20) append("\\u%04x".format(Locale.ROOT, c.code)) else append(c)
+            }
+        }
+        append('"')
+    }
+
+    /** JS `JSON.stringify` for `$$`-prefixed patterns (`match.ts:10-12`). */
+    internal fun jsonStringify(v: Any?): Any? = when (v) {
+        UNDEFINED -> UNDEFINED
+        null, JSONObject.NULL -> "null"
+        is Boolean -> v.toString()
+        is Double -> if (v.isNaN() || v.isInfinite()) "null" else VisibilityCondition.jsNumber(v)
+        is Float -> if (v.isNaN() || v.isInfinite()) "null" else VisibilityCondition.jsNumber(v.toDouble())
+        is Number -> v.toString()
+        is String -> jsJsonQuote(v)
+        is JSONObject -> v.keys().asSequence().mapNotNull { k ->
+            val x = jsonStringify(v.opt(k))
+            if (x === UNDEFINED) null else jsJsonQuote(k) + ":" + x
+        }.joinToString(",", "{", "}")
+        is JSONArray -> (0 until v.length()).joinToString(",", "[", "]") { i ->
+            val x = jsonStringify(v.opt(i))
+            if (x === UNDEFINED) "null" else x.toString()
+        }
+        is Map<*, *> -> v.entries.filter { it.value !== UNDEFINED }.joinToString(",", "{", "}") { (k, x) ->
+            jsJsonQuote(k.toString()) + ":" + jsonStringify(x)
+        }
+        is List<*> -> v.joinToString(",", "[", "]") { x -> if (x === UNDEFINED) "null" else jsonStringify(x).toString() }
+        else -> jsJsonQuote(v.toString())
+    }
+
+    /** Parses a timestamp as JS `new Date(value).getTime()` (`null` -> 0 / 1970, `UNDEFINED` -> null/NaN, strings via [jsDateMs]). */
+    internal fun parseTimestampMs(v: Any?): Long? = when (v) {
+        UNDEFINED -> null
+        null -> 0L
+        is Boolean -> if (v) 1L else 0L
+        is Number -> v.toDouble().takeIf { !it.isNaN() && !it.isInfinite() }?.toLong()
+        is String -> jsDateMs(v)
+        else -> null
+    }
+
+    /** JavaScript strict equality (`===`) for scalars (`match.ts:86,89`). */
+    internal fun jsStrictEqual(a: Any?, b: Any?): Boolean = when {
+        a === UNDEFINED || b === UNDEFINED -> a === b
+        a == null || b == null -> a == null && b == null
+        a is Number && b is Number -> a.toDouble() == b.toDouble()
+        a is String && b is String -> a == b
+        a is Boolean && b is Boolean -> a == b
+        else -> false
+    }
+
+    /**
+     * Exact port of auto-entities 1.16.1 `matcher` (`src/match.ts`): `$$` JSON.stringify, `/regex/` and unescaped `*`
+     * globs, `N m/h/d ago` timestamp diffs, sequential `startsWith` numeric comparisons (`<=`, `>=`, `==`, `!=`, `<`,
+     * `>`, `!`, `=`) via JS `parseFloat` without trimming leading spaces, and strict `===` fallback.
+     */
+    fun matchValue(pattern: Any?, value: Any?, now: () -> Long = VitroClock::now): Boolean =
+        CompiledValueMatcher.compile(pattern).matches(value, now)
 
     /**
      * The configured inner card wins. When its destination field is absent, each match supplies one row
@@ -217,7 +372,9 @@ object AutoEntitiesFilter {
         val param = AutoEntitiesConfig.generatedParam(raw) ?: return LovelaceParser.parseCard(base)
         val items = JSONArray()
         for (m in matches) {
-            if (param == "cards") {
+            if (m.passthrough != null) {
+                items.put(JSONObject(m.passthrough.toString()))
+            } else if (param == "cards") {
                 val card = m.options?.let { JSONObject(it.toString()) } ?: JSONObject()
                 if (!card.has("type")) card.put("type", "tile")
                 items.put(card.put("entity", m.entityId))
@@ -229,46 +386,131 @@ object AutoEntitiesFilter {
         return LovelaceParser.parseCard(base)
     }
 
-    /** `sort: { method, reverse, numeric, ignore_case, attribute }`, stable. */
-    fun sort(list: List<Match>, sort: JSONObject, lookup: (String) -> EntityState?): List<Match> {
+    /** JavaScript `parseFloat(v)` semantics without regex/Matcher native allocation: parses leading decimal/Infinity prefix, else NaN. */
+    internal fun jsParseFloat(v: Any?): Double = when (v) {
+        null -> Double.NaN
+        is Number -> v.toDouble()
+        else -> parseJsFloatString(v.toString())
+    }
+
+    private fun parseJsFloatString(s: String): Double {
+        val len = s.length
+        var i = 0
+        while (i < len && s[i].isWhitespace()) i++
+        if (i >= len) return Double.NaN
+        val start = i
+        if (s[i] == '+' || s[i] == '-') i++
+        if (i < len && s.regionMatches(i, Double.POSITIVE_INFINITY.toString(), 0, 8)) {
+            return if (s[start] == '-') Double.NEGATIVE_INFINITY else Double.POSITIVE_INFINITY
+        }
+        val numStart = i
+        var hasDigits = false
+        while (i < len && s[i] in '0'..'9') { hasDigits = true; i++ }
+        if (i < len && s[i] == '.') {
+            i++
+            while (i < len && s[i] in '0'..'9') { hasDigits = true; i++ }
+        }
+        if (!hasDigits) return Double.NaN
+        if (i < len && (s[i] == 'e' || s[i] == 'E')) {
+            val expStart = i
+            i++
+            if (i < len && (s[i] == '+' || s[i] == '-')) i++
+            var expDigits = false
+            while (i < len && s[i] in '0'..'9') { expDigits = true; i++ }
+            if (!expDigits) i = expStart
+        }
+        if (i == numStart) return Double.NaN
+        return s.substring(start, i).toDoubleOrNull() ?: Double.NaN
+    }
+
+    /** `sort: { method, reverse, numeric, ignore_case, attribute, first, count }`, matching auto-entities `sort.ts` & `main.ts`. */
+    fun sort(list: List<Match>, sort: JSONObject, lookup: (String) -> EntityState?): List<Match> =
+        paginate(sortOnly(list, sort, lookup), sort)
+
+    /** Pagination (`first` / `count`): `if (sort.count || sort.first)` (`main.ts:352,386`), so `count: 0` with no `first` is ignored. */
+    internal fun paginate(list: List<Match>, sort: JSONObject): List<Match> {
+        val first = sort.optInt("first", 0).coerceAtLeast(0)
+        val hasCount = sort.has("count") && !sort.isNull("count")
+        val count = if (hasCount) sort.optInt("count", 0) else 0
+        if (count == 0 && first == 0) return list
+        val from = list.drop(first)
+        return if (hasCount) from.take(count.coerceAtLeast(0)) else from
+    }
+
+    /**
+     * Ordering step of `get_sorter` (`sort.ts`): `none` or unset method leaves order untouched (never reverses);
+     * `reverse` flips only the comparator so ties stay stable in input order; `numeric` compares two non-numeric
+     * values lexicographically as strings rather than treating them as equal.
+     */
+    internal fun sortOnly(list: List<Match>, sort: JSONObject, lookup: (String) -> EntityState?): List<Match> {
         val method = sort.optString("method", "none")
-        val numeric = sort.optBoolean("numeric", false)
-        val ignoreCase = sort.optBoolean("ignore_case", false)
         val attribute = sort.optString("attribute", "")
-        fun key(m: Match): String? {
-            val s = lookup(m.entityId)
+        if (method.isEmpty() || method == "none") return list
+        val numeric = sort.optBoolean("numeric", false) || method == "last_changed" || method == "last_updated"
+        val ignoreCase = sort.optBoolean("ignore_case", false)
+        val reverse = sort.optBoolean("reverse", false)
+        val lt = if (reverse) 1 else -1
+        val gt = if (reverse) -1 else 1
+        fun key(m: Match): Any? {
+            if (!m.isEntity) return null
+            val s = lookup(m.entityId) ?: return null
             return when (method) {
-                "domain" -> m.entityId.substringBefore('.')
-                "entity_id" -> m.entityId
+                "domain" -> s.entityId.substringBefore('.')
+                "entity_id" -> s.entityId
                 // `attributes.friendly_name || entity_id.split(".")[1]` (auto-entities' `src/sort.ts`).
-                "name", "friendly_name" -> (s?.attributes?.get("friendly_name") as? String)?.ifEmpty { null } ?: m.entityId.substringAfter('.')
-                "state" -> s?.state
-                "attribute" -> s?.let { attributeString(it, attribute) }
-                "last_changed" -> s?.lastChanged?.toString()
-                "last_updated" -> s?.lastUpdated?.toString()
-                else -> null
+                "name", "friendly_name" -> (s.attributes["friendly_name"] as? String)?.ifEmpty { null } ?: s.entityId.substringAfter('.')
+                "state" -> s.state
+                "attribute" -> attributeString(s, attribute)
+                "last_changed" -> s.lastChanged
+                "last_updated" -> s.lastUpdated
+                else -> return null
             }
         }
-        // auto-entities' `first` and `count`: a window over the sorted list.
-        fun window(l: List<Match>): List<Match> {
-            val first = sort.optInt("first", 0).coerceAtLeast(0)
-            val count = if (sort.has("count")) sort.optInt("count", -1) else -1
-            val from = l.drop(first)
-            return if (count >= 0) from.take(count) else from
-        }
-        if (method == "none" || method.isEmpty()) return window(if (sort.optBoolean("reverse", false)) list.reversed() else list)
-        // Each key read once, before the sort: the store changes on the socket's thread, and a key that changed between
-        // two comparisons would break the sort's contract (and throw).
-        val sorted = if (numeric || method == "last_changed" || method == "last_updated") {
-            list.map { it to key(it)?.toDoubleOrNull() }.sortedWith(compareBy(nullsLast()) { it.second }).map { it.first }
-        } else {
-            // `String.localeCompare`, as auto-entities compares text: by the language's collation, so case doesn't
-            // put every capital first (`Power, sensor_battery_low, Temperature`).
-            val collator = java.text.Collator.getInstance(collationLocale())
-            list.map { m -> m to key(m)?.let { if (ignoreCase) it.lowercase(Locale.ROOT) else it } }
-                .sortedWith(compareBy(nullsLast<String>(collator)) { it.second }).map { it.first }
-        }
-        return window(if (sort.optBoolean("reverse", false)) sorted.reversed() else sorted)
+        val supported = method in setOf("domain", "entity_id", "name", "friendly_name", "state", "attribute", "last_changed", "last_updated")
+        if (!supported) return list
+        // Read each key once before sorting: store updates on another thread must not mutate sort keys mid-sort.
+        val collator = if (!numeric) java.text.Collator.getInstance(collationLocale()) else null
+        return list.map { it to key(it) }.sortedWith { x, y ->
+            var a: Any? = x.second
+            var b: Any? = y.second
+            if (ignoreCase) {
+                if (a is String) a = a.lowercase(Locale.ROOT)
+                if (b is String) b = b.lowercase(Locale.ROOT)
+            }
+            if (numeric) {
+                val pa = jsParseFloat(a)
+                val pb = jsParseFloat(b)
+                if (!(pa.isNaN() && pb.isNaN())) {
+                    a = if (pa.isNaN()) null else pa
+                    b = if (pb.isNaN()) null else pb
+                }
+            }
+            when {
+                a == null && b == null -> 0
+                a == null -> gt
+                b == null -> lt
+                numeric -> when {
+                    a is Double && b is Double -> when {
+                        a == b -> 0
+                        a < b -> lt
+                        else -> gt
+                    }
+                    else -> {
+                        val sa = a.toString()
+                        val sb = b.toString()
+                        when {
+                            sa == sb -> 0
+                            sa < sb -> lt
+                            else -> gt
+                        }
+                    }
+                }
+                else -> {
+                    val cmp = collator!!.compare(a.toString(), b.toString())
+                    if (cmp == 0) 0 else if (reverse) -cmp else cmp
+                }
+            }
+        }.map { it.first }
     }
 
     /** The locale text sorts by: HA's frontend language ([HaLocale]), or the root locale's collation without one. */
@@ -287,13 +529,44 @@ class AutoEntitiesCardView(
     private val config: CardConfig,
     private val build: CardBuilder,
 ) : FrameLayout(ctx.context) {
+    private val plan = CompiledAutoEntities(config.raw)
     private var signature: String? = null
     /**
      * A refresh is queued. Set on the socket's thread (a state lands) or the main one, cleared on the main one: a
      * compare-and-set, so a state landing as the queued refresh starts is never dropped by a stale `true`.
      */
     private val pending = AtomicBoolean(false)
+    private val displayPending = AtomicBoolean(false)
+    private val dirtyLock = Any()
+    private val dirtyIds = HashSet<String>()
+    private var dirtyAll = true
     private var unsubscribe: (() -> Unit)? = null
+    private var unsubscribeDisplay: (() -> Unit)? = null
+    private var lastDisplayGen: Int = ctx.store.displayGeneration
+    @Volatile private var lastRefreshMs: Long = Long.MIN_VALUE
+    private var cacheStamp: List<Any>? = null
+    private val refreshTask = Runnable {
+        pending.set(false)
+        // Detached meanwhile: build nothing (its cards would subscribe and never detach); attaching refreshes.
+        if (unsubscribe != null) {
+            lastRefreshMs = SystemClock.uptimeMillis()
+            refresh()
+        }
+    }
+    private val displayRefreshTask = Runnable {
+        displayPending.set(false)
+        if (unsubscribe != null) refresh()
+    }
+
+    /** Count of refresh passes run by this card (tests). */
+    internal var refreshCount: Int = 0
+        private set
+
+    /** Count of individual entity rule evaluations run across refreshes (tests). */
+    internal val entitiesEvaluated: Int get() = plan.entitiesEvaluated
+
+    /** Count of `formatEntityState` computations not served from the per-entity cache (tests). */
+    internal val stateFormatMisses: Int get() = plan.stateFormatMisses
 
     /** The current filter results, even when the inner card supplies its own list. */
     var matchedEntities: List<String> = emptyList()
@@ -323,30 +596,64 @@ class AutoEntitiesCardView(
     init {
         // Listening before the first read: HA's snapshot is written on the socket's thread, and one that lands while
         // the card reads the store or builds its first match would otherwise reach no listener, leaving the card (and
-        // its view's fallback check) on the empty store for good. HA's auto-entities renders again whenever hass changes.
-        unsubscribe = ctx.store.subscribeAny { scheduleRefresh() }
-        // Dropped without ever being attached (a view built out of the window): the listener ends then.
-        endOnDrop {
-            unsubscribe?.invoke()
-            unsubscribe = null
-        }
-        // A first build that throws aborts the card before anything can detach it: its listener goes with it.
+        // its view's fallback check) on the empty store for good. Also listen to DISPLAY_KEY so translated `state`
+        // rules re-filter when HA's translations or display settings arrive (`EntityStore.renotifyAll`).
+        subscribeListeners()
+        // Dropped without ever being attached (a view built out of the window): the listeners end then.
+        endOnDrop { unsubscribeListeners() }
+        // A first build that throws aborts the card before anything can detach it: its listeners go with it.
         try {
             refresh()
         } catch (t: Throwable) {
-            unsubscribe?.invoke()
-            unsubscribe = null
+            unsubscribeListeners()
             throw t
         }
     }
 
+    private fun subscribeListeners() {
+        unsubscribe = ctx.store.subscribeAny { changed ->
+            synchronized(dirtyLock) {
+                if (!dirtyAll) dirtyIds.addAll(changed)
+            }
+            scheduleRefresh()
+        }
+        unsubscribeDisplay = ctx.store.subscribe(EntityStore.DISPLAY_KEY) { _ ->
+            synchronized(dirtyLock) {
+                dirtyAll = true
+                dirtyIds.clear()
+            }
+            scheduleDisplayRefresh()
+        }
+    }
+
+    private fun unsubscribeListeners() {
+        ctx.main.removeCallbacks(refreshTask)
+        ctx.main.removeCallbacks(displayRefreshTask)
+        pending.set(false)
+        displayPending.set(false)
+        unsubscribe?.invoke()
+        unsubscribe = null
+        unsubscribeDisplay?.invoke()
+        unsubscribeDisplay = null
+        lastRefreshMs = Long.MIN_VALUE
+        synchronized(dirtyLock) {
+            dirtyAll = true
+            dirtyIds.clear()
+        }
+        plan.clearCache()
+        cacheStamp = null
+    }
+
     private fun scheduleRefresh() {
         if (!pending.compareAndSet(false, true)) return
-        ctx.main.post {
-            pending.set(false)
-            // Detached meanwhile: build nothing (its cards would subscribe and never detach); attaching refreshes.
-            if (unsubscribe != null) refresh()
-        }
+        val elapsed = SystemClock.uptimeMillis() - lastRefreshMs
+        val delay = if (lastRefreshMs == Long.MIN_VALUE || elapsed >= REFRESH_COOLDOWN_MS) 0L else REFRESH_COOLDOWN_MS - elapsed
+        if (delay == 0L) ctx.main.post(refreshTask) else ctx.main.postDelayed(refreshTask, delay)
+    }
+
+    private fun scheduleDisplayRefresh() {
+        if (!displayPending.compareAndSet(false, true)) return
+        ctx.main.post(displayRefreshTask)
     }
 
     /**
@@ -356,13 +663,30 @@ class AutoEntitiesCardView(
      * page stays), the card draws what it matched as it can.
      */
     fun refresh() {
-        val matches = AutoEntitiesFilter.evaluate(config.raw, ctx.store.ordered(), ctx.store::get)
-        matchedEntities = matches.map { it.entityId }
-        val hidden = matches.isEmpty() && !config.raw.optBoolean("show_empty", true)
+        refreshCount++
+        lastDisplayGen = ctx.store.displayGeneration
+        val stamp = listOf<Any>(lastDisplayGen, HaLocale.current, HaLocale.timeZone().id, HaText.version)
+        val displayChanged = cacheStamp != null && stamp != cacheStamp
+        cacheStamp = stamp
+        val dirty: Set<String>? = synchronized(dirtyLock) {
+            if (dirtyAll) {
+                dirtyAll = false
+                dirtyIds.clear()
+                null
+            } else {
+                HashSet(dirtyIds).also { dirtyIds.clear() }
+            }
+        }
+        val matches = plan.evaluateIncremental(ctx.store, dirty, displayChanged, ctx.now) ?: return
+        matchedEntities = matches.filter { it.isEntity }.map { it.entityId }
+        val hidden = (matches.isEmpty() || matches.all { it.isHiddenRow() }) && !plan.showEmpty
         val sig = when {
             hidden -> "hidden"
-            AutoEntitiesConfig.generatedParam(config.raw) == null -> "fixed"
-            else -> matches.joinToString("\n") { it.entityId + "|" + (it.options?.toString() ?: "") }
+            plan.generatedParam == null -> "fixed"
+            else -> matches.joinToString("\n") { m ->
+                if (m.passthrough != null) "P|" + m.passthrough.toString()
+                else m.entityId + "|" + (m.options?.toString() ?: "")
+            }
         }
         if (sig == signature) return
         signature = sig
@@ -390,16 +714,22 @@ class AutoEntitiesCardView(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        unsubscribe?.invoke()
-        unsubscribe = null
+        unsubscribeListeners()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (unsubscribe == null) {
-            unsubscribe = ctx.store.subscribeAny { scheduleRefresh() }
+            subscribeListeners()
+            refresh()
+        } else if (ctx.store.displayGeneration != lastDisplayGen) {
             refresh()
         }
+    }
+
+    companion object {
+        /** auto-entities v1.16.1 `_updateCooldown`: at most one refresh every 500 ms, with a trailing run if changed. */
+        internal const val REFRESH_COOLDOWN_MS = 500L
     }
 }
 
@@ -412,4 +742,8 @@ internal object AutoEntitiesCardSpec : CardSpec(
     build = { AutoEntitiesCardView(ctx, card, childBuilder) },
     // auto-entities 1.16.1.
     configError = { if (!truthy("filter") && !truthy("entities")) "No filters specified." else null },
+    optionCheck = {
+        if (AutoEntitiesConfig.hasUnsafeRegex(raw)) reasons += T("vitro.fallback.autoEntitiesNestedRegex")
+        if (AutoEntitiesConfig.hasDynamicOptions(raw)) reasons += T("vitro.fallback.autoEntitiesDynamicOptions")
+    },
 )

@@ -10,7 +10,6 @@
    "arm": "empty"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "statistic",
   "entity": "sensor.living_room_temperature",

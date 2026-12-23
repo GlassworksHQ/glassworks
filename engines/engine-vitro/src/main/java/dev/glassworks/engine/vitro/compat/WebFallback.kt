@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.i18n.Catalog
@@ -33,7 +34,7 @@ private val T = Catalog("vitro")
  *   before the config is handed on.
  * - **View layouts Vitro doesn't draw**: a view `type` other than HA's masonry, panel, sidebar and sections and
  *   layout-card's four ([NATIVE_VIEW_TYPES]). Vitro never guesses another layout as masonry.
- * - **Built-in cards Vitro doesn't draw** (`map`, the energy cards, ...). A web island runs a custom card's
+ * - **Built-in cards Vitro doesn't draw** (`map`, the energy graphs, ...). A web island runs a custom card's
  *   own script but has no HA frontend, so a built-in card there is an empty element that still costs a browser
  *   session. A view with one goes to HA's page, which draws every card in it. So does a `shortcut` card whose
  *   default label or icon is a panel's, a view's or an action's name, which only HA's frontend knows.
@@ -43,12 +44,14 @@ private val T = Catalog("vitro")
  *   which the island can't draw, and the view's own config: its header, footer and sidebar, its sections and badges.
  *   Anything else sends the view to HA's page. A custom card the island can draw goes there instead ([CardCompat]).
  *
- * A custom card's island runs its own script, so it draws as in HA, with three exceptions that come here: a custom card
+ * A custom card's island runs its own script, so it draws as in HA, with four exceptions that come here: a custom card
  * Vitro draws natively that wraps a built-in card Vitro doesn't draw (the reason walks every card a card builds,
  * [CardRouter.producedCards]), an unknown custom card whose config wraps a built-in HA card under `card:` or `cards:`
- * ([wrappedBuiltIn], since islands can't draw HA's built-in cards), and one whose island found it drawing with elements
- * of HA's own frontend that an island page doesn't have ([IslandFrontend], the `learned` reasons of [viewReason]). No
- * card is named here: the config and the island find them themselves.
+ * ([wrappedBuiltIn], since islands can't draw HA's built-in cards), one that follows HA's energy date picker
+ * ([energyFollower], since an island has no energy collection), and one whose island found it drawing with elements
+ * of HA's own frontend that an island page doesn't have ([IslandFrontend], the `learned` reasons of [viewReason]). But
+ * for the cards that follow the picker without saying so ([VitroSupport.ENERGY_FOLLOWERS]), no card is named: the config
+ * and the island find them themselves.
  *
  * - **Bubble Card pop-ups that open themselves** ([BubblePopUps.opensItself], a `trigger`): only Bubble's own script does
  *   that. Any other pop-up draws nothing until its link opens it, and what's in it is checked then
@@ -83,9 +86,10 @@ object WebFallback {
     fun viewReason(view: ViewConfig, learned: ((CardConfig) -> String?)? = null): String? = viewDecision(view, learned)?.reason
 
     internal fun viewDecision(view: ViewConfig, learned: ((CardConfig) -> String?)? = null): Decision? {
-        if (view.strategy) return Decision("a strategy view (HA's frontend generates its cards)")
+        fun strategy(what: String) = Decision("a strategy $what (HA's frontend generates its cards)")
+        if (view.strategy) return strategy("view")
         if (view.type !in NATIVE_VIEW_TYPES) return Decision("a `${view.type}` view (a layout Vitro doesn't draw)")
-        if (view.allSections.any { it.strategy }) return Decision("a strategy section (HA's frontend generates its cards)")
+        if (view.allSections.any { it.strategy }) return strategy("section")
         NativeOptions.viewReasons(view.raw).firstOrNull()?.let { return Decision(it) }
         // Only the cards the view builds: a panel view's first card, a sections view's section cards.
         for (root in CardRouter.viewRoots(view)) {
@@ -118,6 +122,7 @@ object WebFallback {
         if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
             wrappedBuiltIn(card.raw)?.let { return Decision("a `$type` card wrapping the built-in `$it` card", type) }
         }
+        energyFollower(card.raw)?.let { return Decision("a `$it` card that follows Home Assistant's energy date picker", it) }
         if (type == "shortcut") shortcutReason(card)?.let { return Decision(it, type) }
         // An iframe of HA's own pages (a relative or root-relative `url`) needs HA's origin: HA sends
         // `X-Frame-Options: SAMEORIGIN`, so a frame in a loopback island page is refused. HA's frontend draws it.
@@ -137,6 +142,9 @@ object WebFallback {
             if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return Decision(it, type) }
         }
         if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return Decision(it, type) }
+        if (type == "entity-filter" && EntityFilterConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.nestedRegex"), type)
+        if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.autoEntitiesNestedRegex"), type)
+        if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasDynamicOptions(card.raw)) return Decision(T("vitro.fallback.autoEntitiesDynamicOptions"), type)
         return null
     }
 
@@ -163,8 +171,6 @@ object WebFallback {
                 cardDecision(child.value, learned, true)?.let { return it }
             }
         }
-        // HA builds the passing entities into the inner card; its options were checked with entity-filter's.
-        if (type == "entity-filter") cardDecision(EntityFilterConfig.innerCard(card), learned, false)?.let { return it }
         return null
     }
 
@@ -252,6 +258,27 @@ object WebFallback {
         return null
     }
 
+    /**
+     * The first custom card in [raw], itself or anywhere inside it (a stack's, a condition's, an `entities` row, a
+     * button-card field), that takes its period from Home Assistant's energy collection, or null. An island's
+     * `hass.connection` has none, so the card would wait for a date picker that's right there: HA's frontend draws the
+     * view, with its own picker. It asks for it (`energy_date_selection`, or the `collection_key` it's kept under), or it's
+     * one of [VitroSupport.ENERGY_FOLLOWERS]. The cards Vitro draws read neither.
+     */
+    internal fun energyFollower(raw: JSONObject, depth: Int = 0): String? {
+        if (depth > MAX_WRAP_DEPTH) return null
+        val type = (raw.opt("type") as? String)?.trim().orEmpty()
+        if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
+            val off = VitroSupport.ENERGY_FOLLOWERS[type]
+            if (truthy(raw.opt("energy_date_selection")) || truthy(raw.opt("collection_key")) || off != null && raw.opt(off) != false) return type
+        }
+        fun walk(value: Any?, d: Int): String? = when (value) {
+            is JSONObject -> energyFollower(value, d)
+            is JSONArray -> if (d > MAX_WRAP_DEPTH) null else (0 until value.length()).firstNotNullOfOrNull { walk(value.opt(it), d + 1) }
+            else -> null
+        }
+        return raw.keys().asSequence().firstNotNullOfOrNull { walk(raw.opt(it), depth + 1) }
+    }
 
     private const val HA_IFRAME = "an `iframe` card of a Home Assistant page"
 
@@ -270,8 +297,7 @@ object WebFallback {
         if (haBase.isNullOrEmpty()) return null
         fun holds(card: CardConfig): Boolean =
             (card.type == "iframe" && sameOriginIframe(card.raw.truthyText("url"), haBase)) ||
-                CardRouter.producedCards(card).any { holds(it.value) } ||
-                (card.type == "entity-filter" && holds(EntityFilterConfig.innerCard(card)))
+                CardRouter.producedCards(card).any { holds(it.value) }
         return CardRouter.viewRoots(view).firstOrNull { holds(it.card) }
     }
 

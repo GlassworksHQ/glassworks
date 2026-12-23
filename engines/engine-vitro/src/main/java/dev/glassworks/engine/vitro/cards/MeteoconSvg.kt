@@ -24,9 +24,11 @@ import org.xmlpull.v1.XmlPullParser
  * `currentColor` (the monochrome set's ink) is CSS's initial color, black.
  */
 internal class MeteoconSvg private constructor(private val viewBox: RectF, private val root: Group, private val defs: Map<String, Def>) {
-    private sealed class Node(val attrs: Map<String, String>)
-    private class Group(attrs: Map<String, String>, val children: List<Node>, val dx: Float, val dy: Float) : Node(attrs)
-    private class Shape(attrs: Map<String, String>, val path: Path) : Node(attrs)
+    private sealed class Node(val attrs: Map<String, String>, val motions: List<MeteoconMotion>)
+    private class Group(attrs: Map<String, String>, val children: List<Node>, val dx: Float, val dy: Float, motions: List<MeteoconMotion>) : Node(attrs, motions)
+
+    /** [path] as the still icon has it, moved by the shape's own `translate` ([dx], [dy]), which a motion replaces. */
+    private class Shape(attrs: Map<String, String>, val path: Path, val dx: Float, val dy: Float, motions: List<MeteoconMotion>) : Node(attrs, motions)
 
     private sealed class Def
     private class ClipDef(val children: List<Node>) : Def()
@@ -45,6 +47,21 @@ internal class MeteoconSvg private constructor(private val viewBox: RectF, priva
     )
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** Whether any part of the icon moves (`not-available` doesn't). */
+    val moves: Boolean by lazy { moves(root) }
+
+    /** How faint the faintest of the icon's fading parts is at [ms] (tests): 1 with none. */
+    internal fun faintest(ms: Long): Float {
+        fun of(n: Node): Float = minOf(
+            n.motions.filter { it.what == MeteoconMotion.What.FADE }.minOfOrNull { it.at(ms, FloatArray(1))[0] } ?: 1f,
+            (n as? Group)?.children?.minOfOrNull(::of) ?: 1f,
+        )
+        return of(root)
+    }
+
+    private fun moves(n: Node): Boolean = n.motions.isNotEmpty() || (n is Group && n.children.any(::moves)) ||
+        listOf("mask", "clip-path").any { k -> when (val d = ref(n.attrs[k])) { is MaskDef -> d.children.any(::moves); is ClipDef -> d.children.any(::moves); else -> false } }
 
     /** The bounds, in the icon's units, of the shape whose `id` contains [id] (tests). */
     internal fun boundsOf(id: String): RectF? {
@@ -66,6 +83,78 @@ internal class MeteoconSvg private constructor(private val viewBox: RectF, priva
         canvas.clipRect(viewBox)
         drawNode(canvas, root, Style())
         canvas.restoreToCount(saved)
+    }
+
+    /**
+     * The icon cut for its animation, [w] x [h] px, each still part's shadow blurred by [blur] px. A group that moves is
+     * one part with all it holds, but for what moves in it by itself.
+     */
+    fun film(w: Float, h: Float, blur: Float): MeteoconFilm {
+        val s = minOf(w / viewBox.width(), h / viewBox.height())
+        return MeteoconFilm(cut(listOf(root), Style(), s, w, h, blur), w, h)
+    }
+
+    private fun cut(nodes: List<Node>, parent: Style, s: Float, w: Float, h: Float, blur: Float?): List<MeteoconFilm.Part> {
+        val out = ArrayList<MeteoconFilm.Part>()
+        val still = ArrayList<Node>()
+        fun flush() {
+            if (still.isEmpty()) return
+            val all = still.toList()
+            still.clear()
+            picture(all, parent, s, w, h, blur) { c -> all.forEach { drawNode(c, it, parent) } }?.let { out += it }
+        }
+        for (n in nodes) {
+            if (!moves(n)) { still += n; continue }
+            flush()
+            val style = inherit(parent, n.attrs)
+            val mask = (ref(n.attrs["mask"]) as? MaskDef)?.let { cut(it.children, Style(), s, w, h, null) }
+            val dashes = n.attrs["stroke-dasharray"]?.toFloatOrNull()
+            val inner = when {
+                n is Group -> cut(n.children, style, s, w, h, blur)
+                n is Shape && dashes != null && paintFor(style.stroke) ->
+                    listOf(MeteoconFilm.Dashes(n.path, paint.color, style.strokeWidth, style.cap, floatArrayOf(dashes, dashes), s, n.motions.firstOrNull { it.what == MeteoconMotion.What.RUN }))
+                n is Shape -> {
+                    val moved = n.motions.any { it.what == MeteoconMotion.What.MOVE || it.what == MeteoconMotion.What.TURN }
+                    listOfNotNull(picture(listOf(n), parent, s, w, h, blur, if (moved) -n.dx else 0f, if (moved) -n.dy else 0f) { c -> drawShape(c, n, style) })
+                }
+                else -> emptyList()
+            }
+            out += MeteoconFilm.Moving(inner, n.motions, s, mask)
+        }
+        flush()
+        return out
+    }
+
+    /** What [draw] draws of [nodes], in the icon's units moved by ([dx], [dy]), as a still part just large enough. */
+    private fun picture(nodes: List<Node>, style: Style, s: Float, w: Float, h: Float, blur: Float?, dx: Float = 0f, dy: Float = 0f, draw: (Canvas) -> Unit): MeteoconFilm.Still? {
+        val b = RectF()
+        nodes.forEach { extent(it, style, dx, dy, b) }
+        if (b.isEmpty) return null
+        val left = kotlin.math.floor(b.left * s).toInt() - 1
+        val top = kotlin.math.floor(b.top * s).toInt() - 1
+        val right = kotlin.math.ceil(b.right * s).toInt() + 1
+        val bottom = kotlin.math.ceil(b.bottom * s).toInt() + 1
+        return MeteoconFilm.still(left, top, right - left, bottom - top, blur) { c ->
+            c.scale(s, s)
+            c.translate(dx, dy)
+            draw(c)
+        }
+    }
+
+    /** Adds what [node] can draw on, its strokes included, to [out]. */
+    private fun extent(node: Node, parent: Style, dx: Float, dy: Float, out: RectF) {
+        val style = inherit(parent, node.attrs)
+        when (node) {
+            is Group -> node.children.forEach { extent(it, style, dx + node.dx, dy + node.dy, out) }
+            is Shape -> {
+                val b = RectF()
+                @Suppress("DEPRECATION") node.path.computeBounds(b, true)
+                val edge = if (style.stroke == "none") 0f else style.strokeWidth * if (style.join == Paint.Join.MITER) 1f else 0.5f
+                b.inset(-edge, -edge)
+                b.offset(dx, dy)
+                out.union(b)
+            }
+        }
     }
 
     private fun inherit(parent: Style, a: Map<String, String>): Style = parent.copy(
@@ -199,7 +288,7 @@ internal class MeteoconSvg private constructor(private val viewBox: RectF, priva
                 val a = attrs()
                 val vb = a["viewBox"]?.trim()?.split(Regex("[\\s,]+"))?.mapNotNull { it.toFloatOrNull() }
                 viewBox = if (vb != null && vb.size == 4) RectF(vb[0], vb[1], vb[0] + vb[2], vb[1] + vb[3]) else RectF(0f, 0f, 128f, 128f)
-                val root = Group(a, children(), 0f, 0f)
+                val root = group(a, 0f, 0f)
                 return MeteoconSvg(viewBox, root, defs)
             }
 
@@ -210,14 +299,35 @@ internal class MeteoconSvg private constructor(private val viewBox: RectF, priva
             }
 
             /** The children of the element just started, up to its end tag. */
-            private fun children(): List<Node> {
+            private fun children(motions: MutableList<MeteoconMotion>? = null): List<Node> {
                 val out = ArrayList<Node>()
                 while (true) {
                     when (p.next()) {
                         XmlPullParser.END_TAG, XmlPullParser.END_DOCUMENT -> return out
-                        XmlPullParser.START_TAG -> element()?.let { out += it }
+                        XmlPullParser.START_TAG -> if (p.name == "animate" || p.name == "animateTransform") {
+                            MeteoconMotion.of(p.name, attrs())?.let { motions?.add(it) }
+                            skip()
+                        } else {
+                            element()?.let { out += it }
+                        }
                     }
                 }
+            }
+
+            private fun group(a: Map<String, String>, dx: Float, dy: Float): Group {
+                val motions = ArrayList<MeteoconMotion>()
+                return Group(a, children(motions), dx, dy, motions)
+            }
+
+            /** A shape of [path], with the motions inside it, moved by its own `translate(x[, y])`, the only transform the icons use. */
+            private fun shape(a: Map<String, String>, path: Path): Shape {
+                val motions = ArrayList<MeteoconMotion>()
+                children(motions)
+                val t = TRANSLATE.find(a["transform"].orEmpty())
+                val dx = t?.groupValues?.get(1)?.toFloatOrNull() ?: 0f
+                val dy = t?.groupValues?.get(2)?.toFloatOrNull() ?: 0f
+                if (t != null) path.offset(dx, dy)
+                return Shape(a, path, dx, dy, motions)
             }
 
             private fun skip() {
@@ -229,12 +339,6 @@ internal class MeteoconSvg private constructor(private val viewBox: RectF, priva
                 }
             }
 
-            /** [path] moved by the element's own `translate(x[, y])`, the only transform the icons use. */
-            private fun translated(path: Path, a: Map<String, String>): Path {
-                TRANSLATE.find(a["transform"].orEmpty())?.let { m -> path.offset(m.groupValues[1].toFloat(), m.groupValues[2].toFloatOrNull() ?: 0f) }
-                return path
-            }
-
             private fun f(a: Map<String, String>, k: String) = a[k]?.trim()?.removeSuffix("px")?.toFloatOrNull() ?: 0f
 
             private fun element(): Node? {
@@ -243,17 +347,16 @@ internal class MeteoconSvg private constructor(private val viewBox: RectF, priva
                 return when (name) {
                     "g" -> {
                         val t = TRANSLATE.find(a["transform"].orEmpty())
-                        Group(a, children(), t?.groupValues?.get(1)?.toFloatOrNull() ?: 0f, t?.groupValues?.get(2)?.toFloatOrNull() ?: 0f)
+                        group(a, t?.groupValues?.get(1)?.toFloatOrNull() ?: 0f, t?.groupValues?.get(2)?.toFloatOrNull() ?: 0f)
                     }
                     // A shape's own `transform="translate(…)"`: the raindrops and snowflakes of rain, extreme-rain, hail,
                     // sleet, snow and the thunderstorm-rain icons are placed by it, 8-16 units down.
-                    "path" -> { skip(); Shape(a, translated(MdSvg.pathData(a["d"].orEmpty()), a)) }
+                    "path" -> shape(a, MdSvg.pathData(a["d"].orEmpty()))
                     "rect" -> {
-                        skip()
                         val x = f(a, "x"); val y = f(a, "y")
-                        Shape(a, translated(Path().apply { addRect(x, y, x + f(a, "width"), y + f(a, "height"), Path.Direction.CW) }, a))
+                        shape(a, Path().apply { addRect(x, y, x + f(a, "width"), y + f(a, "height"), Path.Direction.CW) })
                     }
-                    "circle" -> { skip(); Shape(a, translated(Path().apply { addCircle(f(a, "cx"), f(a, "cy"), f(a, "r"), Path.Direction.CW) }, a)) }
+                    "circle" -> shape(a, Path().apply { addCircle(f(a, "cx"), f(a, "cy"), f(a, "r"), Path.Direction.CW) })
                     "defs" -> { children(); null }
                     "clipPath" -> { val c = children(); a["id"]?.let { defs[it] = ClipDef(c) }; null }
                     "mask" -> { val c = children(); a["id"]?.let { defs[it] = MaskDef(c) }; null }

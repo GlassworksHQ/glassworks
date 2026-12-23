@@ -172,8 +172,26 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         mirrorChildren(this, withinPadding = true)
+        keepToCells()
         // Where the titles are is in this row's own drawing.
         if (!clipChildren) invalidate()
+    }
+
+    /** A card wider than its share of the row runs over the next one, as a flex item's content does; it doesn't push it along. */
+    private fun keepToCells() {
+        var before = 0
+        val rtl = pageRtl(this)
+        for (i in 0 until childCount) {
+            val v = getChildAt(i)
+            val cell = v.layoutParams?.width ?: continue
+            if (v.visibility == GONE || cell <= 0) continue
+            val past = (v.measuredWidth - cell).coerceAtLeast(0)
+            // On a right-to-left page the mirror took the card's whole width from the right: back to its cell's left edge,
+            // from where the card moves itself ([CardSurface.cellShift]).
+            val by = if (rtl) before + past else -before
+            if (by != 0) v.offsetLeftAndRight(by)
+            before += past
+        }
     }
 
     /** Whether [exactInner] last found an exact width to share, not the row's whole px. */

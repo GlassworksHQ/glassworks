@@ -1,0 +1,53 @@
+{
+ "title": "Gauge: segments with theme color names and CSS Color 4 (#3373)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "gauge",
+  "entity": "sensor.printer_black_ink",
+  "name": "Ink segments",
+  "segments": [
+   {
+    "from": 0,
+    "color": "red"
+   },
+   {
+    "from": 30,
+    "color": "amber"
+   },
+   {
+    "from": 60,
+    "color": "rgb(40 160 80 / 0.9)"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.printer_black_ink": {
+    "state": "74",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "friendly_name": "Office Printer Black ink"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "dev-office-printer",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-office-printer",
+    "name": "Office Printer"
+   }
+  ]
+ }
+}

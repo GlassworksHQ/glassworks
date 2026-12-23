@@ -13,11 +13,13 @@ import dev.glassworks.engine.vitro.cards.ClockWeatherCardModel
 import dev.glassworks.engine.vitro.cards.ClockWeatherCardView
 import dev.glassworks.engine.vitro.cards.ListGrid
 import dev.glassworks.engine.vitro.cards.MeteoconSvg
+import dev.glassworks.engine.vitro.cards.MeteoconView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.Attention
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -145,7 +147,7 @@ class ClockWeatherCardTest {
     @Test
     fun whatTheOptionListsCantSayFallsBack() {
         fun reasons(json: String) = ClockWeatherCardModel.optionReasons(JSONObject(json))
-        assertEquals(1, reasons(base).size)
+        assertTrue("its animated icons, the default", reasons(base).isEmpty())
         assertTrue(reasons("""{"entity": "weather.home", "sections": {"header": {"animated_icons": false}}}""").isEmpty())
         assertTrue(reasons("""{"entity": "weather.home", "sections": {"header": {"hide": true}}}""").isEmpty())
         assertEquals(1, reasons("""{"entity": "weather.home", "sections": {"header": {"hide": true}, "forecast_list": {"count": 2.5}}}""").size)
@@ -372,6 +374,29 @@ class ClockWeatherCardTest {
         host.addView(view)
         ShadowLooper.idleMainLooper()
         return view to host
+    }
+
+    /** The list makes its icons again as the temperature changes, all day long: that's nobody looking (what moves on the page rests). */
+    @Test
+    fun aNewTemperatureIsNobodyBackAtThePanel() {
+        val store = EntityStore()
+        fun weather(t: Double) = store.putLocal(EntityState("weather.home", "cloudy", mapOf("temperature" to t, "temperature_unit" to "°C", "supported_features" to 1)))
+        val days = org.json.JSONArray().put(JSONObject().put("datetime", iso(12)).put("condition", "rainy").put("temperature", 14.7).put("templow", 9.1))
+        val (view, _) = attached(store, """{"type": "custom:clock-weather-card", "entity": "weather.home", "sections": {"forecast_strip": {"hide": true}, "forecast_list": {"animated_icons": false}}}""") { _, onEvent, _ ->
+            onEvent(JSONObject().put("type", "daily").put("forecast", days)); {}
+        }
+        weather(12.2)
+        ShadowLooper.idleMainLooper()
+        fun icons(v: android.view.View): List<android.view.View> = if (v is MeteoconView) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { icons(g.getChildAt(it)) } } ?: emptyList()
+        val before = icons(view)
+        assertTrue("the header's icon and the list's: ${before.size}", before.size >= 2)
+        assertFalse("the card has just come on screen", Attention.away())
+        ShadowLooper.idleMainLooper(Attention.AWAY_MS + 5_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(Attention.away())
+        weather(15.9)
+        ShadowLooper.idleMainLooper()
+        assertTrue("the list made its icons again", icons(view).any { it !in before })
+        assertTrue("still nobody there", Attention.away())
     }
 
     @Test

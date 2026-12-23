@@ -266,9 +266,10 @@ class StackInCardGaugePortTest {
         assertEquals("conditional starts hidden", View.GONE, cond.visibility)
         assertTrue("conditional inner card keeps border", !cond.borderless && cond.drawnBorderSides.sum() > 0)
 
-        // Child 3: entity-filter keeps its border on first draw and after state updates.
-        val ef = vsic.children[3] as CardSurface
-        assertTrue("entity-filter keeps border", !ef.borderless && ef.drawnBorderSides.sum() > 0)
+        // Child 3: entity-filter inner card keeps its border on first draw and after state updates.
+        val ef = vsic.children[3].all().filterIsInstance<dev.glassworks.engine.vitro.cards.EntityFilterCardView>().single()
+        val efInner1 = ef.getChildAt(0) as CardSurface
+        assertTrue("entity-filter keeps border", !efInner1.borderless && efInner1.drawnBorderSides.sum() > 0)
 
         // Child 4: auto-entities inner card keeps its border on first draw and after rebuild.
         val ae = vsic.children[4].all().filterIsInstance<dev.glassworks.engine.vitro.cards.AutoEntitiesCardView>().single()
@@ -289,7 +290,8 @@ class StackInCardGaugePortTest {
         vv.layoutAt(452)
         assertEquals("conditional appears when condition becomes true", View.VISIBLE, cond.visibility)
         assertTrue("conditional still keeps border after appearing", !cond.borderless && cond.drawnBorderSides.sum() > 0)
-        assertTrue("entity-filter still keeps border after update", !ef.borderless && ef.drawnBorderSides.sum() > 0)
+        val efInner2 = ef.getChildAt(0) as CardSurface
+        assertTrue("entity-filter still keeps border after update", !efInner2.borderless && efInner2.drawnBorderSides.sum() > 0)
         val aeInner2 = ae.getChildAt(0) as CardSurface
         assertTrue("auto-entities rebuilt inner card keeps border", !aeInner2.borderless && aeInner2.drawnBorderSides.sum() > 0)
     }

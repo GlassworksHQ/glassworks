@@ -1,0 +1,143 @@
+{
+ "title": "auto-entities: combined rules with not-null, duplicate attribute keys, $$ slash glob, or, exclude, unique and sort",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:auto-entities",
+  "card": {
+   "type": "entities",
+   "title": "Combined rules",
+   "show_header_toggle": false
+  },
+  "entities": [
+   {
+    "type": "section",
+    "label": "Pinned"
+   },
+   {
+    "entity": "light.desk"
+   }
+  ],
+  "filter": {
+   "include": [
+    {
+     "type": "divider"
+    },
+    {
+     "domain": "light",
+     "not": {
+      "attributes": {
+       "battery_level": null
+      }
+     },
+     "attributes": {
+      "brightness 1": "> 50",
+      "brightness 2": "< 250",
+      "source_path": "$$*/api/*"
+     }
+    },
+    {
+     "or": [
+      {
+       "domain": "binary_sensor",
+       "state": "Open"
+      },
+      {
+       "domain": "switch",
+       "state": "on"
+      }
+     ]
+    }
+   ],
+   "exclude": [
+    {
+     "entity_id": "switch.ignored"
+    }
+   ]
+  },
+  "unique": true,
+  "sort": {
+   "method": "name",
+   "reverse": true,
+   "first": 0,
+   "count": 5
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "brightness": 180,
+     "battery_level": 80,
+     "source_path": "/api/v1/desk",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness"
+    }
+   },
+   "light.null_battery": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Null battery lamp",
+     "brightness": 180,
+     "battery_level": null,
+     "source_path": "/api/v1/null",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness"
+    }
+   },
+   "binary_sensor.patio_door": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Patio door",
+     "device_class": "door"
+    }
+   },
+   "switch.kettle": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Kettle"
+    }
+   },
+   "switch.ignored": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Ignored"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.desk",
+    "pl": "template",
+    "en": "Desk lamp"
+   },
+   {
+    "ei": "light.null_battery",
+    "pl": "template",
+    "en": "Null battery lamp"
+   },
+   {
+    "ei": "binary_sensor.patio_door",
+    "pl": "template",
+    "en": "Patio door"
+   },
+   {
+    "ei": "switch.kettle",
+    "pl": "template",
+    "en": "Kettle"
+   },
+   {
+    "ei": "switch.ignored",
+    "pl": "template",
+    "en": "Ignored"
+   }
+  ]
+ }
+}

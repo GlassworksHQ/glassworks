@@ -63,6 +63,14 @@ data class EntityRowConfig(
     val stateColor: RowStateColor? = null,
     /** A glance entity's own `show_state: false`. */
     val hidesState: Boolean = false,
+    /** A picture-glance entity's own `show_state: true`. */
+    val showsState: Boolean = false,
+    /** An entity's `attribute` (e.g. a picture-glance entity with `show_state: true`). */
+    val attribute: String? = null,
+    /** Text before [attribute]'s value. */
+    val prefix: String? = null,
+    /** Text after [attribute]'s value. */
+    val suffix: String? = null,
     /** A glance entity's `show_last_changed`: how long ago its state changed, for the state. */
     val lastChanged: Boolean = false,
 ) {
@@ -255,7 +263,12 @@ data class EntityRowConfig(
                 holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
                 doubleTapAction = ActionConfig.doubleTap(item),
                 rowType = rowType, raw = if (keepRaw) item else null,
-                hidesState = item.opt("show_state") == false, lastChanged = truthy(item.opt("show_last_changed")),
+                hidesState = item.opt("show_state") == false,
+                showsState = item.opt("show_state") == true,
+                attribute = item.str("attribute"),
+                prefix = item.str("prefix"),
+                suffix = item.str("suffix"),
+                lastChanged = truthy(item.opt("show_last_changed")),
             )
         }
 

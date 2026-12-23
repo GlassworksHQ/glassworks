@@ -192,7 +192,12 @@ def bases():
         "card:picture": "picture", "card:picture-entity": "picture-entity", "card:picture-glance": "picture-glance",
         "card:picture-elements": "picture-elements", "card:area": "area", "card:plant-status": "plant-status",
         "card:shortcut": "shortcut", "card:alert": "alert", "card:home-summary": "home-summary", "card:custom:auto-entities": "auto-entities",
-        "card:custom:layout-card": "layout-card",
+        "card:custom:layout-card": "layout-card", "card:energy-distribution": "energy-distribution-grid",
+        "card:energy-grid-neutrality-gauge": "energy-grid-neutrality-gauge",
+        "card:energy-self-sufficiency-gauge": "energy-self-sufficiency-gauge",
+        "card:energy-solar-consumed-gauge": "energy-solar-consumed-gauge",
+        "card:energy-carbon-consumed-gauge": "energy-carbon-consumed-gauge",
+        "card:energy-date-selection": "energy-date-selection",
     }.items():
         card, fx, expect = hand(case_id)
         if target == "card:shopping-list":
@@ -332,6 +337,9 @@ FIELD_SAMPLES = {
     ("card:custom:bubble-card", "scrolling_effect"): False,
     ("card:custom:bubble-card", "use_accent_color"): True,
     ("card:custom:bubble-card", "force_icon"): True,
+    # components/slider: read with no literal to compare with (FIELD_CONTEXT makes the button a slider)
+    ("card:custom:bubble-card", "invert_slider_value"): True,
+    ("card:custom:bubble-card", "slider_fill_orientation"): "right",
     # hui-entity-filter-card.ts: the card the matching entities go to, over its `entities` base
     ("card:entity-filter", "card"): {"type": "glance"},
     # hui-image.ts: a picture per state and a CSS filter per state, keyed by the state of the card's `entity`
@@ -438,12 +446,12 @@ SUB_SAMPLES = {
     ("card:custom:layout-card", "layout", "reflow"): True,
     ("card:custom:layout-card", "layout", "rtl"): True,
     ("card:custom:layout-card", "layout", "width"): 200,
-    # the picture cards: an image given as a media selection ({media_content_id}) rather than a path; the base's own
-    # picture, so it draws as the base does, and the album for the dark theme's picture the base doesn't set
-    ("card:picture", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
-    ("card:picture-entity", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
-    ("card:picture-glance", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
-    ("card:picture-elements", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
+    # the picture cards: an image given as a media selection ({media_content_id}) rather than a path; use album.png so
+    # the rendered image differs from each card's favicon base and proves the object form is loaded (#3353)
+    ("card:picture", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
+    ("card:picture-entity", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
+    ("card:picture-glance", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
+    ("card:picture-elements", "image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
     ("card:picture-elements", "dark_mode_image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
 }
 
@@ -479,6 +487,8 @@ FIELD_WITH = {
     ("card:area", "exclude_entities", None): {"alert_classes": ["motion"]},
 }
 
+BUBBLE_SLIDER = {"button_type": "slider", "show_state": True}
+
 # Other fields every arm of a field is drawn with, by (target, field), where the field changes the drawing only in their
 # presence: its arm left out, drawn with them too, is then the case its other arms compare with (unchanged_drawings).
 FIELD_CONTEXT = {
@@ -494,6 +504,11 @@ FIELD_CONTEXT = {
     },
     # icon.js getImage: force_icon draws the icon instead of the entity's picture, and the base light has none
     ("card:custom:bubble-card", "force_icon"): {"entity": E("person", "picture")},
+    # components/slider: only a slider reads these, on a light that has a color and a white, or on a cover
+    **{("card:custom:bubble-card", f): dict(BUBBLE_SLIDER, entity=E("light", "on-color")) for f in (
+        "allow_light_slider_to_0", "hue_force_saturation", "invert_slider_value", "light_slider_type", "light_transition_time", "max_value",
+        "min_value", "slider_fill_orientation", "slider_value_position", "step", "tap_to_slide")},
+    ("card:custom:bubble-card", "cover_slider_type"): dict(BUBBLE_SLIDER, entity=E("cover", "open-position")),
     # hui-sensor-card.ts: limits are read only for `graph: line`
     ("card:sensor", "limits"): {"graph": "line"},
     # hui-image.ts: the state keys are the card's `entity`'s state (FIELD_SAMPLES)

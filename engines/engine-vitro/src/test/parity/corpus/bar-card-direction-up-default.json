@@ -1,0 +1,59 @@
+{
+ "title": "bar-card: direction: up at default 40px height (#3620)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:bar-card",
+  "title": "Levels",
+  "columns": 2,
+  "direction": "up",
+  "color": "#2196f3",
+  "entities": [
+   {
+    "entity": "sensor.hall_motion_battery",
+    "name": "Cistern"
+   },
+   {
+    "entity": "sensor.door_contact_battery",
+    "name": "Reserve Tank"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.hall_motion_battery": {
+    "state": "72",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "state_class": "measurement",
+     "friendly_name": "Cistern"
+    }
+   },
+   "sensor.door_contact_battery": {
+    "state": "41",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "state_class": "measurement",
+     "friendly_name": "Reserve Tank"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.hall_motion_battery",
+    "pl": "demo",
+    "en": "Cistern"
+   },
+   {
+    "ei": "sensor.door_contact_battery",
+    "pl": "demo",
+    "en": "Reserve Tank"
+   }
+  ]
+ }
+}

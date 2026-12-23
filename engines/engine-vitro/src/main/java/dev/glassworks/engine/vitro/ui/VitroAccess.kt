@@ -248,6 +248,9 @@ internal class AdjustableAccess(
     /** TalkBack's scroll actions move one [step], as the arrow keys do, not a tenth of the range. */
     private val scrollsByStep: () -> Boolean = { false },
 ) {
+    /** A tenth of the range: a control that counts fewer steps than it has gives its own ([dev.glassworks.engine.vitro.cards.SliderScale]). */
+    var tenth: () -> Double = { (max().toLong() - min()) / 10.0 }
+
     private var pending = false
 
     /** The key whose release ends the edit (a Shift let go meanwhile doesn't). */
@@ -262,16 +265,17 @@ internal class AdjustableAccess(
      * the minimum: where a control's step is coarser than HA's (a color temperature's), a tenth still lands where HA's
      * does (4250 K back a tenth of 2000–6500 is 3800 K).
      */
-    private fun byTenth(v: Int, sign: Int): Int {
+    private fun byTenth(v: Int, sign: Int): Long {
         val s = step().coerceAtLeast(1)
-        val raw = v + sign * maxOf(s.toDouble(), (max() - min()) / 10.0)
-        return (min() + Math.round((raw - min()) / s) * s).toInt()
+        val raw = v + sign * maxOf(s.toDouble(), tenth())
+        return min() + Math.round((raw - min()) / s) * s
     }
 
-    private fun bounded(v: Int): Int {
-        if (!wrap) return v.coerceIn(min(), max())
-        val period = max() - min() + 1
-        return min() + ((v - min()) % period + period) % period
+    /** In `Long`: one step past the end of a range as long as an `Int` holds would be its start. */
+    private fun bounded(v: Long): Int {
+        val (lo, hi) = min().toLong() to max().toLong()
+        if (!wrap) return v.coerceIn(lo, hi).toInt()
+        return (lo + (v - lo).mod(hi - lo + 1)).toInt()
     }
 
     fun onInitialize(info: AccessibilityNodeInfo) {
@@ -293,13 +297,13 @@ internal class AdjustableAccess(
      */
     fun perform(action: Int, arguments: Bundle? = null): Boolean? {
         val next = when (action) {
-            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> if (scrollsByStep()) value() + step() else byTenth(value(), 1)
-            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> if (scrollsByStep()) value() - step() else byTenth(value(), -1)
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> if (scrollsByStep()) value().toLong() + step() else byTenth(value(), 1)
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> if (scrollsByStep()) value().toLong() - step() else byTenth(value(), -1)
             android.R.id.accessibilityActionSetProgress -> {
                 if (!Platform.hasSetProgressAction) return null
                 val p = arguments?.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, Float.NaN) ?: Float.NaN
                 if (p.isNaN()) return false
-                Math.round(p)
+                Math.round(p).toLong()
             }
             else -> return null
         }.let(::bounded)
@@ -315,16 +319,16 @@ internal class AdjustableAccess(
     fun keyDown(keyCode: Int): Boolean {
         val v = value()
         // ha-control-slider's `_handleKeyDown`: ArrowRight lowers the value in RTL, ArrowLeft raises it ([mirrored]).
-        val right = if (mirrored()) -step() else step()
+        val right = (if (mirrored()) -step() else step()).toLong()
         val next = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> if (verticalKeys) v + step() else return false
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (verticalKeys) v - step() else return false
+            KeyEvent.KEYCODE_DPAD_UP -> if (verticalKeys) v.toLong() + step() else return false
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (verticalKeys) v.toLong() - step() else return false
             KeyEvent.KEYCODE_DPAD_RIGHT -> v + right
             KeyEvent.KEYCODE_DPAD_LEFT -> v - right
             KeyEvent.KEYCODE_PAGE_UP -> byTenth(v, 1)
             KeyEvent.KEYCODE_PAGE_DOWN -> byTenth(v, -1)
-            KeyEvent.KEYCODE_MOVE_HOME -> min()
-            KeyEvent.KEYCODE_MOVE_END -> max()
+            KeyEvent.KEYCODE_MOVE_HOME -> min().toLong()
+            KeyEvent.KEYCODE_MOVE_END -> max().toLong()
             else -> return false
         }.let(::bounded)
         // At an end: a new press moves focus on, but the held key of an edit under way stays with it (a repeat

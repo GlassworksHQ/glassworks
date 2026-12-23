@@ -1,0 +1,47 @@
+{
+ "title": "Picture entity and glance: fit_mode contain and fill in a 2:1 box",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "picture-entity",
+    "entity": "light.bedroom_accent",
+    "name": "Contain",
+    "image": "/static/icons/favicon-192x192.png",
+    "aspect_ratio": "2:1",
+    "fit_mode": "contain"
+   },
+   {
+    "type": "picture-glance",
+    "title": "Fill",
+    "image": "/static/icons/favicon-192x192.png",
+    "aspect_ratio": "2:1",
+    "fit_mode": "fill",
+    "entities": [
+     "light.bedroom_accent"
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.bedroom_accent": {
+    "state": "on",
+    "last_changed": "-50m",
+    "attributes": {
+     "supported_color_modes": [
+      "xy"
+     ],
+     "color_mode": "xy",
+     "brightness": 200,
+     "icon": "mdi:led-strip-variant",
+     "friendly_name": "Bedroom Strip Accent",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

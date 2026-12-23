@@ -46,9 +46,20 @@ So a closed pop-up can cost Vitro nothing: no view, no web card, no place in the
 - **No blur.** Bubble blurs what's behind the pop-up. Vitro doesn't: on a wall panel that's an expensive effect for a surface that's 88% opaque.
 - **One Back press.** In Home Assistant, opening a pop-up adds a step to the browser's history, so after closing it Back first goes to the same view. In Vitro, Back closes an open pop-up, and the next press goes to the view before.
 
-**What still opens in Home Assistant's frontend, for that visit only:** a pop-up with an option Vitro doesn't draw yet (`popup_mode`, `popup_style`, `auto_close`, open and close actions, sub-buttons, `styles`), one with a card in it Vitro can't draw, one on a Home Assistant with Bubble Card modules, and one whose web cards, with the view's own, are more than the device runs at once. The view under it stays native.
+**What still opens in Home Assistant's frontend, for that visit only:** a pop-up with an option Vitro doesn't draw yet (`popup_mode`, `popup_style`, `auto_close`, open and close actions, sub-buttons that aren't plain or stand along the bottom, `styles`), one with a card in it Vitro can't draw, one on a Home Assistant with Bubble Card modules, and one whose web cards, with the view's own, are more than the device runs at once. The view under it stays native.
 
 **What still sends the whole view there:** a pop-up with a `trigger`, since only Bubble's own script opens it by itself.
+
+## How long it takes to open
+
+Measured on 2026-12-22 (verified) in a debug build with made-up data: a pop-up with six tiles and an entities card, 15 openings per version on each panel. The time is from the finger lifting to the first frame with the pop-up in it.
+
+| Panel | Every card made first | Cards after the slide (#3596) |
+|---|---|---|
+| S1 | 429 ms, 600 to 665 the first time | 140 ms, 179 to 225 the first time |
+| XL | 456 ms, 600 to 641 the first time | 158 ms, 175 to 221 the first time |
+
+One card takes 20 to 68 ms on these panels, so the slide can't wait for even a few. The sheet slides in with its header alone, and the cards appear one by one from about 0.43 s to 0.76 s (S1) or 0.86 s (XL). Two costs weren't visible in the code: the theme was worked out again for each opening (40 to 75 ms), and the first opening also loaded the sheet's code and icons (about 150 ms). What's left is mostly the sheet and its header, 30 to 90 ms.
 
 ## How to reproduce
 

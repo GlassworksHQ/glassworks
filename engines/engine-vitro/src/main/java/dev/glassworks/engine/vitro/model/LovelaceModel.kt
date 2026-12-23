@@ -144,6 +144,9 @@ data class ViewConfig(
     internal val webFallback by lazy { WebFallback.viewDecision(this) }
     val webFallbackReason: String? get() = webFallback?.reason
 
+    /** Its Bubble Card pop-ups by hash ([BubblePopUps.of]): a tap asks for them several times, and their cards are parsed here once (#3596). */
+    internal val popUps: Map<String, BubblePopUp> by lazy { CardRouter.viewRoots(this).flatMap { BubblePopUps.of(it.card) }.associateBy { it.hash } }
+
     /**
      * True when a card the view builds is (or holds) `custom:auto-entities`, whose matches are checked at run time
      * ([WebFallback.matchedRowsReason]).
@@ -572,7 +575,7 @@ sealed class VisibilityCondition {
          * An attribute value as JavaScript's `String()` writes it, as HA compares it: `150`, not `150.0`; a list as
          * its elements joined by commas (`off,heat`, a null element empty); an object as `[object Object]`.
          */
-        private fun jsString(v: Any?): String = when (v) {
+        internal fun jsString(v: Any?): String = when (v) {
             null -> ""
             is Double -> jsNumber(v)
             is Float -> jsNumber(v.toDouble())
@@ -978,6 +981,10 @@ object CardRouter {
      */
     fun producedCards(card: CardConfig, perEntity: Boolean = true): List<IndexedValue<CardConfig>> {
         val out = builtChildren(card).toMutableList()
+        if (card.type == "entity-filter") {
+            out += IndexedValue(out.size, EntityFilterConfig.innerCard(card))
+            return out
+        }
         if (card.type != "custom:auto-entities") return out
         val inner = card.raw.optJSONObject("card")?.let { JSONObject(it.toString()) } ?: JSONObject()
         if (!inner.has("type")) inner.put("type", "entities")
@@ -1044,10 +1051,11 @@ object CardRouter {
         view.scans.incrementAndGet()
         // An area card's sensors, alerts, controls and camera are its area's entities, known only from HA's registries.
         // A shopping list card without an entity shows the first to-do list it finds.
-        fun walk(c: CardConfig): Boolean = c.type in FOLLOWS_ALL_TYPES || c.childCards.any(::walk) || BubblePopUps.ownCards(c).any(::walk) ||
+        fun walk(c: CardConfig): Boolean = c.type in FOLLOWS_ALL_TYPES || BubblePopUps.ownCards(c).any(::walk) ||
             (c.type == "shopping-list" && c.entity == null) ||
             (c.type == "area" && AreaCardConfig.readsAreaEntities(c.raw)) ||
-            (c.type.startsWith("custom:") && c.raw.optJSONObject("card")?.optString("type") in FOLLOWS_ALL_TYPES)
+            (c.type.startsWith("custom:") && c.raw.optJSONObject("card")?.optString("type") in FOLLOWS_ALL_TYPES) ||
+            producedCards(c, perEntity = false).any { walk(it.value) }
         return view.allSections.any { s -> s.cards.any(::walk) } || view.cards.any(::walk) || view.header.card?.let(::walk) == true
     }
 
@@ -1067,11 +1075,29 @@ object CardRouter {
         return true
     }
 
+    private fun addMediaImageEntity(raw: Any?, out: MutableSet<String>) {
+        val ref = when (raw) {
+            is String -> raw.trim()
+            is JSONObject -> raw.text("media_content_id")?.trim()
+            else -> null
+        } ?: return
+        if (ref.startsWith("media-source://image/image.")) {
+            val eid = ref.substring(21)
+            if (isEntityId(eid)) out += eid
+        }
+    }
+
     private fun scanElements(arr: JSONArray?, out: MutableSet<String>) {
         if (arr == null) return
         for (i in 0 until arr.length()) {
             val el = arr.optJSONObject(i) ?: continue
             el.optString("entity", "").takeIf { isEntityId(it) }?.let { out += it }
+            addMediaImageEntity(el.opt("image"), out)
+            addMediaImageEntity(el.opt("dark_mode_image"), out)
+            el.optJSONObject("state_image")?.let { map ->
+                val keys = map.keys()
+                while (keys.hasNext()) addMediaImageEntity(map.opt(keys.next()), out)
+            }
             VisibilityCondition.parseList(el.optJSONArray("conditions")).forEach { it.referencedEntities(out) }
             scanElements(el.optJSONArray("elements"), out)
         }
@@ -1099,10 +1125,7 @@ object CardRouter {
     internal fun scanReferencedEntities(view: ViewConfig): Set<String> {
         view.scans.incrementAndGet()
         val out = LinkedHashSet<String>()
-        view.backgroundObject?.let { bg ->
-            val ref = bg.optJSONObject("image")?.text("media_content_id") ?: bg.text("image")
-            if (ref != null && ref.startsWith("media-source://image/image.")) out += ref.substring(21)
-        }
+        view.backgroundObject?.let { bg -> addMediaImageEntity(bg.opt("image"), out) }
         fun scanJson(v: Any?) = ConfigEntities.scan(v, out)
         // An action's own `entity` (HA's handleAction: a more-info or toggle of another entity than the card's): the
         // More Info sheet it opens reads that entity from the store.
@@ -1126,6 +1149,7 @@ object CardRouter {
             c.entity?.let { out += it }
             c.entities().forEach { it.referencedEntities(out) }
             actionTargets(c.raw)
+            addMediaImageEntity(c.raw.opt("image"), out)
             c.raw.optJSONArray("entities")?.let { rows -> for (i in 0 until rows.length()) rowTargets(rows.optJSONObject(i)) }
             // An entities card's `header` and `footer`: a graph's entity, a picture's actions' entities, and the buttons'
             // chips' entities and actions.
@@ -1152,6 +1176,10 @@ object CardRouter {
             }
             c.visibility.forEach { it.referencedEntities(out) }
             VisibilityCondition.parseList(c.raw.optJSONArray("conditions")).forEach { it.referencedEntities(out) }
+            if (c.type == "entity-filter") {
+                out += EntityFilterConfig.watchedEntities(c.raw)
+                walkCard(EntityFilterConfig.innerCard(c))
+            }
             // Deep-scan custom cards (e.g. room arrays, sleep/outside/camera objects) so the entity
             // subscription captures every entity without knowing each card's schema.
             if (c.type.startsWith("custom:")) scanJson(c.raw)

@@ -1,0 +1,107 @@
+{
+ "title": "auto-entities: indexed list attributes in filter and numeric sort",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:auto-entities",
+  "card": {
+   "type": "entities",
+   "title": "Saturated lights",
+   "show_header_toggle": false
+  },
+  "filter": {
+   "include": [
+    {
+     "domain": "light",
+     "attributes": {
+      "hs_color:1": "> 30"
+     }
+    }
+   ]
+  },
+  "sort": {
+   "method": "attribute",
+   "attribute": "rgb_color:2",
+   "numeric": true
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.cool": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Cool lamp",
+     "hs_color": [
+      210,
+      50
+     ],
+     "rgb_color": [
+      120,
+      180,
+      255
+     ],
+     "supported_color_modes": [
+      "hs"
+     ],
+     "color_mode": "hs"
+    }
+   },
+   "light.warm": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Warm lamp",
+     "hs_color": [
+      30,
+      75
+     ],
+     "rgb_color": [
+      255,
+      180,
+      90
+     ],
+     "supported_color_modes": [
+      "hs"
+     ],
+     "color_mode": "hs"
+    }
+   },
+   "light.white": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "White lamp",
+     "hs_color": [
+      0,
+      10
+     ],
+     "rgb_color": [
+      255,
+      255,
+      255
+     ],
+     "supported_color_modes": [
+      "hs"
+     ],
+     "color_mode": "hs"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.cool",
+    "pl": "template",
+    "en": "Cool lamp"
+   },
+   {
+    "ei": "light.warm",
+    "pl": "template",
+    "en": "Warm lamp"
+   },
+   {
+    "ei": "light.white",
+    "pl": "template",
+    "en": "White lamp"
+   }
+  ]
+ }
+}

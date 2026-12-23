@@ -1,6 +1,6 @@
 import { frames } from "../frames";
 import { PANES, STAGE_TEXT } from "@glassworks/frame-card";
-import { getDocs, type Doc, type Section } from "./index";
+import { getDocs, type DocItem, type Section } from "./index";
 import { apiReferenceOf } from "../apiDocs";
 import { researchUrl } from "./research";
 
@@ -25,7 +25,7 @@ export type NavTrack = {
   groups: NavGroup[];
 };
 
-const item = (d: Doc): NavItem => ({ label: d.label ?? d.title, href: d.url });
+const item = (d: DocItem): NavItem => ({ label: d.label ?? d.title, href: d.url });
 
 export async function docsTracks(): Promise<NavTrack[]> {
   const docs = await getDocs();

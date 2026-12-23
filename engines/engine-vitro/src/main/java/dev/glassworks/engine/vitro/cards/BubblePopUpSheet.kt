@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
@@ -19,6 +21,7 @@ import android.widget.FrameLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.BubblePopUp
+import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -92,9 +95,9 @@ internal class BubblePopUpSheet(
         shell.setPaneTitle(raw.text("name") ?: raw.text("entity")?.let { ctx.store[it]?.friendlyName ?: it } ?: popUp.hash.removePrefix("#"))
     }
 
-    /** `_hasHeaderContent` (create.js): without an entity, a name or an icon the header holds the close button alone. */
+    /** `_hasHeaderContent` (create.js): without an entity, a name, an icon or a sub-button the header holds the close button alone. */
     private fun hasHeader() = raw.optBoolean("show_header", true) &&
-        listOf("entity", "name", "icon").any { raw.text(it) != null }
+        (listOf("entity", "name", "icon").any { raw.text(it) != null } || BubbleSubButtons.of(raw) != null)
 
     // ---- colors (tools/style.js `convertToRGBA`, and the shell's custom properties)
 
@@ -166,17 +169,30 @@ internal class BubblePopUpSheet(
 
     // ---- opening and closing: `transform 0.3s ease` on the shell, `opacity 0.3s` on the scrim
 
-    /** Slides in from below the window, from its first frame on. */
-    fun open() {
+    /** What waits for the sheet to stand. */
+    private var whenOpen: (() -> Unit)? = null
+    private fun opened() {
+        shell.animate().setListener(null)
+        val then = whenOpen ?: return
+        whenOpen = null
+        then()
+    }
+
+    /** Slides in from below the window, from its first frame on, then calls [then]: also when the slide is cut short, but not once it's [dismiss]ed. */
+    fun open(then: () -> Unit) {
+        whenOpen = then
         shell.translationY = resources.displayMetrics.heightPixels.toFloat()
         scrim.alpha = 0f
-        shell.animate().translationY(0f).setDuration(SLIDE_MS).setInterpolator(EASE).start()
+        // A listener, not an end action: a finger or a detach that stops the slide ends it too.
+        shell.animate().setListener(object : AnimatorListenerAdapter() { override fun onAnimationEnd(animation: Animator) = opened() })
+            .translationY(0f).setDuration(SLIDE_MS).setInterpolator(EASE).start()
         scrim.animate().alpha(1f).setDuration(SLIDE_MS).setInterpolator(EASE).start()
     }
 
     fun dismiss() {
         if (dismissed) return
         dismissed = true
+        whenOpen = null
         cancelMotion()
         if (!isAttachedToWindow || !isShown) return finish()
         scrim.animate().alpha(0f).setDuration(SLIDE_MS).setInterpolator(EASE).start()
@@ -197,6 +213,7 @@ internal class BubblePopUpSheet(
 
     override fun closeAfterFailure() {
         dismissed = true
+        whenOpen = null
         cancelMotion()
         finish()
     }
@@ -204,6 +221,7 @@ internal class BubblePopUpSheet(
     /** A detach cuts the slide short, and a cancelled one never calls back: it ends here, open or closed. */
     override fun onDetachedFromWindow() {
         cancelMotion()
+        opened() // a slide that hadn't started yet says nothing
         super.onDetachedFromWindow()
         // Posted: the window may be in the middle of taking its views away.
         if (dismissed) ctx.main.post(::finish) else { shell.translationY = 0f; scrim.alpha = 1f }
@@ -266,9 +284,9 @@ internal class BubblePopUpSheet(
         override fun getBottomFadingEdgeStrength(): Float = now().let { (top, end) -> if (end <= 0f) 0f else end / maxOf(top, end) }
     }
 
-    private companion object {
+    internal companion object {
         const val SLIDE_MS = 300L
-        val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
-        val VAR = Regex("""var\(--([\w-]+)\)""")
+        private val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
+        private val VAR = Regex("""var\(--([\w-]+)\)""")
     }
 }

@@ -267,6 +267,30 @@ class CardOverflowTest {
             .checks().contains("overflow"))
     }
 
+    /**
+     * A card wider than its cell (the energy distribution's 210 px in a 150 px column): measured from the cell on both
+     * sides, it passes when HA's runs out as far, and fails when only Vitro's does. From the card's own edge on Vitro's side,
+     * as the dump had it, the first failed too ([dev.glassworks.engine.vitro.device.VitroDump.slotWidth]).
+     */
+    @Test
+    fun aCardWiderThanItsCellIsMeasuredFromTheCellOnBothSides() {
+        fun outlined(right: Int) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            val inside = x in owner[0]..right && y in owner[1] until owner[1] + owner[3]
+            val edge = inside && (x == owner[0] || x == right || y == owner[1] || y == owner[1] + owner[3] - 1)
+            if (edge) 0xFF343434.toInt() else if (inside) card else bg
+        }
+        val cellEnd = owner[0] + owner[2] - 1
+        val wide = outlined(cellEnd + 30)
+        fun at(px: IntArray, cell: IntArray) = CardOverflow.extents(px, w, h, cell, emptyList())
+        val own = intArrayOf(owner[0], owner[1], owner[2] + 30, owner[3])
+        fun fails(web: DoubleArray, vitro: DoubleArray) = CardOverflow.worst(web, vitro, m).first > ParityGates.MAX_OVERFLOW_PX
+        assertFalse("both run out as far", fails(at(wide, owner), at(wide, owner)))
+        assertTrue("only Vitro's does", fails(at(outlined(cellEnd), owner), at(wide, owner)))
+        assertTrue("only HA's does", fails(at(wide, owner), at(outlined(cellEnd), owner)))
+        assertTrue("from the card's own edge, the same card fails", fails(at(wide, owner), at(wide, own)))
+    }
+
     @Test
     fun aNeighboursOverflowComingIntoTheCropLeavesTheVictimPassing() {
         // Vitro's pill crosses the whole gap and runs 3 px into the victim's cell; HA's stops in the gap. The victim

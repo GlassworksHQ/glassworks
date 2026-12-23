@@ -148,6 +148,89 @@ class InkWeightTest {
         assertTrue(kotlin.math.abs(ratio(web, 0, off, 1) - 1) > DeviceParityReportTest.weightTolerance("E v e ni"))
     }
 
+    /**
+     * "74" of a mini-graph-card's right axis, its graph's blue line under the "4" (#3603, w150, `x-census-mini-graph-card-two-axes-labels`).
+     * Two of the stem's pixels are one tint of blue in GeckoView and a little apart in Vitro, so each side took another
+     * color for the text's own: 3.18 against 3.57, over digits whose ink is within 0.6 %.
+     */
+    @Test fun digitsOverALineAreWeighedAgainstTheSameColor() {
+        val ink = 0xffe1e1e1.toInt()
+        val tolerance = DeviceParityReportTest.weightTolerance("74")
+        fun pixels(side: String) = ImageIO.read(requireNotNull(javaClass.getResource("line-behind-$side.png"))).let { it.getRGB(0, 0, 18, 19, null, 0, 18) }
+        val web = pixels("web")
+        val vitro = pixels("vitro")
+        fun off(left: IntArray, right: IntArray): Double {
+            val a = ParityGates.Run("74", "74", 1, intArrayOf(0, 0, 18, 19), 10.6, 400, ink)
+            val b = a.copy()
+            val (w, v) = requireNotNull(ParityGates.pairedProfiles(ParityGates.TextPair(a, b, emptyList()), left, 18, 19, right, 18, 19, 1.5f, listOf(a), listOf(b)))
+            return requireNotNull(v).weight / requireNotNull(w).weight - 1
+        }
+        assertEquals("the same digits", 0.0, off(web, vitro), 0.01)
+        assertEquals("whichever side is which", 0.0, off(vitro, web), 0.01)
+
+        fun light(p: Int) = (p shr 16 and 255) + (p shr 8 and 255) + (p and 255)
+        // Each stroke a pixel wider to the right.
+        val wider = IntArray(vitro.size) { i -> if (i % 18 == 0 || light(vitro[i]) >= light(vitro[i - 1])) vitro[i] else vitro[i - 1] }
+        assertTrue("a pixel wider: ${off(web, wider)}", off(web, wider) > tolerance)
+        assertTrue("on the web's side: ${off(wider, vitro)}", off(wider, vitro) < -tolerance)
+
+        // The digits in the line's blue but for one stem, which both sides then have in the text's own color too.
+        val stem = 14..16
+        fun blue(p: Int) = if (light(p) < 3 * 90) p else (0xff shl 24) or (light(p) / 3 * 40 / 184 shl 16) or (light(p) / 3 * 130 / 184 shl 8) or light(p) / 3
+        val other = IntArray(vitro.size) { i -> if (i % 18 in stem) vitro[i] else blue(vitro[i]) }
+        assertTrue("another color: ${off(web, other)}", kotlin.math.abs(off(web, other)) > tolerance)
+        assertTrue("on the web's side: ${off(other, vitro)}", kotlin.math.abs(off(other, vitro)) > tolerance)
+    }
+
+    /**
+     * The same digits with the stroke of a text under them reaching up into their box, a text only one dump names. Its stroke
+     * is then left in on both sides ([ParityGates.pairedProfiles]), and it stays in when they're weighed against a shared color.
+     */
+    @Test fun aSharedColorKeepsTheInkTheFirstReadingKept() {
+        val ink = 0xffe1e1e1.toInt()
+        val stroke = 0xff7d7d7d.toInt()
+        fun pixels(side: String): IntArray {
+            val digits = ImageIO.read(requireNotNull(javaClass.getResource("line-behind-$side.png"))).let { it.getRGB(0, 0, 18, 19, null, 0, 18) }
+            // More of the last row's paper under the digits, and the stroke from there up to their own last row.
+            return IntArray(18 * 32) { i -> if (i % 18 == 11 && i / 18 in 14..30) stroke else digits[if (i < digits.size) i else 18 * 18 + i % 18] }
+        }
+        val digits = ParityGates.Run("74", "74", 1, intArrayOf(0, 0, 18, 19), 10.6, 400, ink)
+        val under = ParityGates.Run("1", "1", 1, intArrayOf(8, 12, 8, 20), 10.6, 400, stroke)
+        fun off(left: String, right: String, leftRuns: List<ParityGates.Run>, rightRuns: List<ParityGates.Run>): Double {
+            val (a, b) = requireNotNull(ParityGates.pairedProfiles(
+                ParityGates.TextPair(digits, digits.copy(), emptyList()), pixels(left), 18, 32, pixels(right), 18, 32, 1.5f, leftRuns, rightRuns,
+            ))
+            return requireNotNull(b).weight / requireNotNull(a).weight - 1
+        }
+        assertEquals("named in the web's dump", 0.0, off("web", "vitro", listOf(digits, under), listOf(digits)), 0.01)
+        assertEquals("named in Vitro's", 0.0, off("web", "vitro", listOf(digits), listOf(digits, under)), 0.01)
+        assertEquals("the other way round", 0.0, off("vitro", "web", listOf(digits, under), listOf(digits)), 0.01)
+    }
+
+    /** A color only one side has is never the one both are weighed against: each side keeps its own, and the color gate judges it. */
+    @Test fun aColorOnlyOneSideHasIsNotShared() {
+        val white = 0xffb8b8b6.toInt()
+        val tint = 0xffb6cede.toInt()
+        val red = 0xffd04030.toInt()
+        val declared = 0xffe1e1e1.toInt()
+        fun cores(chosen: Int, vararg all: Int) = ParityGates.Cores(chosen, all.toSet(), 0xff1c1c1c.toInt())
+        assertEquals(white, LocalInk.sharedCore(cores(tint, tint, white), cores(white, white), declared))
+        assertEquals("both have both: the nearer to the text's", tint, LocalInk.sharedCore(cores(tint, tint, white), cores(white, white, tint), declared))
+        assertEquals(null, LocalInk.sharedCore(cores(white, white), cores(red, red), declared))
+        assertEquals("the same already", null, LocalInk.sharedCore(cores(white, white, red), cores(0xffb8b8b7.toInt(), 0xffb8b8b7.toInt()), declared))
+    }
+
+    /** A stroke too thin to reach the text's color has the shade of a full stroke's soft edge: that shade is no color of both. */
+    @Test fun aFullStrokesSoftEdgeIsNotSharedWithAThinStroke() {
+        val white = 0xffe1e1e1.toInt()
+        for (edge in listOf(0xff7f7f7f, 0xffa6a6a6)) {
+            val full = ParityGates.Cores(white, setOf(white, edge.toInt()), 0xff1c1c1c.toInt())
+            val thin = ParityGates.Cores(edge.toInt(), setOf(edge.toInt()), 0xff1c1c1c.toInt())
+            assertEquals(null, LocalInk.sharedCore(full, thin, white))
+            assertEquals(null, LocalInk.sharedCore(thin, full, white))
+        }
+    }
+
     @Test fun aThickerHorizontalStrokeShowsOnLightAndColoredFields() {
         fun checkStroke(a: Int, b: Int, ink: Int) {
             fun stroke(rows: Int) = IntArray(100) { if (it < 48) a else if (it < 100 - rows * 10) b else ink }

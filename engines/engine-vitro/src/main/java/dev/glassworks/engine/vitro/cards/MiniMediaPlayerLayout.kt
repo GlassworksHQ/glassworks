@@ -228,6 +228,10 @@ internal class MmpLayout(
 
     private val button = 48f
     private val buttonMin get() = unit
+    /** Width of an unshrunk `ha-icon-button` (`min-width: var(--mmp-unit)` over HA's 48 px inner button). */
+    private val buttonWidth get() = max(button, buttonMin)
+    /** Height of `ha-icon-button`: 48 px until the card's line strut (at `font-size: 0.35 * unit`) exceeds HA's 28.67 px button baseline (#3371). */
+    val buttonHeight: Float get() = buttonHeight(unit)
 
     private fun buttonItem(min: Float = buttonMin) = CssFlexRow.Item(basis = button, shrink = 1f, min = min)
 
@@ -282,18 +286,18 @@ internal class MmpLayout(
                 val gw = sizes[i]
                 when (g.kind) {
                     "volume" -> volume(c, gx, top, gw, rtl, out)
-                    "shuffle" -> out += MmpControl.SHUFFLE to MmpBox(gx + (gw - button) / 2f, top, button, button)
-                    "repeat" -> out += MmpControl.REPEAT to MmpBox(gx + (gw - button) / 2f, top, button, button)
+                    "shuffle" -> out += MmpControl.SHUFFLE to MmpBox(gx + (gw - buttonWidth) / 2f, top, buttonWidth, buttonHeight)
+                    "repeat" -> out += MmpControl.REPEAT to MmpBox(gx + (gw - buttonWidth) / 2f, top, buttonWidth, buttonHeight)
                     "media" -> {
                         val bi = c.media.map { buttonItem() }
                         val bs = CssFlexRow.sizes(gw, bi)
                         // `.mmp-media-controls__media { justify-content: inherit }`, or space-between with [flow].
                         val bp = CssFlexRow.positions(gw, bi, bs, if (c.flow) "space-between" else justify)
-                        c.media.forEachIndexed { k, kind -> out += kind to MmpBox(gx + bp[k], top, bs[k], button) }
+                        c.media.forEachIndexed { k, kind -> out += kind to MmpBox(gx + bp[k], top, bs[k], buttonHeight) }
                     }
                 }
             }
-            top += button
+            top += buttonHeight
         }
         return top - y
     }
@@ -315,9 +319,9 @@ internal class MmpLayout(
             val h = when (k) {
                 MmpControl.SLIDER -> 4f
                 MmpControl.LEVEL -> lineHeight
-                else -> button
+                else -> buttonHeight
             }
-            out += k to MmpBox(x + pos[i], y + (button - h) / 2f, sizes[i], h)
+            out += k to MmpBox(x + pos[i], y + (buttonHeight - h) / 2f, sizes[i], h)
         }
     }
 
@@ -380,7 +384,7 @@ internal class MmpLayout(
                 val sc = i.stripControls
                 if (s == MmpStrip.CONTROLS && sc != null) {
                     // In the powerstrip: `max-width: calc(var(--mmp-unit) * 5); justify-content: flex-end`, no wrap.
-                    controls(sc, box.x, top + (coreH - button) / 2f, box.w, wrap = false, justify = "flex-end", rtl = i.rtl, out = controls)
+                    controls(sc, box.x, top + (coreH - buttonHeight) / 2f, box.w, wrap = false, justify = "flex-end", rtl = i.rtl, out = controls)
                 }
             }
         }
@@ -426,15 +430,15 @@ internal class MmpLayout(
         }
         // `mmp-source-menu { min-width: 0; max-width: 120px; flex: 0 1 auto }` (no maximum with `source: full`): the
         // chevron's 48 px button, or the source's name and the chevron in an `mmp-button`.
-        MmpStrip.SOURCE -> CssFlexRow.Item(basis = if (i.sourceIcon) button else text.sourceWidth(), shrink = 1f, min = 0f, max = if (i.sourceFull) Float.POSITIVE_INFINITY else 120f)
+        MmpStrip.SOURCE -> CssFlexRow.Item(basis = if (i.sourceIcon) buttonWidth else text.sourceWidth(), shrink = 1f, min = 0f, max = if (i.sourceFull) Float.POSITIVE_INFINITY else 120f)
         else -> buttonItem()
     }
 
-    /** A powerstrip child's height: the label's line, the source menu's unit (dropdown.js `.icon`), a 48 px button. */
+    /** A powerstrip child's height: the label's line, the source menu's unit (dropdown.js `.icon`), a button. */
     private fun stripHeight(s: MmpStrip): Float = when (s) {
         MmpStrip.LABEL -> lineHeight
         MmpStrip.SOURCE -> unit
-        else -> button
+        else -> buttonHeight
     }
 
     /** The powerstrip's min-content width: what keeps it from shrinking below its children. */
@@ -442,8 +446,31 @@ internal class MmpLayout(
         when (s) {
             MmpStrip.LABEL -> (text.labelWidth() + 16f).toDouble()
             MmpStrip.CONTROLS -> i.stripControls!!.let { c -> min(if (i.flow) Float.POSITIVE_INFINITY else unit * 5f, controlsMin(c)) }.toDouble()
-            MmpStrip.SOURCE -> (if (i.sourceIcon) button else min(if (i.sourceFull) Float.POSITIVE_INFINITY else 120f, text.sourceWidth())).toDouble()
-            else -> button.toDouble()
+            MmpStrip.SOURCE -> (if (i.sourceIcon) min(if (i.sourceFull) Float.POSITIVE_INFINITY else 120f, buttonWidth) else min(if (i.sourceFull) Float.POSITIVE_INFINITY else 120f, text.sourceWidth())).toDouble()
+            else -> buttonWidth.toDouble()
         }
     }.toFloat()
+
+    companion object {
+        // HA 2026.12's `ha-icon-button` is `display: inline-block` holding a 48 px `ha-button` (`vertical-align:
+        // baseline`, whose 14 px inner baseline sits 27.94 px below its top in GeckoView on Android; 28.67 px in
+        // Linux Chromium). When the card's inherited `font-size: 0.35 * unit` strut (Roboto `line-height: 1.6`,
+        // 1.1418 em above baseline) exceeds that baseline (scale > ~1.75), the host grows vertically and pushes the
+        // 48 px inner button down by the difference (at scale 2 / unit 80: +4.03 px top offset, 52.03 px row height).
+        private const val BUTTON_SIZE = 48f
+        private const val BUTTON_BASELINE = 27.94f
+        private const val STRUT_ABOVE_EM = 1.1418f
+
+        fun buttonTopOffset(unit: Float): Float {
+            val strutAbove = unit * 0.35f * STRUT_ABOVE_EM
+            return max(0f, strutAbove - BUTTON_BASELINE)
+        }
+
+        fun buttonHeight(unit: Float): Float {
+            val font = unit * 0.35f
+            val strutAbove = font * STRUT_ABOVE_EM
+            val strutBelow = font * 1.6f - strutAbove
+            return max(BUTTON_BASELINE, strutAbove) + max(BUTTON_SIZE - BUTTON_BASELINE, strutBelow)
+        }
+    }
 }

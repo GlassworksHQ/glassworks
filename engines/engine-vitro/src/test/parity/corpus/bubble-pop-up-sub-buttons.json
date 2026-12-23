@@ -1,0 +1,83 @@
+{
+ "title": "A Bubble Card pop-up with sub-buttons in its header (#3544)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide"
+ ],
+ "popup": "#kitchen",
+ "view_config": {
+  "title": "Pop-up",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "pop-up",
+    "hash": "#kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:fridge",
+    "entity": "switch.fan",
+    "sub_button": [
+     {
+      "entity": "sensor.hall_temperature",
+      "show_state": true,
+      "show_background": false
+     },
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     }
+    ],
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "rgb",
+     "rgb_color": [
+      90,
+      140,
+      250
+     ],
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "supported_features": 40
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "sensor.hall_temperature": {
+    "state": "21.4",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement"
+    }
+   }
+  }
+ }
+}

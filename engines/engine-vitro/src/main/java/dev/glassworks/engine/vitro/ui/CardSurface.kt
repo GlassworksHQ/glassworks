@@ -382,6 +382,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (failure == null) {
             try {
                 measureCard(widthMeasureSpec, heightMeasureSpec)
+                runPastCell(widthMeasureSpec)
                 return
             } catch (e: Throwable) {
                 VitroFailures.containOrThrow(e)
@@ -394,6 +395,23 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             setMeasuredDimension(resolveSize(suggestedMinimumWidth, widthMeasureSpec), resolveSize(ctx.px(ERROR_CARD_MIN_DP), heightMeasureSpec))
         }
     }
+
+    /**
+     * A card wider than its cell (an `ha-card` with a `min-width`) starts where the cell does and runs out at the other
+     * side: on a right-to-left page it ends at the cell's right edge and runs out at the left. Whatever holds the cards
+     * places each at its cell's left edge, so the card moves itself.
+     */
+    private fun runPastCell(widthMeasureSpec: Int) {
+        val past = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) 0 else (measuredWidth - MeasureSpec.getSize(widthMeasureSpec)).coerceAtLeast(0)
+        val by = if (past > 0 && pageRtl(this)) past else 0
+        if (by == cellShift) return
+        translationX += cellShift - by
+        cellShift = by
+    }
+
+    /** How far left of its place the card moved itself ([runPastCell]), px. */
+    internal var cellShift = 0
+        private set
 
     /**
      * The card failed and is HA's error card now: end what it runs outside [observe], [renewing] and [track] (its own
@@ -931,6 +949,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      */
     internal fun setViewHidden(hidden: Boolean) {
         hiddenByView = hidden
+        if (hidden) waitedOutOfSight = false // also for a card that already waits, which applyHidden leaves alone
         applyHidden()
     }
 
@@ -958,6 +977,13 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     internal val paused: Boolean get() = hiddenByView || culled
 
     /**
+     * Whether the card waits, or last waited, only for being scrolled or laid out away from the screen. That it's back then
+     * says nothing about somebody being there ([Attention]), as its dashboard or the screen coming back does.
+     */
+    protected var waitedOutOfSight = false
+        private set
+
+    /**
      * The card started waiting ([paused]) or stopped: a card with a timer of its own (a clock, a relative time, a
      * progress bar, a pulse) stops it, and on resume brings what it shows up to date at once, before the card draws,
      * then runs it again. Called after the card's stale renders caught up.
@@ -973,6 +999,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
         for (s in due) if (s.handle != null) s.catchUp?.invoke()
         if (!hidden) TimestampText.resume(this)
+        if (hidden) waitedOutOfSight = !hiddenByView
         onPausedChanged(hidden)
     }
 

@@ -134,6 +134,21 @@ internal object HaConfirmDialog {
     }
 
     /**
+     * Asks [words] directly (such as a destructive delete confirmation) and runs [onConfirm] on confirm or [onDismiss]
+     * on cancel. Main thread.
+     */
+    fun ask(ctx: VitroCardContext, words: Words, onConfirm: () -> Unit, onDismiss: () -> Unit = {}) {
+        if (busy()) {
+            onDismiss()
+            return
+        }
+        asking = java.lang.ref.WeakReference(ctx.context)
+        val gen = ++generation
+        lookupSince = android.os.SystemClock.elapsedRealtime()
+        show(ctx, gen, words, onConfirm, onDismiss)
+    }
+
+    /**
      * Closes the confirmation [context] is asking, without running its action, and drops a lookup still out for it:
      * the page that asked is going away (`dispose`). Main thread.
      */
@@ -155,8 +170,8 @@ internal object HaConfirmDialog {
         return c as? android.app.Activity
     }
 
-    /** What the dialog says. */
-    internal data class Words(val title: String, val text: String, val dismiss: String, val confirm: String)
+    /** What the dialog says. [destructive] styles the confirm button as danger and focuses Cancel instead (`dialog-box`). */
+    internal data class Words(val title: String, val text: String, val dismiss: String, val confirm: String, val destructive: Boolean = false)
 
     /**
      * How HA's text names [action]: a `call-service` or `perform-action` of a service Home Assistant has by its
@@ -186,13 +201,14 @@ internal object HaConfirmDialog {
         names.load(ctx, domain, language) { ctx.main.post { done(names.name(domain, service, language)?.ifEmpty { plain } ?: plain) } }
     }
 
-    private fun show(ctx: VitroCardContext, gen: Int, words: Words, onConfirm: () -> Unit) {
+    private fun show(ctx: VitroCardContext, gen: Int, words: Words, onConfirm: () -> Unit, onDismiss: () -> Unit = {}) {
         // A close (the page went) or another ask since this one began: nothing to show.
         if (gen != generation || asking?.get() !== ctx.context) return
         lookupSince = -1L
         val activity = activityOf(ctx.context)
         if (activity != null && (activity.isFinishing || activity.isDestroyed)) {
             asking = null
+            onDismiss()
             return
         }
         var settled = false
@@ -204,7 +220,7 @@ internal object HaConfirmDialog {
             // Closed for its page meanwhile ([closeFor]): its OK runs nothing.
             val current = gen == generation
             if (current) asking = null
-            if (confirmed && current) onConfirm()
+            if (confirmed && current) onConfirm() else if (!confirmed && current) onDismiss()
             view.playExit { runCatching { if (dialog.isShowing) dialog.dismiss() } }
         }
         val opened = runCatching {
@@ -226,7 +242,10 @@ internal object HaConfirmDialog {
             shownView = java.lang.ref.WeakReference(view)
             shownGeneration = gen
         }
-        if (opened.isFailure) asking = null
+        if (opened.isFailure) {
+            asking = null
+            onDismiss()
+        }
     }
 
     /**
@@ -392,7 +411,11 @@ internal class ConfirmView(
         cssWrap()
     }
     val dismissButton = HaButton(ctx, accent = false).apply { setFooterLabel(words.dismiss) }
-    val confirmButton = HaButton(ctx, accent = true).apply { setFooterLabel(words.confirm) }
+    val confirmButton = HaButton(
+        ctx,
+        accent = true,
+        variant = if (words.destructive) HaButton.Variant.DANGER else HaButton.Variant.BRAND,
+    ).apply { setFooterLabel(words.confirm) }
 
     /** The dialog's header bar (`ha-dialog-header`), for device-parity chrome checks (#2212). */
     internal val headerChromeView: android.view.View
@@ -488,7 +511,10 @@ internal class ConfirmView(
         footerChromeView = footer
         outlineOnlyFocus(dismissButton)
         outlineOnlyFocus(confirmButton)
-        dismissButton.setOnFocusChangeListener { _, _ -> footer.invalidate() }
+        dismissButton.setOnFocusChangeListener { button, focused ->
+            if (!focused) button.isFocusableInTouchMode = false
+            footer.invalidate()
+        }
         confirmButton.setOnFocusChangeListener { button, focused ->
             if (!focused) button.isFocusableInTouchMode = false
             footer.invalidate()
@@ -503,8 +529,9 @@ internal class ConfirmView(
         addView(panel, LayoutParams(min(ctx.px(WIDTH), (screenW * 0.95f).toInt()), LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         // The dialog is named by its title, as HA's `accessibleLabel`.
         panel.contentDescription = words.title
-        confirmButton.isFocusableInTouchMode = true
-        confirmButton.requestFocus()
+        val initialFocus = if (words.destructive) dismissButton else confirmButton
+        initialFocus.isFocusableInTouchMode = true
+        initialFocus.requestFocus()
     }
 
     // HA draws focus outside the button. Keep the ripple for press and hover without tinting the fill.

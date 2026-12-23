@@ -38,7 +38,8 @@ describe("the published compatibility manifest", () => {
   it("lists the card types the Vitro engine draws natively, verbatim", () => {
     expect(published.nativeCoreTypes).toEqual(kotlinSet("CORE_CARD_TYPES"));
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
-    expect(published.nativeCoreTypes).toHaveLength(47);
+    expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
+    expect(published.nativeCoreTypes).toHaveLength(54);
     expect(published.nativeHacsTypes).toHaveLength(31);
   });
 
@@ -117,7 +118,7 @@ describe("the published compatibility manifest", () => {
 // the panel can't disagree about one, nor word its first reason differently.
 describe("the strict compat rule, case for case with the engine", () => {
   const FRONTEND = "Home Assistant's frontend draws this view: ";
-  type Case = { what: string; route: string; reason?: string };
+  type Case = { what: string; route: string; reason?: string; templates?: unknown };
   const routeOf = (input: unknown): [string, string | null] => {
     const r = auditDashboard(JSON.stringify(input));
     expect(r.ok, r.error).toBe(true);
@@ -134,7 +135,7 @@ describe("the strict compat rule, case for case with the engine", () => {
   };
 
   it("routes every card case as the engine does", () => {
-    for (const c of nativeOptionsCases.cards as (Case & { card: unknown })[]) check(c, { views: [{ cards: [c.card] }] });
+    for (const c of nativeOptionsCases.cards as (Case & { card: unknown })[]) check(c, { button_card_templates: c.templates, views: [{ cards: [c.card] }] });
   });
 
   it("routes every view case as the engine does", () => {
@@ -922,6 +923,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "markdown", content: "x", card_mod: { style: "ha-card { color: red; font-size: 18px }" } })).toEqual([]);
   });
 
+  it("names both reasons of a Bubble card's sub-buttons", () => {
+    const card = { type: "custom:bubble-card", card_type: "button", button_type: "state", entity: "select.mode", card_layout: "large-2-rows", sub_button: [{ icon: "mdi:cog", content_layout: "icon-top" }] };
+    island(card, "opens a menu");
+    island(card, "too short for both");
+  });
+
   it("sends the view of a built-in card with an option or content Vitro doesn't draw to HA's frontend", () => {
     frontend({ type: "tile", entity: "light.a", features: [{ type: "light-color-favorites" }] }, "`features[0].type: light-color-favorites`");
     frontend({ type: "entities", entities: [{ type: "custom:slider-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:slider-entity-row`");
@@ -1080,6 +1087,9 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(trailing.ok).toBe(true);
     expect(trailing.triggers).toHaveLength(0);
     expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    // Hue unit conversion overflow (`1e308turn` -> Infinity) is rejected by CssColor4.parseHue on the panel.
+    expect(run({ line_color: "hsl(1e308turn 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: "hsl(1e308rad 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
     expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
     // Object colors with non-callable toString must not throw.
     expect(run({ entities: [{ entity: "sensor.a", color: { toString: null } }] })).toContain(
@@ -1095,5 +1105,53 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
     expect(run({ hours_to_show: `${longDigits}x` })).not.toContain(extrema);
     expect(performance.now() - t0).toBeLessThan(500);
+  });
+
+  it("sends entity-filter regexes with nested quantifiers or repeated alternations to HA's frontend (card-level and per-entry)", () => {
+    frontend(
+      { type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "(a+)+$" }] },
+      "an entity-filter regex with nested quantifiers",
+    );
+    frontend(
+      { type: "entity-filter", entities: [{ entity: "sensor.a", state_filter: [{ operator: "regex", value: "([a-z]*)*x" }] }] },
+      "an entity-filter regex with nested quantifiers",
+    );
+    frontend(
+      { type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "(a|aa)+$" }] },
+      "an entity-filter regex with nested quantifiers",
+    );
+    expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "^kitchen_\\d+$" }] })).toEqual([]);
+    expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "(a|b)?x" }] })).toEqual([]);
+    expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "^(on|off)$" }] })).toEqual([]);
+  });
+
+  it("sends auto-entities unsafe regexes and dynamic options (this.entity_id / eval_js) to HA frontend or island", () => {
+    const unsafe = [
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ state: "/^(a+)+$/" }] } },
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ entity_id: "*(\\w+)+x" }] } },
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ attributes: { note: "/(a|aa)+$/" } }] } },
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { exclude: [{ not: { or: [{ name: "/(a*)*b/" }] } }] } },
+    ];
+    for (const c of unsafe) {
+      frontend(c, "an auto-entities regex with nested quantifiers");
+      const custom = { ...c, card: { type: "custom:mushroom-entity-card" } };
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [custom] }] }));
+      expect(r.triggers.some((t) => t.reasons.includes("an auto-entities regex with nested quantifiers"))).toBe(true);
+    }
+    const dynamic = [
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ domain: "scene", options: { tap_action: { service_data: { entity_id: "this.entity_id" } } } }] } },
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ domain: "light", options: { eval_js: true } }] } },
+    ];
+    for (const c of dynamic) {
+      frontend(c, "auto-entities options with this.entity_id or eval_js");
+      const custom = { ...c, card: { type: "custom:mushroom-entity-card" } };
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [custom] }] }));
+      expect(r.triggers.some((t) => t.reasons.includes("auto-entities options with this.entity_id or eval_js"))).toBe(true);
+    }
+    const safe = auditDashboard(
+      JSON.stringify({ views: [{ cards: [{ type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ entity_id: "/^(light|switch)\\..+/", attributes: { room: "*kitchen*" } }] } }] }] }),
+    );
+    expect(safe.ok).toBe(true);
+    expect(safe.triggers).toHaveLength(0);
   });
 });

@@ -454,17 +454,27 @@ internal class MmpThumbView(private val ctx: VitroCardContext) : View(ctx.contex
 }
 
 /**
- * An `ha-icon-button` in mini-media-player: its inner button is 48 px whatever the card's rows give the host, so a host
- * a flex row shrank (the powerstrip's power button, 40 px when the card is collapsed) keeps its icon where the 48 px
- * button centers it, `(48 - icon) / 2` from its left, as HA's page draws it (mini-media-probe: the 40 px power button's
- * 24 px icon 12 px in). Its child is that icon.
+ * An `ha-icon-button` in mini-media-player: its inner `ha-button` stays 48 px at the host's inline start, shifted down
+ * by [buttonTopCss] when a large `scale` grows the line strut past the inner button's baseline (#3371). A host shrunk
+ * below 48 px (the collapsed card's 40 px power button) keeps its icon centered in that 48 px inner box, and a wide
+ * host (`scale > 1.2`) pins the 48 px inner button to inline-start, as HA's page draws it. Its child is that icon.
  */
-internal class MmpIconButton(context: android.content.Context, private val dp: Float) : android.widget.FrameLayout(context) {
+internal class MmpIconButton(
+    context: android.content.Context,
+    private val dp: Float,
+    private val buttonTopCss: Float = 0f,
+) : android.widget.FrameLayout(context) {
+    init {
+        clipChildren = false
+    }
+
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         val icon = getChildAt(0) ?: return
         val inner = 48f * dp
-        val x = ((inner - icon.measuredWidth) / 2f).roundToInt()
-        val y = ((minOf(inner, (bottom - top).toFloat()) - icon.measuredHeight) / 2f).roundToInt()
+        val bx = if (pageRtl(this)) (right - left) - inner else 0f
+        val by = buttonTopCss * dp
+        val x = (bx + (inner - icon.measuredWidth) / 2f).roundToInt()
+        val y = (by + (inner - icon.measuredHeight) / 2f).roundToInt()
         icon.layout(x, y, x + icon.measuredWidth, y + icon.measuredHeight)
     }
 }

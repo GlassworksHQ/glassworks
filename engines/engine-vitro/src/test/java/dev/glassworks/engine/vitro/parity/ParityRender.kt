@@ -749,6 +749,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // as capture.mjs gives Chromium.
         HaDisplay.reset()
         HaLocale.reset()
+        // HA's page is captured with `prefers-reduced-motion: reduce` and the device run has animations off.
+        val animatorScale = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
+        dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 0f }
         try {
             // Inside the try: a setup that fails halfway (a bad `requested.domains`) is cleared too.
             shared?.haConfig?.let(HaLocale::applyConfig)
@@ -764,6 +767,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             (if (ref == null) case.frontendFixture else ref.display)?.let(::applyDisplay)
             return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps)
         } finally {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = animatorScale
             HaDisplay.reset()
             HaLocale.reset()
             HaText.reset()
@@ -942,6 +946,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                             // which a reference doesn't keep): the case's own, as the fake HA has them.
                             msg.optString("type") == "config/entity_registry/get_entries" ->
                                 main.post { done(true, registryOptions(root, case.id), null) }
+                            // Whether there's an energy dashboard to link to (HA's page has its panels from the start): as the
+                            // fake HA has it, for a home with its energy set up.
+                            msg.optString("type") == "get_panels" -> main.post { done(true, panels(root, case.id), null) }
                             // HA's icon data, which an island's card asks for itself (Bubble Card resolves an entity's
                             // icon from `frontend/get_icons`): what HA gave the page for the case's domains and
                             // integrations (the reference's display icons), as HA answers the card on a panel.
@@ -1420,8 +1427,14 @@ private object ParityTalkHost : dev.glassworks.engine.PageHost {
 /** Each entity's registry options in case [id]'s fixture (`entities[].op`), as `config/entity_registry/get_entries` gives them. */
 private fun registryOptions(root: java.io.File, id: String): JSONObject {
     val out = JSONObject()
-    val file = java.io.File(root, "corpus/$id.json").takeIf { it.isFile } ?: return out
-    val entities = JSONObject(file.readText()).optJSONObject("fixture")?.optJSONArray("entities") ?: return out
+    val entities = fixture(root, id)?.optJSONArray("entities") ?: return out
     for (i in 0 until entities.length()) entities.getJSONObject(i).let { e -> out.put(e.getString("ei"), JSONObject().put("options", e.optJSONObject("op") ?: JSONObject())) }
     return out
 }
+
+/** The panels the fake HA has beside its dashboards that a card asks for (fakehome.py `panels`). */
+private fun panels(root: java.io.File, id: String): JSONObject =
+    JSONObject().apply { if (fixture(root, id)?.has("energy_prefs") == true) put("energy", JSONObject().put("url_path", "energy")) }
+
+private fun fixture(root: java.io.File, id: String): JSONObject? =
+    java.io.File(root, "corpus/$id.json").takeIf { it.isFile }?.let { JSONObject(it.readText()).optJSONObject("fixture") }

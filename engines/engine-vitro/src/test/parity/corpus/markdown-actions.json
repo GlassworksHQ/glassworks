@@ -1,0 +1,33 @@
+{
+  "title": "Markdown card with tap and hold actions and an inline link",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "markdown",
+    "title": "Quick Note",
+    "content": "Tap this card or open [Hallway](/lovelace/hallway).",
+    "tap_action": {
+      "action": "navigate",
+      "navigation_path": "/lovelace/notes"
+    },
+    "hold_action": {
+      "action": "perform-action",
+      "perform_action": "light.toggle",
+      "target": {
+        "entity_id": "light.hall_lamp"
+      }
+    }
+  },
+  "fixture": {
+    "states": {
+      "light.hall_lamp": {
+        "state": "on",
+        "last_changed": "-40m",
+        "attributes": {
+          "friendly_name": "Hall Lamp"
+        }
+      }
+    }
+  }
+}

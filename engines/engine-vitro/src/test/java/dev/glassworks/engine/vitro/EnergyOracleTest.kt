@@ -5,9 +5,13 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.energy.CompareMode
 import dev.glassworks.engine.vitro.energy.EnergyConsumptionData
+import dev.glassworks.engine.vitro.energy.EnergyDistribution
 import dev.glassworks.engine.vitro.energy.EnergyInfo
 import dev.glassworks.engine.vitro.energy.EnergyPeriod
+import dev.glassworks.engine.vitro.energy.EnergyRange
+import dev.glassworks.engine.vitro.energy.EnergyRanges
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergyStatIds
 import dev.glassworks.engine.vitro.energy.EnergySumData
@@ -28,7 +32,8 @@ import java.time.ZoneId
  * inputs and, as `expected`, what HA's src/data/energy.ts and calc_date.ts (frontend 20261125.1) give for them, as
  * `tools/vitro-parity/energy-oracle.mjs` ran them in the fixture's browser time zone:
  *  - `sums-*`: the preferences' referenced statistics, their batteries, `getSummedData`, `computeConsumptionData` and
- *    the Home overview energy summary's `formatConsumptionShort(locale, used_total, "kWh")`;
+ *    the Home overview energy summary's `formatConsumptionShort(locale, used_total, "kWh")`, the solar consumed gauge,
+ *    the statistics' growth and the energy distribution card's home ring;
  *  - `format-*`: `formatConsumptionShort`;
  *  - `period-*`: the energy collection's day period, `getSuggestedPeriod` and `shiftToServerTimeZone`.
  */
@@ -97,6 +102,17 @@ class EnergyOracleTest {
             "consumption" to consumption(used),
             "compare_consumption" to usedCompare?.let(::consumption),
             "formatted" to EnergySums.formatConsumptionShort(locale(fx.getJSONObject("locale")), used.usedTotal, "kWh"),
+            "solar_consumed" to EnergySums.solarConsumed("to_battery" in summed.series || "from_battery" in summed.series, summed),
+            "solar_consumed_no_battery" to EnergySums.solarConsumed(false, summed),
+            "growth" to EnergySums.sumGrowth(stats(fx.getJSONObject("stats"))!!, EnergyStatIds.referencedStatisticIds(prefs, info)),
+            "home_circle" to listOf(null, 0.4).map { share ->
+                val grid = maxOf(used.total.getValue("used_grid"), 0.0)
+                val sources = EnergyStatIds.sourcesByType(prefs)
+                EnergyDistribution.ring(
+                    used.total.getValue("used_solar"), maxOf(used.total.getValue("used_battery"), 0.0), grid, "solar" in sources,
+                    sources["grid"].orEmpty().any { !it.stat("stat_energy_from").isNullOrEmpty() || !it.stat("stat_energy_to").isNullOrEmpty() }, share?.times(grid),
+                )
+            },
         )
     }
 
@@ -146,9 +162,33 @@ class EnergyOracleTest {
         }
     }
 
+    private fun ranges(fx: JSONObject): Any {
+        val o = fx.getJSONObject("locale")
+        val zones = EnergyZones(o.getString("time_zone"), ZoneId.of(fx.getString("server_time_zone")), ZoneId.of(fx.getString("local_time_zone")))
+        val first = java.time.DayOfWeek.valueOf(o.getString("first_weekday").uppercase())
+        fun pair(r: EnergyRange?) = mapOf("start" to r!!.start, "end" to r.end)
+        val cases = fx.getJSONArray("cases")
+        return (0 until cases.length()).map { i ->
+            val c = cases.getJSONObject(i)
+            val now = ms(c.getString("now"))
+            val r = EnergyRange(ms(c.getString("start")), ms(c.getString("end")))
+            mapOf(
+                "presets" to EnergyRanges.Preset.entries.associate { it.key to pair(EnergyRanges.preset(it, now, zones, first)) },
+                "kind" to mapOf(
+                    EnergyRanges.Kind.DAY to "day", EnergyRanges.Kind.MONTH to "month", EnergyRanges.Kind.QUARTER to "quarter", EnergyRanges.Kind.YEAR to "year",
+                    EnergyRanges.Kind.TWELVE_MONTHS to "12month", EnergyRanges.Kind.MONTHS to "months", EnergyRanges.Kind.OTHER to "other",
+                )[EnergyRanges.kind(r, zones)],
+                "next" to pair(EnergyRanges.shift(r, true, zones)), "before" to pair(EnergyRanges.shift(r, false, zones)),
+                "now" to pair(EnergyRanges.current(r, now, zones, first)),
+                "previous" to pair(EnergyRanges.compared(CompareMode.PREVIOUS, r.start, r.end, now, zones)),
+                "yoy" to pair(EnergyRanges.compared(CompareMode.YOY, r.start, r.end, now, zones)),
+            )
+        }
+    }
+
     @Test fun eachFixtureGivesWhatHAsEnergyCodeDoes() {
         val files = dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }
-        assertTrue("the fixtures are there: ${dir.absolutePath}", files.size >= 17)
+        assertTrue("the fixtures are there: ${dir.absolutePath}", files.size >= 20)
         // The frontend the parity harness pins (ha-reads.json names it): a fixture written at another one is stale.
         val pin = JSONObject(File("src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json").readText()).getString("frontend")
         for (f in files) {
@@ -158,7 +198,8 @@ class EnergyOracleTest {
                 "sums" -> sums(fx)
                 "format" -> format(fx)
                 "period" -> period(fx)
-                else -> error("${f.name}: a fixture's name starts with sums-, format- or period-")
+                "ranges" -> ranges(fx)
+                else -> error("${f.name}: a fixture's name starts with sums-, format-, period- or ranges-")
             }
             assertEquals(f.name, canon(fx.get("expected")), canon(actual))
         }

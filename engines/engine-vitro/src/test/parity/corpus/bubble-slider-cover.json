@@ -1,0 +1,31 @@
+{
+ "title": "Bubble Card slider button: cover (#3363)",
+ "frames": [
+  "s1"
+ ],
+ "dark": true,
+ "expect": {
+  "cover.blind": "open"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "slider",
+  "entity": "cover.blind",
+  "show_state": true
+ },
+ "fixture": {
+  "states": {
+   "cover.blind": {
+    "state": "open",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Blind",
+     "current_position": 64,
+     "supported_features": 15,
+     "device_class": "blind"
+    }
+   }
+  }
+ }
+}

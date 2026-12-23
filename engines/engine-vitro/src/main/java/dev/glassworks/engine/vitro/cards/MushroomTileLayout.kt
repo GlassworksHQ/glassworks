@@ -455,11 +455,23 @@ internal fun TileCardView.buildMushroomTemplate() {
 
 /**
  * Mushroom's `computeCssColor` (`ha/common/color/compute-color.ts`), as the template card reads `color` and
- * `badge_color`: a theme color name (`red`, `primary`, `disabled`, ...) is the theme's `--<name>-color`, so a theme
- * that redefines it wins; anything else is a CSS color. Blank or unreadable: null (the card's default).
+ * `badge_color`: a theme color name (`red`, `primary`, `disabled`, `disabled-text`, ...) is the theme's
+ * `--<name>-color`, a bare RGB triplet (`255, 120, 0`) becomes `rgb(255, 120, 0)`, and anything else is a CSS color.
+ * Blank or unreadable: null (the card's default).
  */
-private fun TileCardView.templateCssColor(v: String): Int? =
-    v.trim().takeIf { it.isNotEmpty() && it != "none" }?.let { HaStateColor.cssColor(ctx, it) ?: MushroomColors.parse(it, ctx.theme) }
+private val MUSHROOM_RGB_TRIPLET = Regex("""^[ \t\n\r\f]*(\d{1,3})[ \t\n\r\f]*,[ \t\n\r\f]*(\d{1,3})[ \t\n\r\f]*,[ \t\n\r\f]*(\d{1,3})[ \t\n\r\f]*$""")
+
+private fun TileCardView.templateCssColor(v: String): Int? {
+    val s = v.trim().takeIf { it.isNotEmpty() && it != "none" } ?: return null
+    HaStateColor.cssColor(ctx, s)?.let { return it }
+    MUSHROOM_RGB_TRIPLET.matchEntire(s)?.let { m ->
+        val r = m.groupValues[1].toInt().coerceIn(0, 255)
+        val g = m.groupValues[2].toInt().coerceIn(0, 255)
+        val b = m.groupValues[3].toInt().coerceIn(0, 255)
+        return android.graphics.Color.rgb(r, g, b)
+    }
+    return null
+}
 
 /** The views of a Mushroom template tile, for live updates and tests. */
 internal class MushroomTemplateViews(

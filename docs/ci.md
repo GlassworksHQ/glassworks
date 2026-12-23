@@ -118,7 +118,7 @@ cases its change can affect and a smoke set, in as few shards as they need,
 or none when nothing drawn changed (`vitro-parity-select`, [On a pull
 request](../tools/vitro-parity/README.md#on-a-pull-request)): the free plan runs 20 jobs at once, and twelve shards a PR
 kept them queued for up to two hours (2026-11-30). A change every card depends on, and the `device-full` label, draw
-the whole corpus in twelve shards. A shard fails on a card it couldn't compare and on a difference its known
+the whole corpus, in as many shards as its screens fill (`lib/batches.mjs`). A shard fails on a card it couldn't compare and on a difference its known
 list (`device-known.json`) doesn't hold. It runs on `main`, `exp/vitro` and nightly with the rest of `pr.yml`, always on
 the whole corpus. Nothing else starts an emulator outside this workflow
 (`tools/ci/test/test_changes.py`).

@@ -1,0 +1,241 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import org.json.JSONObject
+
+/** Bubble's colors and radii, from the theme's variables (or a card's own) and Bubble's defaults. */
+internal class BubbleColors(private val ctx: VitroCardContext) {
+    private fun v(name: String): String? = (ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
+    private fun color(name: String): Int? = ThemeResolver.parseColor(v(name))
+    private fun firstColor(vararg names: String): Int? = names.firstNotNullOfOrNull { color(it) }
+    private fun px(name: String): Float? = v(name)?.removeSuffix("px")?.trim()?.toFloatOrNull()
+
+    private val primaryText: Int get() = ctx.theme.primaryTextColor
+    private val textLight: Boolean get() = luminance(primaryText) > 0.5
+
+    /** `--bubble-button-main-background-color`, `--bubble-main-background-color`, `--background-color-2`, `--secondary-background-color`. */
+    fun mainBackground(): Int = firstColor("bubble-button-main-background-color", "bubble-main-background-color", "background-color-2")
+        ?: ctx.theme.secondaryBackgroundColor
+
+    /** `--bubble-button-icon-background-color` … `--card-background-color`, `--ha-card-background`. */
+    fun iconBackground(): Int = firstColor(
+        "bubble-button-icon-background-color", "bubble-icon-background-color", "bubble-secondary-background-color",
+        "card-background-color", "ha-card-background",
+    ) ?: ctx.theme.cardBackgroundColor
+
+    /** The separator's line: `--bubble-line-background-color`, `--ha-card-background-color`, `--secondary-background-color`. */
+    fun lineColor(): Int = firstColor("bubble-line-background-color", "ha-card-background-color") ?: ctx.theme.secondaryBackgroundColor
+
+    fun buttonRadius(rowHeight: Float): Float = px("bubble-button-border-radius") ?: px("bubble-border-radius") ?: rowHeight / 2f
+
+    /** The icon container's corners in px, or null for Bubble's default 50% (a circle). */
+    fun iconRadius(): Float? = px("bubble-button-icon-border-radius") ?: px("bubble-icon-border-radius") ?: px("bubble-border-radius")
+
+    /** `createBubbleDefaultColor`: Bubble's blue (0, 145, 255) mixed 70/30 with `--primary-background-color`. */
+    private fun defaultColor(): Int {
+        val bg = color("primary-background-color") ?: ctx.theme.backgroundColor
+        fun mix(c: Int, b: Int) = jsRound(c * 0.7 + b * 0.3).toInt()
+        return rgb(mix(0, r(bg)), mix(145, g(bg)), mix(255, b(bg)))
+    }
+
+    /** `var(--bubble-accent-color, var(--bubble-default-color))` (with the button's own first on its background). */
+    private fun accent(button: Boolean): Int =
+        (if (button) color("bubble-button-accent-color") else null) ?: color("bubble-accent-color") ?: defaultColor()
+
+    /** `isStateOn`. */
+    fun isStateOn(s: EntityState): Boolean {
+        val state = s.state.lowercase()
+        if (s.domain == "water_heater") return state != "" && state != "off" && state != "unknown" && state != "unavailable"
+        if (state in ACTIVE) return true
+        val n = jsNumber(state)
+        return (n != null && n != 0.0) || s.unit?.contains('°') == true
+    }
+
+    /**
+     * The icon's color while on (`changeIcon`): `var(--bubble-icon-color, getIconColor)`. `getIconColor`: no entity, a
+     * degree unit or a digit in the state gives `var(--bubble-icon-color)`, unset by default, so the text color;
+     * a light its own color (Bubble's warm white without one), scaled down a step on a light theme; anything else
+     * the accent color.
+     */
+    fun iconColor(s: EntityState, raw: JSONObject): Int {
+        if (s.domain == "climate") return climateColor(s, raw) ?: primaryText
+        color("bubble-icon-color")?.let { return it }
+        return baseIconColor(s, raw) ?: primaryText
+    }
+
+    /**
+     * `getClimateColor`: what a climate does now, or with `state_color` the mode it's in; null keeps the text's color.
+     * A humidifier's and a water heater's icon is the accent color on a button, as any other's: only Bubble's climate card
+     * has theirs. Home Assistant declares `--state-climate-fan_only-color`, which isn't the name read here, so on its page
+     * a fan alone is `--state-active-color`.
+     */
+    private fun climateColor(s: EntityState, raw: JSONObject): Int? {
+        val asked = raw.optBoolean("state_color", false)
+        val action = s.attributes["hvac_action"]
+        fun mode(property: String): Int? = listOf("bubble-$property", property, "state-climate-active-color", "state-active-color")
+            .firstNotNullOfOrNull { color(it) ?: HaStateColor.property(ctx, it) }
+        return when {
+            s.state == "fan_only" -> mode("state-climate-fan-only-color")
+            s.state == "dry" -> mode("state-climate-dry-color")
+            action == "cooling" || asked && s.state == "cool" -> mode("state-climate-cool-color")
+            action == "heating" || asked && s.state == "heat" -> mode("state-climate-heat-color")
+            !asked || s.state == "off" || s.state == "unknown" -> null
+            s.state == "auto" -> mode("state-climate-auto-color")
+            s.state == "heat_cool" -> mode("state-climate-heat-cool-color")
+            else -> firstColor("bubble-climate-accent-color", "bubble-accent-color") ?: HaStateColor.property(ctx, "accent-color")
+        }
+    }
+
+    /** `getIconColor` resolved, or null for its `var(--bubble-icon-color)` (unset). */
+    private fun baseIconColor(s: EntityState, raw: JSONObject): Int? {
+        if (s.unit?.contains('°') == true || DIGIT.containsMatchIn(s.state)) return null
+        val useAccent = raw.optBoolean("use_accent_color", false)
+        if (s.domain != "light" || useAccent) return accent(false)
+        return lightColor(s)
+    }
+
+    /** A light's own color, Bubble's warm white without one, a step darker on a light theme. */
+    private fun lightColor(s: EntityState): Int {
+        val themeLight = luminance(iconBackground()) > 0.5
+        val brightness = if (themeLight) 0.8 else 1.0
+        val white = adjust(rgb(225, 225, 210), brightness)
+        val lightWhite = color("bubble-light-color") ?: color("bubble-light-white-color") ?: white
+        val rgb = rgbColor(s) ?: return lightWhite
+        return if (closeToWhite(rgb)) lightWhite else (color("bubble-light-color") ?: adjust(rgb, brightness))
+    }
+
+    /** `changeButton`: the background's color and opacity. Only a `switch` that is on is colored. */
+    fun buttonBackground(buttonType: String, s: EntityState?, raw: JSONObject): Pair<Int, Float> {
+        if (buttonType != "switch" || s == null || !isStateOn(s)) return 0 to 0.5f
+        val state = s.state.lowercase()
+        if (state == "unlocked" || state == "error") {
+            return (color("red-color") ?: ctx.theme.color("red-color")) to 1f
+        }
+        val useAccent = raw.optBoolean("use_accent_color", false)
+        if (s.domain == "light" && !useAccent) {
+            // `getStateSurfaceColor`: the light's color, a step darker under a light text (lighter under a dark one).
+            val base = baseIconColor(s, raw) ?: accent(false)
+            return adjust(base, if (textLight) 0.84 else 1.16) to 0.7f
+        }
+        return accent(true) to 1f
+    }
+
+    /** `updateSliderStyle`: a slider's fill and its opacity, a light's own color or the accent color. */
+    fun sliderFill(s: EntityState?, card: JSONObject): Pair<Int, Float> = when {
+        s == null || s.domain != "light" || card.optBoolean("use_accent_color", false) -> accent(false) to 1f
+        !isStateOn(s) -> lightColor(s) to 0.7f
+        // Compared with the card's own background, which a slider button keeps a transparent black.
+        else -> surface(s, JSONObject(), card, ownEntity = true, behind = rgb(0, 0, 0)) to 0.7f
+    }
+
+    /** What a slider button's sub-buttons step away from: its fill (`updateBackground`), the accent color under a light's gradient. */
+    fun behindOnSlider(s: EntityState?, card: JSONObject): Int =
+        if (s != null && isStateOn(s) && (card.truthyText("light_slider_type") ?: "brightness") != "brightness") accent(false) else sliderFill(s, card).first
+
+    /** A sub-button's corners: `--bubble-sub-button-border-radius`, `--bubble-border-radius`, else round. */
+    fun subButtonRadius(): Float = px("bubble-sub-button-border-radius") ?: px("bubble-border-radius") ?: 18f
+
+    /** A sub-button's background (null: none) and the color of its text and icon. */
+    class SubLook(val background: Int?, val text: Int)
+
+    /**
+     * `updateBackground`: a state that is on colors the sub-button of [s], `getStateSurfaceColor` a step away from
+     * [cardColor] when the card behind it has nearly the same; its text is then light or dark, whichever reads better
+     * ([tone]). [ownEntity]: it shows the card's own entity.
+     */
+    fun subButton(s: EntityState?, raw: JSONObject, card: JSONObject, ownEntity: Boolean, cardColor: Int?): SubLook {
+        if (!raw.optBoolean("show_background", true)) return SubLook(null, primaryText)
+        if (s == null || !isStateOn(s) || !raw.optBoolean("state_background", true)) {
+            val off = color("bubble-sub-button-background-color") ?: firstColor(
+                "bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color", "ha-card-background",
+            ) ?: ctx.theme.cardBackgroundColor
+            return SubLook(off, primaryText)
+        }
+        val on = if (s.state.lowercase() == "unlocked" || s.state.lowercase() == "error") color("red-color") ?: ctx.theme.color("red-color") else surface(s, raw, card, ownEntity, cardColor)
+        return SubLook(on, tone(on))
+    }
+
+    private fun surface(s: EntityState, raw: JSONObject, card: JSONObject, ownEntity: Boolean, behind: Int?): Int {
+        val light = s.domain == "light" && raw.optBoolean("light_background", true) && !card.optBoolean("use_accent_color", false)
+        // `getIconColor` gives the card's own temperature or number no color of its own, which paints the accent.
+        val plain = ownEntity && (s.unit?.contains('°') == true || DIGIT.containsMatchIn(s.state))
+        val base = if (light && !plain) lightColor(s) else accent(false)
+        val painted = if (light) adjust(base, if (textLight) 0.84 else 1.16) else base
+        val blends = behind != null && abs(r(painted) - r(behind)) + abs(g(painted) - g(behind)) + abs(b(painted) - b(behind)) <= 15
+        return if (blends) adjust(painted, if (textLight) 0.92 else 1.08) else painted
+    }
+
+    /** `getSurfaceIconTone` and `setToneClasses`: the theme's text color, or the other tone where that reads better by contrast. */
+    private fun tone(surface: Int): Int {
+        val on = relativeLuminance(surface)
+        val light = relativeLuminance(if (textLight) primaryText else -1)
+        val dark = relativeLuminance(if (textLight) rgb((r(surface) * 0.35).roundToInt(), (g(surface) * 0.35).roundToInt(), (b(surface) * 0.35).roundToInt()) else primaryText)
+        val darkReads = contrast(on, dark) > contrast(on, light)
+        return when {
+            darkReads && textLight -> color("bubble-sub-button-dark-text-color") ?: 0xA6000000.toInt()
+            !darkReads && !textLight -> color("bubble-sub-button-light-text-color") ?: -1
+            else -> primaryText
+        }
+    }
+
+    private fun relativeLuminance(c: Int): Double {
+        fun linear(v: Int) = (v / 255.0).let { if (it <= 0.04045) it / 12.92 else ((it + 0.055) / 1.055).pow(2.4) }
+        return 0.2126 * linear(r(c)) + 0.7152 * linear(g(c)) + 0.0722 * linear(b(c))
+    }
+    private fun contrast(a: Double, b: Double) = (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
+
+    private fun rgbColor(s: EntityState): Int? {
+        val a = s.attributes["rgb_color"] ?: return null
+        val list = when (a) {
+            is org.json.JSONArray -> (0 until a.length()).map { a.opt(it) }
+            is List<*> -> a
+            else -> return null
+        }
+        if (list.size != 3) return null
+        val c = list.map { (it as? Number)?.toDouble() ?: return null }
+        return rgb(c[0].roundToInt(), c[1].roundToInt(), c[2].roundToInt())
+    }
+
+    private fun closeToWhite(c: Int): Boolean = listOf(r(c), g(c), b(c)).all { abs(it - 255) <= 40 }
+
+    companion object {
+        private val ACTIVE = setOf(
+            "on", "open", "opening", "closing", "cleaning", "true", "home", "playing", "locked", "unlocked", "occupied",
+            "available", "running", "active", "connected", "online", "mowing", "edgecut", "starting", "heat", "cool", "dry",
+            "heat_cool", "fan_only", "auto", "alarm", "error",
+        )
+        private val DIGIT = Regex("\\d+")
+
+        fun r(c: Int) = (c shr 16) and 0xFF
+        fun g(c: Int) = (c shr 8) and 0xFF
+        fun b(c: Int) = c and 0xFF
+        fun rgb(r: Int, g: Int, b: Int): Int = (0xFF shl 24) or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b.coerceIn(0, 255)
+
+        /** Bubble's `calculateLuminance` (gamma kept): (0.2126 R + 0.7152 G + 0.0722 B) / 255. */
+        fun luminance(c: Int): Double = (0.2126 * r(c) + 0.7152 * g(c) + 0.0722 * b(c)) / 255.0
+
+        /** `adjustColor`: each channel times [k], rounded, capped at 255. */
+        fun adjust(c: Int, k: Double): Int = rgb(min(255L, jsRound(r(c) * k)).toInt(), min(255L, jsRound(g(c) * k)).toInt(), min(255L, jsRound(b(c) * k)).toInt())
+
+        private fun jsRound(v: Double): Long = floor(v + 0.5).toLong()
+
+        /** JavaScript's `Number(text)` for a state: null for NaN. */
+        fun jsNumber(text: String): Double? {
+            val t = text.trim()
+            if (t.isEmpty()) return 0.0
+            return t.toDoubleOrNull()?.takeIf { !it.isNaN() && !t.endsWith("f", true) && !t.endsWith("d", true) }
+        }
+    }
+}
