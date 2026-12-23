@@ -17,6 +17,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.View
+import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.CssBlockText
 import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -253,10 +254,44 @@ class CssBlockTextTest {
             val he = block("התאורה בקומה")
             measureExactly(he, 400)
             assertEquals("התאורה בקומה", he.text.toString())
-            // A word too wide for the box: in a right-to-left page the title stays on Android's lines, not GeckoView's.
+            // A word too wide for the box stays whole there too, each line behind the page's mark (#3479).
             val wide = block("Downstairs lights")
             measureExactly(wide, 40)
-            assertTrue("one paragraph: ${wide.text}", '\n' !in wide.text)
+            assertEquals("\u200FDownstairs\n\u200Flights", wide.text.toString())
+        } finally {
+            HaLocale.set(FrontendLocale(), notify = false)
+        }
+    }
+
+    /** #3479: the line starts at the box's right in a right-to-left page, and a word too wide for it runs past the left. */
+    @Test
+    fun inARightToLeftPageAWordTooWideForItsBoxRunsPastTheLeft() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        try {
+            val v = block("הטמפרטורות בבית")
+            val column = LinearLayout(RuntimeEnvironment.getApplication()).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(10, 0, 10, 0)
+                addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            fun show(px: Int) {
+                measureExactly(column, px)
+                column.layout(0, 0, column.measuredWidth, column.measuredHeight)
+            }
+            repeat(2) {
+                show(60)
+                assertEquals(listOf("הטמפרטורות", "בבית"), v.text.lines())
+                assertEquals("its start stays at the box's right", 50, v.right)
+                assertTrue("past the left: ${v.left}", v.left < 10)
+                assertTrue("every line starts at the right", (0 until v.lineCount).all { v.layout.getLineRight(it) > v.layout.width - 1.5f })
+                // Laid out again at the same place, it doesn't move on.
+                val left = v.left
+                v.requestLayout()
+                show(60)
+                assertEquals(left, v.left)
+                show(420)
+                assertEquals("wide enough, it's in its box", listOf(10, 410), listOf(v.left, v.right))
+            }
         } finally {
             HaLocale.set(FrontendLocale(), notify = false)
         }

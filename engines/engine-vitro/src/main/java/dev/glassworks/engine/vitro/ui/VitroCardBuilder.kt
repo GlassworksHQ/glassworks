@@ -316,10 +316,11 @@ internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextVie
         setCssLetterSpacing(-0.012f)
         textAlignment = when (v("ha-stack-title-text-align")?.lowercase()) {
             "center" -> View.TEXT_ALIGNMENT_CENTER
-            "end" -> View.TEXT_ALIGNMENT_VIEW_END
+            "end" -> View.TEXT_ALIGNMENT_TEXT_END
             "right" -> if (layoutDirection == LAYOUT_DIRECTION_RTL) View.TEXT_ALIGNMENT_VIEW_START else View.TEXT_ALIGNMENT_VIEW_END
             "left" -> if (layoutDirection == LAYOUT_DIRECTION_RTL) View.TEXT_ALIGNMENT_VIEW_END else View.TEXT_ALIGNMENT_VIEW_START
-            else -> View.TEXT_ALIGNMENT_VIEW_START
+            // The paragraph's own start, which is the page's: a panel lays its views out left to right in Hebrew too.
+            else -> View.TEXT_ALIGNMENT_TEXT_START
         }
         lineBox(ctx, this, size, 1.2f, gecko = true)
         setPadding(ctx.px(16f), ctx.px(24f), ctx.px(16f), ctx.px(16f))
