@@ -393,6 +393,8 @@ internal object SpecialRows {
         }
         layout.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.halves = listOf(name, value)
+        // A half of half a px more than its view keeps the letter that fits only there (#3882).
+        for (half in layout.halves) half.cutsAtExactBox = true
         return layout
     }
 
