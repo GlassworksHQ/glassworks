@@ -260,6 +260,7 @@ class PopUpHostTest {
 
     /** `--bubble-pop-up-content-inline-start`: over the dashboard beside a sidebar that stays, which isn't dimmed. */
     @Test fun besideASidebarItStandsOverTheDashboard() {
+        vv.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", false))
         show(dashboard(new(tile("Inside"))))
         assertEquals("the setup: a docked sidebar", 256, vv.sidebar.inset)
         follow("#kitchen")
