@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.util.Log
 import java.util.Locale
 
 /**
@@ -86,7 +87,7 @@ object MarkedLite {
     private val HTML_TYPE1 = Regex("""^ {0,3}<(script|pre|style|textarea)(?:[\s>]|$)""", RegexOption.IGNORE_CASE)
     private val HTML_TYPE6 = Regex("""^ {0,3}</?([a-zA-Z][a-zA-Z0-9-]*)(?:[\s/>]|$)""")
     private val HTML_TYPE7 = Regex(
-        """^ {0,3}(?:<[a-zA-Z][a-zA-Z0-9-]*(?:\s+[a-zA-Z_:][a-zA-Z0-9_.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*/?>|</[a-zA-Z][a-zA-Z0-9-]*\s*>)[ \t]*$""",
+        """^ {0,3}(?:<[a-zA-Z][a-zA-Z0-9-]*(?:\s+[a-zA-Z_:][a-zA-Z0-9_.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*+\s*/?>|</[a-zA-Z][a-zA-Z0-9-]*\s*>)[ \t]*$""",
     )
     private val BLOCK_TAGS = setOf(
         "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption", "center", "col",
@@ -382,23 +383,28 @@ object MarkedLite {
 
     private const val PUNCT = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
     private val INLINE_TAG = Regex(
-        """<[a-zA-Z][a-zA-Z0-9-]*(?:\s+[a-zA-Z_:][a-zA-Z0-9_.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*/?>|</[a-zA-Z][a-zA-Z0-9-]*\s*>|<!--[\s\S]*?-->""",
+        """<[a-zA-Z][a-zA-Z0-9-]*(?:\s+[a-zA-Z_:][a-zA-Z0-9_.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*+\s*/?>|</[a-zA-Z][a-zA-Z0-9-]*\s*>|<!--[\s\S]*?-->""",
     )
     private val AUTOLINK = Regex("""<((?:https?|mailto|ftp):[^\s<>]*)>""", RegexOption.IGNORE_CASE)
     private val ENTITY = Regex("""&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});""")
     private val BARE_URL = Regex("""(?:https?://|www\.)[^\s<]*[^\s<?!.,:*_~)]""")
 
+    /** How many links and emphases may be inside one another. */
+    private const val MAX_DEPTH = 20
+
     /** Inline Markdown to HTML: code spans, emphasis, links, images, raw tags and entities; newlines become `<br>`. */
     fun inline(src: String): String {
         val sb = StringBuilder()
-        inlineInto(src, 0, src.length, sb)
+        inlineInto(src, 0, src.length, sb, 0)
         return sb.toString()
     }
 
-    private fun inlineInto(s: String, from: Int, to: Int, sb: StringBuilder) {
+    private fun inlineInto(s: String, from: Int, to: Int, sb: StringBuilder, depth: Int) {
+        // Deeper than anyone writes: the rest as it's typed, rather than a stack as deep as a text of marks.
+        if (depth > MAX_DEPTH) { sb.append(escapeText(s.substring(from, to))); return }
         var i = from
         val text = s.substring(from, to)
-        val masked = if ('*' in text || '_' in text) MarkdownEmphasis.mask(text, ::tagEnd) else null
+        val emphasis = MarkdownEmphasis(text, ::tagEnd)
         // The last character of text, for [MarkdownEmphasis]: none after a link, code, a break or other emphasis.
         var previous = ""
         while (i < to) {
@@ -475,7 +481,7 @@ object MarkedLite {
                     val link = link(s, i, to)
                     if (link != null) {
                         sb.append("<a href=\"").append(escapeAttr(link.url)).append("\">")
-                        inlineInto(s, link.labelStart, link.labelEnd, sb)
+                        inlineInto(s, link.labelStart, link.labelEnd, sb, depth + 1)
                         sb.append("</a>")
                         i = link.end
                         token = true
@@ -484,10 +490,10 @@ object MarkedLite {
                     }
                 }
                 c == '*' || c == '_' || c == '~' -> {
-                    val e = if (c == '~') MarkdownEmphasis.struck(text, i - from) else masked?.let { MarkdownEmphasis.at(text, it, i - from, previous) }
+                    val e = if (c == '~') emphasis.struck(i - from) else emphasis.at(i - from, previous)
                     if (e != null) {
                         sb.append('<').append(e.tag).append('>')
-                        inlineInto(text, e.from, e.to, sb)
+                        inlineInto(text, e.from, e.to, sb, depth + 1)
                         sb.append("</").append(e.tag).append('>')
                         i = from + e.end
                         token = true
@@ -636,7 +642,19 @@ object MdHtml {
     private val COMMENT = Regex("""<!--[\s\S]*?(?:-->|$)""")
 
     /** Markdown (already template-rendered) to a sanitized DOM rooted at `ha-markdown-element`. */
-    fun fromMarkdown(markdown: String, breaks: Boolean = true): MdNode = parse(MarkedLite.toHtml(markdown, breaks))
+    fun fromMarkdown(markdown: String, breaks: Boolean = true): MdNode = try {
+        parse(MarkedLite.toHtml(markdown, breaks))
+    } catch (e: StackOverflowError) {
+        asTyped(markdown, e)
+    } catch (e: RuntimeException) {
+        asTyped(markdown, e)
+    }
+
+    /** A text whose Markdown can't be read still shows, as it's typed. */
+    private fun asTyped(markdown: String, e: Throwable): MdNode {
+        Log.w("VitroMarkdown", "Markdown shown as typed: ${e.javaClass.simpleName}")
+        return parse("<p>" + MarkedLite.escapeText(markdown).replace("\n", "<br>") + "</p>")
+    }
 
     /** Parses [html] into a sanitized DOM rooted at `ha-markdown-element`. */
     fun parse(html: String): MdNode {
