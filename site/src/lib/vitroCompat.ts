@@ -991,8 +991,6 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
     // clock-weather-card: what its option lists can't say (ClockWeatherCardModel.optionReasons).
     case "custom:clock-weather-card": {
       const sections = isObj(card.sections) ? card.sections : {};
-      const header = isObj(sections.header) ? sections.header : {};
-      if (header.hide !== true && header.animated_icons !== false) reasons.add("clock-weather-card's header icon animates unless `animated_icons: false`, and Vitro draws still icons");
       for (const name of ["forecast_strip", "forecast_list"]) {
         const s = sections[name];
         // A null count is refused too (assertPositiveInteger skips only a missing key).

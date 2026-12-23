@@ -50,6 +50,17 @@ So a closed pop-up can cost Vitro nothing: no view, no web card, no place in the
 
 **What still sends the whole view there:** a pop-up with a `trigger`, since only Bubble's own script opens it by itself.
 
+## How long it takes to open
+
+Measured on 2026-12-22 (verified) in a debug build with made-up data: a pop-up with six tiles and an entities card, 15 openings per version on each panel. The time is from the finger lifting to the first frame with the pop-up in it.
+
+| Panel | Every card made first | Cards after the slide (#3596) |
+|---|---|---|
+| S1 | 429 ms, 600 to 665 the first time | 140 ms, 179 to 225 the first time |
+| XL | 456 ms, 600 to 641 the first time | 158 ms, 175 to 221 the first time |
+
+One card takes 20 to 68 ms on these panels, so the slide can't wait for even a few. The sheet slides in with its header alone, and the cards appear one by one from about 0.43 s to 0.76 s (S1) or 0.86 s (XL). Two costs weren't visible in the code: the theme was worked out again for each opening (40 to 75 ms), and the first opening also loaded the sheet's code and icons (about 150 ms). What's left is mostly the sheet and its header, 30 to 90 ms.
+
 ## How to reproduce
 
 ```

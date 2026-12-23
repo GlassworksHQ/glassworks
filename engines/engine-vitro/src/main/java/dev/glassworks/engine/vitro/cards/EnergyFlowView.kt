@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.OnScreenWatch
+import dev.glassworks.engine.vitro.ui.SlowTicker
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -434,7 +435,7 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
 
 /**
  * HA's `energy-flow-dots`: a dot along each line of [flow] with a flow, round and round at a steady speed, the faster the
- * more of the home's energy it is. They move some 15 times a second, not with every frame, and only while the card runs,
+ * more of the home's energy it is. They move some 15 times a second, not with every frame ([SlowTicker]), and only while the card runs,
  * any of it is on screen and somebody is there ([Attention]): otherwise they stand where they are. With the system's
  * animations off there are no dots, as with HA's `prefers-reduced-motion`.
  */
@@ -466,7 +467,6 @@ internal class EnergyFlowDots(private val ctx: VitroCardContext, private val flo
     private var all: List<Dot> = emptyList()
     private var madeOf: List<EnergyFlowStill.Line>? = null
     private val onScreen = OnScreenWatch(this) { start() }
-    private val next = Runnable { invalidate() }
 
     /** How long the dots have moved, and since when they do now (0: they stand). They go on from where they stood. */
     private var moved = 0L
@@ -492,7 +492,7 @@ internal class EnergyFlowDots(private val ctx: VitroCardContext, private val flo
         if (since != 0L) moved += SystemClock.uptimeMillis() - since
         since = 0L
         running = false
-        removeCallbacks(next)
+        SlowTicker.drop(this)
     }
 
     private fun make() {
@@ -554,13 +554,6 @@ internal class EnergyFlowDots(private val ctx: VitroCardContext, private val flo
         }
         if (since == 0L) since = now
         running = true
-        // One frame at a time, however often something else has the view drawn meanwhile.
-        removeCallbacks(next)
-        postDelayed(next, FRAME_MS)
-    }
-
-    private companion object {
-        /** From a frame to asking for the next: the fourth 60 Hz frame after it, 15 a second. */
-        const val FRAME_MS = 58L
+        SlowTicker.next(this)
     }
 }

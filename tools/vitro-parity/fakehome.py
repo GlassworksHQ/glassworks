@@ -55,6 +55,7 @@ import dashboards as _clarity  # noqa: E402
 import cards as _cards  # noqa: E402
 import frontend_pin as _frontend  # noqa: E402  (the harness's frontend pin, not Clarity's)
 import oracle_patches  # noqa: E402
+import svg_still as _svg_still  # noqa: E402
 
 DASHBOARD = "vitro-harness"
 # The HA core release whose frontend the harness serves (frontend_pin.py, GW_VITRO_PARITY_HA): what the fake reports
@@ -1418,6 +1419,8 @@ def http_get(path, query):
             return 404, b"", "text/plain"
         with open(p, "rb") as f:
             body = f.read()
+        if parts[0] == "clock-weather-card" and p.endswith(".svg"):
+            body = _svg_still.still(body)  # icons that never stop, standing at one moment
         ctype = "application/javascript" if p.endswith(".js") else (mimetypes.guess_type(p)[0] or "application/octet-stream")
         return 200, body, ctype
     if path.startswith("/api/brands/"):

@@ -800,7 +800,6 @@ def clock_weather_card_reasons(card: dict) -> list[str]:
     """What clock-weather-card's option lists can't say (ClockWeatherCardModel.optionReasons, the site's checkOptions)."""
     out = []
     sections = card.get("sections") if isinstance(card.get("sections"), dict) else {}
-    header = sections.get("header") if isinstance(sections.get("header"), dict) else {}
     flags = ("hide", "animated_icons", "round_temperatures", "hide_sunrise_sunset", "hide_attribute",
              "hide_current_temp_indicator")
     null_flag = ("round_temperatures" in card and card["round_temperatures"] is None) or any(
@@ -808,8 +807,6 @@ def clock_weather_card_reasons(card: dict) -> list[str]:
         for n in ("header", "forecast_strip", "forecast_list"))
     if null_flag:
         out.append("clock-weather-card's on/off option is null (the card shows an error)")
-    if header.get("hide") is not True and header.get("animated_icons") is not False:
-        out.append("clock-weather-card's header icon animates unless `animated_icons: false`, and Vitro draws still icons")
     for name in ("forecast_strip", "forecast_list"):
         s = sections.get(name)
         if not isinstance(s, dict) or "count" not in s:

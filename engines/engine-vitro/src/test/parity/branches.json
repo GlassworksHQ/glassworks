@@ -2780,6 +2780,26 @@
     "src/tools/ha-conditions.js:825 UNAVAILABLE_STATES"
    ],
    "fields": {
+    "allow_light_slider_to_0": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/changes.js:209"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/changes.js:209 compare"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/components/slider/changes.js:209 compare"
+       ]
+      }
+     ]
+    },
     "attribute": {
      "kind": "any",
      "reads": [
@@ -3833,6 +3853,40 @@
       }
      ]
     },
+    "cover_slider_type": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/changes.js:500",
+      "src/components/slider/helpers.js:252",
+      "src/components/slider/helpers.js:390"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/changes.js:500 default",
+        "src/components/slider/helpers.js:252 default",
+        "src/components/slider/helpers.js:390 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/changes.js:500 default",
+        "src/components/slider/helpers.js:252 default",
+        "src/components/slider/helpers.js:390 default"
+       ]
+      },
+      {
+       "value": "position",
+       "from": [
+        "src/components/slider/changes.js:500 default",
+        "src/components/slider/helpers.js:252 default",
+        "src/components/slider/helpers.js:390 default"
+       ]
+      }
+     ]
+    },
     "double_tap_action": {
      "kind": "any",
      "reads": [
@@ -4664,6 +4718,11 @@
       }
      ]
     },
+    "holdToSlide": {
+     "kind": "any",
+     "reads": [],
+     "arms": []
+    },
     "hold_action": {
      "kind": "any",
      "reads": [
@@ -4695,6 +4754,46 @@
         "src/tools/tap-actions.js:288 default",
         "src/tools/tap-actions.js:414 default",
         "src/tools/tap-actions.js:605 default"
+       ]
+      }
+     ]
+    },
+    "hue_force_saturation": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/changes.js:423"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/changes.js:423 compare"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/components/slider/changes.js:423 compare"
+       ]
+      }
+     ]
+    },
+    "hue_force_saturation_value": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/changes.js:424"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/changes.js:424 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/changes.js:424 read"
        ]
       }
      ]
@@ -4735,6 +4834,181 @@
         "src/tools/style.js:8 read(.includes)",
         "src/tools/style.js:8 truthiness",
         "src/tools/style.js:9 read"
+       ]
+      }
+     ]
+    },
+    "insertBefore": {
+     "kind": "any",
+     "reads": [],
+     "arms": []
+    },
+    "invert_slider_value": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/helpers.js:41"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/helpers.js:41 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/helpers.js:41 truthiness"
+       ]
+      }
+     ]
+    },
+    "light_slider_type": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/changes.js:80",
+      "src/components/slider/changes.js:230",
+      "src/components/slider/changes.js:354",
+      "src/components/slider/changes.js:411",
+      "src/components/slider/create.js:82",
+      "src/components/slider/create.js:83",
+      "src/components/slider/create.js:125",
+      "src/components/slider/create.js:154",
+      "src/components/slider/create.js:159",
+      "src/components/slider/create.js:163",
+      "src/components/slider/create.js:199",
+      "src/components/slider/create.js:205",
+      "src/components/slider/create.js:210",
+      "src/components/slider/create.js:541",
+      "src/components/slider/helpers.js:46",
+      "src/components/slider/helpers.js:47",
+      "src/components/slider/helpers.js:202"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/changes.js:80 default",
+        "src/components/slider/changes.js:230 default",
+        "src/components/slider/changes.js:354 default",
+        "src/components/slider/changes.js:411 default",
+        "src/components/slider/create.js:82 read",
+        "src/components/slider/create.js:125 read",
+        "src/components/slider/helpers.js:46 read",
+        "src/components/slider/helpers.js:202 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/changes.js:80 default",
+        "src/components/slider/changes.js:230 default",
+        "src/components/slider/changes.js:354 default",
+        "src/components/slider/changes.js:411 default",
+        "src/components/slider/create.js:82 read",
+        "src/components/slider/create.js:83 includes",
+        "src/components/slider/create.js:125 read",
+        "src/components/slider/create.js:154 compare",
+        "src/components/slider/create.js:159 compare",
+        "src/components/slider/create.js:163 compare",
+        "src/components/slider/create.js:199 compare",
+        "src/components/slider/create.js:205 compare",
+        "src/components/slider/create.js:210 compare",
+        "src/components/slider/create.js:541 compare",
+        "src/components/slider/helpers.js:46 read",
+        "src/components/slider/helpers.js:47 includes",
+        "src/components/slider/helpers.js:202 default"
+       ]
+      },
+      {
+       "value": "brightness",
+       "from": [
+        "src/components/slider/changes.js:80 default",
+        "src/components/slider/changes.js:230 default",
+        "src/components/slider/changes.js:354 default",
+        "src/components/slider/changes.js:411 default",
+        "src/components/slider/helpers.js:202 default"
+       ]
+      },
+      {
+       "value": "hue",
+       "from": [
+        "src/components/slider/create.js:83 includes",
+        "src/components/slider/create.js:154 compare",
+        "src/components/slider/create.js:199 compare",
+        "src/components/slider/helpers.js:47 includes"
+       ]
+      },
+      {
+       "value": "saturation",
+       "from": [
+        "src/components/slider/create.js:83 includes",
+        "src/components/slider/create.js:159 compare",
+        "src/components/slider/create.js:205 compare",
+        "src/components/slider/create.js:541 compare",
+        "src/components/slider/helpers.js:47 includes"
+       ]
+      },
+      {
+       "value": "white_temp",
+       "from": [
+        "src/components/slider/create.js:83 includes",
+        "src/components/slider/create.js:163 compare",
+        "src/components/slider/create.js:210 compare",
+        "src/components/slider/helpers.js:47 includes"
+       ]
+      }
+     ]
+    },
+    "light_transition": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/changes.js:466",
+      "src/components/slider/changes.js:473"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/changes.js:466 read",
+        "src/components/slider/changes.js:473 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/changes.js:466 read",
+        "src/components/slider/changes.js:473 truthiness"
+       ]
+      }
+     ]
+    },
+    "light_transition_time": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/changes.js:467",
+      "src/components/slider/changes.js:469"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/components/slider/changes.js:467 compare"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/changes.js:467 read",
+        "src/components/slider/changes.js:469 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/changes.js:467 compare",
+        "src/components/slider/changes.js:467 read",
+        "src/components/slider/changes.js:469 read"
        ]
       }
      ]
@@ -4925,6 +5199,186 @@
       }
      ]
     },
+    "max_value": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/changes.js:460",
+      "src/components/slider/changes.js:481",
+      "src/components/slider/changes.js:503",
+      "src/components/slider/changes.js:536",
+      "src/components/slider/create.js:59",
+      "src/components/slider/helpers.js:142",
+      "src/components/slider/helpers.js:237",
+      "src/components/slider/helpers.js:245",
+      "src/components/slider/helpers.js:258",
+      "src/components/slider/helpers.js:273",
+      "src/components/slider/helpers.js:292",
+      "src/components/slider/helpers.js:322"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/changes.js:460 truthiness",
+        "src/components/slider/changes.js:481 truthiness",
+        "src/components/slider/changes.js:503 truthiness",
+        "src/components/slider/changes.js:536 truthiness",
+        "src/components/slider/create.js:59 default",
+        "src/components/slider/helpers.js:142 read",
+        "src/components/slider/helpers.js:142 truthiness",
+        "src/components/slider/helpers.js:237 truthiness",
+        "src/components/slider/helpers.js:245 truthiness",
+        "src/components/slider/helpers.js:258 truthiness",
+        "src/components/slider/helpers.js:273 truthiness",
+        "src/components/slider/helpers.js:292 truthiness",
+        "src/components/slider/helpers.js:322 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/changes.js:460 truthiness",
+        "src/components/slider/changes.js:481 truthiness",
+        "src/components/slider/changes.js:503 truthiness",
+        "src/components/slider/changes.js:536 truthiness",
+        "src/components/slider/create.js:59 default",
+        "src/components/slider/helpers.js:142 read",
+        "src/components/slider/helpers.js:142 truthiness",
+        "src/components/slider/helpers.js:237 truthiness",
+        "src/components/slider/helpers.js:245 truthiness",
+        "src/components/slider/helpers.js:258 truthiness",
+        "src/components/slider/helpers.js:273 truthiness",
+        "src/components/slider/helpers.js:292 truthiness",
+        "src/components/slider/helpers.js:322 read"
+       ]
+      },
+      {
+       "value": 100,
+       "from": [
+        "src/components/slider/create.js:59 default"
+       ]
+      }
+     ]
+    },
+    "max_volume": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/changes.js:482",
+      "src/components/slider/helpers.js:144",
+      "src/components/slider/helpers.js:145",
+      "src/components/slider/helpers.js:246"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/changes.js:482 truthiness",
+        "src/components/slider/helpers.js:144 truthiness",
+        "src/components/slider/helpers.js:145 read",
+        "src/components/slider/helpers.js:246 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/changes.js:482 truthiness",
+        "src/components/slider/helpers.js:144 truthiness",
+        "src/components/slider/helpers.js:145 read",
+        "src/components/slider/helpers.js:246 truthiness"
+       ]
+      }
+     ]
+    },
+    "min_value": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/changes.js:460",
+      "src/components/slider/changes.js:481",
+      "src/components/slider/changes.js:503",
+      "src/components/slider/changes.js:536",
+      "src/components/slider/create.js:58",
+      "src/components/slider/helpers.js:132",
+      "src/components/slider/helpers.js:237",
+      "src/components/slider/helpers.js:245",
+      "src/components/slider/helpers.js:258",
+      "src/components/slider/helpers.js:273",
+      "src/components/slider/helpers.js:292",
+      "src/components/slider/helpers.js:319"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/changes.js:460 truthiness",
+        "src/components/slider/changes.js:481 truthiness",
+        "src/components/slider/changes.js:503 truthiness",
+        "src/components/slider/changes.js:536 truthiness",
+        "src/components/slider/create.js:58 default",
+        "src/components/slider/helpers.js:132 read",
+        "src/components/slider/helpers.js:132 truthiness",
+        "src/components/slider/helpers.js:237 truthiness",
+        "src/components/slider/helpers.js:245 truthiness",
+        "src/components/slider/helpers.js:258 truthiness",
+        "src/components/slider/helpers.js:273 truthiness",
+        "src/components/slider/helpers.js:292 truthiness",
+        "src/components/slider/helpers.js:319 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/changes.js:460 truthiness",
+        "src/components/slider/changes.js:481 truthiness",
+        "src/components/slider/changes.js:503 truthiness",
+        "src/components/slider/changes.js:536 truthiness",
+        "src/components/slider/create.js:58 default",
+        "src/components/slider/helpers.js:132 read",
+        "src/components/slider/helpers.js:132 truthiness",
+        "src/components/slider/helpers.js:237 truthiness",
+        "src/components/slider/helpers.js:245 truthiness",
+        "src/components/slider/helpers.js:258 truthiness",
+        "src/components/slider/helpers.js:273 truthiness",
+        "src/components/slider/helpers.js:292 truthiness",
+        "src/components/slider/helpers.js:319 read"
+       ]
+      },
+      {
+       "value": 0,
+       "from": [
+        "src/components/slider/create.js:58 default"
+       ]
+      }
+     ]
+    },
+    "min_volume": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/changes.js:482",
+      "src/components/slider/helpers.js:134",
+      "src/components/slider/helpers.js:135",
+      "src/components/slider/helpers.js:246"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/changes.js:482 truthiness",
+        "src/components/slider/helpers.js:134 truthiness",
+        "src/components/slider/helpers.js:135 read",
+        "src/components/slider/helpers.js:246 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/changes.js:482 truthiness",
+        "src/components/slider/helpers.js:134 truthiness",
+        "src/components/slider/helpers.js:135 read",
+        "src/components/slider/helpers.js:246 truthiness"
+       ]
+      }
+     ]
+    },
     "modules": {
      "kind": "any",
      "reads": [
@@ -5073,6 +5527,11 @@
       }
      ]
     },
+    "persistentValueDisplay": {
+     "kind": "any",
+     "reads": [],
+     "arms": []
+    },
     "popup_mode": {
      "kind": "any",
      "reads": [
@@ -5150,6 +5609,59 @@
         "src/cards/pop-up/changes.js:33 default",
         "src/cards/pop-up/style.js:12 read",
         "src/cards/pop-up/style.js:13 read"
+       ]
+      }
+     ]
+    },
+    "readOnlySlider": {
+     "kind": "any",
+     "reads": [],
+     "arms": []
+    },
+    "read_only_slider": {
+     "kind": "any",
+     "reads": [
+      "src/cards/button/create.js:58",
+      "src/components/slider/create.js:805"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/button/create.js:58 truthiness",
+        "src/components/slider/create.js:805 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/button/create.js:58 truthiness",
+        "src/components/slider/create.js:805 default"
+       ]
+      }
+     ]
+    },
+    "relativeSlide": {
+     "kind": "any",
+     "reads": [],
+     "arms": []
+    },
+    "relative_slide": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/create.js:35"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/create.js:35 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/create.js:35 read"
        ]
       }
      ]
@@ -5561,6 +6073,107 @@
       }
      ]
     },
+    "sliderLiveUpdate": {
+     "kind": "any",
+     "reads": [],
+     "arms": []
+    },
+    "slider_fill_orientation": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/helpers.js:65",
+      "src/components/slider/helpers.js:66"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/helpers.js:65 read",
+        "src/components/slider/helpers.js:66 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/helpers.js:65 read",
+        "src/components/slider/helpers.js:66 read"
+       ]
+      }
+     ]
+    },
+    "slider_live_update": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/create.js:34"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/create.js:34 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/create.js:34 read"
+       ]
+      }
+     ]
+    },
+    "slider_value_position": {
+     "kind": "any",
+     "reads": [
+      "src/components/slider/helpers.js:71",
+      "src/components/slider/helpers.js:72",
+      "src/components/slider/helpers.js:73",
+      "src/components/slider/helpers.js:74",
+      "src/components/slider/helpers.js:75",
+      "src/components/slider/helpers.js:76",
+      "src/components/slider/helpers.js:77"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/components/slider/helpers.js:71 read",
+        "src/components/slider/helpers.js:73 truthiness",
+        "src/components/slider/helpers.js:76 read",
+        "src/components/slider/helpers.js:77 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/components/slider/helpers.js:71 read",
+        "src/components/slider/helpers.js:72 compare",
+        "src/components/slider/helpers.js:73 truthiness",
+        "src/components/slider/helpers.js:74 compare",
+        "src/components/slider/helpers.js:75 compare",
+        "src/components/slider/helpers.js:76 read",
+        "src/components/slider/helpers.js:77 read"
+       ]
+      },
+      {
+       "value": "hidden",
+       "from": [
+        "src/components/slider/helpers.js:72 compare"
+       ]
+      },
+      {
+       "value": "inline-end",
+       "from": [
+        "src/components/slider/helpers.js:74 compare"
+       ]
+      },
+      {
+       "value": "inline-start",
+       "from": [
+        "src/components/slider/helpers.js:75 compare"
+       ]
+      }
+     ]
+    },
     "state_content": {
      "kind": "any",
      "reads": [
@@ -5591,6 +6204,72 @@
         "src/tools/state-content.js:141 read",
         "src/tools/state-content.js:151 read",
         "src/tools/state-content.js:182 truthiness"
+       ]
+      }
+     ]
+    },
+    "step": {
+     "kind": "any",
+     "reads": [
+      "src/cards/climate/create.js:144",
+      "src/cards/climate/helpers.js:121",
+      "src/components/slider/create.js:61",
+      "src/components/slider/helpers.js:152",
+      "src/components/slider/helpers.js:325"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/climate/create.js:144 default",
+        "src/cards/climate/helpers.js:121 read",
+        "src/components/slider/create.js:61 default",
+        "src/components/slider/helpers.js:152 read",
+        "src/components/slider/helpers.js:152 truthiness",
+        "src/components/slider/helpers.js:325 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/climate/create.js:144 default",
+        "src/cards/climate/helpers.js:121 read",
+        "src/components/slider/create.js:61 default",
+        "src/components/slider/helpers.js:152 read",
+        "src/components/slider/helpers.js:152 truthiness",
+        "src/components/slider/helpers.js:325 read"
+       ]
+      },
+      {
+       "value": 1,
+       "from": [
+        "src/components/slider/create.js:61 default"
+       ]
+      }
+     ]
+    },
+    "styles": {
+     "kind": "any",
+     "reads": [
+      "src/tools/style-processor.js:291",
+      "src/tools/style-processor.js:351",
+      "src/tools/style-processor.js:357"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/tools/style-processor.js:291 read",
+        "src/tools/style-processor.js:351 read",
+        "src/tools/style-processor.js:357 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/tools/style-processor.js:291 read",
+        "src/tools/style-processor.js:351 read",
+        "src/tools/style-processor.js:357 read"
        ]
       }
      ]
@@ -5951,6 +6630,56 @@
       }
      ]
     },
+    "tap_to_slide": {
+     "kind": "any",
+     "reads": [
+      "src/cards/button/create.js:72",
+      "src/cards/button/create.js:76",
+      "src/components/slider/changes.js:208",
+      "src/components/slider/create.js:277",
+      "src/components/slider/create.js:611",
+      "src/components/slider/create.js:678",
+      "src/components/slider/create.js:807"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/button/create.js:72 truthiness",
+        "src/cards/button/create.js:76 truthiness",
+        "src/components/slider/changes.js:208 truthiness",
+        "src/components/slider/create.js:277 truthiness",
+        "src/components/slider/create.js:611 truthiness",
+        "src/components/slider/create.js:678 truthiness",
+        "src/components/slider/create.js:807 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/button/create.js:72 truthiness",
+        "src/cards/button/create.js:76 truthiness",
+        "src/components/slider/changes.js:208 compare",
+        "src/components/slider/changes.js:208 truthiness",
+        "src/components/slider/create.js:277 truthiness",
+        "src/components/slider/create.js:611 truthiness",
+        "src/components/slider/create.js:678 truthiness",
+        "src/components/slider/create.js:807 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/components/slider/changes.js:208 compare"
+       ]
+      }
+     ]
+    },
+    "targetElement": {
+     "kind": "any",
+     "reads": [],
+     "arms": []
+    },
     "trigger": {
      "kind": "any",
      "reads": [
@@ -6149,6 +6878,11 @@
       }
      ]
     },
+    "withValueDisplay": {
+     "kind": "any",
+     "reads": [],
+     "arms": []
+    },
     "with_bottom_offset": {
      "kind": "any",
      "reads": [
@@ -6174,9 +6908,6 @@
     }
    },
    "untyped": {
-    "allow_light_slider_to_0": [
-     "src/components/slider/changes.js:209"
-    ],
     "appendTo": [
      "src/components/base-card/create.js:101",
      "src/components/base-card/create.js:164",
@@ -6213,11 +6944,6 @@
     ],
     "cover_background": [
      "src/cards/media-player/changes.js:24"
-    ],
-    "cover_slider_type": [
-     "src/components/slider/changes.js:500",
-     "src/components/slider/helpers.js:252",
-     "src/components/slider/helpers.js:390"
     ],
     "days": [
      "src/cards/calendar/changes.js:51",
@@ -6286,19 +7012,6 @@
     "highlight_current_view": [
      "src/cards/horizontal-buttons-stack/highlight.js:34"
     ],
-    "holdToSlide": [
-     "src/components/base-card/create.js:77",
-     "src/components/slider/create.js:277",
-     "src/components/slider/create.js:611",
-     "src/components/slider/create.js:678",
-     "src/components/slider/create.js:807"
-    ],
-    "hue_force_saturation": [
-     "src/components/slider/changes.js:423"
-    ],
-    "hue_force_saturation_value": [
-     "src/components/slider/changes.js:424"
-    ],
     "icon_close": [
      "src/cards/cover/changes.js:189"
     ],
@@ -6319,57 +7032,14 @@
     "iconDefaultActions": [
      "src/components/base-card/create.js:124"
     ],
-    "insertBefore": [
-     "src/components/slider/create.js:269",
-     "src/components/slider/create.js:270"
-    ],
-    "invert_slider_value": [
-     "src/components/slider/helpers.js:41"
-    ],
     "labels_below": [
      "src/cards/sub-buttons/create.js:27"
-    ],
-    "light_slider_type": [
-     "src/components/slider/changes.js:80",
-     "src/components/slider/changes.js:230",
-     "src/components/slider/changes.js:354",
-     "src/components/slider/changes.js:411",
-     "src/components/slider/create.js:82",
-     "src/components/slider/helpers.js:46",
-     "src/components/slider/helpers.js:202"
-    ],
-    "light_transition": [
-     "src/components/slider/changes.js:466"
-    ],
-    "light_transition_time": [
-     "src/components/slider/changes.js:467",
-     "src/components/slider/changes.js:469"
     ],
     "limit": [
      "src/cards/calendar/changes.js:92"
     ],
     "max_temp": [
      "src/cards/climate/create.js:113"
-    ],
-    "max_value": [
-     "src/components/slider/changes.js:460",
-     "src/components/slider/changes.js:481",
-     "src/components/slider/changes.js:503",
-     "src/components/slider/changes.js:536",
-     "src/components/slider/create.js:59",
-     "src/components/slider/helpers.js:142",
-     "src/components/slider/helpers.js:237",
-     "src/components/slider/helpers.js:245",
-     "src/components/slider/helpers.js:258",
-     "src/components/slider/helpers.js:273",
-     "src/components/slider/helpers.js:292",
-     "src/components/slider/helpers.js:322"
-    ],
-    "max_volume": [
-     "src/components/slider/changes.js:482",
-     "src/components/slider/helpers.js:144",
-     "src/components/slider/helpers.js:145",
-     "src/components/slider/helpers.js:246"
     ],
     "menu_style": [
      "src/cards/sub-buttons/create.js:23",
@@ -6378,53 +7048,12 @@
     "min_temp": [
      "src/cards/climate/create.js:112"
     ],
-    "min_value": [
-     "src/components/slider/changes.js:460",
-     "src/components/slider/changes.js:481",
-     "src/components/slider/changes.js:503",
-     "src/components/slider/changes.js:536",
-     "src/components/slider/create.js:58",
-     "src/components/slider/helpers.js:132",
-     "src/components/slider/helpers.js:237",
-     "src/components/slider/helpers.js:245",
-     "src/components/slider/helpers.js:258",
-     "src/components/slider/helpers.js:273",
-     "src/components/slider/helpers.js:292",
-     "src/components/slider/helpers.js:319"
-    ],
-    "min_volume": [
-     "src/components/slider/changes.js:482",
-     "src/components/slider/helpers.js:134",
-     "src/components/slider/helpers.js:135",
-     "src/components/slider/helpers.js:246"
-    ],
     "open_service": [
      "src/cards/cover/create.js:60"
     ],
     "open_tilt_service": [
      "src/cards/cover/changes.js:150",
      "src/cards/cover/create.js:88"
-    ],
-    "persistentValueDisplay": [
-     "src/components/slider/create.js:611",
-     "src/components/slider/create.js:679"
-    ],
-    "read_only_slider": [
-     "src/cards/button/create.js:58",
-     "src/components/slider/create.js:805"
-    ],
-    "readOnlySlider": [
-     "src/components/base-card/create.js:78",
-     "src/components/slider/create.js:807",
-     "src/components/slider/create.js:952"
-    ],
-    "relative_slide": [
-     "src/components/slider/create.js:35"
-    ],
-    "relativeSlide": [
-     "src/components/slider/create.js:561",
-     "src/components/slider/create.js:711",
-     "src/components/slider/create.js:975"
     ],
     "rise_animation": [
      "src/cards/horizontal-buttons-stack/create.js:133"
@@ -6459,19 +7088,6 @@
     "show_started_events": [
      "src/cards/calendar/changes.js:82"
     ],
-    "slider_fill_orientation": [
-     "src/components/slider/helpers.js:65"
-    ],
-    "slider_live_update": [
-     "src/components/slider/create.js:34"
-    ],
-    "slider_value_position": [
-     "src/components/slider/helpers.js:71"
-    ],
-    "sliderLiveUpdate": [
-     "src/components/slider/create.js:550",
-     "src/components/slider/create.js:775"
-    ],
     "some": [
      "src/cards/pop-up/cards/create.js:49"
     ],
@@ -6485,78 +7101,12 @@
      "src/cards/climate/helpers.js:78",
      "src/cards/climate/helpers.js:93"
     ],
-    "step": [
-     "src/cards/climate/create.js:144",
-     "src/cards/climate/helpers.js:121",
-     "src/components/slider/create.js:61",
-     "src/components/slider/helpers.js:152",
-     "src/components/slider/helpers.js:325"
-    ],
     "stop_service": [
      "src/cards/cover/create.js:69"
-    ],
-    "styles": [
-     "src/components/base-card/create.js:83",
-     "src/components/base-card/create.js:90",
-     "src/components/slider/create.js:76",
-     "src/components/slider/create.js:78",
-     "src/tools/style-processor.js:291"
     ],
     "sub_button_justify_content": [
      "src/components/sub-button/create.js:50",
      "src/components/sub-button/create.js:51"
-    ],
-    "tap_to_slide": [
-     "src/cards/button/create.js:72",
-     "src/cards/button/create.js:76",
-     "src/components/slider/changes.js:208",
-     "src/components/slider/create.js:277",
-     "src/components/slider/create.js:611",
-     "src/components/slider/create.js:678",
-     "src/components/slider/create.js:807"
-    ],
-    "targetElement": [
-     "src/components/slider/create.js:269",
-     "src/components/slider/create.js:270",
-     "src/components/slider/create.js:272",
-     "src/components/slider/create.js:275",
-     "src/components/slider/create.js:276",
-     "src/components/slider/create.js:278",
-     "src/components/slider/create.js:329",
-     "src/components/slider/create.js:338",
-     "src/components/slider/create.js:414",
-     "src/components/slider/create.js:415",
-     "src/components/slider/create.js:417",
-     "src/components/slider/create.js:422",
-     "src/components/slider/create.js:425",
-     "src/components/slider/create.js:426",
-     "src/components/slider/create.js:427",
-     "src/components/slider/create.js:447",
-     "src/components/slider/create.js:448",
-     "src/components/slider/create.js:449",
-     "src/components/slider/create.js:522",
-     "src/components/slider/create.js:590",
-     "src/components/slider/create.js:648",
-     "src/components/slider/create.js:739",
-     "src/components/slider/create.js:779",
-     "src/components/slider/create.js:783",
-     "src/components/slider/create.js:786",
-     "src/components/slider/create.js:818",
-     "src/components/slider/create.js:822",
-     "src/components/slider/create.js:826",
-     "src/components/slider/create.js:827",
-     "src/components/slider/create.js:841",
-     "src/components/slider/create.js:902",
-     "src/components/slider/create.js:905",
-     "src/components/slider/create.js:906",
-     "src/components/slider/create.js:907",
-     "src/components/slider/create.js:912",
-     "src/components/slider/create.js:923",
-     "src/components/slider/create.js:935",
-     "src/components/slider/create.js:944",
-     "src/components/slider/create.js:953",
-     "src/components/slider/create.js:962",
-     "src/components/slider/create.js:993"
     ],
     "tilt_buttons": [
      "src/cards/cover/changes.js:257",
@@ -6601,9 +7151,6 @@
     ],
     "withSubButtons": [
      "src/components/base-card/create.js:99"
-    ],
-    "withValueDisplay": [
-     "src/components/slider/create.js:248"
     ]
    },
    "escapes": [

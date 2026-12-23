@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.abs
@@ -106,6 +107,18 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
         }
         return accent(true) to 1f
     }
+
+    /** `updateSliderStyle`: a slider's fill and its opacity, a light's own color or the accent color. */
+    fun sliderFill(s: EntityState?, card: JSONObject): Pair<Int, Float> = when {
+        s == null || s.domain != "light" || card.optBoolean("use_accent_color", false) -> accent(false) to 1f
+        !isStateOn(s) -> lightColor(s) to 0.7f
+        // Compared with the card's own background, which a slider button keeps a transparent black.
+        else -> surface(s, JSONObject(), card, ownEntity = true, behind = rgb(0, 0, 0)) to 0.7f
+    }
+
+    /** What a slider button's sub-buttons step away from: its fill (`updateBackground`), the accent color under a light's gradient. */
+    fun behindOnSlider(s: EntityState?, card: JSONObject): Int =
+        if (s != null && isStateOn(s) && (card.truthyText("light_slider_type") ?: "brightness") != "brightness") accent(false) else sliderFill(s, card).first
 
     /** A sub-button's corners: `--bubble-sub-button-border-radius`, `--bubble-border-radius`, else round. */
     fun subButtonRadius(): Float = px("bubble-sub-button-border-radius") ?: px("bubble-border-radius") ?: 18f

@@ -1,0 +1,62 @@
+{
+ "title": "Bubble Card slider button: sub buttons (#3363)",
+ "frames": [
+  "s1"
+ ],
+ "dark": true,
+ "expect": {
+  "light.hall_lamp": "on"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "slider",
+  "entity": "light.hall_lamp",
+  "sub_button": [
+   {
+    "entity": "light.hall_lamp",
+    "icon": "mdi:palette"
+   },
+   {
+    "entity": "sensor.battery",
+    "show_state": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 153,
+     "color_mode": "rgb",
+     "rgb_color": [
+      90,
+      140,
+      250
+     ],
+     "hs_color": [
+      221.3,
+      64.0
+     ],
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "supported_features": 40
+    }
+   },
+   "sensor.battery": {
+    "state": "63",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Battery",
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "state_class": "measurement"
+    }
+   }
+  }
+ }
+}
