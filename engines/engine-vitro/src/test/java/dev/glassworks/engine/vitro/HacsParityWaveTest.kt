@@ -65,6 +65,7 @@ class HacsParityWaveTest {
         haBase = FakeHaServer.BASE,
         store = store,
         theme = theme,
+        haConfig = { JSONObject("""{"unit_system": {"temperature": "°C"}}""") },
         resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { domain, service, data, _ -> calls += Call("$domain.$service", data ?: JSONObject()) },
@@ -300,7 +301,7 @@ class HacsParityWaveTest {
     @Test
     fun mushroomClimateStepsTheTargetAndSwitchesToTheModes() {
         val st = store(entity("climate.ac", "heat", "temperature" to 22.0, "current_temperature" to 19.5, "target_temp_step" to 0.5,
-            "temperature_unit" to "°C", "hvac_action" to "heating", "hvac_modes" to listOf("off", "heat", "cool", "auto")))
+            "hvac_action" to "heating", "hvac_modes" to listOf("off", "heat", "cool", "auto")))
         val card = dev.glassworks.engine.vitro.cards.MushroomClimateCardView(context(st),
             card("""{"type": "custom:mushroom-climate-card", "entity": "climate.ac", "show_temperature_control": true, "hvac_modes": ["heat", "cool", "off"]}"""))
         idle()
