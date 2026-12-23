@@ -111,6 +111,7 @@ class VitroView(
     private var moreInfoEntityId: String? = null
     /** The built views, in the order they were last shown, and what goes with each ([ViewCache]). Main thread. */
     internal val viewCache = ViewCache()
+    internal val keptViews = KeptViews(this)
 
     /**
      * Views the user came from, newest last; [goBack] pops it. Capped at [MAX_BACK_STACK].

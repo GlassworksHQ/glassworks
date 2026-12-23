@@ -1,0 +1,237 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+import android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE
+import android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import dev.glassworks.engine.vitro.cards.IslandCard
+import dev.glassworks.engine.vitro.cards.TodoListCardView
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.KeptViews
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.forEachCard
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.lang.ref.WeakReference
+import java.util.concurrent.TimeUnit
+
+/** Built views nobody looks at give their memory back ([KeptViews]), and come back as they were left. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class KeptViewsTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+
+    /** A stand-in for a web card: what matters here is that it's one, and whether its page was closed. */
+    private class Web(context: android.content.Context, override val islandConfig: CardConfig) : View(context), IslandCard {
+        var released = false
+        override fun holds(pages: Set<dev.glassworks.engine.Page>) = false
+        override fun setShown(shown: Boolean) = Unit
+        override fun handOff(): WebIslandCardView.Island? = null
+        override fun release() { released = true }
+    }
+
+    private val webs = ArrayList<Web>()
+
+    /** Four views: home (0), long (1), lights (2) and [last] (3). Home is the panel's. */
+    private fun page(last: String = """{"type":"markdown","content":"Last"}"""): VitroView {
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession(fetchHistory = { _, _, done -> done(emptyMap()) })
+        vv.testCards = { card, ctx -> if (card.type == "custom:web") Web(ctx.context, card).also { webs += it } else null }
+        vv.keptViews.home = { 0 }
+        val long = (1..40).joinToString(",") { """{"type":"markdown","content":"Card $it\n\nA line\n\nAnother line"}""" }
+        fun view(name: String, cards: String) = """{"title":"$name","path":"$name","cards":[$cards]}"""
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[${view("home", """{"type":"markdown","content":"Home"}""")},${view("long", long)},
+            ${view("lights", """{"type":"tile","entity":"light.porch"}""")},${view("last", last)}]}""")), "home")
+        activity.setContentView(vv)
+        settle(vv)
+        return vv
+    }
+
+    private fun settle(vv: VitroView) {
+        repeat(3) {
+            ShadowLooper.idleMainLooper()
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1440, 720)
+        }
+        ShadowLooper.idleMainLooper()
+    }
+
+    private fun VitroView.go(path: String) { navigateToView(path); settle(this) }
+    private fun minutes(n: Long) = ShadowLooper.idleMainLooper(n * 60 + 1, TimeUnit.SECONDS)
+
+    /** Android's signal, as a message on the main thread. */
+    private fun VitroView.trim(level: Int) {
+        mainHandler.post { keptViews.lowMemory(level) }
+        ShadowLooper.idleMainLooper()
+    }
+
+    private val VitroView.kept get() = viewCache.keys.toSet()
+
+    @Test
+    fun aViewGoesTenMinutesAfterItLeftAndTheLastVisitedAfterThirty() {
+        val vv = page()
+        vv.go("long"); vv.go("lights"); vv.go("home")
+        assertEquals(setOf(0, 1, 2), vv.kept)
+        minutes(9)
+        assertEquals("not before its time", setOf(0, 1, 2), vv.kept)
+        minutes(1)
+        assertEquals("the one visited last stays", setOf(0, 2), vv.kept)
+        minutes(21)
+        assertEquals("overnight only the home view stays", setOf(0), vv.kept)
+        assertEquals("its tree is out of the page too", 1, vv.contentHost.childCount)
+    }
+
+    @Test
+    fun theHomeViewStaysWhileAnotherIsOnScreen() {
+        val vv = page()
+        vv.go("long"); vv.go("lights")
+        minutes(40)
+        assertEquals(setOf(0, 2), vv.kept)
+        val home = vv.viewCache[0]
+        vv.go("home")
+        assertEquals("it's the same tree, there at once", home, vv.viewCache[0])
+    }
+
+    @Test
+    fun aDroppedViewComesBackWhereItWasScrolled() {
+        val vv = page()
+        vv.go("long")
+        val before = vv.currentScroll()!!
+        before.scrollTo(0, 600)
+        assertEquals("the view is tall enough to scroll", 600, before.scrollY)
+        vv.go("home")
+        minutes(31)
+        assertEquals(setOf(0), vv.kept)
+        vv.go("long")
+        assertNotSame("it was built again", before, vv.currentScroll())
+        assertEquals(600, vv.currentScroll()!!.scrollY)
+        // As a kept view: left at the top, it comes back at the top.
+        vv.currentScroll()!!.scrollTo(0, 0)
+        vv.go("home")
+        minutes(31)
+        vv.go("long")
+        assertEquals(0, vv.currentScroll()!!.scrollY)
+    }
+
+    @Test
+    fun lowMemoryDropsAllButTheLastVisitedAtOnce() {
+        val vv = page()
+        vv.go("long"); vv.go("lights"); vv.go("home")
+        vv.trim(TRIM_MEMORY_RUNNING_MODERATE)
+        vv.trim(TRIM_MEMORY_UI_HIDDEN)
+        assertEquals("neither says that memory runs low", setOf(0, 1, 2), vv.kept)
+        vv.trim(TRIM_MEMORY_RUNNING_LOW)
+        assertEquals(setOf(0, 2), vv.kept)
+        // That was for then: a view left later has its ten minutes.
+        vv.go("long"); vv.go("home")
+        minutes(5)
+        assertEquals(setOf(0, 1, 2), vv.kept)
+    }
+
+    @Test
+    fun aViewWithWebCardsGoesOnlyWhenMemoryRunsLow() {
+        val vv = page(last = """{"type":"custom:web"}""")
+        vv.go("last"); vv.go("lights"); vv.go("home")
+        minutes(60)
+        assertEquals(setOf(0, 3), vv.kept)
+        assertTrue(webs.none { it.released })
+        vv.go("lights"); vv.go("home")
+        vv.trim(TRIM_MEMORY_RUNNING_LOW)
+        assertEquals(setOf(0, 2), vv.kept)
+        assertTrue("its page is closed", webs.single().released)
+    }
+
+    @Test
+    fun aViewWithTextSomebodyTypedStays() {
+        val vv = page(last = """{"type":"todo-list","entity":"todo.shopping"}""")
+        vv.go("last")
+        var list: TodoListCardView? = null
+        vv.forEachCard(vv.viewCache[3]!!) { if (it is TodoListCardView) list = it }
+        fun input(v: View): EditText? = v as? EditText ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { input(g.getChildAt(it)) } }
+        input(list!!)!!.setText("Milk")
+        vv.go("lights"); vv.go("home")
+        minutes(60)
+        assertEquals(setOf(0, 3), vv.kept)
+        input(list!!)!!.setText("")
+        minutes(60)
+        vv.go("long"); vv.go("home")
+        minutes(11)
+        assertEquals("sent: it goes in its time", setOf(0, 1), vv.kept)
+    }
+
+    @Test
+    fun nothingGoesUnderAFingerOrASheet() {
+        val vv = page()
+        vv.go("long"); vv.go("lights"); vv.go("home")
+        vv.session!!.stateDraws.touched(true)
+        minutes(12)
+        assertEquals("a finger is down", setOf(0, 1, 2), vv.kept)
+        vv.openMoreInfo("light.porch")
+        vv.session!!.stateDraws.touched(false)
+        minutes(1)
+        assertEquals("More Info is open", setOf(0, 1, 2), vv.kept)
+        vv.closeMoreInfo()
+        minutes(1)
+        assertEquals(setOf(0, 2), vv.kept)
+    }
+
+    @Test
+    fun nothingOfADroppedViewIsLeft() {
+        val vv = page()
+        val idle = store.listenerCount("light.porch")
+        vv.go("lights")
+        assertTrue(store.listenerCount("light.porch") > idle)
+        val tree = WeakReference(vv.viewCache[2])
+        vv.go("home")
+        minutes(31)
+        assertEquals("nothing listens for its lights", idle, store.listenerCount("light.porch"))
+        for (i in 0 until 40) {
+            if (tree.get() == null) break
+            System.gc()
+            Thread.sleep(25)
+            ShadowLooper.idleMainLooper()
+        }
+        assertNull("the view itself is gone", tree.get())
+    }
+
+    @Test
+    fun aPageThatEndsLeavesNoTimer() {
+        val vv = page()
+        vv.go("long"); vv.go("home")
+        vv.keptViews.stop()
+        minutes(40)
+        assertEquals("nothing looks any more", setOf(0, 1), vv.kept)
+    }
+
+    @Test
+    fun theHomeViewIsTheOneThePanelsAddressOpens() {
+        val dash = LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(JSONObject().put("path", "a")).put(JSONObject().put("path", "b"))))
+        val shown = "http://homeassistant.local:8123" to "dashboard-wall"
+        assertEquals(1, viewOf("http://homeassistant.local:8123/dashboard-wall/b", shown, dash, null))
+        assertEquals("without a view it's the first", 0, viewOf("http://homeassistant.local:8123/dashboard-wall", shown, dash, null))
+        assertNull("another dashboard", viewOf("http://homeassistant.local:8123/lovelace/b", shown, dash, null))
+        assertNull(viewOf(null, shown, dash, null))
+    }
+}

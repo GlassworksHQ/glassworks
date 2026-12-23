@@ -75,6 +75,9 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     /** Each tabbed view's scroll on its content's tab and its sidebar's, kept as HA's `_toggleView` keeps them. */
     val sidebarScrolls = HashMap<String, IntArray>()
 
+    /** Where each view that was dropped was scrolled, for when it's built again ([KeptViews]). */
+    val droppedScrolls = HashMap<String, Int>()
+
     /**
      * The key [sidebarTabs] and [sidebarScrolls] keep [view] under: its `path`, else its title and place. A refresh
      * of the dashboard that moves its views doesn't hand one view's tab to another.
@@ -86,6 +89,7 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     fun forgetViewState() {
         sidebarTabs.clear()
         sidebarScrolls.clear()
+        droppedScrolls.clear()
     }
 
     /** For each cached view, the scripts its islands could load when it was built ([IslandScripts]). */

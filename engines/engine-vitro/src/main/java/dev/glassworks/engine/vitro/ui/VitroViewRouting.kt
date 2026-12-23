@@ -298,9 +298,11 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
             overlayLayer.addView(frame, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         trimViewCache(keep = index)
+        keptViews.built(index)
         built
     }
 
+    keptViews.shown(index)
     // Keep-alive cache: toggle visibility instead of destroying built native views. Pinned cards follow their view.
     for (i in 0 until contentHost.childCount) {
         val child = contentHost.getChildAt(i)
@@ -405,7 +407,7 @@ internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts,
 internal fun VitroView.trimViewCache(keep: Int) {
     while (true) {
         val oldest = viewCache.nextToEvict(keep) ?: return
-        dropView(oldest, keepIslands = false)
+        keptViews.drop(oldest)
     }
 }
 

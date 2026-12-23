@@ -849,8 +849,9 @@ class VitroEngine(
             CompatWarmup.warmTheme()
             stopPageCallbacks = VitroPageCallbacks.register(
                 activity, { vitroView.activityShown = it; if (!it) cameraTalk.hide() },
-                { cameraTalk.setResumed(it); assist.setResumed(it) }, ::dispose,
+                { cameraTalk.setResumed(it); assist.setResumed(it) }, ::dispose, vitroView.keptViews,
             )
+            vitroView.keptViews.home = { viewOf(configuredDashboard()?.let { homeInstead(it, overviewHome) }, displayedDashboard, vitroView.dashboard, currentUserId()) }
             networkWake.start()
             // The device's zone is read once and kept (HaLocale.deviceTimeZone): this hears it change.
             HaLocale.watchDeviceZone(activity)
