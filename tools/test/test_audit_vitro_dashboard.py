@@ -395,6 +395,27 @@ class AuditVitroDashboardTest(unittest.TestCase):
         )
         self.assertLess(time.monotonic() - t0, 0.5)
 
+    def test_entity_filter_nested_quantifier_regex_goes_to_ha_frontend(self):
+        for label, card in (
+            ("card-level", {"type": "entity-filter", "entities": ["sensor.a"], "state_filter": [{"operator": "regex", "value": "(a+)+$"}]}),
+            ("per-entry", {"type": "entity-filter", "entities": [{"entity": "sensor.a", "state_filter": [{"operator": "regex", "value": "([a-z]*)*x"}]}]}),
+            ("repeated-alternation", {"type": "entity-filter", "entities": ["sensor.a"], "state_filter": [{"operator": "regex", "value": "(a|aa)+$"}]}),
+        ):
+            with self.subTest(where=label):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 1, out)
+                self.assertIn("TIER 3 [HA FRONTEND]", out)
+                self.assertIn("an entity-filter regex with nested quantifiers", out)
+        for safe in (r"^kitchen_\d+$", "(a|b)?x", "^(on|off)$"):
+            with self.subTest(safe=safe):
+                rc, out, err = run_audit({
+                    "views": [{"path": "home", "cards": [{"type": "entity-filter", "entities": ["sensor.a"], "state_filter": [{"operator": "regex", "value": safe}]}]}]
+                })
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0, out)
+                self.assertIn("-> NATIVE", out)
+
 
 if __name__ == "__main__":
     unittest.main()

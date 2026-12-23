@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import dev.glassworks.engine.vitro.ui.releaseIslandsIn
+import dev.glassworks.engine.vitro.ui.unwrapMarginFrame
 import org.json.JSONObject
 import java.util.Arrays
 import java.util.concurrent.atomic.AtomicBoolean
@@ -139,9 +140,10 @@ class EntityFilterCardView(
                 releaseIslandsIn(it)
                 releaseBuildListeners(it)
             }
-            if (inner is EntitiesCardView) {
-                retainedEntitiesCard = inner
-                inner.setExternalRowFilter(mask)
+            val entitiesView = inner.unwrapMarginFrame() as? EntitiesCardView
+            if (entitiesView != null) {
+                retainedEntitiesCard = entitiesView
+                entitiesView.setExternalRowFilter(mask)
             }
             onInnerBuilt?.invoke(inner)
             addView(inner, LayoutParams(MATCH_PARENT, WRAP_CONTENT))

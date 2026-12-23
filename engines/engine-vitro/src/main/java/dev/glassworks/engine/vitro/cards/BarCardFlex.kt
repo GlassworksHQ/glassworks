@@ -22,7 +22,8 @@ import kotlin.math.roundToInt
  * the line, unclipped, as it does in the browser. Cross axis: an item is centered (`align-self: center`), at the top
  * (an explicit height under `align-items: stretch`), or stretched to the line.
  */
-internal class BarCardFlex(context: Context) : ViewGroup(context) {
+internal class BarCardFlex(context: Context, val direction: Direction = Direction.ROW) : ViewGroup(context) {
+    enum class Direction { ROW, COLUMN, COLUMN_REVERSE }
     enum class Basis { CONTENT, FIXED, PERCENT }
     enum class Min { ZERO, CONTENT, FIXED }
     enum class Align { CENTER, START, STRETCH }
@@ -36,8 +37,10 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         var min = Min.CONTENT
         var minPx = 0
         var align = Align.CENTER
-        /** `margin-left: auto`: takes the line's spare room when nothing grows. */
+        /** `margin-left: auto`: takes the horizontal line's spare room when nothing grows. */
         var autoStart = false
+        /** `margin-top: auto`: takes the vertical column's spare room when nothing grows. */
+        var autoTop = false
         /** A fixed [height] before rounding, px. */
         var exactHeight = Float.NaN
     }
@@ -75,26 +78,35 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
     private fun shown() = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
 
     /** The line's max-content width: every item at its own max-content (or fixed) size, with its margins. */
-    fun maxContent(): Int = paddingLeft + paddingRight + shown().sumOf { v ->
-        val lp = v.layoutParams as Lp
-        val size = when (lp.basis) { Basis.FIXED -> lp.basisValue.roundToInt(); else -> intrinsic(v).first }
-        size + lp.leftMargin + lp.rightMargin
+    fun maxContent(): Int {
+        val widths = shown().map { v ->
+            val lp = v.layoutParams as Lp
+            val size = when (lp.basis) { Basis.FIXED -> lp.basisValue.roundToInt(); else -> intrinsic(v).first }
+            size + lp.leftMargin + lp.rightMargin
+        }
+        val body = if (direction == Direction.ROW) widths.sum() else (widths.maxOrNull() ?: 0)
+        return paddingLeft + paddingRight + body
     }
 
     /** The line's min-content width: each item's min-content contribution (a fixed width is its own), with its margins. */
-    fun minContent(): Int = paddingLeft + paddingRight + shown().sumOf { v ->
-        val lp = v.layoutParams as Lp
-        val size = when {
-            lp.basis == Basis.FIXED -> lp.basisValue.roundToInt()
-            lp.min == Min.ZERO -> 0
-            lp.min == Min.FIXED -> lp.minPx
-            else -> intrinsic(v).second
+    fun minContent(): Int {
+        val widths = shown().map { v ->
+            val lp = v.layoutParams as Lp
+            val size = when {
+                lp.basis == Basis.FIXED -> lp.basisValue.roundToInt()
+                lp.min == Min.ZERO -> 0
+                lp.min == Min.FIXED -> lp.minPx
+                else -> intrinsic(v).second
+            }
+            size + lp.leftMargin + lp.rightMargin
         }
-        size + lp.leftMargin + lp.rightMargin
+        val body = if (direction == Direction.ROW) widths.sum() else (widths.maxOrNull() ?: 0)
+        return paddingLeft + paddingRight + body
     }
 
     private var targets = IntArray(0)
     private var autoSpace = 0
+    private var autoTopSpace = 0
     /** The items' widths before rounding, px, as Gecko lays them out (in app units, not whole px). */
     private var exactTargets = FloatArray(0)
     private var exactAuto = 0f
@@ -126,6 +138,10 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (direction != Direction.ROW) {
+            measureColumn(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
         val items = shown()
         val w = when (MeasureSpec.getMode(widthMeasureSpec)) {
             MeasureSpec.UNSPECIFIED -> maxContent()
@@ -182,20 +198,75 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         setMeasuredDimension(w, if (exactH) MeasureSpec.getSize(heightMeasureSpec) else line + paddingTop + paddingBottom)
     }
 
+    /**
+     * Vertical flexbox (`flex-direction: column` for `bar-card-contentbar`, `column-reverse` for `bar-card-card`
+     * under `direction: up`): cross axis is horizontal (`align-items: stretch` or `center`), main axis is vertical
+     * with `flex-grow` taking spare height first and `margin-top: auto` ([Lp.autoTop]) taking any left over.
+     */
+    private fun measureColumn(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val items = shown()
+        val w = when (MeasureSpec.getMode(widthMeasureSpec)) {
+            MeasureSpec.UNSPECIFIED -> maxContent()
+            else -> MeasureSpec.getSize(widthMeasureSpec)
+        }
+        val availW = (w - paddingLeft - paddingRight).coerceAtLeast(0)
+        val exactH = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+        var usedH = 0
+        for (v in items) {
+            val lp = v.layoutParams as Lp
+            val cw = (availW - lp.leftMargin - lp.rightMargin).coerceAtLeast(0)
+            val ws = when {
+                lp.align == Align.STRETCH -> MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY)
+                lp.basis == Basis.FIXED && lp.basisValue > 0f -> MeasureSpec.makeMeasureSpec(lp.basisValue.roundToInt(), MeasureSpec.EXACTLY)
+                v is BarNameView -> {
+                    val natural = v.maxContentWidth()
+                    MeasureSpec.makeMeasureSpec(minOf(natural, cw), MeasureSpec.EXACTLY)
+                }
+                v is TextView && v.maxLines == 1 -> unspecified
+                else -> MeasureSpec.makeMeasureSpec(cw, MeasureSpec.AT_MOST)
+            }
+            val hs = if (lp.height >= 0) MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY) else unspecified
+            v.measure(ws, hs)
+            usedH += v.measuredHeight + lp.topMargin + lp.bottomMargin
+        }
+        autoTopSpace = 0
+        val outH = if (exactH) MeasureSpec.getSize(heightMeasureSpec) else usedH + paddingTop + paddingBottom
+        if (exactH) {
+            val freeH = (outH - paddingTop - paddingBottom) - usedH
+            if (freeH > 0) {
+                val growSum = items.sumOf { (it.layoutParams as Lp).grow.toDouble() }.toFloat()
+                if (growSum > 0f) {
+                    for (v in items) {
+                        val lp = v.layoutParams as Lp
+                        if (lp.grow <= 0f) continue
+                        val extra = (freeH * lp.grow / growSum).roundToInt()
+                        val targetH = (v.measuredHeight + extra).coerceAtLeast(0)
+                        v.measure(MeasureSpec.makeMeasureSpec(v.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(targetH, MeasureSpec.EXACTLY))
+                    }
+                } else {
+                    val autos = items.count { (it.layoutParams as Lp).autoTop }
+                    if (autos > 0) autoTopSpace = freeH / autos
+                }
+            }
+        }
+        setMeasuredDimension(w, outH)
+    }
+
     /** This line's height with each text's lines [linePx] device px, unrounded, whatever height it's stretched to (#3469). */
     fun exactLinePx(linePx: Float): Float {
-        var line = 0f
+        var acc = 0f
         for (v in shown()) {
             val lp = v.layoutParams as Lp
             val own = when {
                 lp.height >= 0 -> if (lp.exactHeight.isNaN()) lp.height.toFloat() else lp.exactHeight
                 v is BarCardFlex -> v.exactLinePx(linePx)
-                v is TextView -> v.exactTextPx(linePx)
+                v is TextView -> v.exactTextPx(1.6f * v.textSize)
                 else -> v.measuredHeight.toFloat()
             }
-            line = max(line, own + lp.topMargin + lp.bottomMargin)
+            val itemH = own + lp.topMargin + lp.bottomMargin
+            acc = if (direction == Direction.ROW) max(acc, itemH) else acc + itemH
         }
-        return line + paddingTop + paddingBottom
+        return acc + paddingTop + paddingBottom
     }
 
     /**
@@ -368,6 +439,10 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        if (direction != Direction.ROW) {
+            layoutColumn(r - l, b - t)
+            return
+        }
         val items = shown()
         val line = (b - t) - paddingTop - paddingBottom
         // `flex-direction: row` starts at inline-start: from the right under RTL. Margins stay physical (bar-card's
@@ -399,6 +474,45 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         // Items past the card's own edges show past it (`ha-card` doesn't clip): "unavailable" in a 150 px bar, a
         // warning's entity id longer than the card, or a name wrapped taller than the card's padding. Content that
         // overflows its bar but stays inside the card keeps the card's clip and hardware layer.
+        if (observedAncestors.isEmpty() && parent is View) observeAncestors()
+        if (pastCard(items)) spill.spill() else spill.unspill()
+    }
+
+    private fun layoutColumn(width: Int, height: Int) {
+        val items = shown()
+        val availW = width - paddingLeft - paddingRight
+        exactLefts.clear()
+        if (direction == Direction.COLUMN) {
+            var y = paddingTop
+            for (v in items) {
+                val lp = v.layoutParams as Lp
+                val auto = if (lp.autoTop) autoTopSpace else 0
+                val top = y + lp.topMargin + auto
+                val w = v.measuredWidth
+                val left = paddingLeft + when (lp.align) {
+                    Align.CENTER -> lp.leftMargin + (availW - lp.leftMargin - lp.rightMargin - w) / 2
+                    Align.START, Align.STRETCH -> lp.leftMargin
+                }
+                v.layout(left, top, left + w, top + v.measuredHeight)
+                y = top + v.measuredHeight + lp.bottomMargin
+            }
+        } else {
+            // `flex-direction: column-reverse`: first DOM child at the bottom, last at the top.
+            var y = height - paddingBottom
+            for (v in items) {
+                val lp = v.layoutParams as Lp
+                val auto = if (lp.autoTop) autoTopSpace else 0
+                val bottom = y - lp.bottomMargin
+                val top = bottom - v.measuredHeight
+                val w = v.measuredWidth
+                val left = paddingLeft + when (lp.align) {
+                    Align.CENTER -> lp.leftMargin + (availW - lp.leftMargin - lp.rightMargin - w) / 2
+                    Align.START, Align.STRETCH -> lp.leftMargin
+                }
+                v.layout(left, top, left + w, bottom)
+                y = top - lp.topMargin - auto
+            }
+        }
         if (observedAncestors.isEmpty() && parent is View) observeAncestors()
         if (pastCard(items)) spill.spill() else spill.unspill()
     }

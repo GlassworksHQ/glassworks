@@ -978,8 +978,8 @@ class CpuClock(unittest.TestCase):
 
     def test_each_view_has_its_clock(self):
         tmp = tempfile.mkdtemp()
-        # In real time: the margin below is the runner's own latency after the last swipe, which a
-        # compressed clock would count five times over.
+        # Real time so the 0.3 s interval is longer than a fake adb call, letting samples land inside
+        # each view and (if the stop rule regresses) during the 1.5 s tail after the last view's done.
         p, c = refstart(tmp, GW_PERF_CPU_CLOCK_S="0.3", GW_PERF_TIME_SCALE="1")
         self.assertEqual(p.returncode, 0, p.stderr[-1500:])
         self.assertEqual(c["cpu_max_khz"], {"0": 1608000, "1": 1608000, "2": 1608000, "3": 1608000})
@@ -990,10 +990,13 @@ class CpuClock(unittest.TestCase):
         self.assertEqual(c["cpu_clock_s"], 0.3)
         self.assertNotIn("thread_errors", c)                   # the sampler starts after the run's state exists
         # Only while a view is open, not after its done line: the runner then waits 1.5 s more before it
-        # stops (break_after), and the old rule went on sampling the last view through it.
+        # stops (break_after), and the old rule went on sampling the last view through it. Compare with
+        # done_at (+ 0.1 s for cpu_khz's 0.1 s rounding) instead of a fixed margin after the last swipe.
+        for view in views:
+            done_at = c["tiers"][view]["done_at"]
+            self.assertLessEqual(max(t for v, t, _ in c["cpu_khz"] if v == view), done_at + 0.1)
         last = c["order"][-1]
-        swipe_end = max(t for v, t, kind, _ in c["gestures_sent"] if v == last)
-        self.assertLess(max(t for v, t, _ in c["cpu_khz"] if v == last), swipe_end + 1.2)
+        self.assertIn(last, views)
         with open(os.path.join(tmp, "state", "..", "state", "commands.log")) as f:
             log = f.read()
         self.assertIn("cpufreq/scaling_cur_freq", log)

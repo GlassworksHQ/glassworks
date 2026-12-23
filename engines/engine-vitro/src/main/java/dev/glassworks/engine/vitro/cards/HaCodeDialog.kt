@@ -23,7 +23,6 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
@@ -297,31 +296,6 @@ internal class EnterCodeView(
         }
         if (autofocus) codeInput.requestFocus() else closeButton.requestFocus()
         updateClear()
-    }
-
-    /** Keep the footer in the usable window while the text field has the soft keyboard open. */
-    fun avoidKeyboard() {
-        if (Platform.hasWindowInsetsController) {
-            setOnApplyWindowInsetsListener { _, insets ->
-                setPadding(0, 0, 0, Platform.imeBottom(insets))
-                insets
-            }
-        } else {
-            // Fullscreen ignores adjustResize and may pan the focused field, leaving the actions
-            // behind the keyboard. Use the visible height, independent of the pan offset.
-            val visible = Rect()
-            val listener = ViewTreeObserver.OnGlobalLayoutListener {
-                getWindowVisibleDisplayFrame(visible)
-                if (!visible.isEmpty) {
-                    val overlap = (height - visible.height()).coerceAtLeast(0)
-                    if (paddingBottom != overlap) setPadding(0, 0, 0, overlap)
-                }
-            }
-            addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) = viewTreeObserver.addOnGlobalLayoutListener(listener)
-                override fun onViewDetachedFromWindow(v: View) = viewTreeObserver.removeOnGlobalLayoutListener(listener)
-            })
-        }
     }
 
     override fun dispatchDraw(canvas: Canvas) {

@@ -45,7 +45,8 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         val vars = ctx.theme.vars
         fun dp(name: String, default: Float) =
             vars[name]?.let { dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(it, -1f) }?.takeIf { it >= 0f } ?: default
-        val pad = paddingDp(vars["mush-title-padding"]) ?: floatArrayOf(24f, 12f, 8f, 12f)
+        val pad = paddingDp(vars["mush-title-padding"], dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
+            ?: floatArrayOf(24f, 12f, 8f, 12f)
         setPadding(ctx.px(pad[3]), ctx.px(pad[0]), ctx.px(pad[1]), ctx.px(pad[2]))
         spacing = ctx.px(dp("mush-title-spacing", 8f))
         val gravityX = when (config.raw.optString("alignment", "")) {
@@ -168,18 +169,10 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         raw?.takeIf { it.isNotBlank() }?.let { dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(it) }
 
     companion object {
-        /** A CSS padding shorthand in px, as (top, right, bottom, left), or null when Vitro can't read it all. */
-        internal fun paddingDp(raw: String?): FloatArray? {
-            val parts = raw?.trim()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() } ?: return null
-            val v = parts.map { dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(it, -1f).takeIf { d -> d >= 0f } ?: return null }
-            return when (v.size) {
-                1 -> floatArrayOf(v[0], v[0], v[0], v[0])
-                2 -> floatArrayOf(v[0], v[1], v[0], v[1])
-                3 -> floatArrayOf(v[0], v[1], v[2], v[1])
-                4 -> floatArrayOf(v[0], v[1], v[2], v[3])
-                else -> null
-            }
-        }
+        /** A CSS padding shorthand in CSS px, as (top, right, bottom, left), or null when Vitro can't read it all. */
+        internal fun paddingDp(raw: String?, emFontDp: Float = dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX): FloatArray? =
+            dev.glassworks.engine.vitro.theme.CssLength.parseBox(raw, allowNegative = false, allowPercent = false)
+                ?.toDp(emFontDp = emFontDp)
     }
 }
 

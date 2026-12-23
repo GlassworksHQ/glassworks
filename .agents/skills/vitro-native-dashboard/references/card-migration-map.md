@@ -95,6 +95,7 @@ The built-in `tile` and the Mushroom entity, light, fan, cover, person, media pl
 ### Other custom cards
 
 - Keep Bubble Card to buttons, separators and pop-ups without a `trigger`. A pop-up with an option or a card Vitro doesn't draw opens in Home Assistant's frontend. Check for Bubble Card modules on the server, which can require an island even for those cards.
+- Use `sections: {header: {animated_icons: false}}` on `custom:clock-weather-card` or hide its header. The default animated icons require an island.
 - For `custom:auto-entities`, prefer a domain, entity ID, state or attribute filter. The panel checks matched rows at runtime. A filter or row the engine can't draw can send the whole view to HA when the wrapped card is built in, as the default `entities` card is.
 - Check the children of custom containers too. An island can't render built-in cards. For `custom:layout-card` grids, put placement in `view_layout.grid-column`. For `custom:mod-card` use `card_mod` on the wrapper and a single `card:` inside it.
 
@@ -168,6 +169,9 @@ views:
             show_seconds: false
           - type: custom:clock-weather-card
             entity: weather.home
+            sections:
+              header:
+                animated_icons: false
           - type: media-control
             entity: media_player.bedroom
           - type: calendar
@@ -221,7 +225,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `clock` — `border`, `clock_size: small | medium | large`, `clock_style: digital`, `date_format`, `face_style`, `no_background: true | false`, `seconds_motion`, `show_seconds: true | false`, `ticks`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
 - `conditional` — `card`, `conditions`
 - `custom:auto-entities` — `card`, `card_param`, `entities`, `filter`, `show_empty: true | false`, `sort`, `unique: true | false`
-- `custom:bar-card` — `align`, `animation`, `attribute`, `color`, `columns: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8`, `complementary`, `decimal`, `direction: right | right-reverse | left-reverse | up-reverse | down-reverse`, `double_tap_action`, `entities`, `entity`, `entity_config`, `height`, `hold_action`, `icon`, `limit_value`, `max`, `min`, `name`, `padding`, `positions`, `rounding`, `severity`, `show_icon`, `tap_action`, `title`, `title_position`, `unit_of_measurement`
+- `custom:bar-card` — `align`, `animation`, `attribute`, `color`, `columns: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8`, `complementary`, `decimal`, `direction: right | up | right-reverse | left-reverse | up-reverse | down-reverse`, `double_tap_action`, `entities`, `entity`, `entity_config`, `height`, `hold_action`, `icon`, `limit_value`, `max`, `min`, `name`, `padding`, `positions`, `rounding`, `severity`, `show_icon`, `tap_action`, `title`, `title_position`, `unit_of_measurement`
 - `custom:bubble-card` when `card_type: button` and `button_type: name | state | switch` — `attribute`, `button_action`, `card_layout: normal | large`, `double_tap_action`, `entity`, `force_icon: true | false`, `grid_options`, `hold_action`, `icon`, `modules`, `name`, `rows`, `scrolling_effect: true | false`, `show_attribute: true | false`, `show_icon: true | false`, `show_last_changed: true | false`, `show_last_updated: true | false`, `show_name: true | false`, `show_state: true | false`, `sub_button`, `tap_action`, `use_accent_color: true | false`
 - `custom:bubble-card` when `card_type: button` and `button_type: slider` — `allow_light_slider_to_0: true | false`, `attribute`, `button_action`, `card_layout: normal | large`, `cover_slider_type: position | tilt_position`, `double_tap_action`, `entity`, `force_icon: true | false`, `grid_options`, `hold_action`, `hue_force_saturation: true | false`, `hue_force_saturation_value`, `icon`, `invert_slider_value: true | false`, `light_slider_type: brightness | hue | saturation | white_temp`, `light_transition: true | false`, `light_transition_time`, `max_value`, `max_volume`, `min_value`, `min_volume`, `modules`, `name`, `read_only_slider: true | false`, `relative_slide: true | false`, `rows`, `scrolling_effect: true | false`, `show_attribute: true | false`, `show_icon: true | false`, `show_last_changed: true | false`, `show_last_updated: true | false`, `show_name: true | false`, `show_state: true | false`, `slider_fill_orientation: left | right | top | bottom`, `slider_live_update: true | false`, `slider_value_position: right | left | center | hidden | inline-end | inline-start`, `step`, `sub_button`, `tap_action`, `tap_to_slide: true | false`, `use_accent_color: true | false`
 - `custom:bubble-card` when `card_type: pop-up` — `attribute`, `backdrop_blur`, `bg_blur`, `bg_color`, `bg_opacity`, `button_action`, `button_type: switch | state | name`, `buttons_position: left | right`, `card_layout: normal | large`, `cards`, `close_by_clicking_outside: true | false`, `double_tap_action`, `entity`, `force_icon: true | false`, `grid_options`, `hash`, `hide_backdrop: true | false`, `hold_action`, `icon`, `margin`, `margin_top_desktop`, `margin_top_mobile`, `modules`, `name`, `rows`, `scrolling_effect: true | false`, `show_attribute: true | false`, `show_close_button: true | false`, `show_header: true | false`, `show_icon: true | false`, `show_last_changed: true | false`, `show_last_updated: true | false`, `show_name: true | false`, `show_state: true | false`, `slide_to_close: true | false | header`, `sub_button`, `tap_action`, `use_accent_color: true | false`, `width_desktop`
@@ -291,14 +295,14 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `plant-status` — `entity`, `name`
 - `repairs` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `sensor` — `detail: 1 | 2`, `double_tap_action`, `entity`, `graph`, `hold_action`, `hours_to_show`, `icon`, `limits`, `name`, `state_color: false`, `tap_action`, `unit`
-- `shopping-list` — `display_order: none`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: toggle`, `title`
+- `shopping-list` — `display_order: none | alpha_asc | alpha_desc | duedate_asc | duedate_desc`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: edit | toggle`, `title`
 - `shortcut` — `color`, `description`, `double_tap_action`, `hold_action`, `icon`, `label`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `starting` — no additional keys
 - `statistic` — `collection_key`, `energy_date_selection: true | false`, `entity`, `icon`, `name`, `period`, `stat_type: change | max | mean | min`, `unit`
 - `statistics-graph` — `chart_type: line`, `days_to_show`, `energy_date_selection: false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | month | auto`, `stat_types`, `title`, `unit`
 - `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: false`
 - `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format`, `vertical: true | false`
-- `todo-list` — `display_order: none`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: toggle`, `title`
+- `todo-list` — `display_order: none | alpha_asc | alpha_desc | duedate_asc | duedate_desc`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: edit | toggle`, `title`
 - `toggle-group` — `color`, `entities`, `title`, `vertical: true | false | "true" | "" | 0`
 - `updates` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `vertical-stack` — `cards`, `title`
@@ -334,12 +338,12 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.buttonsHeaderEntry.anyOf[0].why` | HA's processConfigEntities throws on an invalid entity id |
 | `defs.buttonsHeaderEntry.anyOf[1].keys.entity.why` | HA's processConfigEntities throws on an invalid entity id |
 | `defs.badgeColor.why` | a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default |
-| `defs.buttonColor.why` | HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only |
-| `defs.buttonIconHeight.why` | Vitro reads icon_height in px only |
+| `defs.buttonColor.why` | HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), HA color var(), none, or empty |
+| `defs.buttonIconHeight.why` | Vitro reads icon_height in px, em, rem, % and 0 |
 | `defs.buttonCard.why` | show_state takes true or false |
 | `defs.buttonCard.cases.false.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.buttonCard.cases.true.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
-| `defs.stateContent.why` | Vitro doesn't show a device's or a floor's name as a state |
+| `defs.stateContent.why` | an empty state_content entry |
 | `defs.humidifierFeature.why` | a card feature Vitro doesn't draw as HA does |
 | `defs.humidifierFeature.cases.humidifier-modes.keys.modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.thermostatFeature.why` | a card feature Vitro doesn't draw as HA does |
@@ -359,14 +363,15 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.stateFilter.anyOf[1].why` | only HA's evaluateStateFilter operators are drawn |
 | `defs.filterCard.why` | entity-filter passes an entities list to its inner card, which Vitro draws only for cards that take entities |
 | `defs.headingBadge.why` | a heading badge type Vitro doesn't draw |
-| `defs.hexColor.why` | only a plain hex color is read the same as HA's theme2hex |
-| `defs.cssHexColor.why` | a CSS name, var() or theme color name is resolved differently from HA's raw CSS |
+| `defs.hexColor.why` | HA's theme2hex: hex, theme color name, CSS named color, or comma integer rgb()/rgba() |
+| `defs.cssHexColor.why` | HA's gauge segment color: theme color name, CSS named color, hex, rgb()/hsl()/hwb(), or HA color var() |
 | `defs.graphHeaderFooter.keys.entity.why` | HA shows an error for another domain or an invalid entity id |
 | `defs.clockDatePart.why` | HA 2026.12's presets and separator-comma aren't drawn yet |
-| `defs.todoOptions.keys.display_order.why` | Vitro doesn't sort the items |
-| `defs.todoOptions.keys.item_tap_action.why` | a row tap toggles in Vitro; HA's edit dialog isn't there |
 | `defs.bool.why` | Vitro reads a YAML boolean; HA treats any non-empty string (even "false") as true |
-| `defs.cssColor.why` | HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only |
+| `defs.cssNamedOpaque.why` | CSS Color 4 named colors |
+| `defs.cssColorFunction.why` | Vitro parses CSS colors in hex, comma or space rgb()/hsl(), and hwb() |
+| `defs.haColorVar.why` | Home Assistant theme and state color variables |
+| `defs.cssColor.why` | HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), or HA color var() |
 | `defs.imageUrl.dataImage.otherwise.why` | only URLs resolved by ImageBody.resolve (paths, http(s), protocol-relative //host, leading whitespace) are drawn here; media-source:// images require a card or view with HA's media resolver, and unsupported data: URIs stay on HA's frontend. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804, #3353) |
 | `defs.imageUrl.why` | Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly |
 | `defs.mediaImageUrl.why` | Vitro draws URLs, supported data: images, and media-source:// images (string or { media_content_id } object) |
@@ -377,7 +382,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.cssFilter.why` | Vitro draws grayscale, saturate, sepia, brightness, contrast, invert, opacity and hue-rotate CSS filters only |
 | `defs.safeCssFilter.why` | live camera video uses one color matrix without per-step clamping, so Vitro claims only non-clipping filters on camera_view: live |
 | `defs.elementTransform.why` | Vitro draws none and non-shearing 2D translate/rotate/scale transforms (px/% lengths, deg/rad/turn/grad angles) only |
-| `defs.cssColorLiteral.why` | Vitro parses a CSS color in hex, or rgb()/hsl() with commas and an optional comma alpha, only |
+| `defs.cssColorLiteral.why` | Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), or hwb() |
 | `defs.elementStyle.why` | Vitro reads only the element's left, top, width, height, opacity and 2D transform |
 | `defs.stateIconStyle.why` | Vitro reads only a state icon's left, top, width, height, opacity, --mdc-icon-size, transform and (ignored) color |
 | `defs.iconElementStyle.why` | Vitro reads only an icon's left, top, width, height, opacity, --mdc-icon-size, color and 2D transform |
@@ -411,8 +416,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSlider.keys.min_volume.why` | Vitro reads a slider's numbers as numbers |
 | `defs.bubbleSlider.keys.max_volume.why` | Vitro reads a slider's numbers as numbers |
 | `defs.bubbleSlider.keys.hue_force_saturation_value.why` | Vitro reads a slider's numbers as numbers |
-| `defs.mushroomRgbColor.why` | Vitro reads Mushroom's color names and #hex only |
-| `defs.mushroomCssColor.why` | the template card (Mushroom 5) uses HA's computeCssColor: a theme color name or any CSS color |
+| `defs.mushroomRgbColor.why` | Mushroom's computeRgbColor: its color names, #hex, or an R, G, B triplet |
+| `defs.mushroomCssColor.why` | the template card (Mushroom 5) uses HA's computeCssColor: a theme color name, R, G, B triplet, or CSS color |
 | `defs.mushroomChipInner.why` | a chip type Vitro doesn't draw as Mushroom does (a chip without `type` is an error in Mushroom) |
 | `defs.mushroomChipInner.cases.back.why` | back-chip.ts binds its own tap and reads no action from the config |
 | `defs.mushroomChipInner.cases.menu.why` | menu-chip.ts binds its own tap and reads no action from the config |
@@ -427,12 +432,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.autoEntitiesSort.cases.domain.keys.reverse.why` | Vitro reverses the sorted list, which flips ties; the real card flips only the comparator (stable ties) |
 | `defs.autoEntitiesSort.cases.last_changed.keys.reverse.why` | many entities share last_changed after an HA restart: ties |
 | `defs.mcgName.anyOf[0].why` | modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here |
-| `defs.barCardColor.why` | bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma rgb()/hsl(), CSS names and a var() of the theme |
+| `defs.barCardColor.why` | bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme |
 | `defs.barCardHeight.why` | a bar's height as a number or in px |
-| `defs.barCardPositions.keys.minmax.why` | Vitro doesn't draw bar-card's min and max |
 | `defs.barCardEntity.anyOf[1].keys.severity.why` | bar-card calls severity.forEach: a single range isn't a list |
-| `defs.barCardEntity.anyOf[1].keys.direction.why` | Vitro draws bar-card's horizontal bars only (`direction: up` stands them up) |
-| `defs.barCardEntity.anyOf[1].keys.animation.keys.state.why` | Vitro doesn't run bar-card's change animation |
 | `defs.modCardChild.keys.visibility.gap` | mod-card builds its card without hui-card, so HA shows it whatever its visibility says |
 | `defs.vsicCard.anyOf[1].keys.visibility.gap` | vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says |
 | `defs.vsicRowCard.anyOf[0].keys.grid_options.keys.columns.why` | vertical-stack-in-card weighs a card's width by a number of columns |
@@ -440,7 +442,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.vsicRowCard.anyOf[1].keys.grid_options.keys.columns.why` | vertical-stack-in-card weighs a card's width by a number of columns |
 | `defs.vsicCardType.why` | vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet |
 | `defs.stackInCardKeep.why` | stack-in-card reads each flag of keep as true or false |
-| `defs.cssBox.why` | paddingDp reads em/rem as 16 px, unitless numbers as px, and drops negatives; only px and 0 behave as CSS does |
+| `defs.cssBox.why` | Vitro reads CSS padding shorthands in px, em, rem, % and 0 |
+| `defs.cssMarginBox.why` | Vitro reads CSS margin shorthands in px, em, rem, % and 0 (including negative lengths) |
 | `defs.layoutCardGrid.keys.grid-template-columns.why` | tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat() |
 | `defs.layoutCardGrid.keys.grid-gap.why` | one px value, or two (the rows' gap, then the columns') |
 | `defs.columnCount.why` | the column count must be a positive whole number |
@@ -482,11 +485,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:modern-circular-gauge.keys.max.why` | a number, not a template |
 | `cards.custom:modern-circular-gauge.keys.gauge_type.why` | Vitro draws the standard 270° gauge only |
 | `cards.custom:bar-card.keys.severity.why` | bar-card calls severity.forEach: a single range isn't a list |
-| `cards.custom:bar-card.keys.direction.why` | Vitro draws bar-card's horizontal bars only (`direction: up` stands them up) |
-| `cards.custom:bar-card.keys.animation.keys.state.why` | Vitro doesn't run bar-card's change animation |
 | `cards.custom:bar-card.keys.entities.why` | bar-card loops over entities: a single entity there isn't a list |
 | `cards.custom:bar-card.keys.columns.why` | a whole number of bars per row |
-| `cards.custom:mini-media-player.keys.scale.why` | a larger unit grows HA's icon buttons past 48 px, which Vitro doesn't follow yet |
+| `cards.custom:mini-media-player.keys.scale.why` | mini-media-player's `scale` must be a positive number |
 | `cards.custom:mini-media-player.keys.tap_action.why` | the card runs its own tap actions (src/utils/handleClick.js) |
 | `cards.custom:vertical-stack-in-card.why` | vertical-stack-in-card stacks its cards horizontally only for `horizontal: true` |
 | `cards.custom:vertical-stack-in-card.cases.true.keys.title.gap` | a title over a horizontal vertical-stack-in-card spills its row past the card in HA |

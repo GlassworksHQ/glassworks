@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -96,6 +97,7 @@ class LayoutCardView(
     /** A column layout's mode ("masonry", "horizontal", "vertical"), or null for the grid. */
     private var columnMode: String? = null
     private var columnMargin = floatArrayOf(4f, 4f, 8f, 4f)
+    private var columnMarginBox: CssLength.Box? = null
     private var columnWidthDp = 300f
     private var columnMaxDp = 500f
     /** `--column-max-width` as configured: layout-card's media query compares the screen's width with it. */
@@ -112,6 +114,12 @@ class LayoutCardView(
     /** The grid's card margin (top, right, bottom, left, dp), inside each track; none for the column layouts. */
     private var cardMargin = floatArrayOf(0f, 0f, 0f, 0f)
     private val marginX get() = cardMargin[1] + cardMargin[3]
+
+    /** Outer margin/padding specs for resolving `%` against `:host`'s measured width. */
+    private var outerMarginBox: CssLength.Box? = null
+    private var outerPaddingBox: CssLength.Box? = null
+    private var hasPercentOuterBox = false
+    private val emFontDp = CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale
 
     /** Outer vertical margin + padding in CSS dp (for exact fractional padding deltas). */
     private var outerPadTopDp = 0f
@@ -163,27 +171,27 @@ class LayoutCardView(
             // and layout.padding, default 0 4 and 4 0), only the layout's own `grid-gap`, and every card in
             // `margin: var(--masonry-view-card-margin, 4px 4px 8px)` inside its track.
             "grid-layout", "grid" -> {
-                val rawMargin = layout.optString("margin", "").ifEmpty { null }
-                val rawPadding = layout.optString("padding", "").ifEmpty { null }
+                val rawMargin = layout.cssBoxText("margin")
+                val rawPadding = layout.cssBoxText("padding")
                 val rawCardMargin = ctx.theme.vars["masonry-view-card-margin"]?.takeIf { it.isNotBlank() }
-                val parsedMargin = MushroomTitleCardView.paddingDp(rawMargin)
-                val parsedPadding = MushroomTitleCardView.paddingDp(rawPadding)
-                val parsedCardMargin = MushroomTitleCardView.paddingDp(rawCardMargin)
+                val parsedMargin = CssLength.parseBox(rawMargin, allowNegative = true, allowPercent = true)
+                val parsedPadding = CssLength.parseBox(rawPadding, allowNegative = false, allowPercent = true)
+                val parsedCardMargin = CssLength.parseBox(rawCardMargin, allowNegative = true, allowPercent = false)
                 val rawGap = layout.text("grid-gap") ?: layout.text("gap")
                 if ((rawMargin != null && parsedMargin == null) ||
                     (rawPadding != null && parsedPadding == null) ||
                     (rawCardMargin != null && parsedCardMargin == null) ||
-                    (rawGap != null && !PX_GAPS.matches(rawGap))
+                    (rawGap != null && !PX_GAPS.matches(rawGap)) ||
+                    parsedMargin?.hasPercent == true || parsedPadding?.hasPercent == true ||
+                    parsedMargin?.hasNegative == true || parsedCardMargin?.hasNegative == true
                 ) {
                     exactModelled = false
                 }
-                val m = parsedMargin ?: floatArrayOf(0f, 4f, 0f, 4f)
-                val p = parsedPadding ?: floatArrayOf(4f, 0f, 4f, 0f)
-                hasVerticalLayoutMargin = m[0] != 0f || m[2] != 0f
-                outerPadTopDp = m[0] + p[0]
-                outerPadBottomDp = m[2] + p[2]
-                setPadding(ctx.px(m[3] + p[3]), ctx.px(outerPadTopDp), ctx.px(m[1] + p[1]), ctx.px(outerPadBottomDp))
-                cardMargin = parsedCardMargin ?: floatArrayOf(4f, 4f, 8f, 4f)
+                outerMarginBox = parsedMargin
+                outerPaddingBox = parsedPadding
+                hasPercentOuterBox = parsedMargin?.hasPercent == true || parsedPadding?.hasPercent == true
+                applyOuterBox(widthDp.toFloat())
+                cardMargin = parsedCardMargin?.toDp(emFontDp = emFontDp) ?: floatArrayOf(4f, 4f, 8f, 4f)
                 // Fractional card top margin isn't carried into a GridRow child's originFractionY (L4).
                 if (ExactOrigin.fraction(cardMargin[0] * ctx.dp.toDouble()) != 0f) exactModelled = false
                 gridRowGap = parseGap(layout) ?: 0f
@@ -197,28 +205,32 @@ class LayoutCardView(
                     "horizontal-layout", "horizontal" -> "horizontal"
                     else -> "masonry"
                 }
-                val rawMargin = layout.optString("margin", "").ifEmpty { null }
-                val rawPadding = layout.optString("padding", "").ifEmpty { null }
-                val rawColMargin = layout.optString("card_margin", "").ifEmpty { null }
+                val rawMargin = layout.cssBoxText("margin")
+                val rawPadding = layout.cssBoxText("padding")
+                val rawColMargin = layout.cssBoxText("card_margin")
                 val rawThemeMargin = ctx.theme.vars["masonry-view-card-margin"]?.takeIf { it.isNotBlank() }
-                val parsedMargin = MushroomTitleCardView.paddingDp(rawMargin)
-                val parsedPadding = MushroomTitleCardView.paddingDp(rawPadding)
-                val parsedColMargin = MushroomTitleCardView.paddingDp(rawColMargin)
-                val parsedThemeMargin = MushroomTitleCardView.paddingDp(rawThemeMargin)
+                val parsedMargin = CssLength.parseBox(rawMargin, allowNegative = true, allowPercent = true)
+                val parsedPadding = CssLength.parseBox(rawPadding, allowNegative = false, allowPercent = true)
+                val parsedColMargin = CssLength.parseBox(rawColMargin, allowNegative = true, allowPercent = true)
+                val parsedThemeMargin = CssLength.parseBox(rawThemeMargin, allowNegative = true, allowPercent = true)
+                val activeColMargin = parsedColMargin ?: parsedThemeMargin
                 if ((rawMargin != null && parsedMargin == null) ||
                     (rawPadding != null && parsedPadding == null) ||
                     (rawColMargin != null && parsedColMargin == null) ||
-                    (rawColMargin == null && rawThemeMargin != null && parsedThemeMargin == null)
+                    (rawColMargin == null && rawThemeMargin != null && parsedThemeMargin == null) ||
+                    parsedMargin?.hasPercent == true || parsedPadding?.hasPercent == true ||
+                    activeColMargin?.hasPercent == true ||
+                    parsedMargin?.hasNegative == true || activeColMargin?.hasNegative == true
                 ) {
                     exactModelled = false
                 }
-                val m = parsedMargin ?: floatArrayOf(0f, 4f, 0f, 4f)
-                val p = parsedPadding ?: floatArrayOf(4f, 0f, 4f, 0f)
-                hasVerticalLayoutMargin = m[0] != 0f || m[2] != 0f
-                outerPadTopDp = m[0] + p[0]
-                outerPadBottomDp = m[2] + p[2]
-                setPadding(ctx.px(m[3] + p[3]), ctx.px(outerPadTopDp), ctx.px(m[1] + p[1]), ctx.px(outerPadBottomDp))
-                columnMargin = parsedColMargin ?: parsedThemeMargin ?: floatArrayOf(4f, 4f, 8f, 4f)
+                outerMarginBox = parsedMargin
+                outerPaddingBox = parsedPadding
+                hasPercentOuterBox = parsedMargin?.hasPercent == true || parsedPadding?.hasPercent == true
+                applyOuterBox(widthDp.toFloat())
+                columnMarginBox = activeColMargin
+                columnMargin = activeColMargin?.takeUnless { it.hasPercent }?.toDp(emFontDp = emFontDp)
+                    ?: floatArrayOf(4f, 4f, 8f, 4f)
                 // `--column-width` (layout.width, 300) and `--column-max-width` (max_width, else 1.5 x width, else 500).
                 columnWidthDp = layout.optDouble("width", Double.NaN).takeIf { !it.isNaN() && it > 0 }?.toFloat() ?: 300f
                 columnMaxDp = layout.optDouble("max_width", Double.NaN).takeIf { !it.isNaN() && it > 0 }?.toFloat()
@@ -240,6 +252,22 @@ class LayoutCardView(
                 addView(columnRow, ExactStackColumn.CardParams(MATCH_PARENT, WRAP_CONTENT))
             }
         }
+    }
+
+    /** Applies `#root` / `#columns` margin + padding for [hostWidthDp] (containing block width for `%`). */
+    private fun applyOuterBox(hostWidthDp: Float) {
+        val m = outerMarginBox?.toDp(percentBasisDp = hostWidthDp, emFontDp = emFontDp) ?: floatArrayOf(0f, 4f, 0f, 4f)
+        val p = outerPaddingBox?.toDp(percentBasisDp = hostWidthDp, emFontDp = emFontDp) ?: floatArrayOf(4f, 0f, 4f, 0f)
+        hasVerticalLayoutMargin = m[0] != 0f || m[2] != 0f
+        outerPadTopDp = m[0] + p[0]
+        outerPadBottomDp = m[2] + p[2]
+        setPadding(ctx.px(m[3] + p[3]), ctx.px(outerPadTopDp), ctx.px(m[1] + p[1]), ctx.px(outerPadBottomDp))
+    }
+
+    private fun JSONObject.cssBoxText(key: String): String? = when (val v = opt(key)) {
+        is String -> v.ifEmpty { null }
+        is Number -> v.toString()
+        else -> null
     }
 
     private fun mergedLayout(base: JSONObject, widthDp: Int): JSONObject {
@@ -317,9 +345,10 @@ class LayoutCardView(
         val used = cols.filter { it.isNotEmpty() }
         val inner = w - (paddingLeft + paddingRight) / ctx.dp
         val colW = (inner / used.size.coerceAtLeast(1)).coerceIn(columnWidthDp, columnMaxDp)
+        val cm = columnMarginBox?.toDp(percentBasisDp = colW, emFontDp = emFontDp) ?: columnMargin
         row.removeAllViews()
         tracks.clear()
-        val edge = kotlin.math.max(columnMargin[0], columnMargin[2])
+        val edge = CssLength.collapsedMargin(cm[0], cm[2])
         val edgeless = widthDp <= columnMaxCss
         for ((c, views) in used.withIndex()) {
             val col = object : ExactStackColumn(ctx.context) {
@@ -340,14 +369,14 @@ class LayoutCardView(
                 }
                 k++
                 val topDp = when {
-                    k > 0 -> kotlin.math.max(0f, columnMargin[0] - columnMargin[2])
+                    k > 0 -> CssLength.collapsedMargin(cm[2], cm[0]) - cm[2]
                     slotFirst -> edge
-                    else -> columnMargin[0]
+                    else -> cm[0]
                 }
-                val botDp = if (k == cards.lastIndex && slotLast) edge else columnMargin[2]
+                val botDp = if (k == cards.lastIndex && slotLast) edge else cm[2]
                 col.addView(v, ExactStackColumn.CardParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    leftMargin = if (edgeless && c == 0) 0 else ctx.px(columnMargin[3])
-                    rightMargin = if (edgeless && c == used.lastIndex) 0 else ctx.px(columnMargin[1])
+                    leftMargin = if (edgeless && c == 0) 0 else ctx.px(cm[3])
+                    rightMargin = if (edgeless && c == used.lastIndex) 0 else ctx.px(cm[1])
                     topMargin = ctx.px(topDp)
                     bottomMargin = ctx.px(botDp)
                     exactTopMarginPx = topDp * ctx.dp
@@ -437,6 +466,9 @@ class LayoutCardView(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (hasPercentOuterBox && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            applyOuterBox(MeasureSpec.getSize(widthMeasureSpec) / ctx.dp)
+        }
         if (columnMode != null && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             placeColumns(MeasureSpec.getSize(widthMeasureSpec))
         }

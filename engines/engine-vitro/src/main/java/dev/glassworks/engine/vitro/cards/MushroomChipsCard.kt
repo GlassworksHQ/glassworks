@@ -534,7 +534,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             chip.bindHoldAction(ctx, actions.hold, eid)
             chip.bindDoubleTapAction(ctx, actions.doubleTap, eid)
         }
-        val staticColor = MushroomColors.parse(c.optString("icon_color", "").takeUnless(::isTemplate), ctx.theme)
+        val staticColor = c.text("icon_color")?.takeUnless(::isTemplate)?.let { mushroomRgbColor(ctx, it) }
 
         when (type) {
             "template" -> {
@@ -553,7 +553,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 }
                 bindChipField(c, "content") { setLabel(it) }
                 bindChipField(c, "icon") { iconName = it; paintIcon() }
-                bindChipField(c, "icon_color") { iconColor = MushroomColors.parse(it, ctx.theme); paintIcon() }
+                bindChipField(c, "icon_color") { iconColor = it.takeIf { s -> s.isNotBlank() }?.let { s -> mushroomRgbColor(ctx, s) }; paintIcon() }
             }
             "back", "menu", "action" -> {
                 val fallback = when (type) {
