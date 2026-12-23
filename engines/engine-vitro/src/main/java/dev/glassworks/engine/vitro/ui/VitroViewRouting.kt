@@ -348,7 +348,7 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
     // scripts are the ones it was built with, so a tab shown again from the cache reports what its build worked out.
     val scripts = viewCache.builtScripts[index] ?: IslandScripts.of(resourcesList)
     val report = viewCache.builtReports[index]?.takeIf { it.view === viewCfg && it.scripts === scripts }
-        ?: BuiltViewReport(viewCfg, scripts).also { if (viewCache[index] != null) viewCache.builtReports[index] = it }
+        ?: BuiltViewReport(viewCfg, scripts, bubbleWebCards(viewCfg)).also { if (viewCache[index] != null) viewCache.builtReports[index] = it }
     val metrics = VitroMetrics(
         viewTitle = viewCfg.title,
         viewType = viewCfg.type,
@@ -377,10 +377,10 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
 /**
  * What [finishBuild] reports about [view] built with [scripts]: its cards by tier, and those that run in an island
  * page, with why. Both are the config's and the scripts' alone, so one is kept for each cached view
- * ([VitroView.builtReports]).
+ * ([VitroView.builtReports]). [themed]: the Bubble cards the theme it was built in makes web cards ([ThemedBubbles]).
  */
-internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts) {
-    val tiers: Map<CardTier, Int> = CardRouter.tierCounts(view, scripts)
+internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts, themed: List<ThemedBubbles.Web> = emptyList()) {
+    val tiers: Map<CardTier, Int> = CardRouter.tierCounts(view, scripts, themed.map { it.card })
     private val pages = CompatChecker.islands(view, scripts, iframes = true)
 
     /** The cards that fall back to an island (not the `iframe` cards Vitro draws), with why. */
@@ -395,7 +395,7 @@ internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts)
     }
 
     /** Every card that runs in an island page, `iframe` cards too (Settings → Labs). */
-    val islandCards: List<CardInBrowser> = pages.map { CardInBrowser(it.path, it.verdict.reasons.joinToString("; ")) }
+    val islandCards: List<CardInBrowser> = pages.map { CardInBrowser(it.path, it.verdict.reasons.joinToString("; ")) } + themed.map { it.inBrowser }
 }
 
 /**

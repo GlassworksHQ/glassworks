@@ -1,0 +1,42 @@
+{
+ "title": "Bubble Card styles: the icon's circle, square, round again and see-through (#3545)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "show_state": true,
+    "styles": ".bubble-icon-container { background: #004d40; border-radius: 6px; opacity: .7 }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "show_state": true,
+    "card_layout": "large",
+    "styles": "ha-card { --bubble-border-radius: 8px } .bubble-icon-container { border-radius: 50%; background: transparent }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "show_state": true,
+    "show_icon": true,
+    "styles": ".bubble-name { color: var(--not-there) } .bubble-icon-container { background: var(--not-there) }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

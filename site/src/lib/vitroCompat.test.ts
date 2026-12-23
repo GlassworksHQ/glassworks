@@ -785,6 +785,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     });
   });
 
+  it("says that a Bubble Card's colors from the theme are for the panel to check", () => {
+    const styled = (styles: string) => native({ type: "custom:bubble-card", card_type: "separator", name: "Den", styles });
+    expect(styled(".bubble-line { background: VAR(--my-panel) }").join()).toMatch(/colors from your theme: check on the panel$/);
+    expect(styled(".bubble-line { background: red }")).toEqual([]);
+  });
+
   it("notes the known gaps of a native card without sending it to an island", () => {
     expect(
       native({

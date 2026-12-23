@@ -18,6 +18,7 @@ import argparse
 import json
 import math
 import re
+import string
 import sys
 from pathlib import Path
 
@@ -334,6 +335,152 @@ def _svg_problem(xml: str, svg) -> str | None:
     return None
 
 
+CSS_SPACE = " \t\n\r\f"
+CSS_NAME = re.compile(r"[.:]?[A-Za-z0-9_-]{1,64}")
+
+
+def css_sheet(text: str):
+    """A card's own flat CSS as [(selectors, [(property, value)])], or why it isn't read (theme/CssSheet.kt)."""
+    if len(text.encode("utf-16-le", "surrogatepass")) // 2 > 4000:
+        return None, "too long"
+    if any(t in text for t in ("${", "{{", "{%", "{#", "[[[")):
+        return None, "a template"
+    css, i = [], 0
+    while i < len(text):
+        if text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            if end < 0:
+                return None, "a comment that doesn't end"
+            i = end + 2
+            continue
+        c = text[i]
+        if c in "@\\\"'`<":
+            return None, "an `@` rule" if c == "@" else "a character it doesn't read"
+        css.append(c)
+        i += 1
+    css = "".join(css)
+    rules, count, at = [], 0, 0
+    while True:
+        start = css.find("{", at)
+        if start < 0:
+            return (None, "text outside a rule") if css[at:].strip(CSS_SPACE) else (rules, None)
+        close = css.find("}", start)
+        if close < 0:
+            return None, "a rule that doesn't end"
+        if 0 <= css.find("{", start + 1) < close:
+            return None, "a rule in a rule"
+        selectors = [s.strip(CSS_SPACE) for s in css[at:start].split(",")]
+        if any(not s or "}" in s or ";" in s for s in selectors):
+            return None, "a selector it doesn't read"
+        declarations = []
+        for part in css[start + 1:close].split(";"):
+            if not part.strip(CSS_SPACE):
+                continue
+            count += len(selectors)
+            if count > 200:
+                return None, "too many declarations"
+            name, colon, value = part.partition(":")
+            name, value = name.strip(CSS_SPACE), value.strip(CSS_SPACE)
+            head, bang, tail = value.rpartition("!")
+            if bang:
+                value = head.strip(CSS_SPACE) if tail.strip(CSS_SPACE).lower() == "important" else ""
+            if not colon or not re.fullmatch(r"-{0,2}[A-Za-z][A-Za-z0-9_-]{0,63}", name) or not value or len(value) > 200 or "!" in value:
+                return None, "a declaration it doesn't read"
+            declarations.append((name if name.startswith("--") else name.lower(), value))
+        rules.append((selectors, declarations))
+        at = close + 1
+
+
+class _Paint:
+    """A color of a card's own CSS, read once front to back (theme/CssPaint.kt)."""
+
+    def __init__(self, text: str):
+        self.text, self.at = text, 0
+
+    def run(self, chars: str) -> str:
+        start = self.at
+        while self.at < len(self.text) and self.text[self.at] in chars:
+            self.at += 1
+        return self.text[start:self.at]
+
+    def eat(self, c: str) -> bool:
+        if self.text.startswith(c, self.at):
+            self.at += len(c)
+            return True
+        return False
+
+    def done(self) -> bool:
+        self.run(CSS_SPACE)
+        return self.at == len(self.text)
+
+    def name(self) -> bool:
+        return self.eat("--") and bool(self.run(string.ascii_letters + string.digits + "-_"))
+
+    def paint(self, depth: int) -> bool:
+        self.run(CSS_SPACE)
+        start = self.at
+        if self.eat("#"):
+            return len(self.run(string.hexdigits)) in (3, 4, 6, 8)
+        word = self.run(string.ascii_letters).lower()
+        if not self.eat("("):
+            return word == "transparent" or word in NATIVE_OPTIONS["defs"]["cssNamedOpaque"]["values"]
+        if word == "var":
+            return self.variable(depth)
+        self.run(CSS_SPACE)
+        if word in ("rgb", "rgba") and self.eat("var("):
+            self.run(CSS_SPACE)
+            if not self.name():
+                return False
+            self.run(CSS_SPACE)
+            if not self.eat(")"):
+                return False
+            self.run(CSS_SPACE)
+            if not self.eat(","):
+                return False
+            self.run(CSS_SPACE)
+            if not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6})?|\.[0-9]{1,6}", self.run(string.digits + ".")):
+                return False
+            self.run(CSS_SPACE)
+            return self.eat(")")
+        while self.at < len(self.text) and self.text[self.at] not in "()":
+            self.at += 1
+        return self.eat(")") and re.search(NATIVE_OPTIONS["defs"]["cssColorFunction"]["pattern"], self.text[start:self.at]) is not None
+
+    def variable(self, depth: int) -> bool:
+        self.run(CSS_SPACE)
+        if depth >= 5 or not self.name():
+            return False
+        self.run(CSS_SPACE)
+        if self.eat(","):
+            if not self.paint(depth + 1):
+                return False
+            self.run(CSS_SPACE)
+        return self.eat(")")
+
+
+def css_paint(text: str, kind: str) -> bool:
+    """Whether a `paint` spec takes the text: a color, a `background` or a `border`."""
+    bare = text.strip(CSS_SPACE).lower()
+    if kind != "color" and bare == "none" or kind == "border" and bare == "0":
+        return True
+    r = _Paint(text)
+    if kind == "border":
+        r.run(CSS_SPACE)
+        start = r.at
+        while r.at < len(text) and text[r.at] not in CSS_SPACE:
+            r.at += 1
+        if not re.fullmatch(r"(?:[0-9](?:\.[0-9]{1,6})?|\.[0-9]{1,6})px", text[start:r.at]):
+            return False
+        r.run(CSS_SPACE)
+        if r.run(string.ascii_letters).lower() != "solid" or r.at == len(text) or text[r.at] not in CSS_SPACE:
+            return False
+    return r.paint(0) and r.done()
+
+
+def _named(what: str, text: str) -> str:
+    return f"the {what} `{text}`" if CSS_NAME.fullmatch(text) else f"a {what} Vitro doesn't list"
+
+
 class _Walk:
     """One check against the declaration (NativeOptions.Walk): the reasons it found, worded for `subject`."""
 
@@ -386,6 +533,13 @@ class _Walk:
         elif "pattern" in spec:
             if not isinstance(value, str) or not re.search(spec["pattern"], value):
                 self.fail(path, why=why)
+        elif "paint" in spec:
+            if not isinstance(value, str) or not css_paint(value, spec["paint"]):
+                self.fail(path, why=why)
+        elif "sheet" in spec:
+            problem = self.sheet_problem(value, spec["sheet"])
+            if problem is not None:
+                self.fail(path, problem, why)
         elif "range" in spec:
             lo, hi = spec["range"]
             n = None
@@ -476,6 +630,27 @@ class _Walk:
                 self.check(value, case, path, extra)
         else:
             raise ValueError(f"native-options.json: unknown spec {spec!r} at {path}")
+
+    def sheet_problem(self, value, lists):
+        """The first thing in a flat CSS text that the lists don't hold (NativeOptions.Walk.sheetProblem)."""
+        if not isinstance(value, str):
+            return "not text"
+        rules, problem = css_sheet(value)
+        if rules is None:
+            return problem
+        for selectors, declarations in rules:
+            for selector in selectors:
+                if selector not in lists:
+                    return _named("selector", selector)
+                properties = self.resolve(lists[selector])["keys"]
+                for name, given in declarations:
+                    if name not in properties:
+                        return _named("property", name)
+                    w = _Walk(self.subject)
+                    w.check(given, properties[name], "", None)
+                    if w.reasons:
+                        return f"a value of {_named('property', name)}"
+        return None
 
     def fits(self, value, spec) -> bool:
         s = self.resolve(spec)
@@ -1815,6 +1990,10 @@ def pop_up_reason(card: dict) -> str | None:
     return None
 
 
+# A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
+THEME_COLORS_NOTE = "colors from your theme: check on the panel"
+
+
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
     if not isinstance(card, dict):
         return
@@ -1901,6 +2080,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         triggers.append(trigger if opens_itself(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
+    if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
+        warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
     children = produced_cards(card, ctype, False)
     param = generated_param(card) if ctype == "custom:auto-entities" else None
     if param:
