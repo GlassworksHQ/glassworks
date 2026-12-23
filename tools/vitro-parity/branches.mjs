@@ -119,11 +119,11 @@ const FE = "src/panels/lovelace";
 const BUILTIN_CARDS = [
   "alarm-panel", "alert", "area", "button", "calendar", "clock", "conditional", "date", "discovered-devices",
   "empty-state", "energy-carbon-consumed-gauge", "energy-compare", "energy-date-selection", "energy-devices-detail-graph", "energy-devices-graph",
-  "energy-distribution", "energy-gas-graph", "energy-grid-neutrality-gauge", "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge",
-  "energy-solar-graph", "energy-usage-graph", "energy-water-graph", "entities", "entity", "entity-button", "entity-filter", "gauge", "glance", "grid",
+  "energy-distribution", "energy-gas-graph", "energy-grid-balance", "energy-grid-neutrality-gauge", "energy-sankey", "energy-self-sufficiency-gauge",
+  "energy-solar-consumed-gauge", "energy-solar-graph", "energy-sources-table", "energy-usage-graph", "energy-water-graph", "entities", "entity", "entity-button", "entity-filter", "gauge", "glance", "grid",
   "heading", "history-graph", "home-summary", "horizontal-stack", "humidifier", "iframe", "light", "logbook",
   "markdown", "media-control", "picture", "picture-elements", "picture-entity", "picture-glance",
-  "plant-status", "power-sources-graph", "repairs", "section", "sensor", "shopping-list", "shortcut", "starting", "statistic",
+  "plant-status", "power-sankey", "power-sources-graph", "repairs", "section", "sensor", "shopping-list", "shortcut", "starting", "statistic",
   "statistics-graph", "thermostat", "tile", "todo-list", "toggle-group", "updates", "vertical-stack",
   "weather-forecast",
 ];
@@ -135,16 +135,16 @@ const MUSHROOM_CARDS = [
 /** Tile features extracted from home-assistant/frontend. */
 const TILE_FEATURES = [
   "alarm-modes", "climate-fan-modes", "climate-hvac-modes", "climate-preset-modes", "climate-swing-horizontal-modes",
-  "climate-swing-modes", "cover-open-close", "cover-position", "fan-speed",
+  "climate-swing-modes", "cover-open-close", "cover-position", "fan-speed", "humidifier-modes", "humidifier-toggle",
   "light-brightness", "light-color", "light-color-temp", "lock-commands", "media-player-playback",
-  "media-player-volume-slider", "numeric-input", "select-options", "target-temperature",
+  "media-player-volume-slider", "numeric-input", "select-options", "target-humidity", "target-temperature",
   "toggle", "vacuum-commands",
 ];
 /**
  * Tile features drawn by HuiModeSelectCardFeatureBase (hui-mode-select-card-feature-base.ts), whose render path
  * reads their `style`: its file is theirs too, so configReads derives the field.
  */
-const MODE_SELECT_FEATURES = new Set(["climate-fan-modes", "climate-preset-modes", "climate-swing-modes", "climate-swing-horizontal-modes"]);
+const MODE_SELECT_FEATURES = new Set(["climate-fan-modes", "climate-preset-modes", "climate-swing-modes", "climate-swing-horizontal-modes", "humidifier-modes"]);
 /** Mushroom chips extracted from piitaya/lovelace-mushroom. */
 const MUSHROOM_CHIPS = ["action", "alarm-control-panel", "back", "entity", "light", "menu", "spacer", "template", "weather"];
 /**
@@ -160,6 +160,7 @@ export const UNSWEPT = {
   "card:custom:vertical-stack-in-card": "hand-written vertical-stack-in-card* cases cover its options (source not extracted yet)",
   "card:custom:weather-card": "cards.json pins no source for it, so the harness can't load it in HA either",
   "feature:trend-graph": "hand-written tile-trend-graph-* cases cover its options with a sensor's history, which a sweep case has no fixture for (#1933; sweeping it is #1935)",
+  "feature:water-heater-operation-modes": "hand-written tile-water-heater* cases cover its options (the sweep's home has no water heater)",
 };
 /**
  * Config fields for untyped targets that can't be derived from configReads(root, files) alone:
@@ -1631,7 +1632,7 @@ function viewReads(roots, indexes) {
 
 /** Keys counted as read on every card though HA's code doesn't read them, and why. */
 const ALSO_READ = {
-  style: "card-mod before 3.0 styled a card from its `style:` key, so a config may still count on it: it falls back until that's decided",
+  style: "card-mod before 4 styled a card from its `style:` key: native-options.json's `ignored.anyCard` says which cards may ignore it, and why",
 };
 
 const VIEW_TYPES = ["LovelaceViewConfig", "LovelaceStrategyViewConfig"];

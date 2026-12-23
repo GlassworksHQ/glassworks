@@ -56,6 +56,10 @@
     "energy-devices-detail-graph",
     "energy-devices-graph",
     "power-sources-graph",
+    "energy-sources-table",
+    "energy-grid-balance",
+    "energy-sankey",
+    "power-sankey",
     "updates",
     "repairs",
     "discovered-devices",
@@ -967,6 +971,15 @@
           }
         }
       },
+      "haAction": {
+        "anyOf": [
+          {
+            "pattern": "."
+          },
+          "@action"
+        ],
+        "note": "An action HA's own cards, rows, elements and badges hand to handleAction. One written as text (`tap_action: toggle`) replaces the card's default and runs nothing: hasAction (common/has-action.ts:4-6) sees no `none`, and handleAction (common/handle-action.ts:34-54, 108) finds no `action` in it (ActionConfig.parse, #3680)."
+      },
       "name": {
         "anyOf": [
           "text",
@@ -1363,9 +1376,9 @@
           "secondary_info": "@rowSecondaryInfo",
           "time_format": "@rowTimeFormat",
           "action_name": "text",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action",
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction",
           "state_color": {
             "values": [
               true,
@@ -1408,9 +1421,9 @@
               "secondary_info": "@rowSecondaryInfo",
               "time_format": "@rowTimeFormat",
               "format": "@rowTimeFormat",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action",
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction",
               "state_color": {
                 "values": [
                   true,
@@ -1432,9 +1445,9 @@
               "icon": "@icon",
               "secondary_info": "@rowSecondaryInfo",
               "time_format": "@rowTimeFormat",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action",
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction",
               "state_color": {
                 "values": [
                   true,
@@ -1456,9 +1469,9 @@
               "icon": "@icon",
               "secondary_info": "@rowSecondaryInfo",
               "time_format": "@rowTimeFormat",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action",
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction",
               "state_color": {
                 "values": [
                   true,
@@ -1479,9 +1492,9 @@
               "name": "@name",
               "icon": "@icon",
               "action_name": "text",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             }
           },
           "call-service": {
@@ -1499,9 +1512,9 @@
               "service": "text",
               "data": "any",
               "service_data": "any",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             }
           },
           "perform-action": {
@@ -1519,9 +1532,9 @@
               "service": "text",
               "data": "any",
               "service_data": "any",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             }
           },
           "text": {
@@ -1586,9 +1599,9 @@
           "icon": "@icon",
           "secondary_info": "@rowSecondaryInfo",
           "time_format": "@rowTimeFormat",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action",
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction",
           "state_color": {
             "values": [
               true,
@@ -1663,9 +1676,9 @@
               "type": "any",
               "image": "@imageUrl",
               "alt_text": "text",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             },
             "required": [
               "image"
@@ -1713,9 +1726,9 @@
                   false
                 ]
               },
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             },
             "required": [
               "entity"
@@ -1752,9 +1765,9 @@
                   false
                 ]
               },
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             }
           }
         ]
@@ -1807,9 +1820,9 @@
                 ]
               },
               "color": "@badgeColor",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             }
           }
         ]
@@ -1898,9 +1911,9 @@
               },
               "color": "@buttonColor",
               "icon_height": "@buttonIconHeight",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             }
           },
           "true": {
@@ -1948,9 +1961,9 @@
               },
               "color": "@buttonColor",
               "icon_height": "@buttonIconHeight",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             }
           }
         }
@@ -2312,6 +2325,54 @@
               }
             }
           },
+          "target-humidity": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "slider",
+                  "buttons"
+                ]
+              }
+            }
+          },
+          "humidifier-toggle": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "humidifier-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
+              }
+            }
+          },
+          "water-heater-operation-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "icons",
+                  "dropdown"
+                ]
+              },
+              "operation_modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
+              }
+            }
+          },
           "cover-position": {
             "keys": {
               "type": "any"
@@ -2636,9 +2697,9 @@
               "label": "text",
               "icon": "@icon",
               "color": "@cssColor",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action",
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction",
               "visibility": "@visibility"
             }
           },
@@ -2664,9 +2725,9 @@
               "state_content": {
                 "list": "@stateContent"
               },
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action",
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction",
               "visibility": "@visibility"
             }
           }
@@ -3391,9 +3452,9 @@
               "attribute": "text",
               "prefix": "text",
               "suffix": "text",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             }
           }
         ]
@@ -3458,9 +3519,9 @@
               },
               "title": "text",
               "style": "@stateIconStyle",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             }
           },
           "state-label": {
@@ -3476,9 +3537,9 @@
               "suffix": "text",
               "title": "text",
               "style": "@stateLabelStyle",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             }
           },
           "icon": {
@@ -3487,9 +3548,9 @@
               "icon": "any",
               "title": "text",
               "style": "@iconElementStyle",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             }
           },
           "state-badge": {
@@ -3503,9 +3564,9 @@
               "name": "text",
               "title": "text",
               "style": "@elementStyle",
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             },
             "required": [
               "entity"
@@ -3555,9 +3616,9 @@
                   "aspect_ratio": "@aspectRatio",
                   "title": "text",
                   "style": "@elementStyle",
-                  "tap_action": "@action",
-                  "hold_action": "@action",
-                  "double_tap_action": "@action"
+                  "tap_action": "@haAction",
+                  "hold_action": "@haAction",
+                  "double_tap_action": "@haAction"
                 }
               },
               "live": {
@@ -3598,9 +3659,9 @@
                   "aspect_ratio": "@aspectRatio",
                   "title": "text",
                   "style": "@elementStyle",
-                  "tap_action": "@action",
-                  "hold_action": "@action",
-                  "double_tap_action": "@action"
+                  "tap_action": "@haAction",
+                  "hold_action": "@haAction",
+                  "double_tap_action": "@haAction"
                 }
               }
             }
@@ -3706,9 +3767,9 @@
               "standard"
             ]
           },
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action",
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction",
           "visibility": "@visibility"
         }
       },
@@ -5959,6 +6020,103 @@
       "layout_options": "any",
       "grid_options": "any"
     },
+    "ignored": {
+      "about": "Keys nothing reads, though a config may hold them: a key a card's spec doesn't list passes when it's here, and the native card never sees a top-level one (NativeOptions.kt, vitroNativeOptions.ts and the audit script read this). Each has the file that proves it, at the version in `checkedAt`: tools/vitro-parity/test/ignored-options.test.mjs fails when a pin moves, so read the files again before moving it here. `[]` stands for any item of a list. No key is ignored on a card whose card_mod says one of those words: card-mod gives its templates the whole config too. A card that sends its whole config with `hass-action` sends it to handleAction alone (src/state/action-mixin.ts:19-33), which reads its actions, `entity`, `camera_image` and `image_entity`.",
+      "checkedAt": {
+        "frontend": "20261125.5",
+        "lovelace-card-mod": "v4.2.1",
+        "mini-media-player": "v1.16.12",
+        "lovelace-auto-entities": "v1.16.1",
+        "stack-in-card": "0.2.0",
+        "lovelace-mushroom": "v5.3.0",
+        "Bubble-Card": "v3.4.3",
+        "mini-graph-card": "v0.13.0",
+        "bar-card": "3.2.0",
+        "clock-weather-card": "v3.1.0",
+        "modern-circular-gauge": "v0.15.0",
+        "vertical-stack-in-card": "v1.1.4",
+        "lovelace-layout-card": "v2.4.7"
+      },
+      "anyCard": {
+        "style": "card-mod 4 styles a card from `card_mod` alone (src/patch/ha-card.ts:25-31); only src/mod-card.ts:21 still reads `style`. HA's cards read none, nor does a card below that Vitro draws (#3681)."
+      },
+      "anyCardExcept": [
+        "custom:mod-card",
+        "custom:swipe-card",
+        "custom:weather-card"
+      ],
+      "haActions": {
+        "navigation_path": "handleAction's switch reads it for `navigate` only (src/panels/lovelace/common/handle-action.ts:108-211)",
+        "navigation_replace": "handleAction's switch reads it for `navigate` only (src/panels/lovelace/common/handle-action.ts:108-211)",
+        "url_path": "handleAction's switch reads it for `url` only (src/panels/lovelace/common/handle-action.ts:108-211)",
+        "service": "handleAction's switch reads it for `perform-action` and `call-service` only (src/panels/lovelace/common/handle-action.ts:108-211)",
+        "perform_action": "handleAction's switch reads it for `perform-action` and `call-service` only (src/panels/lovelace/common/handle-action.ts:108-211)",
+        "service_data": "handleAction's switch reads it for `perform-action` and `call-service` only (src/panels/lovelace/common/handle-action.ts:108-211)",
+        "data": "handleAction's switch reads it for `perform-action` and `call-service` only (src/panels/lovelace/common/handle-action.ts:108-211)",
+        "target": "handleAction's switch reads it for `perform-action` and `call-service` only (src/panels/lovelace/common/handle-action.ts:108-211)",
+        "entity": "handleAction's switch reads it for `more-info` only (src/panels/lovelace/common/handle-action.ts:108-211)"
+      },
+      "cards": {
+        "entities": {
+          "entities[].toggle": "no row reads it: src/panels/lovelace/components/hui-generic-entity-row.ts, entity-rows/, special-rows/"
+        },
+        "glance": {
+          "entities[].show_name": "src/panels/lovelace/cards/hui-glance-card.ts:285-425 reads the card's `show_name` alone"
+        },
+        "button": {
+          "title": "src/panels/lovelace/cards/hui-button-card.ts:155-300"
+        },
+        "entity-button": {
+          "title": "src/panels/lovelace/cards/hui-entity-button-card.ts, hui-button-card.ts:155-300",
+          "service": "src/panels/lovelace/cards/hui-entity-button-card.ts, hui-button-card.ts:155-300"
+        },
+        "gauge": {
+          "id": "src/panels/lovelace/cards/hui-gauge-card.ts:126-355",
+          "title": "src/panels/lovelace/cards/hui-gauge-card.ts:126-355 names the gauge with `name`",
+          "unit_of_measurement": "src/panels/lovelace/cards/hui-gauge-card.ts:172 reads `unit`"
+        },
+        "weather-forecast": {
+          "title": "src/panels/lovelace/cards/hui-weather-forecast-card.ts:229-556 names the card with `name`",
+          "id": "src/panels/lovelace/cards/hui-weather-forecast-card.ts:229-556",
+          "show_header_toggle": "src/panels/lovelace/cards/hui-weather-forecast-card.ts:229-556"
+        },
+        "picture": {
+          "id": "src/panels/lovelace/cards/hui-picture-card.ts:125-300",
+          "navigation_path": "src/panels/lovelace/cards/hui-picture-card.ts:125-300"
+        },
+        "picture-glance": {
+          "camera_type": "src/panels/lovelace/cards/hui-picture-glance-card.ts:75-337",
+          "id": "src/panels/lovelace/cards/hui-picture-glance-card.ts:75-337",
+          "navigation_path": "src/panels/lovelace/cards/hui-picture-glance-card.ts:75-337",
+          "entities[].title": "src/panels/lovelace/cards/hui-picture-glance-card.ts:266-332 names an entity with `name`"
+        },
+        "picture-elements": {
+          "elements[].navigation_path": "no element reads it: src/panels/lovelace/elements/",
+          "elements[].font-weight": "no element reads it: src/panels/lovelace/elements/ (CSS goes in `style`)"
+        },
+        "statistics-graph": {
+          "entities[].statistics_type": "nothing in the frontend reads it; the card's `stat_types` picks them (src/panels/lovelace/cards/hui-statistics-graph-card.ts:187-192)"
+        },
+        "markdown": {
+          "*": "src/panels/lovelace/cards/hui-markdown-card.ts:106-330 reads the keys above and hands the whole config to the template as `config` (:292), so any other key counts only when `content` says `config`, or `include` or `with context` (a template it runs may); and `entity`, `camera_image` and `image_entity` count for its actions (common/handle-action.ts:109-115, 167)"
+        },
+        "custom:mini-media-player": {
+          "power_color": "nothing in src/ of mini-media-player 1.16.12 reads it (an option of its older versions; `hide:` now)",
+          "hide_power": "nothing in src/ of mini-media-player 1.16.12 reads it (an option of its older versions; `hide:` now)",
+          "hide_controls": "nothing in src/ of mini-media-player 1.16.12 reads it (an option of its older versions; `hide:` now)",
+          "show_tts": "nothing in src/ of mini-media-player 1.16.12 reads it (an option of its older versions; `hide:` now)",
+          "sonos_grouping": "nothing in src/ of mini-media-player 1.16.12 reads it (an option of its older versions; `hide:` now)"
+        },
+        "custom:auto-entities": {
+          "id": "src/main.ts of auto-entities 1.16.1 reads neither",
+          "title": "src/main.ts of auto-entities 1.16.1: the shown card's title is in `card`",
+          "filter.attributes": "src/main.ts of auto-entities 1.16.1 reads `filter.include`, `exclude` and `template`"
+        },
+        "custom:stack-in-card": {
+          "horizontal": "src/stack-in-card.ts of stack-in-card 0.2.0 reads `mode`"
+        }
+      }
+    },
     "cards": {
       "tile": {
         "keys": {
@@ -6048,12 +6206,12 @@
               "inline"
             ]
           },
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "icon_tap_action": "@action",
-          "double_tap_action": "@action",
-          "icon_hold_action": "@action",
-          "icon_double_tap_action": "@action",
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "icon_tap_action": "@haAction",
+          "double_tap_action": "@haAction",
+          "icon_hold_action": "@haAction",
+          "icon_double_tap_action": "@haAction",
           "time_format": "@timeFormat"
         }
       },
@@ -6205,9 +6363,9 @@
             ]
           },
           "unit": "@configString",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
         }
       },
       "entity": {
@@ -6226,9 +6384,9 @@
           },
           "unit": "@configString",
           "footer": "@entitiesHeaderFooter",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
         }
       },
       "history-graph": {
@@ -6473,9 +6631,9 @@
           },
           "unit": "@configString",
           "attribute": "@configString",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
         }
       },
       "thermostat": {
@@ -6490,6 +6648,7 @@
           "name": "@name",
           "show_current_as_primary": {
             "values": [
+              true,
               false
             ]
           },
@@ -6509,6 +6668,7 @@
           "name": "@name",
           "show_current_as_primary": {
             "values": [
+              true,
               false
             ]
           },
@@ -6540,9 +6700,9 @@
                   false
                 ]
               },
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             }
           },
           "true": {
@@ -6583,9 +6743,9 @@
                   false
                 ]
               },
-              "tap_action": "@action",
-              "hold_action": "@action",
-              "double_tap_action": "@action"
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
             }
           }
         }
@@ -6600,9 +6760,9 @@
           },
           "name": "@name",
           "icon": "@icon",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
         }
       },
       "alarm-panel": {
@@ -6735,9 +6895,9 @@
           },
           "entity_id": "any",
           "entity_ids": "any",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
         }
       },
       "todo-list": "@todoOptions",
@@ -6902,94 +7062,239 @@
             ]
           },
           "alt_text": "text",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
         }
       },
       "picture-entity": {
-        "keys": {
-          "entity": {
-            "entity": [
-              "*"
-            ]
+        "by": "camera_view",
+        "default": "auto",
+        "cases": {
+          "auto": {
+            "keys": {
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "name": "@name",
+              "image": "@mediaImageUrl",
+              "camera_image": {
+                "entity": [
+                  "camera"
+                ]
+              },
+              "camera_view": {
+                "values": [
+                  "auto"
+                ]
+              },
+              "state_filter": {
+                "anyOf": [
+                  {
+                    "keys": {},
+                    "others": "@cssFilter"
+                  },
+                  {
+                    "list": {
+                      "values": []
+                    }
+                  }
+                ],
+                "note": "an empty list filters nothing in HA"
+              },
+              "aspect_ratio": "@aspectRatio",
+              "fit_mode": {
+                "values": [
+                  "cover",
+                  "contain",
+                  "fill"
+                ]
+              },
+              "show_name": "@displayFlag",
+              "show_state": "@displayFlag",
+              "show_entity_picture": {
+                "values": [
+                  false
+                ]
+              },
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
+            }
           },
-          "name": "@name",
-          "image": "@mediaImageUrl",
-          "camera_image": {
-            "entity": [
-              "camera"
-            ]
-          },
-          "camera_view": {
-            "values": [
-              "auto",
-              "live"
-            ]
-          },
-          "state_filter": "any",
-          "aspect_ratio": "@aspectRatio",
-          "fit_mode": {
-            "values": [
-              "cover",
-              "contain",
-              "fill"
-            ]
-          },
-          "show_name": "@displayFlag",
-          "show_state": "@displayFlag",
-          "show_entity_picture": {
-            "values": [
-              false
-            ]
-          },
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "live": {
+            "keys": {
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "name": "@name",
+              "image": "@mediaImageUrl",
+              "camera_image": {
+                "entity": [
+                  "camera"
+                ]
+              },
+              "camera_view": {
+                "values": [
+                  "live"
+                ]
+              },
+              "state_filter": {
+                "anyOf": [
+                  {
+                    "keys": {},
+                    "others": "@safeCssFilter"
+                  },
+                  {
+                    "list": {
+                      "values": []
+                    }
+                  }
+                ],
+                "note": "an empty list filters nothing in HA"
+              },
+              "aspect_ratio": "@aspectRatio",
+              "fit_mode": {
+                "values": [
+                  "cover",
+                  "contain",
+                  "fill"
+                ]
+              },
+              "show_name": "@displayFlag",
+              "show_state": "@displayFlag",
+              "show_entity_picture": {
+                "values": [
+                  false
+                ]
+              },
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
+            }
+          }
         }
       },
       "picture-glance": {
-        "keys": {
-          "title": "text",
-          "entities": {
-            "list": "@pictureGlanceEntity"
+        "by": "camera_view",
+        "default": "auto",
+        "cases": {
+          "auto": {
+            "keys": {
+              "title": "text",
+              "entities": {
+                "list": "@pictureGlanceEntity"
+              },
+              "image": "@mediaImageUrl",
+              "camera_image": {
+                "entity": [
+                  "camera"
+                ]
+              },
+              "camera_view": {
+                "values": [
+                  "auto"
+                ]
+              },
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "state_filter": {
+                "anyOf": [
+                  {
+                    "keys": {},
+                    "others": "@cssFilter"
+                  },
+                  {
+                    "list": {
+                      "values": []
+                    }
+                  }
+                ],
+                "note": "an empty list filters nothing in HA"
+              },
+              "aspect_ratio": "@aspectRatio",
+              "fit_mode": {
+                "values": [
+                  "cover",
+                  "contain",
+                  "fill"
+                ]
+              },
+              "show_state": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "force_dialog": "@displayFlag",
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
+            }
           },
-          "image": "@mediaImageUrl",
-          "camera_image": {
-            "entity": [
-              "camera"
-            ]
-          },
-          "camera_view": {
-            "values": [
-              "auto",
-              "live"
-            ]
-          },
-          "entity": {
-            "entity": [
-              "*"
-            ]
-          },
-          "state_filter": "any",
-          "aspect_ratio": "@aspectRatio",
-          "fit_mode": {
-            "values": [
-              "cover",
-              "contain",
-              "fill"
-            ]
-          },
-          "show_state": {
-            "values": [
-              true,
-              false
-            ]
-          },
-          "force_dialog": "@displayFlag",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "live": {
+            "keys": {
+              "title": "text",
+              "entities": {
+                "list": "@pictureGlanceEntity"
+              },
+              "image": "@mediaImageUrl",
+              "camera_image": {
+                "entity": [
+                  "camera"
+                ]
+              },
+              "camera_view": {
+                "values": [
+                  "live"
+                ]
+              },
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "state_filter": {
+                "anyOf": [
+                  {
+                    "keys": {},
+                    "others": "@safeCssFilter"
+                  },
+                  {
+                    "list": {
+                      "values": []
+                    }
+                  }
+                ],
+                "note": "an empty list filters nothing in HA"
+              },
+              "aspect_ratio": "@aspectRatio",
+              "fit_mode": {
+                "values": [
+                  "cover",
+                  "contain",
+                  "fill"
+                ]
+              },
+              "show_state": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "force_dialog": "@displayFlag",
+              "tap_action": "@haAction",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction"
+            }
+          }
         }
       },
       "picture-elements": {
@@ -7059,8 +7364,8 @@
             ]
           },
           "vertical": "@displayFlag",
-          "tap_action": "@action",
-          "image_tap_action": "@action"
+          "tap_action": "@haAction",
+          "image_tap_action": "@haAction"
         }
       },
       "plant-status": {
@@ -7087,27 +7392,27 @@
         "keys": {
           "hide_empty": "@displayFlag",
           "vertical": "@displayFlag",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
         }
       },
       "repairs": {
         "keys": {
           "hide_empty": "@displayFlag",
           "vertical": "@displayFlag",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
         }
       },
       "discovered-devices": {
         "keys": {
           "hide_empty": "@displayFlag",
           "vertical": "@displayFlag",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
         }
       },
       "empty-state": {
@@ -7172,7 +7477,7 @@
                   ],
                   "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
                 },
-                "tap_action": "@action"
+                "tap_action": "@haAction"
               }
             }
           }
@@ -7385,6 +7690,128 @@
           "collection_key": "@energyKey"
         }
       },
+      "energy-sources-table": {
+        "keys": {
+          "types": {
+            "list": {
+              "values": [
+                "grid",
+                "solar",
+                "battery",
+                "home",
+                "gas",
+                "water"
+              ]
+            }
+          },
+          "show_only_totals": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "energy-grid-balance": {
+        "keys": {
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "energy-sankey": {
+        "keys": {
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "power-sankey": {
+        "keys": {
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
       "home-summary": {
         "keys": {
           "summary": {
@@ -7413,9 +7840,9 @@
             }
           },
           "vertical": "@displayFlag",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
         }
       },
       "shortcut": {
@@ -7425,9 +7852,9 @@
           "icon": "any",
           "color": "@cssColor",
           "vertical": "@displayFlag",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
         }
       },
       "alert": {
@@ -7460,9 +7887,9 @@
           "pulse": "@bool",
           "hide_state": "@displayFlag",
           "vertical": "@displayFlag",
-          "tap_action": "@action",
-          "hold_action": "@action",
-          "double_tap_action": "@action"
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
         }
       },
       "iframe": {
@@ -10064,7 +10491,7 @@
     "about": "Generated by tools/vitro-parity/branches.mjs from HA's frontend at its pin (branches.json): every key HA's own code reads from each built-in card's config, and from a view's. A key a card's native-options.json spec doesn't list and HA never reads passes, as HA ignores it (compat/NativeOptions.kt). A card that isn't listed has no such keys. `alsoRead`: keys counted as read on every card though HA doesn't read them, and why. Don't edit by hand.",
     "frontend": "20261125.5",
     "alsoRead": {
-      "style": "card-mod before 3.0 styled a card from its `style:` key, so a config may still count on it: it falls back until that's decided"
+      "style": "card-mod before 4 styled a card from its `style:` key: native-options.json's `ignored.anyCard` says which cards may ignore it, and why"
     },
     "cards": {
       "alarm-panel": [

@@ -78,6 +78,10 @@ NATIVE_CORE_TYPES = {
     "energy-devices-graph",
     "energy-devices-detail-graph",
     "power-sources-graph",
+    "energy-sources-table",
+    "energy-grid-balance",
+    "energy-sankey",
+    "power-sankey",
     "updates",
     "repairs",
     "discovered-devices",
@@ -484,8 +488,10 @@ def _named(what: str, text: str) -> str:
 class _Walk:
     """One check against the declaration (NativeOptions.Walk): the reasons it found, worded for `subject`."""
 
-    def __init__(self, subject: str, read=None):
+    def __init__(self, subject: str, read=None, ignores=None):
         self.subject = subject
+        # Whether nothing reads a key of the object at a path (`ignored`), or None when no card is checked.
+        self.ignores = ignores
         # The keys HA reads from the config's top level, or None when that isn't known.
         self.read = read
         self.reasons: list[str] = []
@@ -584,6 +590,8 @@ class _Walk:
                 # A top-level key HA never reads: HA ignores it, and so does Vitro.
                 if sub is None and not path and self.read is not None and k not in self.read:
                     continue
+                if sub is None and self.ignores is not None and self.ignores(path, k):
+                    continue
                 if sub is None:
                     self.fail(at if isinstance(k, str) and SAFE.match(k) else _join(path, "an option"), why=why)
                 else:
@@ -601,7 +609,7 @@ class _Walk:
         elif "anyOf" in spec:
             tries = []
             for option in spec["anyOf"]:
-                w = _Walk(self.subject, self.read)
+                w = _Walk(self.subject, self.read, self.ignores)
                 w.check(value, option, path, extra)
                 tries.append(w)
             if any(not w.reasons for w in tries):
@@ -703,6 +711,40 @@ class _Inner(dict):
         self.written = set(written)
 
 
+# A template that names `config`, or runs another that may: one it includes or extends gets the context, an import on request.
+CONFIG_READER = re.compile(r"config|include|extends|with\s+context")
+
+
+def _reads_config(value) -> bool:
+    """Whether a text anywhere in `value` may read the config."""
+    if isinstance(value, str):
+        return bool(CONFIG_READER.search(value))
+    items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    return any(_reads_config(v) for v in items)
+
+
+def _ignored_keys(ctype: str, card: dict):
+    """Whether nothing reads a key of a card's config at a path in it, by `ignored` (IgnoredKeys.kt)."""
+    listed = NATIVE_OPTIONS["ignored"]
+    own = listed["cards"].get(ctype, {})
+
+    def markdown(key) -> bool:
+        # A markdown card's template is given its whole config, and its actions the entity keys handleAction reads.
+        actions = ("tap_action", "hold_action", "double_tap_action")
+        return "*" in own and not _reads_config(card.get("content")) and (
+            key not in ("entity", "camera_image", "image_entity") or not any(a in card for a in actions))
+
+    def ignores(path: str, key) -> bool:
+        parent = re.sub(r"\[\d+\]", "[]", path)
+        if (f"{parent}.{key}" if parent else key) in own:
+            return True
+        if not parent:
+            return (key in listed["anyCard"] and ctype not in listed["anyCardExcept"]) or markdown(key)
+        return not ctype.startswith("custom:") and parent.endswith("_action") and key in listed["haActions"]
+
+    return ignores
+
+
 def native_option_reasons(card: dict, ctype: str) -> list[str]:
     """What a native card's config holds that it doesn't draw as HA does (NativeOptions.cardReasons)."""
     spec = NATIVE_OPTIONS["cards"].get(ctype)
@@ -710,8 +752,10 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
         return []
     if isinstance(card, _Inner):
         card = {k: v for k, v in card.items() if k not in card.written}
-    reads = HA_READS["cards"].get(ctype)
-    w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None)
+    # card-mod hands its templates the card's whole config: one that may read it leaves no key nothing reads.
+    is_open = _reads_config(card.get("card_mod"))
+    reads = None if is_open else HA_READS["cards"].get(ctype)
+    w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, None if is_open else _ignored_keys(ctype, card))
     w.check(card, spec, "", NATIVE_OPTIONS["common"])
     return w.reasons
 
@@ -776,6 +820,14 @@ def _merge(prev, obj):
     return out
 
 
+def _merge_config(into: dict, frm: dict) -> dict:
+    """button-card's mergeConfig: a `name` replaces the one before it, a list or an object too."""
+    out = _merge(into, frm)
+    if "name" in frm:
+        out["name"] = frm["name"]
+    return out
+
+
 def _merge_states(into, frm):
     """button-card's mergeStatesById: entries with the same truthy id merge, the others follow."""
     out = []
@@ -783,7 +835,7 @@ def _merge_states(into, frm):
         local = s
         for f in frm or []:
             if isinstance(f, dict) and isinstance(s, dict) and f.get("id") and s.get("id") and f["id"] == s["id"] and isinstance(local, dict):
-                local = _merge(local, f)
+                local = _merge_config(local, f)
         out.append(local)
     for f in frm or []:
         fid = f.get("id") if isinstance(f, dict) else None
@@ -805,14 +857,29 @@ def expand_button_card(card: dict, templates: dict, depth: int = 0):
         res = expand_button_card(t, templates, depth + 1) if isinstance(t, dict) else None
         if res is None:
             return None
-        result = _merge(result, res)
+        result = _merge_config(result, res)
         if isinstance(res.get("state"), list):
             states = _merge_states(states, res["state"])
-    result = _merge(result, {k: v for k, v in card.items() if k != "template"})
+    result = _merge_config(result, {k: v for k, v in card.items() if k != "template"})
     # `state` entries merge by id, not by concatenation (non-list states are left for the caller to report).
     if states is not None or isinstance(card.get("state"), list):
         result["state"] = _merge_states(states, card.get("state") if isinstance(card.get("state"), list) else None)
     return result
+
+
+def _is_html(s: str) -> bool:
+    """HTML the browser would parse: a tag, or a character reference the engine doesn't decode (ButtonCardCompat.isHtml)."""
+    def decodes(ref: str) -> bool:
+        if not ref.startswith("#"):
+            return ref in ("amp", "lt", "gt", "quot", "apos", "nbsp", "deg")
+        digits = (ref[2:] if ref.startswith("#x") else ref[1:]).lstrip("0")
+        # No character's number is longer, and Python won't read one of thousands of digits.
+        if len(digits) > 7:
+            return False
+        code = int(digits or "0", 16 if ref.startswith("#x") else 10)
+        return 1 <= code <= 0xD7FF or 0xE000 <= code <= 0x10FFFF
+
+    return bool(re.search(r"<[a-zA-Z/!]", s)) or any(not decodes(m) for m in re.findall(r"&(#[0-9]+|#x[0-9a-fA-F]+|[a-zA-Z]+);", s))
 
 
 def button_card_reason(card: dict, templates: dict) -> str | None:
@@ -871,7 +938,11 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
     if cfg.get("state") is not None and not isinstance(cfg.get("state"), list):
         return "a state: that isn't a list"
     texts = [cfg] + [st for st in (cfg.get("state") or []) if isinstance(st, dict)]
-    if any(isinstance(t.get(k), str) and re.search(r"<[a-zA-Z/!]", t[k]) for t in texts for k in ("name", "label", "state_display")):
+    if any(isinstance(t.get(k), str) and _is_html(t[k]) for t in texts for k in ("name", "label", "state_display")):
+        return "HTML in its texts"
+    # The name picker's `text` parts (one, or a list) go into the same HTML.
+    parts = [p for t in texts for p in (t["name"] if isinstance(t.get("name"), list) else [t.get("name")]) if isinstance(p, dict)]
+    if any(isinstance(p.get("text"), str) and _is_html(p["text"]) for p in parts):
         return "HTML in its texts"
     return None
 
@@ -2058,7 +2129,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             return
         reasons = ["a custom card with no native renderer"]
     else:
-        # A built-in card Vitro has no renderer for (`map`, the energy tables): the island can't draw it, so its view
+        # A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view
         # opens in HA's frontend (WebFallback).
         counts["tier3"] += 1
         triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': the built-in `{ctype}` card")

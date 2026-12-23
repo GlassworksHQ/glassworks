@@ -752,6 +752,7 @@ class VitroEngine(
                 callService(domain, service, data, target) { done(it == ServiceCallOutcome.ACCEPTED) }
             },
             callServiceWithOutcome = ::callService,
+            callServiceWithError = ::callServiceWithError,
             callWs = { msg, done ->
                 val c = client
                 if (c != null) c.callWs(msg, done) else done(false, null, null)
@@ -1334,9 +1335,12 @@ class VitroEngine(
         }
 
         /** With no client the request could never be sent. Report it immediately with HA's toast. */
-        private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) {
-            client?.let { return it.callServiceWithOutcome(domain, service, data, target, done) }
-            done(ServiceCallOutcome.REFUSED)
+        private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
+            callServiceWithError(domain, service, data, target) { outcome, _ -> done(outcome) }
+
+        private fun callServiceWithError(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome, JSONObject?) -> Unit) {
+            client?.let { return it.callServiceWithError(domain, service, data, target, done) }
+            done(ServiceCallOutcome.REFUSED, null)
             if (!disposed) vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(ServiceCallFailure.message(domain, service, null, null), durationMs = ServiceCallFailure.TOAST_MS))
         }
 

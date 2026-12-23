@@ -13,7 +13,7 @@ Two cases need extra care.
 
 ## Tier 1 built-in cards
 
-`alarm-panel`, `alert`, `area`, `button`, `calendar`, `clock`, `conditional`, `date`, `discovered-devices`, `empty-state`, `energy-carbon-consumed-gauge`, `energy-compare`, `energy-date-selection`, `energy-devices-detail-graph`, `energy-devices-graph`, `energy-distribution`, `energy-gas-graph`, `energy-grid-neutrality-gauge`, `energy-self-sufficiency-gauge`, `energy-solar-consumed-gauge`, `energy-solar-graph`, `energy-usage-graph`, `energy-water-graph`, `entities`, `entity`, `entity-button`, `entity-filter`, `gauge`, `glance`, `grid`, `heading`, `history-graph`, `home-summary`, `horizontal-stack`, `humidifier`, `iframe`, `light`, `logbook`, `markdown`, `media-control`, `picture`, `picture-elements`, `picture-entity`, `picture-glance`, `plant-status`, `power-sources-graph`, `repairs`, `section`, `sensor`, `shopping-list`, `shortcut`, `starting`, `statistic`, `statistics-graph`, `thermostat`, `tile`, `todo-list`, `toggle-group`, `updates`, `vertical-stack`, `weather-forecast`
+`alarm-panel`, `alert`, `area`, `button`, `calendar`, `clock`, `conditional`, `date`, `discovered-devices`, `empty-state`, `energy-carbon-consumed-gauge`, `energy-compare`, `energy-date-selection`, `energy-devices-detail-graph`, `energy-devices-graph`, `energy-distribution`, `energy-gas-graph`, `energy-grid-balance`, `energy-grid-neutrality-gauge`, `energy-sankey`, `energy-self-sufficiency-gauge`, `energy-solar-consumed-gauge`, `energy-solar-graph`, `energy-sources-table`, `energy-usage-graph`, `energy-water-graph`, `entities`, `entity`, `entity-button`, `entity-filter`, `gauge`, `glance`, `grid`, `heading`, `history-graph`, `home-summary`, `horizontal-stack`, `humidifier`, `iframe`, `light`, `logbook`, `markdown`, `media-control`, `picture`, `picture-elements`, `picture-entity`, `picture-glance`, `plant-status`, `power-sankey`, `power-sources-graph`, `repairs`, `section`, `sensor`, `shopping-list`, `shortcut`, `starting`, `statistic`, `statistics-graph`, `thermostat`, `tile`, `todo-list`, `toggle-group`, `updates`, `vertical-stack`, `weather-forecast`
 
 ## Tier 2 custom cards with native option rules
 
@@ -38,6 +38,8 @@ Two cases need extra care.
 | `cover-open-close` | — | — |
 | `cover-position` | — | — |
 | `fan-speed` | `buttons`, `slider` | — |
+| `humidifier-modes` | `dropdown`, `icons` | `modes` |
+| `humidifier-toggle` | — | — |
 | `light-brightness` | — | — |
 | `light-color` | — | `controls` |
 | `light-color-temp` | — | — |
@@ -46,10 +48,12 @@ Two cases need extra care.
 | `media-player-volume-slider` | — | `show_mute_button` |
 | `numeric-input` | `buttons`, `slider` | — |
 | `select-options` | `buttons`, `dropdown` | `options` |
+| `target-humidity` | `buttons`, `slider` | — |
 | `target-temperature` | `buttons`, `slider` | — |
 | `toggle` | — | — |
 | `trend-graph` | — | `detail`, `hours_to_show` |
 | `vacuum-commands` | — | `commands` |
+| `water-heater-operation-modes` | `dropdown`, `icons` | `operation_modes` |
 
 ## Entities rows and picture elements
 
@@ -107,7 +111,7 @@ The built-in `tile` and the Mushroom entity, light, fan, cover, person, media pl
 | `custom:button-card` with JavaScript templates (`[[[ ]]]`) | The same button-card without JavaScript (drawn natively), or `tile`, `button`, `custom:mushroom-template-card` | Move `[[[ ]]]` logic to `state:` rules, or to `custom:mushroom-template-card` / `markdown` for Jinja2 labels and icons |
 | `custom:apexcharts-card` | `custom:mini-graph-card`, `history-graph`, or `statistics-graph` | Line charts only: a `statistics-graph` bar chart sends its view to HA's frontend, and mini-graph-card's bars go to an island |
 | card-mod that reaches inside a card (`$` shadow-root selectors, `ha-card .primary`, `::before`) | HA YAML theme + card-level `card-mod` on `ha-card`, or a `custom:mod-card` wrapper (native) | Vitro natively applies backgrounds (colors, linear gradients), solid borders and side borders, `border-radius`, `box-shadow`, `opacity`, `padding`, `margin`, `font-family` and a pinned `position: fixed` on `ha-card`. See [Mushroom and card-mod](#mushroom-and-card-mod) for `font-size` and SKILL.md step 3 for the full list. |
-| `map`, the energy tables and sankeys, and other built-in cards Vitro doesn't draw | `picture-elements`, `picture-entity`, `tile`, `history-graph` or `statistics-graph` | The view holding one opens in Home Assistant's frontend, so replace it to keep the view native |
+| `map`, the gas and water flow cards (`water-sankey`, `gas-sankey`), and other built-in cards Vitro doesn't draw | `picture-elements`, `picture-entity`, `tile`, `history-graph` or `statistics-graph` | The view holding one opens in Home Assistant's frontend, so replace it to keep the view native |
 | `custom:ha-floorplan` | `picture-elements` | Supports `state-icon`, `state-label` and `icon` overlays, and `conditional` elements holding them |
 
 ## Supported Theme Variables (Native)
@@ -272,10 +276,13 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `energy-devices-graph` — `collection_key`, `expand_legend: true | false`, `hide_compound_stats: true | false`, `max_devices`, `modes`, `title`
 - `energy-distribution` — `collection_key`, `link_dashboard: true | false`, `title`
 - `energy-gas-graph` — `collection_key`, `combine_sources: true | false`, `title`
+- `energy-grid-balance` — `collection_key`, `title`
 - `energy-grid-neutrality-gauge` — `collection_key`
+- `energy-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
 - `energy-self-sufficiency-gauge` — `collection_key`
 - `energy-solar-consumed-gauge` — `collection_key`
 - `energy-solar-graph` — `collection_key`, `combine_sources: true | false`, `title`
+- `energy-sources-table` — `collection_key`, `combine_sources: true | false`, `show_only_totals: true | false`, `title`, `types`
 - `energy-usage-graph` — `collection_key`, `combine_sources: true | false`, `expand_legend: true | false`, `show_legend: true | false`, `title`
 - `energy-water-graph` — `collection_key`, `combine_sources: true | false`, `title`
 - `entities` — `color`, `entities`, `footer`, `header`, `icon`, `show_header_toggle: true | false`, `state_color: true | false`, `title`
@@ -289,7 +296,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `history-graph` — `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hours_to_show`, `label_position: side | below`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `show_names: true | false`, `split_device_classes: false | true`, `title`
 - `home-summary` — `alert_entities`, `double_tap_action`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `horizontal-stack` — `cards`, `title`
-- `humidifier` — `entity`, `features`, `name`, `show_current_as_primary: false`
+- `humidifier` — `entity`, `features`, `name`, `show_current_as_primary: true | false`
 - `iframe` — `allow`, `allow_open_top_navigation: true | false`, `aspect_ratio`, `disable_sandbox: true | false`, `hide_background: true | false | "true" | "" | 0`, `title`, `url`
 - `light` — `double_tap_action`, `entity`, `hold_action`, `icon`, `name`, `tap_action`
 - `logbook` — `entities`, `hours_to_show`, `name_detail: auto`, `state_filter`, `target`, `title`
@@ -297,9 +304,10 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `media-control` — `entity`, `name`
 - `picture` — `alt_text`, `double_tap_action`, `hold_action`, `image`, `image_entity`, `tap_action`
 - `picture-elements` — `aspect_ratio`, `elements`, `image`
-- `picture-entity` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entity`, `fit_mode: cover | contain | fill`, `hold_action`, `image`, `name`, `show_entity_picture: false`, `show_name: true | false | "true" | "" | 0`, `show_state: true | false | "true" | "" | 0`, `state_filter`, `tap_action`
-- `picture-glance` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entities`, `entity`, `fit_mode: cover | contain | fill`, `force_dialog: true | false | "true" | "" | 0`, `hold_action`, `image`, `show_state: true | false`, `state_filter`, `tap_action`, `title`
+- `picture-entity` when `camera_view: auto | live` — `aspect_ratio`, `camera_image`, `double_tap_action`, `entity`, `fit_mode: cover | contain | fill`, `hold_action`, `image`, `name`, `show_entity_picture: false`, `show_name: true | false | "true" | "" | 0`, `show_state: true | false | "true" | "" | 0`, `state_filter`, `tap_action`
+- `picture-glance` when `camera_view: auto | live` — `aspect_ratio`, `camera_image`, `double_tap_action`, `entities`, `entity`, `fit_mode: cover | contain | fill`, `force_dialog: true | false | "true" | "" | 0`, `hold_action`, `image`, `show_state: true | false`, `state_filter`, `tap_action`, `title`
 - `plant-status` — `entity`, `name`
+- `power-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
 - `power-sources-graph` — `collection_key`, `combine_sources: true | false`, `expand_legend: true | false`, `show_legend: true | false`, `title`
 - `repairs` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `sensor` — `detail: 1 | 2`, `double_tap_action`, `entity`, `graph`, `hold_action`, `hours_to_show`, `icon`, `limits`, `name`, `state_color: false`, `tap_action`, `unit`
@@ -308,7 +316,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `starting` — no additional keys
 - `statistic` — `collection_key`, `energy_date_selection: true | false`, `entity`, `icon`, `name`, `period`, `stat_type: change | max | mean | min`, `unit`
 - `statistics-graph` — `chart_type: line`, `collection_key`, `days_to_show`, `energy_date_selection: true | false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | month | auto`, `stat_types`, `title`, `unit`
-- `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: false`
+- `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: true | false`
 - `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format`, `vertical: true | false`
 - `todo-list` — `display_order: none | alpha_asc | alpha_desc | duedate_asc | duedate_desc`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: edit | toggle`, `title`
 - `toggle-group` — `color`, `entities`, `title`, `vertical: true | false | "true" | "" | 0`
@@ -367,6 +375,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.tileFeature.cases.climate-preset-modes.keys.preset_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.climate-swing-modes.keys.swing_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.climate-swing-horizontal-modes.keys.swing_horizontal_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.humidifier-modes.keys.modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.water-heater-operation-modes.keys.operation_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.filterCondition.why` | only state, numeric_state and logical conditions are drawn in entity-filter |
 | `defs.stateFilter.anyOf[1].why` | only HA's evaluateStateFilter operators are drawn |
 | `defs.filterCard.why` | entity-filter passes an entities list to its inner card, which Vitro draws only for cards that take entities |

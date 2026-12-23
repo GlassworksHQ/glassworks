@@ -1,0 +1,75 @@
+{
+ "title": "An RGBWW light in color mode, light theme (#3654): the wheel, tinted by the whites, over color brightness, cold white and warm white",
+ "dark": false,
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "light.living_room"
+ },
+ "more_info": "light.living_room",
+ "expect": {
+  "light.living_room": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "light.living_room": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Living Room",
+     "supported_features": 0,
+     "brightness": 180,
+     "supported_color_modes": [
+      "color_temp",
+      "rgbww"
+     ],
+     "color_mode": "rgbww",
+     "hs_color": [
+      200,
+      50
+     ],
+     "rgb_color": [
+      128,
+      213,
+      255
+     ],
+     "rgbww_color": [
+      0,
+      102,
+      153,
+      51,
+      128
+     ],
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room",
+    "pl": "hue",
+    "di": "dev-living-room-light",
+    "en": "Ceiling",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-light",
+    "name": "Living Room"
+   }
+  ]
+ },
+ "more_info_light_color": true,
+ "device_viewports": [
+  "narrow",
+  "compact",
+  "wide"
+ ]
+}

@@ -201,6 +201,8 @@ def bases():
         "card:energy-solar-graph": "energy-solar-graph", "card:energy-gas-graph": "energy-gas-graph",
         "card:energy-water-graph": "energy-water-graph-light", "card:energy-devices-graph": "energy-devices-graph",
         "card:energy-devices-detail-graph": "energy-devices-detail-graph", "card:power-sources-graph": "power-sources-graph",
+        "card:energy-sources-table": "energy-sources-table", "card:energy-grid-balance": "energy-grid-balance",
+        "card:energy-sankey": "energy-sankey", "card:power-sankey": "power-sankey",
     }.items():
         card, fx, expect = hand(case_id)
         if target == "card:shopping-list":
@@ -247,6 +249,9 @@ def bases():
         "feature:climate-swing-modes": ({"type": "climate-swing-modes"}, ("climate", "modes")),
         "feature:climate-swing-horizontal-modes": ({"type": "climate-swing-horizontal-modes"}, ("climate", "modes")),
         "feature:target-temperature": ({"type": "target-temperature"}, ("climate", "heat")),
+        "feature:target-humidity": ({"type": "target-humidity"}, ("humidifier", "on")),
+        "feature:humidifier-toggle": ({"type": "humidifier-toggle"}, ("humidifier", "on")),
+        "feature:humidifier-modes": ({"type": "humidifier-modes"}, ("humidifier", "on")),
         "feature:cover-position": ({"type": "cover-position"}, ("cover", "open-position")),
         "feature:light-color": ({"type": "light-color"}, ("light", "on-color")),
         "feature:light-color-temp": ({"type": "light-color-temp"}, ("light", "on-ct")),
@@ -374,6 +379,7 @@ FIELD_SAMPLES = {
     # HA's tile features: the modes, controls and commands each shows instead of its defaults (the base climate has
     # off, heat, cool and heat_cool; the base player plays and supports every control; the base vacuum every command)
     ("feature:climate-hvac-modes", "hvac_modes"): ["heat", "off"],
+    ("feature:humidifier-modes", "modes"): ["eco"],
     ("feature:alarm-modes", "modes"): ["armed_home", "disarmed"],
     ("feature:media-player-playback", "controls"): ["media_play_pause", "media_stop", "volume_mute", "shuffle"],
     ("feature:vacuum-commands", "commands"): ["start_pause", "clean_spot", "locate"],

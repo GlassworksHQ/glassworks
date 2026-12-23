@@ -12,6 +12,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -95,7 +96,7 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 .apply { clipChildren = false; clipToPadding = false }
             for (i in 0 until buttons.length()) {
                 val b = buttons.optJSONObject(i) ?: continue
-                val tap = ActionConfig.parse(b.optJSONObject("tap_action"), "none")
+                val tap = ActionConfig.parse(b.actionOf("tap_action"), "none")
                 // `appearance=${ifDefined(button.appearance)}`: none is webawesome's default, `accent` (the loud fill);
                 // `filled` is the tinted one, `outlined` a 1 px border on nothing, `plain` a label alone (ha-button.ts).
                 val appearance = b.truthyText("appearance") ?: "accent"
