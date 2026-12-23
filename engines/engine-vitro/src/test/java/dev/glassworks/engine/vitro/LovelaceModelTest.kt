@@ -1010,8 +1010,8 @@ class LovelaceModelTest {
         assertEquals(0.35f, els[0].xFrac, 1e-6f)
         assertEquals(0.6f, els[0].yFrac, 1e-6f)
         assertEquals(0.5f, els[1].xFrac, 1e-6f)
-        assertEquals("~…!", PictureElementsCardView.labelText(els[0], null))
-        assertEquals("~21\u00A0°C!", PictureElementsCardView.labelText(els[0], EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C"))))
+        assertEquals("~…!", dev.glassworks.engine.vitro.cards.StateLabelText.of(els[0], null))
+        assertEquals("~21\u00A0°C!", dev.glassworks.engine.vitro.cards.StateLabelText.of(els[0], EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C"))))
     }
 
     @Test
