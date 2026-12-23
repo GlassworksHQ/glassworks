@@ -14,12 +14,15 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 private val T = Catalog("vitro")
 
@@ -142,6 +145,9 @@ object WebFallback {
             if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return Decision(it, type) }
         }
         if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return Decision(it, type) }
+        if (type == "clock" && card.raw.text("clock_style") == "analog" && hasUnsupportedAnalogFaceBackground(card)) {
+            return Decision(T("vitro.fallback.analogFaceBackground"), type)
+        }
         if (type == "entity-filter" && EntityFilterConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.nestedRegex"), type)
         if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.autoEntitiesNestedRegex"), type)
         if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasDynamicOptions(card.raw)) return Decision(T("vitro.fallback.autoEntitiesDynamicOptions"), type)
@@ -219,6 +225,25 @@ object WebFallback {
     }
 
     internal const val AUTO_ENTITIES = "custom:auto-entities"
+
+    /** True when `--ha-clock-card-analog-face-background` is a CSS gradient or image Vitro doesn't draw on the dial. */
+    internal fun isUnsupportedAnalogFaceBackground(value: String?): Boolean {
+        val v = value?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return false
+        return "gradient(" in v || "url(" in v || "image-set(" in v
+    }
+
+    /**
+     * Checks whether an analog `clock` card's static `card_mod` sets `--ha-clock-card-analog-face-background` to a
+     * gradient or image. Theme-level overrides (and `var(...)` pointing into a theme) are checked alongside in
+     * `VitroIslandHost.analogFaceThemeDecision`.
+     */
+    internal fun hasUnsupportedAnalogFaceBackground(card: CardConfig, themeVars: Map<String, String> = emptyMap()): Boolean {
+        val css = ThemeResolver.cardStyle(card.raw, themeVars)?.takeIf { "{{" !in it && "{%" !in it }
+        val modVars = css?.let { ThemeResolver.parseCardMod(it, themeVars).customProperties }.orEmpty()
+        val vars = if (modVars.isEmpty()) themeVars else themeVars + modVars
+        val rawBg = vars["ha-clock-card-analog-face-background"] ?: return false
+        return isUnsupportedAnalogFaceBackground(ThemeResolver.resolveValue(rawBg, vars, 0))
+    }
 
     private const val MAX_WRAP_DEPTH = 32
 

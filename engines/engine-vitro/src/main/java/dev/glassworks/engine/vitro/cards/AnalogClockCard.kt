@@ -39,11 +39,13 @@ import kotlin.math.roundToInt
  * `quarter`, `minute`, `none`), `face_style` (`markers` default, `numbers`, `numbers_upright`, `roman`,
  * `roman_upright`), `show_seconds`, `seconds_motion` (`continuous` default via [SlowTicker] while someone is looking,
  * stepping once per second when [Attention.away] or system animations are off; `tick` always once per second),
- * `time_zone`, `date_format`, `no_background`, `title`, and `--ha-clock-card-analog-face-*` theme variables.
+ * `time_zone`, `date_format`, `no_background`, `title`, and `--ha-clock-card-analog-face-*` theme/`card_mod` variables
+ * (plus `--primary-text-color`, `--divider-color`, `--ha-color-border-danger-normal` / `--error-color`, and
+ * `.time-wrapper` / `.time-title` cascade rules; `hui-clock-card-analog$` shadow-DOM selectors are a known gap).
  *
- * The static dial ([AnalogDialView]) sits on a hardware layer while seconds move behind separate hand overlay views in
- * HA's z-order (hour z1, second z2, center-dot + minute z3), each hand pre-rendered with its blurred shadow into a
- * tiny cached bitmap ([AnalogClockParts.kt]).
+ * The static dial ([AnalogDialView]) sits on a hardware layer while seconds move or a long date scrolls, behind
+ * separate hand overlay views in HA's z-order (hour z1, second z2, center-dot + minute z3), each hand pre-rendered
+ * with its blurred shadow into a tiny cached bitmap ([AnalogClockParts.kt]).
  */
 class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), HoldsStill {
     private val raw = config.raw
@@ -87,6 +89,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
     private var running = false
     private var held = false
     private var cardCss: String? = null
+    private var appliedCardVars: Map<String, String> = emptyMap()
     private var lastDateMinute = Long.MIN_VALUE
     private var lastDateStr = ""
     private var lastSpoken = ""
@@ -120,7 +123,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
         dropBackground()
-        if (activeCardCss != cardCss) {
+        if (activeCardCss != cardCss || mod.customProperties != appliedCardVars) {
             cardCss = activeCardCss
             build()
         }
@@ -137,7 +140,11 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
         dropBackground()
         secondHand?.stopMotion()
         wrapper.removeAllViews()
-        val vars = ctx.theme.vars
+        val modVars = if (activeCardMod.customProperties.isNotEmpty()) activeCardMod.customProperties
+            else cardCss?.let { ThemeResolver.parseCardMod(it, ctx.theme.vars).customProperties }.orEmpty()
+        appliedCardVars = modVars
+        val vars = if (modVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + modVars
+        fun resolvedVar(name: String): String? = vars[name]?.let { ThemeResolver.resolveValue(it, vars, 0) }
         val sizeClass = size?.let { " size-$it" } ?: ""
         val card = MdNode("ha-card", if (noBackground) mapOf("class" to "no-background") else emptyMap())
         val timeWrapper = card.add(MdNode("div", mapOf("class" to "time-wrapper$sizeClass")))
@@ -154,6 +161,8 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
             (ws.padding[2] * dp).roundToInt(),
         )
         wrapper.heightInset = ((if (size != null) 32f else 12f) * dp).roundToInt()
+        wrapper.justify = flexGravity(ws.justifyContent ?: "center", horizontal = false)
+        wrapper.align = flexGravity(ws.alignItems ?: "center", horizontal = true)
         wrapper.gap = ((if (size != null) 12f else 6f) * dp).roundToInt()
         clipChildren = false
 
@@ -162,7 +171,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
                 wrapper.addView(View(ctx.context))
             } else {
                 val tv = MarkdownRenderer.cssLine(ctx.context, dp, titleText, t.style!!)
-                tv.gravity = Gravity.CENTER_HORIZONTAL
+                tv.gravity = wrapper.align
                 tv.maxLines = 1
                 tv.ellipsize = TextUtils.TruncateAt.END
                 tv.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -178,17 +187,24 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
         val faceStyle = raw.text("face_style").orEmpty()
         val ticksMode = raw.text("ticks") ?: "hour"
         val border = raw.optBoolean("border", false)
-        val dangerColor = ThemeResolver.parseColor(vars["ha-color-border-danger-normal"])
-            ?: ThemeResolver.parseColor(vars["error-color"])
+        val primaryTextColor = resolvedVar("primary-text-color")?.let(ThemeResolver::parseColor) ?: ctx.theme.primaryTextColor
+        val dividerColor = resolvedVar("divider-color")?.let(ThemeResolver::parseColor) ?: ctx.theme.dividerColor
+        val dangerColor = resolvedVar("ha-color-border-danger-normal")?.let(ThemeResolver::parseColor)
+            ?: resolvedVar("error-color")?.let(ThemeResolver::parseColor)
             ?: 0xFFDB4437.toInt()
-        val faceBg = vars["ha-clock-card-analog-face-background"]?.let { CssColors.parse(it) }
-        val faceRadiusDp = vars["ha-clock-card-analog-face-border-radius"]?.let { rawRad ->
-            if (rawRad.trim().endsWith("%")) clockSizeDp / 2f else ThemeResolver.parseDimensionDp(rawRad, 0f)
-        } ?: 0f
-        val facePadDp = vars["ha-clock-card-analog-face-padding"]?.let { ThemeResolver.parseDimensionDp(it, 0f) } ?: 0f
+        val faceBg = resolvedVar("ha-clock-card-analog-face-background")?.let { CssColors.parse(it) }
+        val facePadDp = resolvedVar("ha-clock-card-analog-face-padding")?.let { ThemeResolver.parseDimensionDp(it, 0f) } ?: 0f
         val clockSizePx = clockSizeDp * dp
         val padPx = facePadDp * dp
         val outerPx = (clockSizePx + 2f * padPx).roundToInt()
+        val faceRadiusPx = resolvedVar("ha-clock-card-analog-face-border-radius")?.trim()?.let { rawRad ->
+            if (rawRad.endsWith("%")) {
+                val pct = rawRad.dropLast(1).trim().toFloatOrNull()?.coerceAtLeast(0f) ?: 0f
+                outerPx * (pct / 100f)
+            } else {
+                ThemeResolver.parseDimensionDp(rawRad, 0f) * dp
+            }
+        } ?: 0f
         val borderPx = if (border) CardSurface.borderPx(2f, dp) else 0
 
         val clockBox = FrameLayout(ctx.context).apply {
@@ -208,10 +224,10 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
                 sizeKey = rawSizeKey,
                 ticksMode = ticksMode,
                 faceStyle = faceStyle,
-                primaryTextColor = ctx.theme.primaryTextColor,
-                dividerColor = ctx.theme.dividerColor,
+                primaryTextColor = primaryTextColor,
+                dividerColor = dividerColor,
                 faceBackground = faceBg,
-                faceRadiusPx = faceRadiusDp * dp,
+                faceRadiusPx = faceRadiusPx,
             ),
         )
         clockBox.addView(dial, FrameLayout.LayoutParams(outerPx, outerPx))
@@ -238,11 +254,12 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
                     padPx = padPx,
                     borderPx = borderPx,
                     clockSizePx = clockSizePx,
-                    textColor = ctx.theme.primaryTextColor,
+                    textColor = primaryTextColor,
                 ),
             ).also {
                 it.alpha = 0.8f
                 it.setWaiting(paused)
+                it.onScrollingChanged = { syncDialLayer() }
                 clockBox.addView(it, FrameLayout.LayoutParams(outerPx, outerPx))
             }
         }
@@ -254,7 +271,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
                 handWidthPx = 4f * dp,
                 handHeightPx = clockSizePx * 0.25f,
                 cornerRadiusPx = 2f * dp,
-                handColor = ctx.theme.primaryTextColor,
+                handColor = primaryTextColor,
                 handOpacity = 1f,
                 shadowBlurPx = 4f * dp,
             ),
@@ -292,11 +309,11 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
                 handWidthPx = 3f * dp,
                 handHeightPx = clockSizePx * 0.35f,
                 cornerRadiusPx = 2f * dp,
-                handColor = ctx.theme.primaryTextColor,
+                handColor = primaryTextColor,
                 handOpacity = 0.9f,
                 shadowBlurPx = 3f * dp,
                 centerDotPx = 8f * dp,
-                centerDotColor = ctx.theme.primaryTextColor,
+                centerDotColor = primaryTextColor,
             ),
         )
         clockBox.addView(minuteHand, FrameLayout.LayoutParams(outerPx, outerPx))
@@ -304,7 +321,17 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
         wrapper.addView(clockBox, ViewGroup.LayoutParams(outerPx, outerPx))
         appliedZone = null
         lastDateMinute = Long.MIN_VALUE
+        lastDateStr = ""
+        lastSpoken = ""
         refreshAll(VitroClock.now())
+        syncDialLayer()
+    }
+
+    private fun flexGravity(v: String, horizontal: Boolean): Int = when (v) {
+        in START_KEYWORDS -> if (horizontal) Gravity.START else Gravity.TOP
+        in END_KEYWORDS -> if (horizontal) Gravity.END else Gravity.BOTTOM
+        "center" -> if (horizontal) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+        else -> if (horizontal) Gravity.START else Gravity.TOP
     }
 
     private fun applyZone() {
@@ -321,10 +348,10 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
         if (key == appliedZone) return
         appliedZone = key
         dateZone = local ?: TimeZone.getTimeZone(tzId)
+        lastDateMinute = Long.MIN_VALUE
     }
 
     private fun currentSecondDeg(nowMs: Long, stepped: Boolean): Float {
-        applyZone()
         cal.timeZone = dateZone
         cal.timeInMillis = nowMs
         val s = cal.get(GregorianCalendar.SECOND)
@@ -387,7 +414,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
     }
 
     private fun syncDialLayer() {
-        val wantLayer = showSeconds && running && !paused && !held && isShown
+        val wantLayer = (showSeconds || dateBox?.isScrolling == true) && running && !paused && !held && isShown
         val target = if (wantLayer) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE
         if (dial.layerType != target) dial.setLayerType(target, null)
     }
@@ -491,8 +518,10 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
         refreshAll(now.time)
     }
 
-    /** `.time-wrapper`: flex column centering title and clock box inside `height: calc(100% - inset)`. */
+    /** `.time-wrapper`: flex column placing title and clock box inside `height: calc(100% - inset)`. */
     private class AnalogWrapper(context: Context) : ViewGroup(context) {
+        var justify = Gravity.CENTER_VERTICAL
+        var align = Gravity.CENTER_HORIZONTAL
         var gap = 0
         var heightInset = 0
 
@@ -526,11 +555,21 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
             val inner = (w - paddingLeft - paddingRight).coerceAtLeast(0)
             var total = 0
             for (i in 0 until childCount) total += getChildAt(i).measuredHeight + if (i > 0) gap else 0
-            var y = paddingTop + ((b - t) - heightInset - total) / 2
+            val space = (b - t) - heightInset - total
+            var y = paddingTop + when (justify) {
+                Gravity.TOP -> 0
+                Gravity.BOTTOM -> space
+                else -> space / 2
+            }
+            val absAlign = Gravity.getAbsoluteGravity(align, layoutDirection) and Gravity.HORIZONTAL_GRAVITY_MASK
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
                 val cw = c.measuredWidth
-                val x = if (c is FrameLayout) (w - cw) / 2 else paddingLeft + (inner - cw) / 2
+                val x = when (absAlign) {
+                    Gravity.LEFT -> paddingLeft
+                    Gravity.RIGHT -> w - paddingRight - cw
+                    else -> if (c is FrameLayout) (w - cw) / 2 else paddingLeft + (inner - cw) / 2
+                }
                 c.layout(x, y, x + cw, y + c.measuredHeight)
                 y += c.measuredHeight + gap
             }
@@ -539,5 +578,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     private companion object {
         const val SLOW_TICK_MS = 5_000L
+        val START_KEYWORDS = setOf("start", "flex-start", "self-start", "left", "baseline", "first baseline")
+        val END_KEYWORDS = setOf("end", "flex-end", "self-end", "right", "last baseline")
     }
 }

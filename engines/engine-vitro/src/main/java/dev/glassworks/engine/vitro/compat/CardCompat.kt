@@ -667,7 +667,11 @@ object CardCompat {
             // A templated or var() value can't be checked here: the property alone decides.
             val checkable = TPL !in value && "var(" !in value
             if (name.startsWith("--")) {
-                if (!cascade && name.removePrefix("--") !in VitroSupport.CARD_VARIABLES) notes += gap("card variable", "`$name` on `$type`")
+                if (sheet == Sheet.CLOCK_CARD && name == "--ha-clock-card-analog-face-background" && checkable) {
+                    backgroundProblem(value, allowGradient = false)?.let { propertyReasons += "card_mod `$key` ${shown()} $it" }
+                } else if (!cascade && name.removePrefix("--") !in VitroSupport.CARD_VARIABLES) {
+                    notes += gap("card variable", "`$name` on `$type`")
+                }
                 continue
             }
             val asCard = surface && (name in VitroSupport.CARD_PROPERTIES ||

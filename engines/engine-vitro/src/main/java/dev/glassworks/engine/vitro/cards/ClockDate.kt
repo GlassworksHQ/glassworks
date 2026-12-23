@@ -114,6 +114,8 @@ internal class ClockDate private constructor(private val preset: String?, privat
         /**
          * The card's `date_format`, or null when it shows no date (none, an empty list, an unknown value).
          * With [allowPresetsAndComma] false (HA 2026.11 and earlier), preset strings and `separator-comma` are ignored.
+         * Intended difference on HA 2026.10 / 2026.11: HA's own analog clock fails when given a preset string on those
+         * releases, whereas Vitro draws the clock without a date.
          */
         fun of(value: Any?, allowPresetsAndComma: Boolean = true): ClockDate? = when (value) {
             is String -> if (allowPresetsAndComma && value in PRESETS) ClockDate(value, emptyList()) else null

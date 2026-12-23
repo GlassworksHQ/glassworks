@@ -849,6 +849,7 @@ function verdict(card: Obj): Verdict {
     const frontend = [
       ...options,
       ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []),
+      ...(type === "clock" && card.clock_style === "analog" && hasUnsupportedAnalogFaceBackground(card) ? ["a gradient or image on the analog clock face"] : []),
       ...(type === "entity-filter" && hasUnsafeEntityFilterRegex(card) ? ["an entity-filter regex with nested quantifiers"] : []),
       ...(type === "custom:auto-entities" && hasUnsafeAutoEntitiesRegex(card) ? ["an auto-entities regex with nested quantifiers"] : []),
       ...(type === "custom:auto-entities" && hasAutoEntitiesDynamicOptions(card) ? ["auto-entities options with this.entity_id or eval_js"] : []),
@@ -1978,7 +1979,12 @@ function checkDeclarations(
     // A templated or var() value can't be checked here: the property alone decides.
     const checkable = !value.includes(TPL) && !value.includes("var(");
     if (name.startsWith("--")) {
-      if (!cascade && !CARD_VARIABLES.has(name.slice(2))) notes.add(gap("card variable", `\`${name}\` on \`${type}\``));
+      if (sheet === "clockCard" && name === "--ha-clock-card-analog-face-background" && checkable) {
+        const problem = backgroundProblem(value, false);
+        if (problem) propertyReasons.add(`card_mod \`${key}\` ${shown()} ${problem}`);
+      } else if (!cascade && !CARD_VARIABLES.has(name.slice(2))) {
+        notes.add(gap("card variable", `\`${name}\` on \`${type}\``));
+      }
       continue;
     }
     const asCard =
@@ -2136,6 +2142,23 @@ function backgroundProblem(value: string, allowGradient: boolean): string | null
   if (!allowGradient && value.includes("gradient")) return "isn't drawn natively (no gradients inside Markdown)";
   if (splitTopLevel(value, ",").length > 1) return "isn't drawn natively (layered backgrounds)";
   return null;
+}
+
+/** True when an analog clock's static `card_mod` paints `--ha-clock-card-analog-face-background` with a gradient or image. */
+function hasUnsupportedAnalogFaceBackground(card: Obj): boolean {
+  const cm = asObj(card.card_mod);
+  if (!cm) return false;
+  const style = cm.style;
+  const css = typeof style === "string" ? style : asObj(style)?.["."];
+  if (typeof css !== "string" || css.includes("{{") || css.includes("{%")) return false;
+  let last: string | null = null;
+  for (const { selector, decls } of cssRules(css)) {
+    if (!splitTopLevel(selector, ",").some((p) => isHostSelector(p.trim()))) continue;
+    for (const d of decls) {
+      if (d.name === "--ha-clock-card-analog-face-background") last = d.value.trim().toLowerCase();
+    }
+  }
+  return last !== null && (last.includes("gradient(") || last.includes("url(") || last.includes("image-set("));
 }
 
 // ---- The dashboard (CompatChecker.walk) ----

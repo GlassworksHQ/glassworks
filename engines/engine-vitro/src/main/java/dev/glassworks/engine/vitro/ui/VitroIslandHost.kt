@@ -57,6 +57,7 @@ internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision?
     panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
         ?: view.webFallback
         ?: iconThemeDecision(view)
+        ?: analogFaceThemeDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
@@ -77,6 +78,20 @@ private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision?
         val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
         colors.entries.firstOrNull { HaStateColor.badgeColor(theme, it.key) == null }?.let {
             return WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
+        }
+    }
+    return null
+}
+
+/** Sends the view to HA's frontend when an analog clock's active theme paints the face with a gradient or image. */
+private fun VitroView.analogFaceThemeDecision(view: ViewConfig): WebFallback.Decision? {
+    if (themeCatalog.themes.isEmpty() || view.analogClockCards.isEmpty()) return null
+    for ((override, card) in view.analogClockCards) {
+        val name = ThemeResolver.pickedName(themeCatalog, darkMode, override ?: userThemeName)
+        if (name == "default" || name !in themeCatalog.themes) continue
+        val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
+        if (WebFallback.hasUnsupportedAnalogFaceBackground(card, theme.vars)) {
+            return WebFallback.Decision(T("vitro.fallback.analogFaceBackground"), "clock")
         }
     }
     return null

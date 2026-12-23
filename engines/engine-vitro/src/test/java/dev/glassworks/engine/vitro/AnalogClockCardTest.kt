@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.AnalogClockCardView
 import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.cards.DateCardView
 import dev.glassworks.engine.vitro.compat.NativeOptions
+import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -292,7 +293,8 @@ class AnalogClockCardTest {
         assertEquals("Thursday, November 12, 2026", clockDate("full", "en"))
         assertEquals("2026-11-12", clockDate("iso", "en"))
 
-        // Non-English locales match Chromium's Intl.DateTimeFormat tables (German, Japanese, Thai Buddhist).
+        // Non-English & en-GB locales match Firefox 159's Intl.DateTimeFormat tables (en-GB comma, German, Japanese, Thai Buddhist).
+        assertEquals("Thursday, 12 November 2026", clockDate("full", "en-GB"))
         assertEquals("12.11.26", clockDate("short", "de"))
         assertEquals("12. November 2026", clockDate("long", "de"))
         assertEquals("2026年11月12日", clockDate("long", "ja"))
@@ -342,5 +344,208 @@ class AnalogClockCardTest {
         assertFalse(NativeOptions.cardReasons("clock", JSONObject("""{"type":"clock","clock_style":"analog","seconds_motion":"weird"}""")).isEmpty())
         assertFalse(NativeOptions.cardReasons("clock", JSONObject("""{"type":"clock","clock_style":"weird"}""")).isEmpty())
         assertFalse(NativeOptions.cardReasons("clock", JSONObject("""{"type":"clock","date_format":"day-numeric"}""")).isEmpty())
+    }
+
+    private fun dateTextView(card: View): TextView {
+        val box = allViews(card).first { it.javaClass.simpleName == "AnalogDateBox" }
+        return allViews(box).filterIsInstance<TextView>().first()
+    }
+
+    @Test
+    fun dateTextViewSurvivesRebuildAfterApplyStyleCss() {
+        VitroClock.freeze(1_794_494_120_000L) // 2026-11-12 14:35:20 UTC
+        val card = AnalogClockCardView(
+            ctx(),
+            LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","show_seconds":true,"date_format":"iso","time_zone":"UTC"}""")),
+        )
+        attachAndDraw(card)
+        assertEquals("2026-11-12", dateTextView(card).text.toString())
+        assertTrue("dial starts layered", card.dialLayered)
+
+        // Templated card_mod triggers applyStyleCss -> build(): new AnalogDateBox must still hold the date and dial stays layered.
+        card.applyStyleCss("ha-card { background: #112233; }")
+        assertEquals("date TextView must not go blank after rebuild", "2026-11-12", dateTextView(card).text.toString())
+        assertTrue("build() must re-apply dial hardware layer", card.dialLayered)
+    }
+
+    @Test
+    fun longDateMarqueeUsesSlowTickerStopsWhenAwayOrAnimationsOffLayersDialAndStartsRightInRtl() {
+        VitroClock.freeze(1_794_494_120_000L) // Thu, November 12, 2026 -> scrolls in small 45 px box
+        val card = AnalogClockCardView(
+            ctx(),
+            LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","date_format":"full","time_zone":"UTC"}""")),
+        )
+        attachAndDraw(card)
+        assertTrue("dial gets hardware layer when long date scrolls even without seconds", card.dialLayered)
+
+        // When Attention.away(), scrolling stops completely.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(Attention.AWAY_MS + 2_000L))
+        card.draw(Canvas(Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888)))
+        val tv = dateTextView(card)
+        val xWhileAway = tv.translationX
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        card.draw(Canvas(Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888)))
+        assertEquals("analog date stops scrolling when Attention.away()", xWhileAway, tv.translationX, 0.01f)
+
+        // When animations are off, long date never scrolls.
+        Attention.here()
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        val noAnim = AnalogClockCardView(
+            ctx(),
+            LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","date_format":"full","time_zone":"UTC"}""")),
+        )
+        attachAndDraw(noAnim)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        noAnim.draw(Canvas(Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888)))
+        assertEquals("no scrolling when animations are off", 0f, dateTextView(noAnim).translationX, 0.01f)
+
+        // Digital clock marquee also stops when Attention.away() or animations off.
+        val digital = ClockCardView(
+            ctx(),
+            LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_size":"large","date_format":"full","time_zone":"UTC"}""")),
+        )
+        attachAndDraw(digital, w = 150, h = 120)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        val digDate = allViews(digital).filterIsInstance<TextView>().first { it.text.toString().contains("November") }
+        assertEquals("digital clock marquee stops when animations are off", 0f, digDate.translationX, 0.01f)
+
+        // In RTL, a long date starts at the right edge (w - tw), not 0.
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        val rtlCard = AnalogClockCardView(
+            ctx(),
+            LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","date_format":"full","time_zone":"UTC"}""")),
+        )
+        val rtlHost = FrameLayout(activity).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            addView(rtlCard, FrameLayout.LayoutParams(300, 300))
+        }
+        activity.setContentView(rtlHost)
+        rtlHost.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+        rtlHost.layout(0, 0, 300, 300)
+        val rtlTv = dateTextView(rtlCard)
+        val rtlLine = rtlTv.parent as View
+        assertTrue("long date is wider than box", rtlTv.width > rtlLine.width)
+        assertEquals("RTL long date starts at right edge", rtlLine.width - rtlTv.width, rtlTv.left)
+    }
+
+    @Test
+    fun faceRadiusUsesRealPercentageOfOuterBoxAndGradientOrImageFallsBackToWeb() {
+        VitroClock.freeze(1_794_494_120_000L)
+        fun themedCtx(vars: Map<String, String>): VitroCardContext {
+            val base = ThemeResolver.resolve(ThemeCatalog(), true)
+            return VitroCardContext(
+                context = activity,
+                haBase = FakeHaServer.BASE,
+                store = EntityStore(),
+                theme = base.copy(vars = base.vars + vars),
+                resources = emptyList(),
+                accessToken = { FakeHaServer.TOKEN },
+                callService = { _, _, _, _ -> },
+                navigate = {},
+                openMoreInfo = {},
+                fetchHistory = { _, _, _ -> },
+                subscribeTemplate = { _, _ -> {} },
+                haConfig = { JSONObject().put("version", "2026.12.2").put("time_zone", "UTC") },
+            )
+        }
+
+        // 50% on a 100px clock with 20px padding -> outerPx = 140, radius = 70 -> (15, 15) is outside circle (dist 77.8 > 70).
+        val paddedRound = AnalogClockCardView(
+            themedCtx(mapOf(
+                "ha-clock-card-analog-face-background" to "#ff0000",
+                "ha-clock-card-analog-face-padding" to "20px",
+                "ha-clock-card-analog-face-border-radius" to "50%",
+            )),
+            LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","ticks":"none","no_background":true}""")),
+        )
+        attachAndDraw(paddedRound, w = 200, h = 200)
+        val dial1 = allViews(paddedRound).first { it.javaClass.simpleName == "AnalogDialView" }
+        val bmp1 = Bitmap.createBitmap(dial1.width, dial1.height, Bitmap.Config.ARGB_8888)
+        dial1.draw(Canvas(bmp1))
+        assertEquals("50% on padded 140px dial must be a circle (corner transparent)", 0, android.graphics.Color.alpha(bmp1.getPixel(20, 20)))
+        bmp1.recycle()
+
+        // 10% on a 100px clock (no padding) -> radius = 10 -> (12, 12) is inside rounded rect (red).
+        val tenPct = AnalogClockCardView(
+            themedCtx(mapOf(
+                "ha-clock-card-analog-face-background" to "#ff0000",
+                "ha-clock-card-analog-face-border-radius" to "10%",
+            )),
+            LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","ticks":"none","no_background":true}""")),
+        )
+        attachAndDraw(tenPct, w = 200, h = 200)
+        val dial2 = allViews(tenPct).first { it.javaClass.simpleName == "AnalogDialView" }
+        val bmp2 = Bitmap.createBitmap(dial2.width, dial2.height, Bitmap.Config.ARGB_8888)
+        dial2.draw(Canvas(bmp2))
+        assertEquals("10% radius must not collapse to 50% circle", 0xFFFF0000.toInt(), bmp2.getPixel(12, 12))
+        bmp2.recycle()
+
+        // Gradient or image face background via card_mod goes to HA's frontend.
+        val gradCard = LovelaceParser.parseCard(JSONObject(
+            """{"type":"clock","clock_style":"analog","card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: linear-gradient(red, blue); }"}}""",
+        ))
+        assertTrue("gradient face background falls back to web", WebFallback.cardReason(gradCard) != null)
+        val imgCard = LovelaceParser.parseCard(JSONObject(
+            """{"type":"clock","clock_style":"analog","card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: url(/local/dial.png); }"}}""",
+        ))
+        assertTrue("image face background falls back to web", WebFallback.cardReason(imgCard) != null)
+        val solidCard = LovelaceParser.parseCard(JSONObject(
+            """{"type":"clock","clock_style":"analog","card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: #ff0000; }"}}""",
+        ))
+        assertEquals("solid color face background stays native", null, WebFallback.cardReason(solidCard))
+
+        // Theme-level gradient or image face background also triggers fallback.
+        val plainAnalog = LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog"}"""))
+        assertTrue(
+            "theme radial-gradient face background falls back to web",
+            WebFallback.hasUnsupportedAnalogFaceBackground(plainAnalog, mapOf("ha-clock-card-analog-face-background" to "radial-gradient(red, blue)")),
+        )
+        assertFalse(
+            "solid card_mod overrides theme gradient",
+            WebFallback.hasUnsupportedAnalogFaceBackground(solidCard, mapOf("ha-clock-card-analog-face-background" to "radial-gradient(red, blue)")),
+        )
+    }
+
+    @Test
+    fun cardModVariablesAndTimeWrapperAlignmentApplyToAnalogClock() {
+        VitroClock.freeze(1_794_494_120_000L)
+        val cfg = LovelaceParser.parseCard(JSONObject(
+            """{"type":"clock","clock_style":"analog","face_style":"numbers_upright","ticks":"quarter","no_background":true,"card_mod":{"style":"ha-card { --ha-clock-card-analog-face-background: #00ff00; --primary-text-color: #0000ff; } .time-wrapper { align-items: flex-start; justify-content: flex-start; }"}}""",
+        ))
+        val card = AnalogClockCardView(ctx(), cfg)
+        card.applyCardMod(cfg)
+        attachAndDraw(card, w = 300, h = 300)
+
+        val dial = allViews(card).first { it.javaClass.simpleName == "AnalogDialView" }
+        val bmp = Bitmap.createBitmap(dial.width, dial.height, Bitmap.Config.ARGB_8888)
+        dial.draw(Canvas(bmp))
+        assertEquals("card_mod --ha-clock-card-analog-face-background paints dial face", 0xFF00FF00.toInt(), bmp.getPixel(dial.width / 2, dial.height / 2))
+        bmp.recycle()
+
+        val numeral = allViews(dial).filterIsInstance<TextView>().first()
+        assertEquals("card_mod --primary-text-color tints numerals", 0xFF0000FF.toInt(), numeral.currentTextColor)
+
+        val clockBox = dial.parent as View
+        assertTrue("align-items: flex-start places clockBox near start (was ${clockBox.left})", clockBox.left < 50)
+        assertTrue("justify-content: flex-start places clockBox near top (was ${clockBox.top})", clockBox.top < 50)
+    }
+
+    @Test
+    fun timezoneChangeWithinSameMinuteUpdatesDateImmediately() {
+        // 2026-11-12 22:30:00 UTC -> UTC is 2026-11-12, Asia/Tokyo (UTC+9) is 2026-11-13 07:30!
+        VitroClock.freeze(1_794_522_600_000L)
+        HaLocale.deviceTimeZone = { TimeZone.getTimeZone("UTC") }
+        val card = AnalogClockCardView(
+            ctx(),
+            LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","date_format":"iso","time_zone":"local"}""")),
+        )
+        attachAndDraw(card)
+        assertEquals("2026-11-12", dateTextView(card).text.toString())
+
+        // Zone switches to Asia/Tokyo within the exact same UTC minute -> 5s slowTick must update date!
+        HaLocale.deviceTimeZone = { TimeZone.getTimeZone("Asia/Tokyo") }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
+        assertEquals("date must update when zone changes within same minute", "2026-11-13", dateTextView(card).text.toString())
     }
 }

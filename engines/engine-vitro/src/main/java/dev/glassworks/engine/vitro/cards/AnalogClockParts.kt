@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.SlowTicker
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -219,6 +220,12 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
 internal class AnalogDateBox(context: Context, private val spec: AnalogDateSpec) : ViewGroup(context), HoldsStill {
     private val lines = ArrayList<AnalogDateLine>(spec.lineCount)
 
+    /** Notified when any line starts or stops overflowing (so the dial can toggle its hardware layer). */
+    var onScrollingChanged: (() -> Unit)? = null
+
+    /** True while at least one date line is wider than its box and actively scrolling. */
+    val isScrolling: Boolean get() = lines.any { it.isScrolling }
+
     init {
         clipChildren = false
         clipToPadding = false
@@ -233,7 +240,7 @@ internal class AnalogDateBox(context: Context, private val spec: AnalogDateSpec)
                 maxLines = 1
                 importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            val line = AnalogDateLine(context, tv, lineHeightPx, spec.dp)
+            val line = AnalogDateLine(context, tv, lineHeightPx, spec.dp) { onScrollingChanged?.invoke() }
             lines += line
             addView(line)
         }
@@ -277,22 +284,180 @@ internal class AnalogDateBox(context: Context, private val spec: AnalogDateSpec)
     }
 }
 
+/**
+ * Shared marquee driver for HA's `<ha-marquee-text>` on both analog (`speed="5"`) and digital (`speed="10"`) clock
+ * dates: runs on [SlowTicker] (~15 fps), sleeps with a single delayed callback for the 1.5 s end pauses, stops when
+ * [Attention.away], system animations are off, off-screen ([OnScreenWatch]), paused, hidden, detached, or [holdStill].
+ */
+internal class ClockMarquee(
+    private val host: View,
+    private val speedDp: Float,
+    private val pauseMs: Long,
+    private val onOffset: (Float) -> Unit,
+    private val onOverflowChanged: (() -> Unit)? = null,
+) {
+    private val onScreen = OnScreenWatch(host) { follow() }
+    var offset = 0f
+        private set
+    private var maxOffset = 0
+    private var leftward = true
+    private var lastTick = 0L
+    private var waiting = false
+    private var held = false
+    private var attached = false
+
+    /** True when the text overflows and animations allow scrolling. */
+    val isScrolling: Boolean
+        get() = maxOffset > 0 && !held && !waiting && AnimatorScale.animating(host.context)
+
+    private val resumePause = host.guardedRunnable("clock-marquee-pause") {
+        lastTick = 0L
+        follow()
+    }
+    private val stepRun = host.guardedRunnable("clock-marquee") { step() }
+
+    private fun stopTimers() {
+        SlowTicker.drop(this)
+        host.removeCallbacks(resumePause)
+        Attention.forget(this)
+        lastTick = 0L
+    }
+
+    fun setWaiting(w: Boolean) {
+        if (waiting == w) return
+        waiting = w
+        follow()
+        onOverflowChanged?.invoke()
+    }
+
+    fun holdStill() {
+        held = true
+        restart()
+        onOverflowChanged?.invoke()
+    }
+
+    fun onAttached() {
+        attached = true
+        onScreen.attach()
+        restart()
+        onOverflowChanged?.invoke()
+    }
+
+    fun onDetached() {
+        attached = false
+        onScreen.detach()
+        stopTimers()
+        onOverflowChanged?.invoke()
+    }
+
+    fun onVisibilityChanged() {
+        if (attached) onScreen.follow()
+        follow()
+    }
+
+    fun configure(nextMax: Int, forceRestart: Boolean) {
+        val hadOverflow = maxOffset > 0
+        if (nextMax != maxOffset || forceRestart) {
+            maxOffset = nextMax
+            restart()
+            if (hadOverflow != (maxOffset > 0)) onOverflowChanged?.invoke()
+        }
+    }
+
+    fun follow() {
+        stopTimers()
+        if (held || waiting || !host.isAttachedToWindow || !host.isShown || maxOffset <= 0 || !onScreen.onScreen) return
+        if (!AnimatorScale.animating(host.context)) {
+            if (offset != 0f) {
+                offset = 0f
+                leftward = true
+                onOffset(0f)
+            }
+            return
+        }
+        if (Attention.away()) {
+            Attention.onBack(this) { follow() }
+            return
+        }
+        SlowTicker.next(this, stepRun)
+    }
+
+    fun restart() {
+        stopTimers()
+        offset = 0f
+        leftward = true
+        onOffset(0f)
+        follow()
+    }
+
+    private fun step() {
+        if (held || waiting || !host.isAttachedToWindow || !host.isShown || maxOffset <= 0 || !onScreen.onScreen) {
+            stopTimers()
+            return
+        }
+        if (!AnimatorScale.animating(host.context)) {
+            stopTimers()
+            if (offset != 0f) {
+                offset = 0f
+                leftward = true
+                onOffset(0f)
+            }
+            return
+        }
+        if (Attention.away()) {
+            stopTimers()
+            Attention.onBack(this) { follow() }
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        val dt = if (lastTick == 0L) SlowTicker.FRAME_MS / 1000f else ((now - lastTick) / 1000f).coerceAtMost(0.2f)
+        lastTick = now
+        val dp = host.resources.displayMetrics.density
+        var hitEnd = false
+        if (leftward) {
+            offset += speedDp * dp * dt
+            if (offset >= maxOffset) {
+                offset = maxOffset.toFloat()
+                leftward = false
+                hitEnd = true
+            }
+        } else {
+            offset -= speedDp * dp * dt
+            if (offset <= 0f) {
+                offset = 0f
+                leftward = true
+                hitEnd = true
+            }
+        }
+        onOffset(offset)
+        if (hitEnd) {
+            lastTick = 0L
+            host.postDelayed(resumePause, pauseMs)
+        } else {
+            SlowTicker.next(this, stepRun)
+        }
+    }
+}
+
 /** HA's `<ha-marquee-text class="date-line" speed="5" pause-duration="1500">` inside the analog dial. */
 internal class AnalogDateLine(
     context: Context,
     private val tv: TextView,
     private val lineHeightPx: Float,
     private val dp: Float,
+    onScrollingChanged: () -> Unit,
 ) : ViewGroup(context), HoldsStill {
     private var current = ""
-    private var offset = 0f
-    private var maxOffset = 0
-    private var leftward = true
-    private var lastFrame = 0L
-    private var pausedUntil = 0L
-    private var waiting = false
-    private var held = false
-    private val frame = guardedRunnable("analog-date-marquee") { step() }
+    private var rtl = false
+    private val marquee = ClockMarquee(
+        host = this,
+        speedDp = MARQUEE_SPEED_DP,
+        pauseMs = MARQUEE_PAUSE_MS,
+        onOffset = { off -> tv.translationX = if (rtl) off else -off },
+        onOverflowChanged = onScrollingChanged,
+    )
+
+    val isScrolling: Boolean get() = marquee.isScrolling
 
     init {
         clipChildren = false
@@ -311,75 +476,29 @@ internal class AnalogDateLine(
         requestLayout()
     }
 
-    fun setWaiting(w: Boolean) {
-        if (waiting == w) return
-        waiting = w
-        follow()
-    }
+    fun setWaiting(w: Boolean) = marquee.setWaiting(w)
 
-    override fun holdStill() {
-        held = true
-        restart()
-    }
-
-    private fun follow() {
-        removeCallbacks(frame)
-        lastFrame = 0L
-        if (!held && !waiting && isAttachedToWindow && isShown && maxOffset > 0) postOnAnimationDelayed(frame, 16L)
-    }
-
-    private fun restart() {
-        removeCallbacks(frame)
-        offset = 0f
-        leftward = true
-        lastFrame = 0L
-        pausedUntil = 0L
-        tv.translationX = 0f
-        if (!held && !waiting && isAttachedToWindow && isShown && maxOffset > 0) postOnAnimationDelayed(frame, 16L)
-    }
-
-    private fun step() {
-        if (held || waiting || !isAttachedToWindow || !isShown || maxOffset <= 0) return
-        val now = SystemClock.uptimeMillis()
-        if (now < pausedUntil) {
-            lastFrame = 0L
-            postOnAnimationDelayed(frame, 16L)
-            return
-        }
-        val dt = if (lastFrame == 0L) 1f / 60f else ((now - lastFrame) / 1000f).coerceAtMost(0.1f)
-        lastFrame = now
-        var hitEnd = false
-        if (leftward) {
-            offset += MARQUEE_SPEED_DP * dp * dt
-            if (offset >= maxOffset) { offset = maxOffset.toFloat(); leftward = false; hitEnd = true }
-        } else {
-            offset -= MARQUEE_SPEED_DP * dp * dt
-            if (offset <= 0f) { offset = 0f; leftward = true; hitEnd = true }
-        }
-        tv.translationX = -offset
-        if (hitEnd) pausedUntil = now + MARQUEE_PAUSE_MS
-        postOnAnimationDelayed(frame, 16L)
-    }
+    override fun holdStill() = marquee.holdStill()
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        restart()
+        marquee.onAttached()
     }
 
     override fun onDetachedFromWindow() {
-        removeCallbacks(frame)
+        marquee.onDetached()
         super.onDetachedFromWindow()
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        follow()
+        marquee.onVisibilityChanged()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val unspec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         tv.measure(unspec, unspec)
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), max(ceil(lineHeightPx).toInt(), tv.measuredHeight))
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), max(lineHeightPx.roundToInt(), tv.measuredHeight))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -388,14 +507,15 @@ internal class AnalogDateLine(
         clipBounds = Rect(0, 0, w, h)
         val tw = tv.measuredWidth
         val fits = tw <= w
-        val x = if (fits) (w - tw) / 2 else 0
+        rtl = pageRtl(this)
+        val x = when {
+            fits -> (w - tw) / 2
+            rtl -> w - tw
+            else -> 0
+        }
         val y = (h - tv.measuredHeight) / 2
         tv.layout(x, y, x + tw, y + tv.measuredHeight)
-        val nextMax = (tw - w).coerceAtLeast(0)
-        if (nextMax != maxOffset || changed) {
-            maxOffset = nextMax
-            restart()
-        }
+        marquee.configure((tw - w).coerceAtLeast(0), changed)
     }
 
     private companion object {
@@ -435,18 +555,19 @@ internal open class HandView(context: Context, private val spec: AnalogHandSpec)
 
     private fun ensureBitmap(): Bitmap? {
         cached?.let { if (!it.isRecycled) return it }
-        val pad = ceil(spec.shadowBlurPx * 2.5f).coerceAtLeast(1f)
+        val blurR = if (spec.shadowBlurPx > 0f) MeteoconView.blurRadius(spec.shadowBlurPx) else 0f
+        val pad = ceil(max(spec.shadowBlurPx * 3f, blurR * 1.5f)).coerceAtLeast(1f)
         val bw = ceil(spec.handWidthPx + 2f * pad).toInt().coerceAtLeast(1)
         val bh = ceil(spec.handHeightPx + 2f * pad).toInt().coerceAtLeast(1)
         val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val rect = RectF(pad, pad, pad + spec.handWidthPx, pad + spec.handHeightPx)
-        if (spec.shadowBlurPx > 0f) {
+        if (blurR > 0f) {
             val shadowAlpha = (0x33 * spec.handOpacity).roundToInt().coerceIn(0, 255)
             val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL
                 color = Color.argb(shadowAlpha, 0, 0, 0)
-                maskFilter = BlurMaskFilter(spec.shadowBlurPx, BlurMaskFilter.Blur.NORMAL)
+                maskFilter = BlurMaskFilter(blurR, BlurMaskFilter.Blur.NORMAL)
             }
             c.drawRoundRect(rect, spec.cornerRadiusPx, spec.cornerRadiusPx, sp)
         }

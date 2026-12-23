@@ -1713,6 +1713,38 @@ def _has_auto_entities_dynamic_options(card: dict) -> bool:
     return isinstance(include, list) and any(isinstance(r, dict) and is_dyn(r.get("options")) for r in include)
 
 
+def _has_unsupported_analog_face_background(card: dict) -> bool:
+    """WebFallback.hasUnsupportedAnalogFaceBackground for static `card_mod` on an analog clock."""
+    cm = card.get("card_mod")
+    if not isinstance(cm, dict):
+        return False
+    style = cm.get("style")
+    css = style if isinstance(style, str) else (style.get(".") if isinstance(style, dict) else None)
+    if not isinstance(css, str) or "{{" in css or "{%" in css:
+        return False
+    last = None
+    depth = 0
+    in_host = False
+    for part, delimiter in css_parts(strip_css_comments(css)):
+        if delimiter == "{":
+            depth += 1
+            if depth == 1:
+                in_host = bool(mod_rule_applies(part))
+        elif delimiter == "}":
+            if depth == 1 and in_host and ":" in part:
+                k, v = part.split(":", 1)
+                if k.strip().lower() == "--ha-clock-card-analog-face-background":
+                    last = re.sub(r"\s*!\s*important\s*$", "", v, flags=re.I).strip().lower()
+            depth = max(0, depth - 1)
+            if depth == 0:
+                in_host = False
+        elif depth == 1 and in_host and ":" in part:
+            k, v = part.split(":", 1)
+            if k.strip().lower() == "--ha-clock-card-analog-face-background":
+                last = re.sub(r"\s*!\s*important\s*$", "", v, flags=re.I).strip().lower()
+    return last is not None and ("gradient(" in last or "url(" in last or "image-set(" in last)
+
+
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     """WebFallback's own card rules: a `shortcut` whose default label or icon only HA's frontend knows (a page's title,
     an action's name), and an `iframe` of HA's own pages, which a loopback island page can't frame."""
@@ -1845,6 +1877,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             frontend += [f"Markdown <{t.lower()}> isn't drawn natively"
                          for t in re.findall(r"<([a-zA-Z][a-zA-Z0-9-]*)", str(card.get("content") or ""))
                          if t.lower() in UNDRAWN_MARKDOWN_TAGS]
+        if ctype == "clock" and card.get("clock_style") == "analog" and _has_unsupported_analog_face_background(card):
+            frontend.append("a gradient or image on the analog clock face")
         if ctype == "entity-filter" and _has_unsafe_entity_filter_regex(card):
             frontend.append("an entity-filter regex with nested quantifiers")
         if ctype == "custom:auto-entities" and _has_unsafe_auto_entities_regex(card):

@@ -38,7 +38,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.HaGridSize
-import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /**
  * HA's `clock` card (digital style), built from the same DOM and styles as `hui-clock-card` and
@@ -345,18 +345,14 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
         /** What the text's whole-px x leaves of where GeckoView centers it: a translation the marquee's scroll adds to. */
         private var baseX = 0f
+        private var rtl = false
 
-        /** How far the text has moved left, in device px (the marquee's `-_position`), and where it's heading. */
-        private var offset = 0f
-        private var maxOffset = 0
-        private var leftward = true
-        private var lastFrame = 0L
-        private var pausedUntil = 0L
-
-        /** The marquee held at its start ([holdStill]): no frame moves it, and none is asked for. */
-        private var held = false
-
-        private val frame = guardedRunnable("frame") { step() }
+        private val marquee = ClockMarquee(
+            host = this,
+            speedDp = SPEED,
+            pauseMs = PAUSE_MS,
+            onOffset = { off -> text.translationX = baseX + if (rtl) off else -off },
+        )
 
         init {
             addView(text)
@@ -380,96 +376,27 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             geckoBaseline = above - blockAbove + line.above
         }
 
-        /**
-         * True while its card waits ([CardSurface.paused]: culled, its view hidden, the screen off): no frames, as a
-         * hidden page's `requestAnimationFrame` runs none; resumed, it carries on from where it was.
-         */
-        private var waiting = false
-
-        fun setWaiting(waiting: Boolean) {
-            if (this.waiting == waiting) return
-            this.waiting = waiting
-            followShown()
-        }
-
-        /** Whether the scroll's next frame is asked for (tests). */
-        internal var framePosted = false
-            private set
-
-        private fun postFrame() {
-            framePosted = true
-            postOnAnimationDelayed(frame, FRAME_DELAY_MS)
-        }
-
-        private fun followShown() {
-            removeCallbacks(frame)
-            framePosted = false
-            lastFrame = 0L
-            if (!held && !waiting && isAttachedToWindow && isShown && maxOffset > 0) postFrame()
-        }
-
-        /** HA's `_animate`: one frame of the scroll, at the marquee's 10 px a second, pausing at either end. */
-        private fun step() {
-            framePosted = false
-            // Hidden (a cached tab behind another) or waiting: no frames; shown again, it carries on from where it was.
-            if (held || waiting || !isAttachedToWindow || !isShown || maxOffset <= 0) return
-            val now = android.os.SystemClock.uptimeMillis()
-            if (now < pausedUntil) {
-                lastFrame = 0L
-                postFrame()
-                return
-            }
-            val dt = if (lastFrame == 0L) 1f / 60f else ((now - lastFrame) / 1000f).coerceAtMost(0.1f)
-            lastFrame = now
-            val px = SPEED * dp * dt
-            var reachedEnd = false
-            if (leftward) {
-                offset += px
-                if (offset >= maxOffset) { offset = maxOffset.toFloat(); leftward = false; reachedEnd = true }
-            } else {
-                offset -= px
-                if (offset <= 0f) { offset = 0f; leftward = true; reachedEnd = true }
-            }
-            text.translationX = baseX - offset
-            if (reachedEnd) pausedUntil = now + PAUSE_MS
-            postFrame()
-        }
-
-        /** HA's `_setupAnimation`: back to the start, and scrolling when the text is wider than its box. */
-        private fun restart() {
-            removeCallbacks(frame)
-            framePosted = false
-            offset = 0f
-            leftward = true
-            lastFrame = 0L
-            pausedUntil = 0L
-            text.translationX = baseX
-            if (!held && !waiting && isAttachedToWindow && maxOffset > 0) postFrame()
-        }
+        fun setWaiting(waiting: Boolean) = marquee.setWaiting(waiting)
 
         /**
          * HA's marquee scrolls by `requestAnimationFrame`, which the device parity run's web probe stops at its start
          * (`freeze`, `lib/devicepage.mjs`): the text back at the box's start, and kept there.
          */
-        override fun holdStill() {
-            held = true
-            restart()
-        }
+        override fun holdStill() = marquee.holdStill()
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
-            restart()
+            marquee.onAttached()
         }
 
         override fun onDetachedFromWindow() {
-            removeCallbacks(frame)
-            framePosted = false
+            marquee.onDetached()
             super.onDetachedFromWindow()
         }
 
         override fun onVisibilityChanged(changedView: View, visibility: Int) {
             super.onVisibilityChanged(changedView, visibility)
-            followShown()
+            marquee.onVisibilityChanged()
         }
 
         /**
@@ -495,10 +422,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val max = placeText()
             // The marquee measures again when its text changes (once a minute at most, the date's own pace).
-            if (max != maxOffset || changed) {
-                maxOffset = max
-                restart()
-            }
+            marquee.configure(max, changed)
         }
 
         /**
@@ -513,18 +437,23 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             val f = fraction
             val gw = if (f != null) geckoWidthOf(text) else tw.toFloat()
             val fits = gw <= w
+            rtl = pageRtl(this)
             val x: Int
             if (f != null && fits) {
                 val xf = (w - gw) / 2f
                 x = floor(xf).toInt()
                 baseX = xf - x
             } else {
-                x = if (fits) (w - tw) / 2 else 0
+                x = when {
+                    fits -> (w - tw) / 2
+                    rtl -> w - tw
+                    else -> 0
+                }
                 baseX = 0f
             }
             val y = if (f != null) geckoSnap(f + geckoBaseline, dp) - text.baseline else height - text.measuredHeight
             text.layout(x, y, x + tw, y + text.measuredHeight)
-            text.translationX = baseX - offset
+            text.translationX = baseX + if (rtl) marquee.offset else -marquee.offset
             return if (fits) 0 else (tw - w).coerceAtLeast(0)
         }
 
@@ -534,12 +463,6 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
             /** `pause-duration="1500"`. */
             const val PAUSE_MS = 1500L
-
-            /**
-             * Each frame asks for the next with a short delay: still one step per frame on a 60 Hz panel, and never a
-             * frame already due, so code that runs the main looper until it's idle (a screenshot's settle) finishes.
-             */
-            const val FRAME_DELAY_MS = 10L
         }
     }
 
