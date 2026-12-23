@@ -212,7 +212,7 @@ class TransitionUpdatesTest {
         idle()
         // The humidifier card's own default tap (humidifier-card.ts setConfig): a toggle, with no tap_action configured.
         card.performClick()
-        assertEquals(listOf("humidifier.toggle"), calls)
+        assertEquals(listOf("humidifier.turn_off"), calls)
 
         calls.clear()
         remove("humidifier.nursery")
@@ -226,7 +226,7 @@ class TransitionUpdatesTest {
         idle()
         assertTrue("the card's own toggle is back", card.isClickable)
         card.performClick()
-        assertEquals(listOf("humidifier.toggle"), calls)
+        assertEquals(listOf("humidifier.turn_off"), calls)
     }
 
     @Test fun aButtonRowKeepsWhatItDrewWhenItsEntityGoes() {
@@ -262,7 +262,7 @@ class TransitionUpdatesTest {
         assertTrue(bulb != "mdi:alert-outline")
         // The icon is tappable: the light toggles.
         (icons[0].parent as View).performClick()
-        assertEquals(listOf("light.toggle"), calls)
+        assertEquals(listOf("light.turn_off"), calls)
 
         calls.clear()
         remove("light.kitchen")
@@ -280,7 +280,7 @@ class TransitionUpdatesTest {
         assertEquals(bulb, icons[0].icon)
         assertEquals(android.view.Gravity.CENTER, (icons[0].layoutParams as android.widget.FrameLayout.LayoutParams).gravity)
         (icons[0].parent as View).performClick()
-        assertEquals(listOf("light.toggle"), calls)
+        assertEquals(listOf("light.turn_off"), calls)
     }
 
     @Test fun aPictureElementTakesNoTapOrHoldWhileItsEntityIsMissing() {

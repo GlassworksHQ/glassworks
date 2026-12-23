@@ -125,7 +125,7 @@ class ActionDefaultsAndNamesTest {
         ButtonCardView(ctx(), card("""{"type": "button", "entity": "group.downstairs"}""")).performClick()
         ButtonCardView(ctx(), card("""{"type": "button", "entity": "light.porch"}""")).performClick()
         // HA's toggleEntity on a group: turnOnOffEntity's `homeassistant` domain, `turn_off` from a state not in STATES_OFF.
-        assertEquals(listOf("homeassistant.turn_off group.downstairs", "light.toggle light.porch"), calls)
+        assertEquals(listOf("homeassistant.turn_off group.downstairs", "light.turn_on light.porch"), calls)
         assertTrue(moreInfo.isEmpty())
         // A configured tap still wins.
         clear()
@@ -159,7 +159,7 @@ class ActionDefaultsAndNamesTest {
         assertEquals(listOf("lock.front_door", "cover.garage"), moreInfo)
         assertTrue(calls.toString(), calls.isEmpty())
         toggle.getChildAt(0).performClick()
-        assertEquals(listOf("light.toggle light.porch"), calls)
+        assertEquals(listOf("light.turn_on light.porch"), calls)
 
         clear()
         val forced = PictureCardView(ctx(), card("""{"type": "picture-glance", "image": "/x.png", "force_dialog": true,
@@ -227,7 +227,7 @@ class ActionDefaultsAndNamesTest {
         LightCardView(ctx(), card("""{"type": "light", "entity": "light.porch"}""")).let { c ->
             all(c).filterIsInstance<BrightnessDialView>().single().performClick()
         }
-        assertEquals(listOf("light.toggle light.porch"), calls)
+        assertEquals(listOf("light.turn_on light.porch"), calls)
         clear()
         LightCardView(ctx(), card("""{"type": "light", "entity": "light.porch",
             "tap_action": {"action": "navigate", "navigation_path": "/lovelace/porch"}}""")).let { c ->
@@ -262,7 +262,7 @@ class ActionDefaultsAndNamesTest {
         clear()
         touch(android.view.MotionEvent.ACTION_DOWN)
         touch(android.view.MotionEvent.ACTION_UP)
-        assertEquals(listOf("light.toggle light.porch"), calls)
+        assertEquals(listOf("light.turn_on light.porch"), calls)
         assertTrue(moreInfo.isEmpty())
     }
 
@@ -325,7 +325,7 @@ class ActionDefaultsAndNamesTest {
         tap()
         assertTrue(calls.toString(), calls.isEmpty())
         wait(dev.glassworks.engine.vitro.ui.ActionGestures.DOUBLE_TAP_MS + 10)
-        assertEquals(listOf("light.toggle light.porch"), calls)
+        assertEquals(listOf("light.turn_on light.porch"), calls)
         // Two inside it: the double tap alone.
         clear()
         tap()
