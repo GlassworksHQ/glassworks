@@ -49,7 +49,7 @@
       }
     },
     "haAction": {
-      "anyOf": [{"pattern": "."}, "@action"],
+      "anyOf": [{"pattern": "[\\s\\S]"}, "@action"],
       "note": "An action HA's own cards, rows, elements and badges hand to handleAction. One written as text (`tap_action: toggle`) replaces the card's default and runs nothing: hasAction (common/has-action.ts:4-6) sees no `none`, and handleAction (common/handle-action.ts:34-54, 108) finds no `action` in it (ActionConfig.parse, #3680)."
     },
     "name": {
@@ -1165,10 +1165,13 @@
         "visibility": "@visibility"
       }
     },
+    "energyBadge": {
+      "keys": {"type": "any", "title": "text", "collection_key": "@energyKey", "visibility": "@visibility"}
+    },
     "badge": {
       "anyOf": [
         {"anyOf": ["@stateEntity"], "note": "a bare entity id: HA's ensureBadgeConfig makes it an entity badge with show_name: true, as Vitro's badge parser does"},
-        {"by": "type", "default": "entity", "cases": {"entity": "@entityBadge"}}
+        {"by": "type", "default": "entity", "cases": {"entity": "@entityBadge", "power-total": "@energyBadge", "gas-total": "@energyBadge", "water-total": "@energyBadge"}}
       ]
     },
     "section": {
@@ -1828,7 +1831,7 @@
     },
     "mcgName": {
       "anyOf": [
-        {"pattern": "^(?![\\s\\S]*(\\{%|\\{\\{|\\[\\[\\[))", "why": "modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here"},
+        {"pattern": "^(?![\\s\\S]*\\[\\[\\[)", "why": "modern-circular-gauge runs a [[[ ]]] name as JavaScript"},
         "@namePart",
         {"list": "@namePart"}
       ]
@@ -2072,7 +2075,7 @@
         "entities[].statistics_type": "nothing in the frontend reads it; the card's `stat_types` picks them (src/panels/lovelace/cards/hui-statistics-graph-card.ts:187-192)"
       },
       "markdown": {
-        "*": "src/panels/lovelace/cards/hui-markdown-card.ts:106-330 reads the keys above and hands the whole config to the template as `config` (:292), so any other key counts only when `content` says `config`, or `include` or `with context` (a template it runs may); and `entity`, `camera_image` and `image_entity` count for its actions (common/handle-action.ts:109-115, 167)"
+        "*": "src/panels/lovelace/cards/hui-markdown-card.ts:106-330 reads the keys above and hands the whole config to the template as `config` (:292), so any other key counts only when `content` says `config`, `include`, `extends` or `with context` (a template it runs may); and `entity`, `camera_image` and `image_entity` count for its actions (common/handle-action.ts:109-115, 167)"
       },
       "custom:mini-media-player": {
         "power_color": "nothing in src/ of mini-media-player 1.16.12 reads it (an option of its older versions; `hide:` now)",
@@ -3197,14 +3200,14 @@
       }
     },
     "custom:modern-circular-gauge": {
-      "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt and cards/McgDial.kt): the standard 270° ring filling its slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, and its countdown to a timestamp sensor's time (McgCountdown). Parity cases modern-circular-gauge*. A timer, button or scene (their countdowns), templates, the half and full gauges, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
+      "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt, cards/McgDial.kt and cards/McgCountdown.kt): the standard 270° ring, the half and the full one (rotate_gauge) filling their slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, its countdowns (a timestamp sensor, a timer, a button, a scene; show_seconds, time_format), and templates in name, min and max. Parity cases modern-circular-gauge*. JavaScript templates, a templated entity or icon, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
       "keys": {
-        "entity": {"entity": ["sensor", "number", "input_number", "counter"], "why": "modern-circular-gauge counts down a timer, a button or a scene, and Vitro draws only a number"},
+        "entity": {"entity": ["sensor", "number", "input_number", "counter", "timer", "button", "input_button", "scene"]},
         "name": "@mcgName",
         "icon": "@icon",
         "unit": "text",
-        "min": {"range": [null, null], "why": "a number, not a template"},
-        "max": {"range": [null, null], "why": "a number, not a template"},
+        "min": {"anyOf": [{"range": [null, null]}, {"pattern": "^(?![\\s\\S]*\\[\\[\\[)[\\s\\S]*(\\{\\{|\\{%)[\\s\\S]*$"}], "why": "a number or a template, not JavaScript"},
+        "max": {"anyOf": [{"range": [null, null]}, {"pattern": "^(?![\\s\\S]*\\[\\[\\[)[\\s\\S]*(\\{\\{|\\{%)[\\s\\S]*$"}], "why": "a number or a template, not JavaScript"},
         "decimals": {"range": [0, 20]},
         "segments": {"list": "@mcgSegment"},
         "smooth_segments": {"values": [false]},
@@ -3213,7 +3216,7 @@
         "show_state": {"values": [true, false]},
         "show_icon": {"values": [true, false]},
         "show_unit": {"values": [true, false]},
-        "gauge_type": {"values": ["standard"], "why": "Vitro draws the standard 270° gauge only"},
+        "gauge_type": {"values": ["standard", "half", "full"]}, "rotate_gauge": "@bool", "show_seconds": "@bool", "time_format": {"values": ["digital", "compact", "minutes"]},
         "header_position": {"values": ["bottom"]},
         "needle": {"values": [false]},
         "tap_action": "@action",

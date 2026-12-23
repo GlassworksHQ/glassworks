@@ -189,9 +189,11 @@ class EnergyCollection(
     /**
      * HA's `subscribe`: [subscriber] gets the data, now if the collection has it for its period and again on every
      * fetch, until the returned handle is called. The first subscriber starts the fetching. Data without a part the
-     * subscriber shows ([parts]) is read again, for everyone.
+     * subscriber shows is read again, for everyone. It shows [show] and, with [energy], the energy itself: a badge of the
+     * power right now reads the settings alone.
      */
-    fun subscribe(parts: Set<EnergyPart> = emptySet(), onData: (EnergyData) -> Unit): () -> Unit {
+    fun subscribe(show: Set<EnergyPart> = emptySet(), energy: Boolean = true, onData: (EnergyData) -> Unit): () -> Unit {
+        val parts = if (energy) show + EnergyPart.ENERGY else show
         val subscriber = Subscriber(parts, onData)
         // HA's page has the user's settings before its first card; here they can come after it, and every card is built
         // again for them: a week that started before its first day was known starts over.
@@ -311,6 +313,8 @@ class EnergyCollection(
             val parts = wanted
             if (requestRevision == revision) pendingParts = parts
             if (notFound) finish(EnergyData(periodStart, periodEnd, p, EnergyInfo.EMPTY, emptyMap(), emptyMap(), parts = EnergyPart.entries.toSet()))
+            // Nobody shows more than what the settings say: no statistics are read.
+            else if (parts.isEmpty() && isActive) finish(EnergyData(periodStart, periodEnd, p, EnergyInfo.EMPTY, emptyMap(), emptyMap()))
             else fetchData(Fetch(p, periodStart, periodEnd, parts, mode, EnergyRanges.compared(mode, periodStart, periodEnd, now(), zones())), { requestRevision == revision }, ::finish)
         }
         val known = prefs

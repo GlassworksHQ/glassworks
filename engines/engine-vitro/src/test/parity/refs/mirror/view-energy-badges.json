@@ -1,0 +1,470 @@
+{
+ "case": "view-energy-badges",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "4ceca06d2b19a52e2a45a08d730b0794981a755e7270732849ce20925e53c085",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 720,
+  "height": 1280
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 114,
+   "y": 52,
+   "w": 492,
+   "h": 56,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Fan",
+   "x": 56,
+   "y": 12.61,
+   "w": 23.13,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Off",
+   "x": 56,
+   "y": 32,
+   "w": 17.8,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.battery_power": {
+   "s": "-600",
+   "a": {
+    "unit_of_measurement": "W",
+    "state_class": "measurement",
+    "device_class": "power",
+    "friendly_name": "Battery"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.garden_rate": {
+   "s": "0.234",
+   "a": {
+    "unit_of_measurement": "m³/h",
+    "state_class": "measurement",
+    "device_class": "volume_flow_rate",
+    "friendly_name": "Garden water"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.gas_rate": {
+   "s": "1.2",
+   "a": {
+    "unit_of_measurement": "m³/h",
+    "state_class": "measurement",
+    "device_class": "volume_flow_rate",
+    "friendly_name": "Gas"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.grid_power": {
+   "s": "430.4",
+   "a": {
+    "unit_of_measurement": "W",
+    "state_class": "measurement",
+    "device_class": "power",
+    "friendly_name": "Grid"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.outdoor": {
+   "s": "7.4",
+   "a": {
+    "unit_of_measurement": "°C",
+    "state_class": "measurement",
+    "device_class": "temperature",
+    "friendly_name": "Outdoor"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.sun_power": {
+   "s": "1.25",
+   "a": {
+    "unit_of_measurement": "kW",
+    "state_class": "measurement",
+    "device_class": "power",
+    "friendly_name": "Roof"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "sensor.water_rate": {
+   "s": "26.5",
+   "a": {
+    "unit_of_measurement": "L/min",
+    "state_class": "measurement",
+    "device_class": "volume_flow_rate",
+    "friendly_name": "Water"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "switch.fan": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Fan"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor",
+    "switch"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "power": {
+      "default": "mdi:flash"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     },
+     "volume_flow_rate": {
+      "default": "mdi:pipe-valve"
+     }
+    },
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature",
+    "component.sensor.entity_component.volume_flow_rate.name": "Volume flow rate",
+    "component.switch.entity_component._.state.off": "Off",
+    "component.switch.entity_component._.state.on": "On"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/get_prefs"
+   },
+   "events": [],
+   "result": {
+    "energy_sources": [
+     {
+      "type": "solar",
+      "stat_energy_from": "sensor.sun",
+      "config_entry_solar_forecast": null,
+      "stat_rate": "sensor.sun_power"
+     },
+     {
+      "type": "grid",
+      "stat_energy_from": "sensor.grid_in",
+      "stat_energy_to": null,
+      "stat_cost": null,
+      "stat_compensation": null,
+      "cost_adjustment_day": 0,
+      "stat_rate": "sensor.grid_power"
+     },
+     {
+      "type": "battery",
+      "stat_energy_from": "sensor.battery_out",
+      "stat_energy_to": "sensor.battery_in",
+      "stat_rate": "sensor.battery_power"
+     },
+     {
+      "type": "gas",
+      "stat_energy_from": "sensor.gas",
+      "stat_cost": null,
+      "stat_rate": "sensor.gas_rate"
+     },
+     {
+      "type": "water",
+      "stat_energy_from": "sensor.water",
+      "stat_cost": null,
+      "stat_rate": "sensor.water_rate"
+     },
+     {
+      "type": "water",
+      "stat_energy_from": "sensor.garden",
+      "stat_cost": null,
+      "stat_rate": "sensor.garden_rate"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/info"
+   },
+   "events": [],
+   "result": {
+    "cost_sensors": {},
+    "solar_forecast_domains": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.sun",
+     "sensor.grid_in",
+     "sensor.battery_out",
+     "sensor.battery_in",
+     "sensor.gas",
+     "sensor.water",
+     "sensor.garden",
+     "sensor.sun_power",
+     "sensor.grid_power",
+     "sensor.battery_power",
+     "sensor.gas_rate",
+     "sensor.water_rate",
+     "sensor.garden_rate"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.sun_power",
+     "display_unit_of_measurement": "kW",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kW",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.grid_power",
+     "display_unit_of_measurement": "W",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "W",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.battery_power",
+     "display_unit_of_measurement": "W",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "W",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.gas_rate",
+     "display_unit_of_measurement": "m³/h",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³/h",
+     "unit_class": null
+    },
+    {
+     "statistic_id": "sensor.water_rate",
+     "display_unit_of_measurement": "L/min",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "L/min",
+     "unit_class": null
+    },
+    {
+     "statistic_id": "sensor.garden_rate",
+     "display_unit_of_measurement": "m³/h",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "m³/h",
+     "unit_class": null
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.sun",
+     "sensor.grid_in",
+     "sensor.battery_out",
+     "sensor.battery_in",
+     "sensor.gas"
+    ],
+    "period": "hour",
+    "units": {
+     "energy": "kWh",
+     "volume": "m³"
+    },
+    "types": [
+     "change"
+    ]
+   },
+   "events": [],
+   "result": {}
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.sun_power",
+     "sensor.grid_power",
+     "sensor.battery_power",
+     "sensor.gas_rate",
+     "sensor.water_rate",
+     "sensor.garden_rate"
+    ],
+    "period": "5minute",
+    "units": {
+     "power": "kW"
+    },
+    "types": [
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {}
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.sun_power",
+     "sensor.grid_power",
+     "sensor.battery_power",
+     "sensor.gas_rate",
+     "sensor.water_rate",
+     "sensor.garden_rate"
+    ],
+    "period": "hour",
+    "units": {
+     "power": "kW"
+    },
+    "types": [
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {}
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.water",
+     "sensor.garden"
+    ],
+    "period": "hour",
+    "units": {
+     "volume": "L"
+    },
+    "types": [
+     "change"
+    ]
+   },
+   "events": [],
+   "result": {}
+  }
+ ]
+}

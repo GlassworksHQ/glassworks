@@ -18,7 +18,10 @@ import kotlin.math.roundToInt
  * made its row that tall too, so [GridCardLayout] measures such a card at its cell's height whatever it measured before
  * (#3465).
  */
-internal interface LaysOutInDefiniteHeight
+internal interface LaysOutInDefiniteHeight {
+    /** Whether it would lay out differently, now that it has measured itself: false spares it a second measure. */
+    val changesInDefiniteHeight: Boolean get() = true
+}
 
 /**
  * The `#root` of HA's grid card (`hui-grid-card`): `grid-template-columns: repeat([columns], minmax(0, 1fr))` with
@@ -241,7 +244,7 @@ class GridCardLayout(
          * card: what a card holds is its own.
          */
         private fun holdsDefiniteHeight(v: View): Boolean {
-            if (v is LaysOutInDefiniteHeight) return true
+            if (v is LaysOutInDefiniteHeight) return v.changesInDefiniteHeight
             if (v is CardSurface || v !is ViewGroup) return false
             for (i in 0 until v.childCount) v.getChildAt(i).let { if (it.visibility != GONE && holdsDefiniteHeight(it)) return true }
             return false

@@ -291,7 +291,7 @@ class VitroSession(
      * they join the entity subscription ([watchEntity]). A state that hasn't come in [STATES_WAIT_MS] is done without, and
      * [late] runs once they're all there after all. The returned handle ends the wait: neither runs after it. Main thread.
      */
-    private fun withStates(ids: Set<String>, then: () -> Unit, late: () -> Unit): () -> Unit {
+    internal fun withStates(ids: Set<String>, then: () -> Unit, late: () -> Unit): () -> Unit {
         fun waiting() = ids.any { store[it] == null && !store.isMissing(it) }
         // Even those with a state: a dialog may have brought it, and takes it along when it closes.
         ids.forEach(watchEntity)

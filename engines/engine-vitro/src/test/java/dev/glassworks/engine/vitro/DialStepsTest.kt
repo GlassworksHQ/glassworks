@@ -394,6 +394,28 @@ class DialStepsTest {
         assertEquals(listOf(both("20", "23")), calls)
     }
 
+    /** A thermostat can report a target outside its own limits: what's shown while a press waits is what's sent (#3828). */
+    @Test
+    fun theOtherEndShowsWhatIsSentWhileAPressWaits() {
+        val high = range(20.0, 32.0)
+        val d = dialIn(card(high))
+        assertEquals("nothing waits: as Home Assistant has it", true, "20.0 °C, 32.0 °C" in said(d))
+        d.nudge(1)
+        assertEquals(true, "20.5 °C, 30.0 °C" in said(d))
+        store.putLocal(high.copy(attributes = high.attributes + ("current_temperature" to 22)))
+        ShadowLooper.idleMainLooper()
+        assertEquals("and after an update", true, "20.5 °C, 30.0 °C" in said(d))
+        after(1000)
+        assertEquals(listOf(both("20.5", "30")), calls)
+        calls.clear()
+        val low = dialIn(card(range(8.0, 24.0)))
+        low.select(ClimateHandle.HIGH)
+        low.nudge(-1)
+        assertEquals(true, "10.0 °C, 23.5 °C" in said(low))
+        after(1000)
+        assertEquals(listOf(both("10", "23.5")), calls)
+    }
+
     @Test
     fun theEndsNeverCrossWhileAPressWaits() {
         val d = dialIn(card(range(20.0, 24.0)))

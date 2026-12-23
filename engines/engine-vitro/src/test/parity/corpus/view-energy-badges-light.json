@@ -1,0 +1,114 @@
+{
+ "title": "A sections view's energy badges on the light theme: the home's own sensor, an unavailable gas sensor and no water (#3829)",
+ "dark": false,
+ "view_config": {
+  "type": "sections",
+  "max_columns": 2,
+  "badges": [
+   {
+    "type": "power-total",
+    "title": "House"
+   },
+   {
+    "type": "entity",
+    "entity": "sensor.outdoor",
+    "show_name": true
+   },
+   {
+    "type": "gas-total"
+   },
+   {
+    "type": "water-total"
+   }
+  ],
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "switch.fan"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "sensor.outdoor": {
+    "state": "7.4",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "state_class": "measurement",
+     "device_class": "temperature",
+     "friendly_name": "Outdoor"
+    }
+   },
+   "sensor.home_power": {
+    "state": "812.6",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "W",
+     "state_class": "measurement",
+     "device_class": "power",
+     "friendly_name": "Home power"
+    }
+   },
+   "sensor.grid_power": {
+    "state": "430.4",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "W",
+     "state_class": "measurement",
+     "device_class": "power",
+     "friendly_name": "Grid"
+    }
+   },
+   "sensor.gas_rate": {
+    "state": "unavailable",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "m³/h",
+     "state_class": "measurement",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Gas"
+    }
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "home",
+     "stat_energy_from": "sensor.home",
+     "stat_rate": "sensor.home_power"
+    },
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_in",
+     "stat_energy_to": null,
+     "stat_cost": null,
+     "stat_compensation": null,
+     "cost_adjustment_day": 0,
+     "stat_rate": "sensor.grid_power"
+    },
+    {
+     "type": "gas",
+     "stat_energy_from": "sensor.gas",
+     "stat_cost": null,
+     "stat_rate": "sensor.gas_rate"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}
