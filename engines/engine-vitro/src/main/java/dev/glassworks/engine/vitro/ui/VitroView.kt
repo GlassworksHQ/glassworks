@@ -450,8 +450,14 @@ class VitroView(
     override fun gatherTransparentRegion(region: Region?): Boolean =
         surfaces.canSkip(this, region) || super.gatherTransparentRegion(region)
 
+    /** Live viewport height from the current measure pass, so sticky footer `25dvh` caps never read a stale [height]. */
+    internal var measuredViewportHeightPx: Int = 0
+        private set
+
     /** While Clarity opens a view, its measure passes and their time ([BuildSplit]); one null check otherwise. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val mh = MeasureSpec.getSize(heightMeasureSpec)
+        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && mh > 0) measuredViewportHeightPx = mh
         val previous = sidebar.inset
         sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
         if (sidebar.inset != previous) {

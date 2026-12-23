@@ -111,6 +111,20 @@ internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: 
     requestLayout()
 }
 
+/** Draws [HaCardDrawable.boxShadows] directly even on an opaque fill (Android 9+, e.g. sections view footer). */
+internal fun CardSurface.drawOpaqueBoxShadow() {
+    val bg = background as? HaCardDrawable ?: return
+    if (bg.drawOpaqueBoxShadows) return
+    val was = drawsShadow
+    bg.drawOpaqueBoxShadows = true
+    if (drawsShadow) {
+        elevation = 0f
+        if (layerType == View.LAYER_TYPE_HARDWARE) setLayerType(View.LAYER_TYPE_NONE, null)
+        if (!was) layerHostSpillChanged()
+    }
+    bg.invalidateSelf()
+}
+
 /** Whether the card draws its shadow itself, past its edges ([BoxShadows]). */
 internal val CardSurface.drawsShadow: Boolean get() = (background as? HaCardDrawable)?.drawsShadow == true
 

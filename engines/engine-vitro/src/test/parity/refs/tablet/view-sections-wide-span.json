@@ -2,7 +2,7 @@
  "case": "view-sections-wide-span",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "4413bf29c84bfff23222e7513453d70abf5ffece66cc7d66f46e847d0e05e0d9",
+ "pngSha256": "7bbf61cddb180426632b9d742a49a0b3c3cde49ff041255863e61f3cab065bc9",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -26,30 +26,30 @@
  },
  "slots": [
   {
-   "x": 32,
+   "x": 16,
    "y": 24,
-   "w": 1216,
+   "w": 1037.33,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
-   "x": 32,
+   "x": 16,
    "y": 57.59,
-   "w": 1216,
+   "w": 1037.33,
    "h": 56,
    "type": "hui-tile-card"
   },
   {
-   "x": 32,
-   "y": 137.59,
-   "w": 384,
+   "x": 1069.33,
+   "y": 24,
+   "w": 194.67,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
-   "x": 32,
-   "y": 171.19,
-   "w": 384,
+   "x": 1069.33,
+   "y": 57.59,
+   "w": 194.67,
    "h": 56,
    "type": "hui-tile-card"
   }

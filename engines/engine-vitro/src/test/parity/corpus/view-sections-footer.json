@@ -1,5 +1,9 @@
 {
  "title": "Sections view: sticky footer card centered with custom max_width over a multi-column sections view",
+ "device_viewports": [
+  "phone",
+  "square"
+ ],
  "view_config": {
   "type": "sections",
   "max_columns": 3,

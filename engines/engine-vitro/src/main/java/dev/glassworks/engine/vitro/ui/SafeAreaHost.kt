@@ -5,11 +5,15 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
+import android.graphics.Rect
+import android.view.FocusFinder
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.ScrollView
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The view in a built dashboard view that takes the safe area's bottom inset ([SafeAreaHost], #2957): its scroller, or a
@@ -26,6 +30,8 @@ internal interface BottomInsetTarget {
  */
 internal open class InsetScrollView(context: Context) : ScrollView(context), BottomInsetTarget {
     private var inset = 0
+    private var lastMeasuredHeight = -1
+    private var suppressFooterScroll = false
 
     override fun applyBottomInset(px: Int) {
         if (px == inset) return
@@ -38,6 +44,133 @@ internal open class InsetScrollView(context: Context) : ScrollView(context), Bot
     override fun onViewAdded(child: View) {
         super.onViewAdded(child)
         if (inset != 0) (child as? BottomInsetTarget)?.applyBottomInset(inset)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && h != lastMeasuredHeight) {
+            lastMeasuredHeight = h
+            // ScrollView passes UNSPECIFIED height to its child, so a viewport-height-only resize (keyboard,
+            // split-screen) would hit View's measure cache and leave the footer's 25dvh cap stale unless forced.
+            val sections = (if (childCount > 0) getChildAt(0) else null) as? SectionsViewLayout
+            if (sections != null && (sections.footer != null || sections.inlineTabs != null)) {
+                sections.forceLayout()
+                sections.footer?.forceLayout()
+                sections.inlineTabs?.forceLayout()
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun isInStickyChrome(v: View?): Boolean {
+        var cur: View? = v
+        while (cur != null && cur !== this) {
+            if (cur is ViewFooterLayout || cur is SidebarTabsView) return true
+            cur = cur.parent as? View
+        }
+        return false
+    }
+
+    private fun activeFooter(): Pair<SectionsViewLayout, ViewFooterLayout>? {
+        val sections = (if (childCount > 0) getChildAt(0) else null) as? SectionsViewLayout ?: return null
+        val footer = sections.footer?.takeIf { it.visibility == View.VISIBLE && it.shown() && it.height > 0 } ?: return null
+        return sections to footer
+    }
+
+    override fun requestChildFocus(child: View?, focused: View?) {
+        if (isInStickyChrome(focused)) {
+            suppressFooterScroll = true
+            try {
+                super.requestChildFocus(child, focused)
+            } finally {
+                suppressFooterScroll = false
+            }
+            return
+        }
+        super.requestChildFocus(child, focused)
+    }
+
+    override fun requestChildRectangleOnScreen(child: View, rectangle: Rect, immediate: Boolean): Boolean {
+        if (isInStickyChrome(findFocus())) return false
+        val footer = activeFooter()?.second
+        if (footer != null && rectangle.top >= footer.top) return false
+        return super.requestChildRectangleOnScreen(child, rectangle, immediate)
+    }
+
+    override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect): Int {
+        if (suppressFooterScroll || isInStickyChrome(findFocus())) return 0
+        val footer = activeFooter()?.second
+        if (footer != null && rect.top >= footer.top) return 0
+        return super.computeScrollDeltaToGetChildRectOnScreen(rect)
+    }
+
+    override fun arrowScroll(direction: Int): Boolean {
+        val pair = if (direction == View.FOCUS_DOWN || direction == View.FOCUS_UP) activeFooter() else null
+        if (pair != null) {
+            val (sections, footer) = pair
+            val current = findFocus()
+            val visualFooterTop = (footer.top + footer.translationY).roundToInt()
+            if (current != null && isInStickyChrome(current)) {
+                val inside = FocusFinder.getInstance().findNextFocus(footer, current, direction)
+                if (inside != null && inside !== current) {
+                    return inside.requestFocus(direction)
+                }
+                val contentFocusables = ArrayList<View>()
+                collectContentFocusables(sections, contentFocusables)
+                val curRect = rectInScroll(current)
+                if (direction == View.FOCUS_UP) {
+                    val above = contentFocusables
+                        .map { it to rectInScroll(it) }
+                        .filter { (_, r) -> r.bottom <= visualFooterTop && r.bottom > scrollY }
+                        .maxWithOrNull(compareBy<Pair<View, Rect>> { it.second.bottom }.thenByDescending { abs(it.second.centerX() - curRect.centerX()) })
+                    if (above != null) return above.first.requestFocus(direction)
+                } else {
+                    val maxScroll = (sections.height - height).coerceAtLeast(0)
+                    if (scrollY < maxScroll) {
+                        val below = contentFocusables
+                            .map { it to rectInScroll(it) }
+                            .filter { (_, r) -> r.bottom > visualFooterTop }
+                            .minWithOrNull(compareBy<Pair<View, Rect>> { it.second.top }.thenBy { abs(it.second.centerX() - curRect.centerX()) })
+                        val step = below?.let { (it.second.bottom - visualFooterTop + sections.rowGapPx).coerceAtLeast(height / 3) } ?: (height / 2)
+                        val targetY = (scrollY + step).coerceAtMost(maxScroll)
+                        scrollTo(scrollX, targetY)
+                        if (below != null) return below.first.requestFocus(direction)
+                        return true
+                    }
+                    return false
+                }
+            } else if (direction == View.FOCUS_DOWN) {
+                val footerFocusables = ArrayList<View>()
+                collectFocusables(footer, footerFocusables)
+                val firstFooter = footerFocusables.firstOrNull()
+                if (firstFooter != null) {
+                    val next = FocusFinder.getInstance().findNextFocus(this, current, View.FOCUS_DOWN)
+                    val staysAboveFooter = next != null && !isInStickyChrome(next) && rectInScroll(next).bottom <= visualFooterTop
+                    if (!staysAboveFooter) {
+                        return firstFooter.requestFocus(View.FOCUS_DOWN)
+                    }
+                }
+            }
+        }
+        return super.arrowScroll(direction)
+    }
+
+    private fun rectInScroll(v: View): Rect = Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }
+
+    private fun collectContentFocusables(v: View, out: MutableList<View>) {
+        if (v.visibility != View.VISIBLE || v is ViewFooterLayout || v is SidebarTabsView) return
+        if (v.isFocusable && v.isShown && v.width > 0 && v.height > 0) out += v
+        if (v is ViewGroup && v.descendantFocusability != ViewGroup.FOCUS_BLOCK_DESCENDANTS) {
+            for (i in 0 until v.childCount) collectContentFocusables(v.getChildAt(i), out)
+        }
+    }
+
+    private fun collectFocusables(v: View, out: MutableList<View>) {
+        if (v.visibility != View.VISIBLE) return
+        if (v.isFocusable && v.isShown && v.width > 0 && v.height > 0) out += v
+        if (v is ViewGroup && v.descendantFocusability != ViewGroup.FOCUS_BLOCK_DESCENDANTS) {
+            for (i in 0 until v.childCount) collectFocusables(v.getChildAt(i), out)
+        }
     }
 }
 

@@ -59,6 +59,13 @@
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 400,
+   "y": 712,
+   "w": 480,
+   "h": 56,
+   "type": "hui-tile-card"
   }
  ],
  "texts": [
@@ -157,6 +164,32 @@
    "slot": 4,
    "clipped": false,
    "text": "35%",
+   "x": 56,
+   "y": 32,
+   "w": 23.47,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Quick light",
+   "x": 56,
+   "y": 12.61,
+   "w": 67.77,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "71%",
    "x": 56,
    "y": 32,
    "w": 23.47,

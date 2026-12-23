@@ -572,6 +572,9 @@ object ParityViews {
                 out += c
             }
         }
+        frame?.footer?.takeIf { it.visibility == View.VISIBLE && it.shown() }?.card
+            ?.takeIf { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 }
+            ?.let { out += it }
         return out
     }
 }

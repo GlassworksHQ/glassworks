@@ -5,10 +5,12 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.IslandGrid
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import kotlin.math.max
@@ -49,10 +51,23 @@ internal fun VitroView.buildViewFooter(view: ViewConfig, ctx: VitroCardContext):
         ctx.scope.withTheme(ctx.theme.copy(cardElevationDp = elevationDp)).copy(cardVars = ctx.scope.cardVars + extraVars),
     )
     fun fitHeightCss(rowSize: Double?): Float? = rowSize?.let { r -> (r * (rowHeight + rowGap) - rowGap).toFloat().coerceAtLeast(0f) }
+    val collapsible = card.type in HaGridSize.MUSHROOM_BASE_CARDS && card.raw.optBoolean("collapsible_controls") &&
+        card.raw.optJSONObject("grid_options")?.has("rows") != true && card.raw.optJSONObject("layout_options")?.has("grid_rows") != true
     val planned = HaGridSize.of(card, stateForBuild(card))
-    val islandGrid = IslandGrid(fitHeightCss(planned.rowSize), planned.rowSize, 12)
+    val islandAnswered = IslandCardSizes.gridOptions(card.raw) != null
+    val islandGrid = IslandGrid(
+        if (collapsible && !islandAnswered) null else fitHeightCss(planned.rowSize),
+        if (collapsible && !islandAnswered) null else planned.rowSize,
+        12,
+    )
     val built = buildCard(card, cardCtx, fillViewport = false, layout = "grid", islandGrid = islandGrid)
-    val size = if (built is ErrorCardView) HaGridSize.of(card.copy(type = ErrorCardView.TYPE), stateForBuild(card), element = null) else planned
+    (built as? CardSurface)?.drawOpaqueBoxShadow()
+    val inIsland = collapsible && !islandAnswered && islandsIn(built).isNotEmpty()
+    val size = when {
+        built is ErrorCardView -> HaGridSize.of(card.copy(type = ErrorCardView.TYPE), stateForBuild(card), element = null)
+        inIsland -> planned.copy(rows = null, rowSize = null)
+        else -> planned
+    }
     val cardView = wrapVisibility(card, built, cardCtx)
     val clarityIndex = view.allSections.sumOf { it.cards.size } + (if (view.header.card != null) 1 else 0)
     clarity?.cardBuilt(scheduler.buildingIndex, clarityIndex, card, cardView)
@@ -64,7 +79,13 @@ internal fun VitroView.buildViewFooter(view: ViewConfig, ctx: VitroCardContext):
         maxWidthPx = (view.footer.maxWidth * dp).roundToInt().coerceAtLeast(0),
         padV = px(8f),
         fitHeightPx = fitHeightCss(size.rowSize)?.let { (it * dp).roundToInt() },
-        viewportHeightPx = { if (height > 0) height else resources.displayMetrics.heightPixels },
+        viewportHeightPx = {
+            when {
+                measuredViewportHeightPx > 0 -> measuredViewportHeightPx
+                height > 0 -> height
+                else -> resources.displayMetrics.heightPixels
+            }
+        },
     )
     (islandsIn(built).singleOrNull() as? WebIslandCardView)
         ?.takeIf { it.config.raw.toString() == card.raw.toString() }
@@ -76,6 +97,37 @@ internal fun VitroView.buildViewFooter(view: ViewConfig, ctx: VitroCardContext):
                 island.setGridSlot(IslandGrid(nextCss, next.rowSize, 12))
             }
         }
+    val eid = card.entity
+    if (collapsible && !inIsland && built !is ErrorCardView && eid != null) {
+        var current = size.rowSize
+        fun update() {
+            val next = HaGridSize.of(card, store[eid]).rowSize
+            if (next == current) return
+            current = next
+            layout.fitHeightPx = fitHeightCss(next)?.let { (it * dp).roundToInt() }
+        }
+        fun subscribe() = store.subscribe(eid) { _ -> post { cardView.runGuarded("update") { update() } } }
+        var unsub: (() -> Unit)? = subscribe()
+        cardView.endOnDrop {
+            unsub?.invoke()
+            unsub = null
+        }
+        object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                if (unsub == null) {
+                    unsub = subscribe()
+                    update()
+                }
+            }
+            override fun onViewDetachedFromWindow(v: View) {
+                unsub?.invoke()
+                unsub = null
+            }
+        }.let { l ->
+            cardView.addOnAttachStateChangeListener(l)
+            if (cardView.isAttachedToWindow) l.onViewAttachedToWindow(cardView)
+        }
+    }
     return layout
 }
 
@@ -118,6 +170,9 @@ internal class ViewFooterLayout(
     /** `hui-view-footer`'s `_checkHidden`: hidden when the card is hidden. */
     fun shown(): Boolean = card.visibility == View.VISIBLE
 
+    /** Sticky footer is already pinned in the viewport; never scroll the dashboard to its flow bottom. */
+    override fun requestChildRectangleOnScreen(child: View, rectangle: Rect, immediate: Boolean): Boolean = false
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val availW = MeasureSpec.getSize(widthMeasureSpec)
         if (!shown()) {
@@ -127,13 +182,18 @@ internal class ViewFooterLayout(
         }
         val boxW = min(availW, maxWidthPx)
         val maxCardH = (viewportHeightPx() * 0.25f).roundToInt().coerceAtLeast(0)
+        val widthSpec = MeasureSpec.makeMeasureSpec(boxW, MeasureSpec.EXACTLY)
         val fit = fitHeightPx
-        val heightSpec = if (fit != null) {
-            MeasureSpec.makeMeasureSpec(min(fit, maxCardH), MeasureSpec.EXACTLY)
+        if (fit != null) {
+            card.measure(widthSpec, MeasureSpec.makeMeasureSpec(min(fit, maxCardH), MeasureSpec.EXACTLY))
         } else {
-            MeasureSpec.makeMeasureSpec(maxCardH, MeasureSpec.AT_MOST)
+            // Measure without a height limit first so cards with MATCH_PARENT background views
+            // (media-control, alert) report their natural height instead of stretching to 25dvh.
+            card.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            if (card.measuredHeight > maxCardH) {
+                card.measure(widthSpec, MeasureSpec.makeMeasureSpec(maxCardH, MeasureSpec.EXACTLY))
+            }
         }
-        card.measure(MeasureSpec.makeMeasureSpec(boxW, MeasureSpec.EXACTLY), heightSpec)
         val cardH = min(card.measuredHeight, maxCardH)
         setMeasuredDimension(availW, padV + cardH + max(padV, bottomInsetPx))
     }

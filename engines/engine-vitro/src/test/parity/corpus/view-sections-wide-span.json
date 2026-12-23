@@ -3,6 +3,10 @@
  "frames": [
   "tablet"
  ],
+ "theme_vars": {
+  "ha-view-sections-column-min-width": "150px",
+  "ha-view-sections-column-gap": "16px"
+ },
  "view_config": {
   "type": "sections",
   "max_columns": 6,
