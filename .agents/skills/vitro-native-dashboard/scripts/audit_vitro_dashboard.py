@@ -715,12 +715,8 @@ class _Inner(dict):
 CONFIG_READER = re.compile(r"config|include|extends|with\s+context")
 
 
-def _reads_config(value) -> bool:
-    """Whether a text anywhere in `value` may read the config."""
-    if isinstance(value, str):
-        return bool(CONFIG_READER.search(value))
-    items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
-    return any(_reads_config(v) for v in items)
+def _reads_config(template) -> bool:
+    return isinstance(template, str) and bool(CONFIG_READER.search(template))
 
 
 def _ignored_keys(ctype: str, card: dict):
@@ -752,10 +748,8 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
         return []
     if isinstance(card, _Inner):
         card = {k: v for k, v in card.items() if k not in card.written}
-    # card-mod hands its templates the card's whole config: one that may read it leaves no key nothing reads.
-    is_open = _reads_config(card.get("card_mod"))
-    reads = None if is_open else HA_READS["cards"].get(ctype)
-    w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, None if is_open else _ignored_keys(ctype, card))
+    reads = HA_READS["cards"].get(ctype)
+    w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, _ignored_keys(ctype, card))
     w.check(card, spec, "", NATIVE_OPTIONS["common"])
     return w.reasons
 

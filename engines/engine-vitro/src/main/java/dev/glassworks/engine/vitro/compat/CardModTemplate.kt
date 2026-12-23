@@ -10,14 +10,11 @@ internal object CardModTemplate {
     private val JINJA = Regex("""\{[{%].*[}%]\}""", RegexOption.DOT_MATCHES_ALL)
     private val NAMES = Regex("""\b(config|user|browser|hash|panel)\b""")
 
-    /** Another template that is handed them all: an include always is, an import when it says so. */
-    private val HANDED_ON = Regex("""\binclude\b|\bwith\s+context\b""")
-
-    /** The ones [template] may read: those its Jinja names, or every one when it hands them on. */
+    /** The ones [template] may read: those its Jinja names, or every one when it hands them on ([IgnoredKeys.HANDS_ON]). */
     fun named(template: String): Set<String> {
         val jinja = JINJA.find(template)?.value ?: return emptySet()
         val named = NAMES.findAll(jinja).mapTo(LinkedHashSet()) { it.value }
-        if (HANDED_ON.containsMatchIn(jinja)) named += listOf("config", "user", "hash", "panel")
+        if (IgnoredKeys.HANDS_ON.containsMatchIn(jinja)) named += listOf("config", "user", "hash", "panel")
         return named
     }
 }

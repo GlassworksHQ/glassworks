@@ -147,6 +147,19 @@ class CardModTemplateTest {
         assertEquals("light.desk", config.opt("entity"))
     }
 
+    /** A key nothing reads isn't drawn, but a style still gets it (#3682's gauge `title`). */
+    @Test fun aKeyNothingReadsReachesTheStyleAndNothingElse() {
+        val raw = JSONObject("""{"type": "gauge", "entity": "sensor.a", "title": "Old", "card_mod": {"style": "ha-card { color: {{ config.title }}; }"}}""")
+        val config = LovelaceParser.parseCard(raw)
+        assertNull("not drawn", config.raw.opt("title"))
+        assertEquals("Old", config.source.opt("title"))
+        assertEquals(emptyList<String>(), dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons("gauge", raw))
+        val gauge = dev.glassworks.engine.vitro.cards.GaugeCardView(ctx, config)
+        gauge.applyCardMod(config)
+        idle()
+        assertEquals("Old", asked.last().variables!!.getJSONObject("config").opt("title"))
+    }
+
     @Test fun aClosingMarkInsideATemplateDoesNotEndIt() {
         for (template in listOf("{{ '}}' ~ config.entity }}", "{{ {'a': {'b': 1}}[config.entity] }}", "{% set a = '%}' ~ config.entity %}{{ a }}")) {
             asked.clear()
@@ -156,7 +169,7 @@ class CardModTemplateTest {
     }
 
     @Test fun aTemplateHandedOnGetsThemAll() {
-        for (template in listOf("{% include 'card.jinja' %}", "{% from 'card.jinja' import color with context %}{{ color() }}", "{% import 'card.jinja' as c with context %}{{ c.color() }}")) {
+        for (template in listOf("{% include 'card.jinja' %}", "{% extends 'card.jinja' %}", "{% from 'card.jinja' import color with\n context %}{{ color() }}", "{% from 'card.jinja' import color with context %}{{ color() }}", "{% import 'card.jinja' as c with context %}{{ c.color() }}")) {
             asked.clear()
             tile(template)
             assertEquals(template, setOf("config", "user", "hash", "panel"), asked.singleOrNull()?.variables?.keys()?.asSequence()?.toSet())
