@@ -1632,7 +1632,7 @@ function viewReads(roots, indexes) {
 
 /** Keys counted as read on every card though HA's code doesn't read them, and why. */
 const ALSO_READ = {
-  style: "card-mod before 3.0 styled a card from its `style:` key, so a config may still count on it: it falls back until that's decided",
+  style: "card-mod before 4 styled a card from its `style:` key: native-options.json's `ignored.anyCard` says which cards may ignore it, and why",
 };
 
 const VIEW_TYPES = ["LovelaceViewConfig", "LovelaceStrategyViewConfig"];

@@ -18,6 +18,7 @@ import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.actionOr
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssLength
@@ -119,7 +120,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         val eid = config.entity
         // hui-button-card: `tap_action` defaults to toggle for HA's DOMAINS_TOGGLE, else more-info (a lock, a cover,
         // a script or a siren opens More Info and never runs on a tap nobody configured).
-        val tap = ActionConfig.parse(config.raw.optJSONObject("tap_action"), ActionConfig.defaultTap(eid))
+        val tap = config.raw.actionOr("tap_action", ActionConfig.defaultTap(eid))
         isClickable = true
         setGuardedClickListener { ctx.performAction(tap, eid) }
         // `hold_action` is more-info with or without an entity, so a long press never runs the tap (#3663).

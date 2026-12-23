@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -331,12 +332,12 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         val tap = if (el.raw.has("tap_action") && el.raw.isNull("tap_action")) {
             ActionConfig("none")
         } else {
-            ActionConfig.parse(el.raw.optJSONObject("tap_action"), defaultTap)
+            ActionConfig.parse(el.raw.actionOf("tap_action"), defaultTap)
         }
         val hold = if (el.raw.has("hold_action") && el.raw.isNull("hold_action")) {
             ActionConfig("none")
         } else {
-            ActionConfig.parse(el.raw.optJSONObject("hold_action"), "more-info")
+            ActionConfig.parse(el.raw.actionOf("hold_action"), "more-info")
         }
         val dbl = ActionConfig.doubleTap(el.raw)
         // HA's handleAction uses camera_image / image_entity only for more-info; toggle reads `entity` alone.
