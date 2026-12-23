@@ -344,6 +344,12 @@ internal fun geckoLineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, l
  * 10 (GeckoView: 10.5, drawn from 11) and its 36 px glyph a px up and left (13 into the circle, where GeckoView's
  * 10.5 + 13.5 is 24, and 12 + 13.5 is 25.5, drawn at 26).
  */
+/** The lines beside the icon, in the middle: as tall as they are on a lower card too, which then cuts them at both ends. */
+internal class BubbleLines(context: android.content.Context) : LinearLayout(context) {
+    init { orientation = VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+}
+
 internal class BubbleRow(context: android.content.Context) : LinearLayout(context) {
     var iconBox: View? = null
     var glyph: View? = null

@@ -178,7 +178,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
                 val default = defaults(card, state)
                 val typeMin = minimums(card, state)
                 merged["columns"] = default.columns ?: "full"
-                merged["rows"] = default.rows ?: "auto"
+                merged["rows"] = default.rowSize ?: "auto"
                 typeMin.columns?.let { merged["min_columns"] = it }
                 typeMin.rows?.let { merged["min_rows"] = it }
             }

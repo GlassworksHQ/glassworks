@@ -265,8 +265,8 @@ ${foot(viewer)}"""
             is SettingsItem.Switch -> """<div class="row" id="${anchor(key)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${see(item.detail, item.see)}</span>" else ""}</div>${toggle(v, section, key, item, item.title)}</div>"""
             is SettingsItem.Slider -> {
                 val now = runCatching { item.value() }.getOrDefault(item.min)
-                """<form class="row sl" method="post" action="/settings">${fields(v, section, key)}<div class="slh"><b>${esc(item.title)}</b><em>${esc(safe { item.shown(now) })}</em></div>""" +
-                    """<div class="slr"><input type="range" name="value" min="${num(item.min)}" max="${num(item.max)}" step="${num(item.step)}" value="${num(now)}" aria-label="${esc(item.title)}"><button class="pill sm" type="submit">${esc(manageText("manage.edit.save"))}</button></div></form>"""
+                """<form class="row sl" method="post" action="/settings">${fields(v, section, key)}<div class="slh"><b>${esc(item.title)}</b><em>${esc(safe { item.shown(now) })}</em></div>${if (item.detail.isNotEmpty()) """<span id="${anchor(key)}-d">${esc(item.detail)}</span>""" else ""}""" +
+                    """<div class="slr"><input type="range" name="value" min="${num(item.min)}" max="${num(item.max)}" step="${num(item.step)}" value="${num(now)}" aria-label="${esc(item.title)}"${if (item.detail.isNotEmpty()) " aria-describedby=\"${anchor(key)}-d\"" else ""}><button class="pill sm" type="submit">${esc(manageText("manage.edit.save"))}</button></div></form>"""
             }
             is SettingsItem.Duration -> edit(item.title, safe { item.shown(item.value()) })
             is SettingsItem.TimeRange -> edit(item.title, safe { item.shown(item.value()) })
@@ -451,7 +451,7 @@ ${foot(viewer)}"""
                         """<datalist id="cpk-s">${list.joinToString("") { """<option value="$it"></option>""" }}</datalist></div>""", manageText("manage.edit.save"), d.problem)
                 } else {
                     val mode = when (item.kind) { SettingsItem.TextKind.NUMBER -> "numeric"; SettingsItem.TextKind.DECIMAL -> "decimal"; SettingsItem.TextKind.ADDRESS -> "url"; else -> "text" }
-                    sheet(item.title, item.hint, """<input class="fld" name="value" value="${esc(d.typed ?: safe { item.value() })}" placeholder="${esc(item.hint)}" inputmode="$mode" autocomplete="off" spellcheck="false" autofocus aria-label="${esc(item.title)}">""",
+                    sheet(item.title, item.hint, """<input class="fld" name="value" value="${esc(d.typed ?: safe { item.value() })}" inputmode="$mode" autocomplete="off" spellcheck="false" autofocus aria-label="${esc(item.title)}">""",
                         manageText("manage.edit.save"), d.problem)
                 }
                 is SettingsItem.Duration -> {

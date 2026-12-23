@@ -1,0 +1,124 @@
+{
+ "title": "Hebrew profile (right to left): slider-entity-row 17.5.0: a toggle whose state is assumed or unknown (#3879)",
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.on",
+    "name": "On",
+    "toggle": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.off",
+    "name": "Off",
+    "toggle": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.unsure",
+    "name": "Unknown",
+    "toggle": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.gone",
+    "name": "Unavailable",
+    "toggle": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.on",
+    "name": "Its own row",
+    "toggle": true,
+    "full_row": true
+   },
+   {
+    "type": "custom:slider-entity-row",
+    "entity": "light.known",
+    "name": "Known",
+    "toggle": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128,
+     "assumed_state": true
+    }
+   },
+   "light.off": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "assumed_state": true
+    }
+   },
+   "light.unsure": {
+    "state": "unknown",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null
+    }
+   },
+   "light.gone": {
+    "state": "unavailable",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "assumed_state": true
+    }
+   },
+   "light.known": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   }
+  },
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

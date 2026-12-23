@@ -107,7 +107,7 @@ class FramePanesTest {
 
         val core = CoreSettings(
             KioskPrefs(app), "0.0.0", status = { "screen on" }, deviceSettings = null,
-            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {}, hardware = MenuFixture.S1_HARDWARE,
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, hardware = MenuFixture.S1_HARDWARE,
         )
         val sections = settingsOrder(core.sections(), definitions.flatMap { it.settings() }).map { it.id }
         val radio = sections.indexOf("radio")

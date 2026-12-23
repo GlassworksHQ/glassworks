@@ -1,6 +1,6 @@
 {
  "_comment": "Shared grade cases (MIT): every scroll level, live-update level, page level and letter boundary from test_grade.py, with the answer. grade.py (test_grade.py) and grade.ts (grade.test.mjs) must both give it. Regenerate only on purpose, with the rubric and the docs.",
- "rubric_version": 2,
+ "rubric_version": 3,
  "bands": [
   {
    "metric": "frame_p95_ms",
@@ -518,6 +518,166 @@
     "lost": true
    },
    "level": "slow"
+  },
+  {
+   "name": "numbers at 300 ms, a switch at 150 ms (rubric 3)",
+   "run": {
+    "latency_n": 20,
+    "latency_median_ms": 80.0,
+    "latency_p95_ms": 300.0,
+    "numbers_p95_ms": 300.0,
+    "switches_p95_ms": 150.0,
+    "frames": {
+     "n": 200,
+     "fps": 59.0,
+     "p95_ms": 16.67,
+     "jank_pct": 2,
+     "frozen_pct": 0.0
+    }
+   },
+   "level": "premium"
+  },
+  {
+   "name": "numbers at 300 ms, change frames at 40 fps",
+   "run": {
+    "latency_n": 20,
+    "latency_median_ms": 80.0,
+    "latency_p95_ms": 300.0,
+    "numbers_p95_ms": 300.0,
+    "switches_p95_ms": 150.0,
+    "frames": {
+     "n": 200,
+     "fps": 40.0,
+     "p95_ms": 50.0,
+     "jank_pct": 40,
+     "frozen_pct": 0.0
+    }
+   },
+   "level": "good"
+  },
+  {
+   "name": "numbers just over 300 ms",
+   "run": {
+    "latency_n": 20,
+    "latency_median_ms": 80.0,
+    "latency_p95_ms": 300.1,
+    "numbers_p95_ms": 300.1,
+    "switches_p95_ms": 90.0,
+    "frames": {
+     "n": 200,
+     "fps": 59.0,
+     "p95_ms": 16.67,
+     "jank_pct": 2,
+     "frozen_pct": 0.0
+    }
+   },
+   "level": "fluid"
+  },
+  {
+   "name": "numbers at 400 ms, a switch at 250 ms",
+   "run": {
+    "latency_n": 20,
+    "latency_median_ms": 80.0,
+    "latency_p95_ms": 400.0,
+    "numbers_p95_ms": 400.0,
+    "switches_p95_ms": 250.0,
+    "frames": {
+     "n": 200,
+     "fps": 59.0,
+     "p95_ms": 16.67,
+     "jank_pct": 2,
+     "frozen_pct": 0.0
+    }
+   },
+   "level": "fluid"
+  },
+  {
+   "name": "numbers just over 400 ms",
+   "run": {
+    "latency_n": 20,
+    "latency_median_ms": 80.0,
+    "latency_p95_ms": 400.1,
+    "numbers_p95_ms": 400.1,
+    "switches_p95_ms": 90.0,
+    "frames": {
+     "n": 200,
+     "fps": 59.0,
+     "p95_ms": 16.67,
+     "jank_pct": 2,
+     "frozen_pct": 0.0
+    }
+   },
+   "level": "slow"
+  },
+  {
+   "name": "a switch at 151 ms isn't good, however fast the numbers",
+   "run": {
+    "latency_n": 20,
+    "latency_median_ms": 80.0,
+    "latency_p95_ms": 120.0,
+    "numbers_p95_ms": 80.0,
+    "switches_p95_ms": 151.0,
+    "frames": {
+     "n": 200,
+     "fps": 59.0,
+     "p95_ms": 16.67,
+     "jank_pct": 2,
+     "frozen_pct": 0.0
+    }
+   },
+   "level": "fluid"
+  },
+  {
+   "name": "a switch at 251 ms isn't fluid",
+   "run": {
+    "latency_n": 20,
+    "latency_median_ms": 80.0,
+    "latency_p95_ms": 120.0,
+    "numbers_p95_ms": 80.0,
+    "switches_p95_ms": 251.0,
+    "frames": {
+     "n": 200,
+     "fps": 59.0,
+     "p95_ms": 16.67,
+     "jank_pct": 2,
+     "frozen_pct": 0.0
+    }
+   },
+   "level": "slow"
+  },
+  {
+   "name": "only numbers in the window",
+   "run": {
+    "latency_n": 20,
+    "latency_median_ms": 80.0,
+    "latency_p95_ms": 280.0,
+    "numbers_p95_ms": 280.0,
+    "frames": {
+     "n": 200,
+     "fps": 59.0,
+     "p95_ms": 16.67,
+     "jank_pct": 2,
+     "frozen_pct": 0.0
+    }
+   },
+   "level": "premium"
+  },
+  {
+   "name": "only switches in the window",
+   "run": {
+    "latency_n": 20,
+    "latency_median_ms": 80.0,
+    "latency_p95_ms": 160.0,
+    "switches_p95_ms": 160.0,
+    "frames": {
+     "n": 200,
+     "fps": 59.0,
+     "p95_ms": 16.67,
+     "jank_pct": 2,
+     "frozen_pct": 0.0
+    }
+   },
+   "level": "fluid"
   }
  ],
  "median_bands": [
