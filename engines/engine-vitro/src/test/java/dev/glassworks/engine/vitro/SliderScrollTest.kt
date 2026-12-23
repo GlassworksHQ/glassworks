@@ -349,4 +349,36 @@ class SliderScrollTest {
         touch(hue, Triple(300f, 20f, 0), Triple(303f, 60f, 20), Triple(303f, 90f, 40))
         assertEquals(emptyList<String>(), calls)
     }
+
+    // ---- Mushroom's fan (#3647)
+
+    @Test fun mushroomsFanMovesInItsOwnSpeeds() {
+        fun fan(step: Any?): View {
+            store.putLocal(EntityState("fan.attic", "on", mapOf("supported_features" to 1, "percentage" to 100) + (step?.let { mapOf("percentage_step" to it) } ?: emptyMap())))
+            return alone(all(MushroomFanCardView(ctx, card("""{"type": "custom:mushroom-fan-card", "entity": "fan.attic", "show_percentage_control": true}""")))
+                .filterIsInstance<HaHorizontalSliderView>().single())
+        }
+        fun drop(step: Any?, percent: Int): Double {
+            val v = fan(step)
+            calls.clear()
+            touch(v, Triple(percent * 10f, 20f, 0), Triple(percent * 10f, 20f, 20))
+            assertTrue("$calls", calls.single().startsWith("fan.set_percentage "))
+            return JSONObject(calls.single().substringAfter(' ')).getDouble("percentage")
+        }
+        val third = 100.0 / 3
+        assertEquals(third, drop(third, 40), 1e-9)
+        assertEquals(third * 2, drop(third, 60), 1e-9)
+        assertEquals(100.0, drop(third, 90), 0.0)
+        assertEquals(0.0, drop(third, 10), 0.0)
+        assertEquals(50.0, drop(25, 60), 0.0)
+        assertEquals("no step: 1", 61.0, drop(null, 61), 0.0)
+        assertEquals("a 0 step: 1", 61.0, drop(0, 61), 0.0)
+        // Home Assistant takes 0 to 100; Mushroom would send 120 here.
+        assertEquals(100.0, drop(40, 100), 0.0)
+        // `getPercentage` rounds what it shows.
+        store.putLocal(EntityState("fan.attic", "on", mapOf("percentage" to 66.6666, "percentage_step" to third)))
+        val card = MushroomFanCardView(ctx, card("""{"type": "custom:mushroom-fan-card", "entity": "fan.attic", "show_percentage_control": true}"""))
+        idle(1_000)
+        assertEquals(0.67f, all(card).filterIsInstance<HaHorizontalSliderView>().single().value, 1e-6f)
+    }
 }
