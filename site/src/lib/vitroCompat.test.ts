@@ -923,6 +923,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "markdown", content: "x", card_mod: { style: "ha-card { color: red; font-size: 18px }" } })).toEqual([]);
   });
 
+  it("names both reasons of a Bubble card's sub-buttons", () => {
+    const card = { type: "custom:bubble-card", card_type: "button", button_type: "state", entity: "select.mode", card_layout: "large-2-rows", sub_button: [{ icon: "mdi:cog", content_layout: "icon-top" }] };
+    island(card, "opens a menu");
+    island(card, "too short for both");
+  });
+
   it("sends the view of a built-in card with an option or content Vitro doesn't draw to HA's frontend", () => {
     frontend({ type: "tile", entity: "light.a", features: [{ type: "light-color-favorites" }] }, "`features[0].type: light-color-favorites`");
     frontend({ type: "entities", entities: [{ type: "custom:multiple-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:multiple-entity-row`");

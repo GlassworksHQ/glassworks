@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubbleSubButtonView
@@ -47,7 +48,7 @@ class BubbleSubButtonTest {
     private val userWatchers = ArrayList<() -> Unit>()
     /** How often the clock was read: once a render. */
     private var renders = 0
-    private val now = 1_764_000_000_000L
+    private var now = 1_764_000_000_000L
     private val store = EntityStore().apply {
         put(this, "light.lamp", "off", "Lamp")
         put(this, "switch.fan", "on", "Fan")
@@ -288,6 +289,86 @@ class BubbleSubButtonTest {
         assertEquals(36, alone.width)
         assertEquals(listOf(8, 10, 16, 16), beside.at())
         assertEquals(View.GONE, named.icon().visibility)
+    }
+
+    /** `large-2-rows` and `large-sub-buttons-grid`: the card's own parts as in `large`, its sub-buttons in cells, short ones with their content at the start. */
+    @Test fun theirLayoutPutsThemInAGrid() {
+        val sub = """[{"icon": "mdi:cog"}, {"icon": "mdi:cog", "name": "Setup", "show_name": true, "width": 90}, {"icon": "mdi:eye"}]"""
+        fun parts(v: BubbleCardView) = ParityViews.all(v).filter { it !is ViewGroup && it.parent !is BubbleSubButtonView && it.isShown && it.width > 0 }
+            .map { IntArray(2).also(it::getLocationInWindow).toList() + it.height }.toList()
+        for (rows in listOf(1, 2)) {
+            val more = """"icon": "mdi:sofa", "rows": $rows, "card_layout": """
+            val large = parts(show("[]", more = """$more"large", """))
+            val (short, wide, last) = show(sub, more = """$more"large-2-rows", """).also { assertEquals("$rows rows", large, parts(it)) }.subs()
+            assertEquals(listOf(20, 20, 20), listOf(short, wide, last).map { it.height })
+            assertEquals("under each other", if (rows == 1) listOf(6, 30) else listOf(24, 48), listOf(short.top, wide.top))
+            assertEquals(if (rows == 1) short.left + 90 + 4 to short.top else short.left to 72, last.left to last.top)
+            assertEquals("its icon at its start", 8 to 2, wide.icon().left to wide.icon().top)
+            val (first, second, third) = show(sub, more = """$more"large-sub-buttons-grid", """).subs()
+            assertEquals(36, first.height)
+            if (rows == 1) assertEquals(listOf(first.top, first.top), listOf(second.top, third.top))
+            else assertEquals(listOf(16 to first.left, 68 to first.left, 16 to first.left + 90 + 8), listOf(first, second, third).map { it.top to it.left })
+        }
+    }
+
+    /** [json]'s card in a page that counts how often it's asked for a layout, a timer in it running for [seconds] more. */
+    private fun counting(seconds: Int, json: String): Pair<BubbleCardView, () -> Int> {
+        var asked = 0
+        val page = object : FrameLayout(activity) { override fun requestLayout() { asked++; super.requestLayout() } }
+        store.putLocal(EntityState("timer.oven", "active", mapOf("friendly_name" to "Oven", "remaining" to "2:00:00", "finishes_at" to java.time.Instant.ofEpochMilli(now + seconds * 1000L).toString())))
+        val v = BubbleCardView(ctx(), LovelaceParser.parseCard(JSONObject(json)))
+        activity.setContentView(page)
+        page.addView(v, FrameLayout.LayoutParams(400, FrameLayout.LayoutParams.WRAP_CONTENT))
+        ShadowLooper.idleMainLooper()
+        asked = 0
+        return v to { asked.also { asked = 0 } }
+    }
+    private fun second() { now += 1000; ShadowLooper.idleMainLooper(1000, java.util.concurrent.TimeUnit.MILLISECONDS) }
+
+    /** Several timers on a page would otherwise lay it out every second. */
+    @Test fun aTimersNextSecondOnlyDrawsUntilItsWidthChanges() {
+        val state = """"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "timer.oven""""
+        for ((what, json) in listOf(
+            "the state line" to "{$state}", "one that wraps" to """{$state, "scrolling_effect": false}""",
+            "a sub-button" to """{$state, "sub_button": [{"show_state": true}]}""", "one that wraps in it" to """{$state, "scrolling_effect": false, "sub_button": [{"show_state": true}]}""",
+        )) {
+            val (v, asked) = counting(3602, json)
+            fun says() = ParityViews.all(v).filterIsInstance<BubbleTextLine>().last { it.isShown }.wholeText.toString()
+            second()
+            assertEquals("$what: 1:00:01", "1:00:01" to 0, says() to asked())
+            second()
+            assertEquals("$what: 1:00:00", "1:00:00" to 0, says() to asked())
+            second()
+            assertEquals(what, "59:59", says())
+            assertEquals("$what: a sub-button is as wide as its text", "sub_button" in json, asked() > 0)
+            second()
+            assertEquals("$what: 59:58", "59:58" to 0, says() to asked())
+        }
+    }
+
+    /** Bubble writes the new text into the line that scrolls (`text-scrolling.js`, `writeText`), and its animation goes on. */
+    @Test fun aLongLineScrollsOnAsItsTimerRuns() {
+        val (v, _) = counting(3723, json("""[{"entity": "timer.oven", "name": "Dishwasher downstairs", "show_name": true, "show_state": true, "width": 80}]"""))
+        val line = ParityViews.all(v.subs().single()).filterIsInstance<BubbleTextLine>().single()
+        val on = Canvas(Bitmap.createBitmap(80, 40, Bitmap.Config.ARGB_8888))
+        fun at(): Float { line.draw(on); return line.drawnX(0)!! }
+        assertEquals("from its start", 0f, at(), 1f)
+        repeat(5) { second(); at() }
+        assertTrue(line.wholeText.toString(), line.wholeText.endsWith("1:01:58"))
+        assertEquals("16 px a second", -80f, at(), 3f)
+        // A text that fits ends it: the next long one starts over.
+        line.setLine("Oven"); line.draw(on)
+        second()
+        line.setLine("Dishwasher downstairs again")
+        assertEquals(0f, at(), 1f)
+    }
+
+    /** `.rows-2 .bubble-sub-button-container { margin-inline-start: 14px }`, 6 px more than elsewhere, on one too narrow too. */
+    @Test fun aNarrowSeparatorsShortRowsKeepOffItsLine() {
+        val v = BubbleCardView(ctx(), LovelaceParser.parseCard(JSONObject(json("""[{"icon": "mdi:eye", "width": 90}]""", "separator", """"icon": "mdi:sofa", "card_layout": "large-2-rows", "rows": 1,"""))))
+        drawn(v, 150)
+        // The icon's 54 px, the name's 30, the line's margin and the buttons' own 14 and 6.
+        assertEquals(54 + 30 + 14 + 6, v.subs().single().left)
     }
 
     @Test fun aLongLineScrollsInAButtonWithAWidth() {

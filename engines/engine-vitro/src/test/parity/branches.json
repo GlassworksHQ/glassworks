@@ -6179,6 +6179,38 @@
       }
      ]
     },
+    "state_color": {
+     "kind": "any",
+     "reads": [
+      "src/cards/climate/helpers.js:30",
+      "src/cards/climate/helpers.js:54",
+      "src/cards/climate/helpers.js:77",
+      "src/cards/climate/helpers.js:78",
+      "src/cards/climate/helpers.js:93"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/climate/helpers.js:30 truthiness",
+        "src/cards/climate/helpers.js:54 truthiness",
+        "src/cards/climate/helpers.js:77 truthiness",
+        "src/cards/climate/helpers.js:78 truthiness",
+        "src/cards/climate/helpers.js:93 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/climate/helpers.js:30 truthiness",
+        "src/cards/climate/helpers.js:54 truthiness",
+        "src/cards/climate/helpers.js:77 truthiness",
+        "src/cards/climate/helpers.js:78 truthiness",
+        "src/cards/climate/helpers.js:93 truthiness"
+       ]
+      }
+     ]
+    },
     "state_content": {
      "kind": "any",
      "reads": [
@@ -7098,13 +7130,6 @@
     ],
     "space_between_buttons": [
      "src/cards/sub-buttons/create.js:31"
-    ],
-    "state_color": [
-     "src/cards/climate/helpers.js:30",
-     "src/cards/climate/helpers.js:54",
-     "src/cards/climate/helpers.js:77",
-     "src/cards/climate/helpers.js:78",
-     "src/cards/climate/helpers.js:93"
     ],
     "stop_service": [
      "src/cards/cover/create.js:69"

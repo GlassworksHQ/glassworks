@@ -3763,23 +3763,23 @@
           "normal",
           "large"
         ],
-        "why": "Vitro draws Bubble's normal and large layouts"
+        "why": "Vitro draws a pop-up's header in Bubble's normal and large layouts"
+      },
+      "bubbleLayouts": {
+        "values": [
+          "normal",
+          "large",
+          "large-2-rows",
+          "large-sub-buttons-grid"
+        ]
       },
       "bubbleRows": {
-        "range": [
-          1,
-          24
-        ],
-        "why": "a row size Vitro doesn't lay out",
-        "note": "Below one row a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
-      },
-      "bubbleSeparatorRows": {
         "range": [
           0.8,
           24
         ],
         "why": "a row size Vitro doesn't lay out",
-        "note": "Bubble's own separator default is 0.8; BubbleCardView's BUBBLE_MIN_ROWS_SEPARATOR"
+        "note": "A separator's own default is 0.8. Below it a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
       },
       "bubbleGridOptions": {
         "keys": {
@@ -3801,26 +3801,6 @@
           }
         }
       },
-      "bubbleSeparatorGridOptions": {
-        "keys": {
-          "columns": "any",
-          "min_columns": "any",
-          "max_columns": "any",
-          "min_rows": "any",
-          "max_rows": "any",
-          "rows": {
-            "anyOf": [
-              "@bubbleSeparatorRows",
-              {
-                "values": [
-                  "auto"
-                ]
-              }
-            ],
-            "why": "a row size Vitro doesn't lay out"
-          }
-        }
-      },
       "bubbleEntity": {
         "entity": [
           "alarm_control_panel",
@@ -3829,6 +3809,7 @@
           "button",
           "calendar",
           "camera",
+          "climate",
           "counter",
           "cover",
           "date",
@@ -3837,6 +3818,7 @@
           "event",
           "fan",
           "group",
+          "humidifier",
           "image",
           "input_boolean",
           "input_button",
@@ -3861,20 +3843,20 @@
           "switch",
           "text",
           "time",
+          "timer",
           "todo",
           "update",
           "vacuum",
           "valve",
+          "water_heater",
           "weather",
           "zone"
         ],
-        "why": "Bubble colors a climate, humidifier or water heater icon by its mode and counts a timer down its own way",
-        "note": "getClimateColor (cards/climate/helpers.js) and computeDisplayTimer aren't ported"
+        "why": "a kind of entity Vitro hasn't checked on a Bubble Card"
       },
       "bubbleAttribute": {
-        "pattern": "^(?![\\s\\S]*forecast)(?!(start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)$)[A-Za-z0-9_]+$",
-        "why": "Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way",
-        "note": "TIMESTAMP_DOMAIN_CONTENTS (tools/state-content.js): Bubble writes these as relative times and keeps them current; BubbleStateLine doesn't"
+        "pattern": "^(?![\\s\\S]*forecast)[A-Za-z0-9_]+$",
+        "why": "Bubble formats a forecast or a nested attribute its own way"
       },
       "bubblePopUpLength": {
         "anyOf": [
@@ -3934,6 +3916,7 @@
               "switch",
               "text",
               "time",
+              "timer",
               "todo",
               "update",
               "vacuum",
@@ -3942,7 +3925,7 @@
               "weather",
               "zone"
             ],
-            "why": "Bubble makes a select entity's sub-button a menu, and counts a timer down its own way"
+            "why": "Bubble makes a select entity's sub-button a menu"
           },
           "name": "@bubbleText",
           "icon": "@bubbleIcon",
@@ -4001,8 +3984,8 @@
         }
       },
       "bubbleSubAttribute": {
-        "pattern": "^(?![\\s\\S]*forecast)(?!(fan_modes|start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)$)[A-Za-z0-9_]+$",
-        "why": "Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way"
+        "pattern": "^(?![\\s\\S]*forecast)(?!fan_modes$)[A-Za-z0-9_]+$",
+        "why": "Bubble formats a forecast or a nested attribute its own way"
       },
       "bubbleSubContent": {
         "anyOf": [
@@ -4014,10 +3997,10 @@
             ]
           },
           {
-            "pattern": "^\\s*(?![\\s\\S]*forecast)(?!(fan_modes|device_name|area_name|floor_name|start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)\\s*$)[A-Za-z0-9_]+\\s*$"
+            "pattern": "^\\s*(?![\\s\\S]*forecast)(?!(fan_modes|device_name|area_name|floor_name)\\s*$)[A-Za-z0-9_]+\\s*$"
           }
         ],
-        "why": "Bubble writes a template, a nested attribute, a forecast, a time or a device's, area's or floor's name its own way"
+        "why": "Bubble writes a template, a nested attribute, a forecast or a device's, area's or floor's name its own way"
       },
       "bubbleSubConditions": {
         "list": "@bubbleSubCondition"
@@ -4135,6 +4118,9 @@
       "bubbleSubMenu": {
         "gap": "a sub-button on a select entity, which opens a menu"
       },
+      "bubbleShortStack": {
+        "gap": "a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both"
+      },
       "bubbleSubLayout": {
         "values": [
           "inline",
@@ -4181,8 +4167,9 @@
           "show_last_changed": "@bool",
           "show_last_updated": "@bool",
           "use_accent_color": "@bool",
+          "state_color": "@bool",
           "scrolling_effect": "@bool",
-          "card_layout": "@bubbleLayout",
+          "card_layout": "@bubbleLayouts",
           "rows": "@bubbleRows",
           "grid_options": "@bubbleGridOptions",
           "tap_action": "@action",
@@ -4306,8 +4293,9 @@
           "show_last_changed": "@bool",
           "show_last_updated": "@bool",
           "use_accent_color": "@bool",
+          "state_color": "@bool",
           "scrolling_effect": "@bool",
-          "card_layout": "@bubbleLayout",
+          "card_layout": "@bubbleLayouts",
           "rows": "@bubbleRows",
           "grid_options": "@bubbleGridOptions",
           "tap_action": "@action",
@@ -8201,9 +8189,9 @@
               "sub_button": "@bubbleSubButtons",
               "name": "@bubbleText",
               "icon": "@bubbleIcon",
-              "card_layout": "@bubbleLayout",
-              "rows": "@bubbleSeparatorRows",
-              "grid_options": "@bubbleSeparatorGridOptions",
+              "card_layout": "@bubbleLayouts",
+              "rows": "@bubbleRows",
+              "grid_options": "@bubbleGridOptions",
               "modules": "any"
             }
           },
@@ -8255,6 +8243,7 @@
               "show_last_changed": "@bool",
               "show_last_updated": "@bool",
               "use_accent_color": "@bool",
+              "state_color": "@bool",
               "scrolling_effect": "@bool",
               "card_layout": "@bubbleLayout",
               "rows": "@bubbleRows",

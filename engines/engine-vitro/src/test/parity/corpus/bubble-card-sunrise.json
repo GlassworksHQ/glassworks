@@ -1,0 +1,27 @@
+{
+ "title": "Bubble Card: an attribute that is a moment, as a time ahead (#3363)",
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "switch",
+  "entity": "sun.sun",
+  "show_attribute": true,
+  "attribute": "next_rising"
+ },
+ "fixture": {
+  "states": {
+   "sun.sun": {
+    "state": "below_horizon",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Sun",
+     "next_rising": "@+14h",
+     "next_setting": "@+1h",
+     "elevation": -20,
+     "azimuth": 280,
+     "rising": false
+    }
+   }
+  }
+ }
+}

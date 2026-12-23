@@ -293,7 +293,7 @@ class VitroRawConfigReadRatchetTest {
             "cards/AlertCard.kt" to 2,
             "cards/AreaCard.kt" to 3,
             "cards/AutoEntitiesCard.kt" to 3,
-            "cards/BubbleCard.kt" to 4,
+            "cards/BubbleCard.kt" to 3,
             "cards/ButtonCardModel.kt" to 1,
             "cards/CalendarCard.kt" to 4,
             "cards/ClockCard.kt" to 6,

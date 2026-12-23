@@ -295,6 +295,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
             with self.subTest(css=css):
                 self.assertEqual(auditor.unsupported_sheet(css, "custom:mod-card", True), frontend)
 
+    def test_a_bubble_card_names_both_reasons_of_its_sub_buttons(self):
+        card = {"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "select.mode",
+                "card_layout": "large-2-rows", "sub_button": [{"icon": "mdi:cog", "content_layout": "icon-top"}]}
+        reasons = auditor.option_reasons(card, "custom:bubble-card")
+        self.assertEqual([True, True], ["opens a menu" in reasons[0], "too short for both" in reasons[1]], reasons)
+
     def test_mini_graph_card_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = json.loads(cases_path.read_text(encoding="utf-8"))["cards"]
