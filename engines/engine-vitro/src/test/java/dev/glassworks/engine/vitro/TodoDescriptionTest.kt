@@ -125,7 +125,9 @@ class TodoDescriptionTest {
             fun tops(md: String): List<Int> {
                 val card = card(md, version)
                 val at = IntArray(2)
-                return all(card).filterIsInstance<TodoText>().filter { it.isShown }.map { v -> v.getLocationInWindow(at); at[1] + v.baseline } + card.height
+                val texts = all(card).filterIsInstance<TodoText>().filter { it.isShown }
+                // The texts' column, in its row.
+                return texts.map { v -> v.getLocationInWindow(at); at[1] + v.baseline } + (texts.last().parent.parent as View).height
             }
             val plain = tops("One\n\nTwo\n\nThree")
             val list = tops("- One\n- Two\n- Three")
