@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HistoryPoint
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -185,8 +186,19 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val accessToken: () -> String? get() = session.accessToken
     val haConfig: () -> JSONObject get() = session.haConfig
     val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit get() = session.callService
-    val callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit
-        get() = session.callServiceThen
+
+    /**
+     * [VitroSession.callServiceThen], whose answer comes on the socket's thread: [done] hears it on the main one, on a
+     * later turn. The card may be gone or have asked for something else by then, which is [done]'s to check.
+     */
+    fun callServiceThen(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) =
+        session.callServiceThen(domain, service, data, target) { ok -> main.post { done(ok) } }
+
+    /** [VitroSession.callServiceWithOutcome] the same way. */
+    internal fun callServiceWithOutcome(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
+        session.callServiceWithOutcome(domain, service, data, target) { outcome -> main.post { done(outcome) } }
+
+    /** Answers on the socket's thread, where a large answer is read: a card posts to [main] before it touches a view. */
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs
     val navigate: (path: String) -> Unit get() = session.navigate
     val openMoreInfo: (entityId: String) -> Unit get() = session.openMoreInfo
@@ -329,7 +341,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         next: EntityState?, domain: String, service: String, data: JSONObject?, target: JSONObject? = null, answered: (Boolean) -> Unit = {},
     ) {
         if (next == null) {
-            callServiceThen(domain, service, data, target) { ok -> main.post { answered(ok) } }
+            callServiceThen(domain, service, data, target, answered)
             return
         }
         val id = next.entityId
@@ -347,27 +359,25 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
         store.putLocal(next)
         callServiceThen(domain, service, data, target) { ok ->
-            main.post {
-                val p = pending ?: return@post answered(ok)
-                p.noteDelivered(store[id])
-                if (p.latest === next && store[id] === next) {
-                    if (!ok) {
-                        // The newest write was refused and nothing newer replaced it: back to what HA delivered.
+            val p = pending ?: return@callServiceThen answered(ok)
+            p.noteDelivered(store[id])
+            if (p.latest === next && store[id] === next) {
+                if (!ok) {
+                    // The newest write was refused and nothing newer replaced it: back to what HA delivered.
+                    store.revertLocal(id, next, p.confirmed)
+                } else {
+                    // Accepted: HA's state for it should follow. If it doesn't, go back to what HA delivered.
+                    val settle = Runnable {
+                        p.settle = null
                         store.revertLocal(id, next, p.confirmed)
-                    } else {
-                        // Accepted: HA's state for it should follow. If it doesn't, go back to what HA delivered.
-                        val settle = Runnable {
-                            p.settle = null
-                            store.revertLocal(id, next, p.confirmed)
-                            if (p.outstanding == 0 && writes[id] === p) writes.remove(id)
-                        }
-                        p.settle = settle
-                        main.postDelayed(settle, OPTIMISTIC_SETTLE_MS)
+                        if (p.outstanding == 0 && writes[id] === p) writes.remove(id)
                     }
+                    p.settle = settle
+                    main.postDelayed(settle, OPTIMISTIC_SETTLE_MS)
                 }
-                if (--p.outstanding == 0 && p.settle == null && writes[id] === p) writes.remove(id)
-                answered(ok)
             }
+            if (--p.outstanding == 0 && p.settle == null && writes[id] === p) writes.remove(id)
+            answered(ok)
         }
     }
 

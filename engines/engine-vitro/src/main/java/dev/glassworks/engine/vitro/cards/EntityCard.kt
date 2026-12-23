@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.StateDraws
 import dev.glassworks.engine.vitro.ui.bindHaActions
 
 /**
@@ -168,7 +169,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         bindHaActions(ctx, config.raw, eid, defaultTap = "more-info", defaultHold = "none")
         enablePressFeedback()
         // hui-entity-card (and the sensor card, its subclass): hui-warning instead of the card while the entity doesn't exist.
-        if (eid != null) observe(eid) { s -> if (!showEntityNotFound(eid, s)) update(s) } else render(null)
+        if (eid != null) observe(eid, { StateDraws.mayWait(config) }) { s -> if (!showEntityNotFound(eid, s)) update(s) } else render(null)
     }
 
     /** A state change: only what's inside the card changes ([render]), so [local] lays out only the card. */

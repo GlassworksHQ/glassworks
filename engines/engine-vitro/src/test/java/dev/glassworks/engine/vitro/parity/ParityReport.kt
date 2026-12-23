@@ -277,7 +277,7 @@ object ParityCompare {
             // centre is then its first [RefText.shown] lines', a glyph height and a line height each after, as [haLines]
             // counts them (#2987).
             val haLh = t.lh
-            val haMid = if (t.shown != null && haLh != null && ParityViews.elided(vt, start, endOffset + 1)) {
+            val haMid = if (t.shown != null && haLh != null && (vt.endOf(idx, needle) < idx + needle.length || ParityViews.elided(vt, start, endOffset + 1))) {
                 t.box.y + (contentHeight(references, t) + (t.shown - 1) * haLh) / 2
             } else t.box.y + t.box.h / 2
             val anchor = if (fieldDx == null && rawDx != null) {

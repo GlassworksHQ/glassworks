@@ -220,8 +220,8 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
             if (!current()) return
             val data = JSONObject().put("entity_id", entityId)
             if (code != null) data.put("code", code)
-            ctx.session.callServiceWithOutcome("lock", service, data, null) { outcome ->
-                if (outcome == ServiceCallOutcome.REFUSED) ctx.main.post { cancel() }
+            ctx.callServiceWithOutcome("lock", service, data, null) { outcome ->
+                if (outcome == ServiceCallOutcome.REFUSED) cancel()
             }
         }
         if ((s.attributes["code_format"] as? String).isNullOrEmpty()) {

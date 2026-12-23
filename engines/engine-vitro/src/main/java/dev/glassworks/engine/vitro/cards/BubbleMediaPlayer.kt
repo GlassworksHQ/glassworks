@@ -23,7 +23,6 @@ import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.windowWidthDp
 import kotlin.math.floor
@@ -50,12 +49,7 @@ internal class BubbleMediaPlayer(
     private val title = line(600)
     private val artist = line(400)
     private fun line(weight: Int) = BubbleTextLine(ctx, BubbleLook.TextLook(12f, weight, 1f, ctx.theme.primaryTextColor, 0f, null), scrolls, lineHeight = 14f, spills = false)
-    val info = object : LinearLayout(ctx.context) {
-        /** As tall as its lines, on a lower card too: it stands in the middle, and the card cuts it. */
-        override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-    }.apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_VERTICAL
+    val info = BubbleLines(ctx.context).apply {
         for (l in listOf(title, artist)) addView(l, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dpx(2f); bottomMargin = dpx(2f) })
         visibility = View.GONE
     }
@@ -122,8 +116,7 @@ internal class BubbleMediaPlayer(
         return Row(inner, before).also { row = it }
     }
 
-    /** What the row keeps for the icon and the margins, CSS px; along with sub-buttons at the bottom nothing (`.fixed-top .bubble-content-container { overflow: hidden }`). */
-    val least: Float = if (pinned) 0f else if (!showIcon) 32f else if (large) 76f else 70f
+    private val least = bubbleRowLeast(pinned, showIcon, large)
 
     private inner class Row(private val inner: View, private val before: () -> Float) : ViewGroup(ctx.context) {
         init {
@@ -184,13 +177,7 @@ internal class BubbleMediaPlayer(
 
         /** Bubble gives this slider its own ways: a press moves it at once, and it sends when the finger lifts, whatever the card says. */
         private val options = JSONObject(raw.toString()).apply { put("tap_to_slide", true); remove("slider_live_update") }
-        private val giveUp: Runnable = guardedRunnable("volume") { track.giveUp() }
-        internal val track: BubbleSliderFrame = BubbleSliderFrame(ctx, options, BubbleSlider(options, entity, celsius = true), palette, palette.mediaRadius(rowHeight) * dp, label = { HaText.ui("ui.card.media_player.volume") }, steady = true) { call ->
-            // Refused, or not answered in a while: back to what Home Assistant has.
-            removeCallbacks(giveUp)
-            postDelayed(giveUp, ANSWER_MS)
-            ctx.callServiceThen(call.domain, call.service, call.data.put("entity_id", entity), null) { accepted -> if (!accepted) ctx.main.post(giveUp) } // the answer comes on the socket's thread
-        }.apply {
+        internal val track: BubbleSliderFrame = BubbleSliderFrame(ctx, options, BubbleSlider(options, entity, celsius = true), palette, palette.mediaRadius(rowHeight) * dp, entity, label = { HaText.ui("ui.card.media_player.volume") }, steady = true).apply {
             background = GradientDrawable().apply { cornerRadius = palette.mediaRadius(rowHeight) * dp; setColor(palette.mediaSliderBackground()) }
             clipToOutline = true
         }
@@ -253,7 +240,6 @@ internal class BubbleMediaPlayer(
         override fun onTouchEvent(event: MotionEvent): Boolean = inside // the 8 px between its parts; past them it's the card's
 
         override fun onDetachedFromWindow() {
-            removeCallbacks(giveUp)
             close()
             super.onDetachedFromWindow()
         }
@@ -318,9 +304,4 @@ internal class BubbleMediaPlayer(
 
     /** A layout only where something comes or goes. */
     private fun show(v: View, shown: Boolean) { (if (shown) View.VISIBLE else View.GONE).let { if (v.visibility != it) v.visibility = it } }
-
-    companion object {
-        /** How long the slider stays where the finger left it without a word from Home Assistant. */
-        const val ANSWER_MS = 5_000L
-    }
 }
