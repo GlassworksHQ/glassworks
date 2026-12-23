@@ -40,7 +40,7 @@ class McgTypesTest {
 
     /** What each template was asked with, and how to answer it. */
     private val templates = LinkedHashMap<String, (String) -> Unit>()
-    private var now = 1_794_500_880_000L // 2026-11-12T16:08:00Z
+    private var now = 1_794_499_680_000L // 2026-11-12T16:08:00Z
 
     private fun gauge(config: String, s: EntityState): ModernCircularGaugeCardView {
         store.putLocal(s)

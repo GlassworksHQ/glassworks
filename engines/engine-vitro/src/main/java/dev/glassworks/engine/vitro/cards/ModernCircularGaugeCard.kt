@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.enablePressFeedback
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -41,7 +42,7 @@ import org.json.JSONObject
  * is the card's in SVG units, so it all scales with the slot ([McgDialView]).
  */
 class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
-    private val shape = McgDialView.Shape.of(config.raw.optString("gauge_type"), config.raw.optBoolean("rotate_gauge", false))
+    private val shape = McgDialView.Shape.of(config.raw.text("gauge_type"), config.raw.optBoolean("rotate_gauge", false))
     internal val dial = McgDialView(ctx, shape)
 
     /**
@@ -64,7 +65,7 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
     private val decimals: Int? = config.raw.opt("decimals")?.toString()?.toDoubleOrNull()?.toInt()
 
     private val showSeconds = config.raw.optBoolean("show_seconds", true)
-    private val timeFormat = config.raw.optString("time_format", "digital")
+    private val timeFormat = config.raw.text("time_format") ?: "digital"
 
     /** What the templates in `name`, `min` and `max` gave ([renderTemplates]), by key. */
     private val rendered = HashMap<String, String>()
@@ -73,7 +74,7 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
     internal val minVal: Double get() = limit("min", 0.0)
     internal val maxVal: Double get() = limit("max", 100.0)
     private fun limit(key: String, default: Double, absent: Double = default): Double =
-        if (isTemplate(config.raw.optString(key))) rendered[key]?.let(HaFormat::jsNumber)?.takeIf { !it.isNaN() } ?: default
+        if (config.raw.text(key)?.let(::isTemplate) == true) rendered[key]?.let(HaFormat::jsNumber)?.takeIf { !it.isNaN() } ?: default
         else configNumber(config.raw, key, absent)
 
     /** The gauge's end: without a `max`, a timer goes to its duration (`calculatedMax`). */
@@ -318,7 +319,7 @@ internal object ModernCircularGaugeCardSpec : CardSpec(
     masonry = MasonrySize.Static { 4 },
     // getGridOptions (l. 1454-1461): 6 x 4, at least 4 columns and 3 rows, 2 for a half gauge.
     gridDefaults = { HaGridSize(6, 4) },
-    gridMinimums = { HaGridSize(4, if (raw.optString("gauge_type") == "half") 2 else 3) },
+    gridMinimums = { HaGridSize(4, if (raw.text("gauge_type") == "half") 2 else 3) },
     // `ha-card { height: 100% }` (l. 1491).
     fullHeight = true,
     // setConfig (l. 82-85).
