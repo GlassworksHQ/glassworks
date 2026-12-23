@@ -338,13 +338,6 @@ public class CustomWords internal constructor(
         }
     }
 
-    private fun address(text: String): URL {
-        val url = try { URL(text) } catch (e: MalformedURLException) { throw ManifestException(ManifestProblem.Address, "not an address") }
-        if (!isWeb(url)) throw ManifestException(ManifestProblem.Address, "not an http(s) address")
-        if (leaksSecret(url)) throw ManifestException(ManifestProblem.Credentials, "the address has a password or a token in it")
-        return url
-    }
-
     /**
      * Opens [url] for this run's try [a], and hands it to [read]. An [add] or [remove] that stops the run lets go of the
      * connection at once ([Attempt.stop]): while it connects, between redirects, and as it reads.
@@ -556,6 +549,14 @@ public class CustomWords internal constructor(
 
         /** Whether [url] is an `http://` or `https://` address with a host. */
         internal fun isWeb(url: URL): Boolean = (url.protocol == "http" || url.protocol == "https") && !url.host.isNullOrEmpty()
+
+        /** [text] as an address the panel may download from, or a [ManifestException] that says why not. */
+        internal fun address(text: String): URL {
+            val url = try { URL(text) } catch (e: MalformedURLException) { throw ManifestException(ManifestProblem.Address, "not an address") }
+            if (!isWeb(url)) throw ManifestException(ManifestProblem.Address, "not an http(s) address")
+            if (leaksSecret(url)) throw ManifestException(ManifestProblem.Credentials, "the address has a password or a token in it")
+            return url
+        }
 
         internal const val MAX_REDIRECTS = 5
         private val REDIRECTS = setOf(301, 302, 303, 307, 308)

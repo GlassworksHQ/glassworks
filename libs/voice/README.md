@@ -82,6 +82,7 @@ from esphome/micro-wake-word-models at a pinned commit, each checked against its
 | `VoiceEngine`, `VoiceInput`, `VoiceConfig` | The microphone (16 kHz mono, 80 ms frames) and the wake word, feeding the controller. Loads a new word while the old one still listens, and retries a model that fails to load. |
 | `WakeWords`, `WakeWord`, `MicroModel`, `WakeWordCatalog` | The official microWakeWord models with their default cutoffs, and how a stored word id reads. |
 | `CustomWords`, `CustomWord`, `CustomProgress`, `CustomProblem` | One more word from a microWakeWord manifest URL (the `.json` ESPHome's `micro_wake_word` takes): `add(url)` downloads and checks the model in the background, reports its progress and why a try failed, and pins its SHA-256. Pass it as `VoiceConfig.customWords` and the engine offers the word and loads it. |
+| `AddressDownload` | One file from an address a person typed, such as a sound, under the rules `CustomWords` downloads by. |
 | `UrlPlayer`, `VoiceEvent` | What the app supplies and what it hears. |
 | internal | The microWakeWord frontend (a port of TFLite Micro's) and detector, openWakeWord's feature pipeline, the TFLite glue and the model fetcher. |
 

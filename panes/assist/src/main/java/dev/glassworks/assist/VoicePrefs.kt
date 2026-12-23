@@ -83,6 +83,21 @@ class VoicePrefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("wake_sound", true)
         set(v) = sp.edit().putBoolean("wake_sound", v).apply()
 
+    /** Play a chime when a timer finishes. */
+    var timerSound: Boolean
+        get() = sp.getBoolean("timer_sound", true)
+        set(v) = sp.edit().putBoolean("timer_sound", v).apply()
+
+    /** The address of the sound that plays in place of the wake chime ([CustomSound]); "" for the built-in one. */
+    var wakeSoundUrl: String
+        get() = sp.getString("wake_sound_url", null).orEmpty()
+        set(v) = sp.edit().putString("wake_sound_url", v).apply()
+
+    /** The same for the timer chime. */
+    var timerSoundUrl: String
+        get() = sp.getString("timer_sound_url", null).orEmpty()
+        set(v) = sp.edit().putString("timer_sound_url", v).apply()
+
     /** Show the "Listening… / Thinking…" overlay on screen during voice runs. */
     var overlay: Boolean
         get() = sp.getBoolean("voice_overlay", true)
