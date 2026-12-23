@@ -38,12 +38,13 @@ class MushroomTitleCardModTest {
     private val theme = ThemeResolver.resolve(ThemeCatalog(), false)
     private var answer: ((String) -> Unit)? = null
 
-    private fun card(css: String): MushroomTitleCardView {
-        val ctx = VitroCardContext(
+    private fun card(css: String, sidebar: Boolean = false): MushroomTitleCardView {
+        val page = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(), theme = theme, resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, got -> answer = got; {} },
         )
+        val ctx = VitroCardContext(page.session, page.scope.copy(sidebarOpen = { sidebar }))
         val config = JSONObject().put("type", "custom:mushroom-title-card").put("title", "Title").put("subtitle", "Subtitle").put("card_mod", JSONObject().put("style", css))
         return MushroomTitleCardView(ctx, LovelaceParser.parseCard(config)).also(::layout)
     }
@@ -98,6 +99,7 @@ class MushroomTitleCardModTest {
     fun vwIsTheWholeWindows() {
         check(".title { font-size: clamp(34px, 6vw, 52px) !important; line-height: 1.05 !important; }", 118.6f, listOf(52f, 54.6f, -0.288f, 24f))
         check(".title { font-size: 2.5vw !important; line-height: 5vh !important; }", 104f, listOf(32f, 40f, -0.288f, 24f))
+        assertEquals("beside the open sidebar too", 32f, card(".title { font-size: 2.5vw !important; }", sidebar = true).title().textSize, 0f)
     }
 
     /** `unset`: the text's inherited 14 px on 1.6, and no padding. */
