@@ -28,7 +28,6 @@ import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.IdentityHashMap
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -63,7 +62,7 @@ object AutoEntitiesFilter {
     internal val RULE_KEYS = setOf("domain", "entity_id", "state", "name", "attributes", "group", "not", "or", "and", "options", "sort")
 
     /** Sentinel distinguishing a missing attribute/property (`undefined` in JS) from an explicit `null`. */
-    private val UNDEFINED = Any()
+    internal val UNDEFINED = Any()
 
     /** Input length cap for regex/glob matching, matching `EntityFilterConfig.MAX_REGEX_INPUT`. */
     internal const val MAX_REGEX_INPUT = 4096
@@ -121,14 +120,15 @@ object AutoEntitiesFilter {
         }
         val globalSort = raw.optJSONObject("sort")
         if (globalSort != null) result = sortOnly(result, globalSort, lookup)
-        if (raw.optBoolean("unique", false)) {
-            result = result.distinctBy { m ->
-                if (m.passthrough != null) "P|" + canonicalJson(m.passthrough)
-                else "E|${m.entityId}|" + (m.options?.takeIf { it.length() > 0 }?.let(::canonicalJson) ?: "")
-            }
-        }
+        if (raw.optBoolean("unique", false)) result = dedupeUnique(result)
         if (globalSort != null) result = paginate(result, globalSort)
         return result
+    }
+
+    /** Deduplicates matches for `unique: true` (`compare_deep`), treating empty `{}` options as null. */
+    internal fun dedupeUnique(list: List<Match>): List<Match> = list.distinctBy { m ->
+        if (m.passthrough != null) "P|" + canonicalJson(m.passthrough)
+        else "E|${m.entityId}|" + (m.options?.takeIf { it.length() > 0 }?.let(::canonicalJson) ?: "")
     }
 
     /** Order-independent JSON string for structural `unique: true` (`compare_deep`) comparisons. */
@@ -180,7 +180,7 @@ object AutoEntitiesFilter {
     }
 
     /** True when every key of [rule], nested ones included, is one Vitro evaluates. */
-    private fun supported(rule: JSONObject): Boolean =
+    internal fun supported(rule: JSONObject): Boolean =
         // An empty rule, or one whose value has the wrong shape (`attributes: "x"`), matches nothing; negated it
         // would match everything.
         rule.keys().asSequence().any { it != "options" && it != "sort" } &&
@@ -236,7 +236,7 @@ object AutoEntitiesFilter {
     private val NO_REGEX = Any()
 
     /** [source] compiled once, or null when it isn't a valid regex. Any thread. */
-    private fun compiled(source: String): Regex? {
+    internal fun compiled(source: String): Regex? {
         val hit = synchronized(patterns) { patterns[source] }
         if (hit != null) return hit as? Regex
         val re = runCatching { Regex(source) }.getOrNull()
@@ -248,13 +248,14 @@ object AutoEntitiesFilter {
      * [re] found in [value]; false over [MAX_REGEX_INPUT] chars or when matching throws (a pattern whose match recurses
      * past the stack), so a config's pattern can't stall or crash the card's refresh.
      */
-    private fun found(re: Regex?, value: String): Boolean =
+    internal fun found(re: Regex?, value: String): Boolean =
         re != null && value.length <= MAX_REGEX_INPUT && runCatching { re.containsMatchIn(value) }.getOrNull() == true
 
-    /** Raw attribute value at `a:b` (maps and indexed lists like `hs_color:1`), [UNDEFINED] when missing, or `null`. */
-    private fun attributeRaw(s: EntityState, key: String): Any? {
+    /** Raw attribute value at pre-split [parts] (maps and indexed lists like `hs_color:1`), [UNDEFINED] when missing, or `null`. */
+    internal fun attributeRawPath(s: EntityState, parts: Array<String>): Any? {
         var cur: Any? = s.attributes
-        for (part in key.split(':')) {
+        for (i in 0 until parts.size) {
+            val part = parts[i]
             cur = when (cur) {
                 is Map<*, *> -> {
                     if (!cur.containsKey(part)) return UNDEFINED
@@ -280,13 +281,16 @@ object AutoEntitiesFilter {
         return if (cur === JSONObject.NULL) null else cur
     }
 
+    /** Raw attribute value at `a:b` (maps and indexed lists like `hs_color:1`), [UNDEFINED] when missing, or `null`. */
+    private fun attributeRaw(s: EntityState, key: String): Any? = attributeRawPath(s, key.split(':').toTypedArray())
+
     /** An attribute as text, `a:b` reaching into a nested map or list (for `sort: { method: attribute }`). */
     private fun attributeString(s: EntityState, key: String): String? {
         val raw = attributeRaw(s, key)
         return if (raw === UNDEFINED || raw == null) null else raw.toString()
     }
 
-    private val AGO_SUFFIX = Regex("""([mhd])\s+ago\s*$""", RegexOption.IGNORE_CASE)
+    internal val AGO_SUFFIX = Regex("""([mhd])\s+ago\s*$""", RegexOption.IGNORE_CASE)
 
     /** ECMA-262 `QuoteJSONString`: unlike Android's `JSONObject.quote`, never escapes `/` as `\/`. */
     private fun jsJsonQuote(s: String): String = buildString(s.length + 2) {
@@ -307,7 +311,7 @@ object AutoEntitiesFilter {
     }
 
     /** JS `JSON.stringify` for `$$`-prefixed patterns (`match.ts:10-12`). */
-    private fun jsonStringify(v: Any?): Any? = when (v) {
+    internal fun jsonStringify(v: Any?): Any? = when (v) {
         UNDEFINED -> UNDEFINED
         null, JSONObject.NULL -> "null"
         is Boolean -> v.toString()
@@ -331,7 +335,7 @@ object AutoEntitiesFilter {
     }
 
     /** Parses a timestamp as JS `new Date(value).getTime()` (`null` -> 0 / 1970, `UNDEFINED` -> null/NaN, strings via [jsDateMs]). */
-    private fun parseTimestampMs(v: Any?): Long? = when (v) {
+    internal fun parseTimestampMs(v: Any?): Long? = when (v) {
         UNDEFINED -> null
         null -> 0L
         is Boolean -> if (v) 1L else 0L
@@ -341,7 +345,7 @@ object AutoEntitiesFilter {
     }
 
     /** JavaScript strict equality (`===`) for scalars (`match.ts:86,89`). */
-    private fun jsStrictEqual(a: Any?, b: Any?): Boolean = when {
+    internal fun jsStrictEqual(a: Any?, b: Any?): Boolean = when {
         a === UNDEFINED || b === UNDEFINED -> a === b
         a == null || b == null -> a == null && b == null
         a is Number && b is Number -> a.toDouble() == b.toDouble()
@@ -355,67 +359,8 @@ object AutoEntitiesFilter {
      * globs, `N m/h/d ago` timestamp diffs, sequential `startsWith` numeric comparisons (`<=`, `>=`, `==`, `!=`, `<`,
      * `>`, `!`, `=`) via JS `parseFloat` without trimming leading spaces, and strict `===` fallback.
      */
-    fun matchValue(pattern: Any?, value: Any?, now: () -> Long = VitroClock::now): Boolean {
-        val rawValue = if (value === JSONObject.NULL) null else value
-        val rawPattern = if (pattern === JSONObject.NULL) null else pattern
-        val transforms = ArrayList<(Any?) -> Any?>()
-        val matchers = ArrayList<(Any?) -> Boolean>()
-
-        if (rawPattern is String) {
-            var pat = rawPattern
-            if (pat.startsWith("$$")) {
-                pat = pat.substring(2)
-                transforms += ::jsonStringify
-            }
-            if ((pat.startsWith("/") && pat.endsWith("/")) || '*' in pat) {
-                val re = if (!pat.startsWith("/")) {
-                    val globBody = "^" + pat.replace("*", ".*") + "\\z"
-                    pat = "/^" + pat.replace("*", ".*") + "$/"
-                    compiled(globBody)
-                } else {
-                    val body = if (pat.length <= 2) "" else pat.substring(1, pat.length - 1)
-                    compiled(body)
-                }
-                matchers += { v -> v is String && found(re, v) }
-            }
-            val ago = AGO_SUFFIX.find(pat)
-            if (ago != null) {
-                // `match.ts` matches `([mhd])` case-insensitively but checks `=== "h"` / `=== "d"` case-sensitively,
-                // so uppercase `H`/`D` fall through to minutes.
-                val unit = ago.groupValues[1]
-                pat = pat.replaceFirst(ago.value, "")
-                transforms += { v ->
-                    val ts = parseTimestampMs(v)
-                    if (ts == null) Double.NaN
-                    else {
-                        val mins = (now() - ts) / 60_000.0
-                        when (unit) {
-                            "h" -> mins / 60.0
-                            "d" -> mins / 1440.0
-                            else -> mins
-                        }
-                    }
-                }
-            }
-            if (pat.startsWith("<=")) { val p = jsParseFloat(pat.substring(2)); matchers += { v -> jsParseFloat(v) <= p } }
-            if (pat.startsWith(">=")) { val p = jsParseFloat(pat.substring(2)); matchers += { v -> jsParseFloat(v) >= p } }
-            if (pat.startsWith("==")) { val p = jsParseFloat(pat.substring(2)); matchers += { v -> jsParseFloat(v) == p } }
-            if (pat.startsWith("!=")) { val p = jsParseFloat(pat.substring(2)); matchers += { v -> jsParseFloat(v) != p } }
-            if (pat.startsWith("<")) { val p = jsParseFloat(pat.substring(1)); matchers += { v -> jsParseFloat(v) < p } }
-            if (pat.startsWith(">")) { val p = jsParseFloat(pat.substring(1)); matchers += { v -> jsParseFloat(v) > p } }
-            if (pat.startsWith("!")) { val p = jsParseFloat(pat.substring(1)); matchers += { v -> jsParseFloat(v) != p } }
-            if (pat.startsWith("=")) { val p = jsParseFloat(pat.substring(1)); matchers += { v -> jsParseFloat(v) == p } }
-            val finalPat = pat
-            matchers += { v -> jsStrictEqual(v, finalPat) }
-        } else {
-            matchers += { v -> jsStrictEqual(v, rawPattern) }
-        }
-
-        var transformed: Any? = rawValue
-        for (t in transforms) transformed = t(transformed)
-        if (transformed === UNDEFINED) return false
-        return matchers.any { it(transformed) }
-    }
+    fun matchValue(pattern: Any?, value: Any?, now: () -> Long = VitroClock::now): Boolean =
+        CompiledValueMatcher.compile(pattern).matches(value, now)
 
     /**
      * The configured inner card wins. When its destination field is absent, each match supplies one row
@@ -441,13 +386,41 @@ object AutoEntitiesFilter {
         return LovelaceParser.parseCard(base)
     }
 
-    private val JS_FLOAT = Regex("""^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[+-]?Infinity)""")
-
-    /** JavaScript `parseFloat(v)` semantics: parses a leading decimal/Infinity prefix, else NaN. */
+    /** JavaScript `parseFloat(v)` semantics without regex/Matcher native allocation: parses leading decimal/Infinity prefix, else NaN. */
     internal fun jsParseFloat(v: Any?): Double = when (v) {
         null -> Double.NaN
         is Number -> v.toDouble()
-        else -> JS_FLOAT.find(v.toString())?.groupValues?.get(1)?.toDoubleOrNull() ?: Double.NaN
+        else -> parseJsFloatString(v.toString())
+    }
+
+    private fun parseJsFloatString(s: String): Double {
+        val len = s.length
+        var i = 0
+        while (i < len && s[i].isWhitespace()) i++
+        if (i >= len) return Double.NaN
+        val start = i
+        if (s[i] == '+' || s[i] == '-') i++
+        if (i < len && s.regionMatches(i, Double.POSITIVE_INFINITY.toString(), 0, 8)) {
+            return if (s[start] == '-') Double.NEGATIVE_INFINITY else Double.POSITIVE_INFINITY
+        }
+        val numStart = i
+        var hasDigits = false
+        while (i < len && s[i] in '0'..'9') { hasDigits = true; i++ }
+        if (i < len && s[i] == '.') {
+            i++
+            while (i < len && s[i] in '0'..'9') { hasDigits = true; i++ }
+        }
+        if (!hasDigits) return Double.NaN
+        if (i < len && (s[i] == 'e' || s[i] == 'E')) {
+            val expStart = i
+            i++
+            if (i < len && (s[i] == '+' || s[i] == '-')) i++
+            var expDigits = false
+            while (i < len && s[i] in '0'..'9') { expDigits = true; i++ }
+            if (!expDigits) i = expStart
+        }
+        if (i == numStart) return Double.NaN
+        return s.substring(start, i).toDoubleOrNull() ?: Double.NaN
     }
 
     /** `sort: { method, reverse, numeric, ignore_case, attribute, first, count }`, matching auto-entities `sort.ts` & `main.ts`. */
@@ -455,7 +428,7 @@ object AutoEntitiesFilter {
         paginate(sortOnly(list, sort, lookup), sort)
 
     /** Pagination (`first` / `count`): `if (sort.count || sort.first)` (`main.ts:352,386`), so `count: 0` with no `first` is ignored. */
-    private fun paginate(list: List<Match>, sort: JSONObject): List<Match> {
+    internal fun paginate(list: List<Match>, sort: JSONObject): List<Match> {
         val first = sort.optInt("first", 0).coerceAtLeast(0)
         val hasCount = sort.has("count") && !sort.isNull("count")
         val count = if (hasCount) sort.optInt("count", 0) else 0
@@ -469,7 +442,7 @@ object AutoEntitiesFilter {
      * `reverse` flips only the comparator so ties stay stable in input order; `numeric` compares two non-numeric
      * values lexicographically as strings rather than treating them as equal.
      */
-    private fun sortOnly(list: List<Match>, sort: JSONObject, lookup: (String) -> EntityState?): List<Match> {
+    internal fun sortOnly(list: List<Match>, sort: JSONObject, lookup: (String) -> EntityState?): List<Match> {
         val method = sort.optString("method", "none")
         val attribute = sort.optString("attribute", "")
         if (method.isEmpty() || method == "none") return list
@@ -556,6 +529,7 @@ class AutoEntitiesCardView(
     private val config: CardConfig,
     private val build: CardBuilder,
 ) : FrameLayout(ctx.context) {
+    private val plan = CompiledAutoEntities(config.raw)
     private var signature: String? = null
     /**
      * A refresh is queued. Set on the socket's thread (a state lands) or the main one, cleared on the main one: a
@@ -563,11 +537,13 @@ class AutoEntitiesCardView(
      */
     private val pending = AtomicBoolean(false)
     private val displayPending = AtomicBoolean(false)
+    private val dirtyLock = Any()
+    private val dirtyIds = HashSet<String>()
+    private var dirtyAll = true
     private var unsubscribe: (() -> Unit)? = null
     private var unsubscribeDisplay: (() -> Unit)? = null
     private var lastDisplayGen: Int = ctx.store.displayGeneration
     @Volatile private var lastRefreshMs: Long = Long.MIN_VALUE
-    private var stateFormatCache = IdentityHashMap<EntityState, String>()
     private var cacheStamp: List<Any>? = null
     private val refreshTask = Runnable {
         pending.set(false)
@@ -582,13 +558,15 @@ class AutoEntitiesCardView(
         if (unsubscribe != null) refresh()
     }
 
-    /** Count of full filter evaluations run by this card (tests). */
+    /** Count of refresh passes run by this card (tests). */
     internal var refreshCount: Int = 0
         private set
 
-    /** Count of `formatEntityState` computations not served from [stateFormatCache] (tests). */
-    internal var stateFormatMisses: Int = 0
-        private set
+    /** Count of individual entity rule evaluations run across refreshes (tests). */
+    internal val entitiesEvaluated: Int get() = plan.entitiesEvaluated
+
+    /** Count of `formatEntityState` computations not served from the per-entity cache (tests). */
+    internal val stateFormatMisses: Int get() = plan.stateFormatMisses
 
     /** The current filter results, even when the inner card supplies its own list. */
     var matchedEntities: List<String> = emptyList()
@@ -633,8 +611,19 @@ class AutoEntitiesCardView(
     }
 
     private fun subscribeListeners() {
-        unsubscribe = ctx.store.subscribeAny { scheduleRefresh() }
-        unsubscribeDisplay = ctx.store.subscribe(EntityStore.DISPLAY_KEY) { _ -> scheduleDisplayRefresh() }
+        unsubscribe = ctx.store.subscribeAny { changed ->
+            synchronized(dirtyLock) {
+                if (!dirtyAll) dirtyIds.addAll(changed)
+            }
+            scheduleRefresh()
+        }
+        unsubscribeDisplay = ctx.store.subscribe(EntityStore.DISPLAY_KEY) { _ ->
+            synchronized(dirtyLock) {
+                dirtyAll = true
+                dirtyIds.clear()
+            }
+            scheduleDisplayRefresh()
+        }
     }
 
     private fun unsubscribeListeners() {
@@ -647,7 +636,11 @@ class AutoEntitiesCardView(
         unsubscribeDisplay?.invoke()
         unsubscribeDisplay = null
         lastRefreshMs = Long.MIN_VALUE
-        stateFormatCache = IdentityHashMap()
+        synchronized(dirtyLock) {
+            dirtyAll = true
+            dirtyIds.clear()
+        }
+        plan.clearCache()
         cacheStamp = null
     }
 
@@ -673,23 +666,23 @@ class AutoEntitiesCardView(
         refreshCount++
         lastDisplayGen = ctx.store.displayGeneration
         val stamp = listOf<Any>(lastDisplayGen, HaLocale.current, HaLocale.timeZone().id, HaText.version)
-        val prevCache = if (stamp == cacheStamp) stateFormatCache else IdentityHashMap()
-        val nextCache = IdentityHashMap<EntityState, String>()
+        val displayChanged = cacheStamp != null && stamp != cacheStamp
         cacheStamp = stamp
-        val matches = AutoEntitiesFilter.evaluate(config.raw, ctx.store.ordered(), ctx.store::get, ctx.now) { s ->
-            prevCache[s]?.also { nextCache[s] = it }
-                ?: nextCache[s]
-                ?: HaStateDisplay.formatEntityState(s).also {
-                    stateFormatMisses++
-                    nextCache[s] = it
-                }
+        val dirty: Set<String>? = synchronized(dirtyLock) {
+            if (dirtyAll) {
+                dirtyAll = false
+                dirtyIds.clear()
+                null
+            } else {
+                HashSet(dirtyIds).also { dirtyIds.clear() }
+            }
         }
-        stateFormatCache = nextCache
+        val matches = plan.evaluateIncremental(ctx.store, dirty, displayChanged, ctx.now) ?: return
         matchedEntities = matches.filter { it.isEntity }.map { it.entityId }
-        val hidden = (matches.isEmpty() || matches.all { it.isHiddenRow() }) && !config.raw.optBoolean("show_empty", true)
+        val hidden = (matches.isEmpty() || matches.all { it.isHiddenRow() }) && !plan.showEmpty
         val sig = when {
             hidden -> "hidden"
-            AutoEntitiesConfig.generatedParam(config.raw) == null -> "fixed"
+            plan.generatedParam == null -> "fixed"
             else -> matches.joinToString("\n") { m ->
                 if (m.passthrough != null) "P|" + m.passthrough.toString()
                 else m.entityId + "|" + (m.options?.toString() ?: "")

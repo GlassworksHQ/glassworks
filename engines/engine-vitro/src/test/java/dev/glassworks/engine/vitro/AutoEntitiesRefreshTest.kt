@@ -8,6 +8,8 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import dev.glassworks.engine.vitro.cards.AutoEntitiesCardView
+import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
+import dev.glassworks.engine.vitro.cards.CompiledAutoEntities
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -19,6 +21,8 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -171,5 +175,204 @@ class AutoEntitiesRefreshTest {
         store.renotifyAll()
         ShadowLooper.idleMainLooper()
         assertEquals("display change clears cache and formats all 5", 11, auto.stateFormatMisses)
+    }
+
+    @Test fun twoThousandEntitiesAndOneChangeEvaluatesOneEntityAndCachesStoreOrder() {
+        for (i in 0 until 2000) {
+            val state = if (i < 3) "unavailable" else if (i % 2 == 0) "on" else "off"
+            store.putLocal(EntityState("sensor.s%04d".format(i), state, mapOf("friendly_name" to "Sensor $i")))
+        }
+        val orderBefore = store.orderedIds()
+        val auto = auto("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"state":"unavailable"}]}}""")
+        activity.setContentView(auto)
+        ShadowLooper.idleMainLooper()
+        assertEquals(3, auto.matchedEntities.size)
+        assertEquals(2000, auto.entitiesEvaluated)
+        assertEquals(1997, auto.stateFormatMisses)
+
+        // State-only update on 1 of 2,000 entities keeps store's cached order list and evaluates only that 1 entity.
+        store.putLocal(EntityState("sensor.s0500", "off", mapOf("friendly_name" to "Sensor 500")))
+        assertSame("state-only update keeps orderedIds cache", orderBefore, store.orderedIds())
+        ShadowLooper.idleMainLooper()
+        assertEquals("only 1 entity evaluated on 1 change", 2001, auto.entitiesEvaluated)
+        assertEquals("only 1 entity formatted on 1 change", 1998, auto.stateFormatMisses)
+        assertEquals(3, auto.matchedEntities.size)
+
+        // Adding a new entity invalidates orderedIds cache and still evaluates only the new entity.
+        store.putLocal(EntityState("sensor.s2000", "unavailable", mapOf("friendly_name" to "Sensor 2000")))
+        assertNotSame("adding entity invalidates orderedIds cache", orderBefore, store.orderedIds())
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, TimeUnit.MILLISECONDS)
+        assertEquals(4, auto.matchedEntities.size)
+        assertEquals("adding 1 entity evaluates only that 1 new instance", 2002, auto.entitiesEvaluated)
+    }
+
+    @Test fun agoAndGroupRulesAlwaysReevaluateWithoutStaleCache() {
+        var clockMs = 1_700_000_000_000L
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { clockMs },
+        )
+        store.putLocal(EntityState("sensor.recent", "ok", mapOf("seen" to "2023-11-14T22:10:00Z"))) // ~3.3m before clockMs
+        val agoCard = AutoEntitiesCardView(
+            ctx,
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"attributes":{"seen":"< 10 m ago"}}]}}""")),
+        ) { View(activity) }
+        assertEquals(listOf("sensor.recent"), agoCard.matchedEntities)
+
+        // Clock moves 15 minutes forward with no entity mutation: refresh still drops the aged-out entity.
+        clockMs += 15 * 60_000L
+        agoCard.refresh()
+        assertEquals(emptyList<String>(), agoCard.matchedEntities)
+
+        // Group rule updates when only the group entity changes.
+        store.putLocal(EntityState("light.a", "on", emptyMap()))
+        store.putLocal(EntityState("light.b", "on", emptyMap()))
+        store.putLocal(EntityState("group.room", "on", mapOf("entity_id" to listOf("light.a"))))
+        val groupCard = AutoEntitiesCardView(
+            ctx,
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"group":"group.room"}]}}""")),
+        ) { View(activity) }
+        activity.setContentView(groupCard)
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("light.a"), groupCard.matchedEntities)
+
+        store.putLocal(EntityState("group.room", "on", mapOf("entity_id" to listOf("light.a", "light.b"))))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("light.a", "light.b"), groupCard.matchedEntities)
+    }
+
+    @Test fun paginatedLastChangedSortPromotesUpdatedEntity() {
+        for (i in 0 until 10) {
+            store.putLocal(EntityState("sensor.p$i", "on", emptyMap(), lastChanged = 1000.0 + i))
+        }
+        val auto = auto("""{"type":"custom:auto-entities","card":{"type":"entities"},
+            "filter":{"include":[{"domain":"sensor"}]},
+            "sort":{"method":"last_changed","reverse":true,"count":3}}""")
+        activity.setContentView(auto)
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("sensor.p9", "sensor.p8", "sensor.p7"), auto.matchedEntities)
+        assertEquals(10, auto.entitiesEvaluated)
+
+        // Update sensor.p0 (previously cut off by count: 3) to newest last_changed: only 1 entity evaluated, result updates.
+        store.putLocal(EntityState("sensor.p0", "on", emptyMap(), lastChanged = 2000.0))
+        ShadowLooper.idleMainLooper()
+        assertEquals(11, auto.entitiesEvaluated)
+        assertEquals(listOf("sensor.p0", "sensor.p9", "sensor.p8"), auto.matchedEntities)
+    }
+
+    @Test fun incrementalMatchesFullEvaluationOverRandomSequenceOfEveryRuleType() {
+        val rng = java.util.Random(3370L)
+        var clockMs = 1_700_000_000_000L
+        val configs = listOf(
+            // Pure rules: domain, entity_id glob/regex, state, name, attributes (nested/indexed/numeric/$$), not/or/and, exclude, static, divider, rule sort, global sort + paginate, unique.
+            JSONObject("""{
+                "entities": ["light.e00", {"type":"divider"}, {"entity":"sensor.e01","name":"Pinned"}],
+                "filter": {
+                    "include": [
+                        {"domain":"light","state":"on","attributes":{"brightness":">= 100"},"options":{"secondary_info":"last-changed"}},
+                        {"entity_id":"sensor.e*","attributes":{"hs_color:1":"> 30","nested:flag":true},"sort":{"method":"state","numeric":true,"reverse":true}},
+                        {"or":[{"name":"/Lamp/"},{"and":[{"domain":"switch"},{"not":{"state":"off"}}]}]},
+                        {"attributes":{"tags":"$$*urgent*"}}
+                    ],
+                    "exclude": [{"entity_id":"*09"},{"attributes":{"muted":true}}]
+                },
+                "sort":{"method":"last_changed","reverse":true,"first":0,"count":12},
+                "unique":true
+            }"""),
+            // Dynamic rules: ago + group combined with pure rules and exclude.
+            JSONObject("""{
+                "filter": {
+                    "include": [
+                        {"domain":"sensor","attributes":{"seen":"< 20 m ago"}},
+                        {"group":"group.watch"},
+                        {"state":"unavailable"}
+                    ],
+                    "exclude": [{"attributes":{"seen":"> 60 m ago"}}]
+                },
+                "sort":{"method":"entity_id"}
+            }"""),
+        )
+
+        val st = EntityStore()
+        val domains = listOf("light", "sensor", "switch")
+        fun makeEntity(idx: Int, step: Int): EntityState {
+            val dom = domains[idx % domains.size]
+            val id = "$dom.e%02d".format(idx)
+            val state = when (rng.nextInt(5)) {
+                0 -> "on"
+                1 -> "off"
+                2 -> "unavailable"
+                3 -> (rng.nextInt(100)).toString()
+                else -> "idle"
+            }
+            val seenMinAgo = rng.nextInt(90)
+            val seenIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.ROOT)
+                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                .format(java.util.Date(clockMs - seenMinAgo * 60_000L))
+            val attrs = mapOf(
+                "friendly_name" to if (rng.nextBoolean()) "Lamp $idx" else "Item $idx",
+                "brightness" to rng.nextInt(256),
+                "hs_color" to listOf(rng.nextInt(360), rng.nextInt(100)),
+                "nested" to mapOf("flag" to rng.nextBoolean()),
+                "tags" to if (rng.nextInt(4) == 0) listOf("urgent", "room") else listOf("normal"),
+                "muted" to (rng.nextInt(7) == 0),
+                "seen" to seenIso,
+            )
+            return EntityState(id, state, attrs, lastChanged = 1000.0 + step + rng.nextInt(5), lastUpdated = 1000.0 + step)
+        }
+        for (i in 0 until 30) st.putLocal(makeEntity(i, 0))
+        st.putLocal(EntityState("group.watch", "on", mapOf("entity_id" to listOf("light.e00", "sensor.e01"))))
+
+        fun snap(list: List<AutoEntitiesFilter.Match>) =
+            list.map { Triple(it.entityId, it.options?.toString(), it.passthrough?.toString()) }
+
+        val plans = configs.map { CompiledAutoEntities(it) }
+        var lastResults = plans.map { it.evaluateIncremental(st, dirtyIds = null, displayChanged = false, now = { clockMs })!! }
+        for (p in configs.indices) {
+            val full = AutoEntitiesFilter.evaluate(configs[p], st.ordered(), st::get, now = { clockMs })
+            assertEquals("initial step config $p", snap(full), snap(lastResults[p]))
+        }
+
+        for (step in 1..80) {
+            val dirty = HashSet<String>()
+            var displayChanged = false
+            when (rng.nextInt(6)) {
+                0, 1, 2 -> { // Update 1..3 existing entities
+                    repeat(1 + rng.nextInt(3)) {
+                        val idx = rng.nextInt(30)
+                        val e = makeEntity(idx, step)
+                        st.putLocal(e)
+                        dirty += e.entityId
+                    }
+                }
+                3 -> { // Add or remove an entity
+                    val id = "sensor.dyn_${rng.nextInt(5)}"
+                    if (st[id] != null) {
+                        st.applyCompressedEvent(JSONObject().put("r", org.json.JSONArray().put(id)))
+                    } else {
+                        st.putLocal(EntityState(id, if (rng.nextBoolean()) "unavailable" else "on", mapOf("friendly_name" to "Dyn"), lastChanged = 2000.0 + step))
+                    }
+                    dirty += id
+                }
+                4 -> { // Mutate group membership & advance clock
+                    val members = (0 until 30).filter { rng.nextInt(6) == 0 }.map { "${domains[it % domains.size]}.e%02d".format(it) }
+                    st.putLocal(EntityState("group.watch", "on", mapOf("entity_id" to members)))
+                    dirty += "group.watch"
+                    clockMs += 5 * 60_000L
+                }
+                5 -> { // Display generation bump
+                    st.renotifyAll()
+                    displayChanged = true
+                }
+            }
+            lastResults = plans.indices.map { p ->
+                val inc = plans[p].evaluateIncremental(st, dirtyIds = dirty, displayChanged = displayChanged, now = { clockMs }) ?: lastResults[p]
+                val full = AutoEntitiesFilter.evaluate(configs[p], st.ordered(), st::get, now = { clockMs })
+                assertEquals("step $step config $p mismatch", snap(full), snap(inc))
+                inc
+            }
+        }
     }
 }
