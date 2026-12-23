@@ -15,7 +15,6 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
-import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.engine.vitro.data.LightColor
@@ -42,38 +41,12 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         private set
     var onRelease: ((Int) -> Unit)? = null
     var onPreview: ((Int) -> Unit)? = null
-    private var downX = 0f
-    private var downY = 0f
-    private var lastPreview: Long? = null
-    private var queued = false
-    private val preview = Runnable {
-        queued = false
-        if (dragging && isEnabled) {
-            lastPreview = SystemClock.uptimeMillis()
-            onPreview?.invoke(color)
-        }
-    }
-
     // light-color-rgb-picker throttles cursor-moved on both edges. The trailing pick uses the
     // latest coordinates, and value-changed cancels it before sending the release immediately.
-    private fun pan(x: Float, y: Float) {
-        if (onPreview == null) return
-        // Hammer Pan starts once the pointer travels more than 10 CSS pixels.
-        val last = lastPreview
-        if (last == null && kotlin.math.hypot(x - downX, y - downY) <= 10f * resources.displayMetrics.density) return
-        val wait = if (last == null) 0L else last + 500L - SystemClock.uptimeMillis()
-        if (wait <= 0) {
-            removeCallbacks(preview)
-            preview.run()
-        } else if (!queued) {
-            queued = postDelayed(preview, wait)
-        }
-    }
+    private val live = LivePick(this) { if (dragging && isEnabled) onPreview?.invoke(color) }
 
     private fun endDrag() {
-        removeCallbacks(preview)
-        queued = false
-        lastPreview = null
+        live.end()
         dragging = false
         parent?.requestDisallowInterceptTouchEvent(false)
     }
@@ -156,13 +129,12 @@ internal class RgbColorWheelView(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragging = true
-                downX = event.x
-                downY = event.y
+                live.begin(event.x, event.y)
                 track(event.x, event.y)
             }
             MotionEvent.ACTION_MOVE -> if (dragging) {
                 track(event.x, event.y)
-                pan(event.x, event.y)
+                if (live.drags(event.x, event.y)) live.changed()
             }
             MotionEvent.ACTION_UP -> if (dragging) {
                 track(event.x, event.y)

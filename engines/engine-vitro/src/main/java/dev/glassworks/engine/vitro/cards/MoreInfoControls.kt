@@ -743,9 +743,17 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
     var onChange: ((Int) -> Unit)? = null
     var onRelease: ((Int) -> Unit)? = null
 
-    /** TalkBack and keys: a Kelvin slider; an arrow moves it a hundredth of the range. */
+    /**
+     * `_ctColorCursorMoved`: the temperature under a moving finger, at most every half second ([LivePick]). A key held
+     * down sends on release alone, unlike HA's: focus leaving drops the edit here, and a value sent can't be taken back.
+     */
+    var onPreview: ((Int) -> Unit)? = null
+    private var previewed: Int? = null
+    private val live = LivePick(this) { if (dragging && isEnabled) onPreview?.invoke(kelvin) }
+
+    /** TalkBack and keys: a Kelvin slider; an arrow moves it 1 K, `ha-control-slider`'s step here. */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
-        min = { minOf(minK, maxK) }, max = { maxOf(minK, maxK) }, step = { maxOf(1, kotlin.math.abs(maxK - minK) / 100) },
+        min = { minOf(minK, maxK) }, max = { maxOf(minK, maxK) }, step = { 1 },
         value = { kelvin },
         preview = { k ->
             animator?.cancel()
@@ -808,7 +816,22 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
         }
     }
 
+    /** The drag is dropped, and nothing more is sent: the slider goes back to HA's value. */
+    fun cancelDrag() {
+        if (!dragging) return
+        live.end()
+        dragging = false
+        parent?.requestDisallowInterceptTouchEvent(false)
+        bound?.let { kelvin = Int.MIN_VALUE; setKelvin(it); onChange?.invoke(it) }
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        if (!enabled) cancelDrag()
+    }
+
     override fun onDetachedFromWindow() {
+        cancelDrag()
         animator?.cancel()
         animator = null
         shown = fractionOf(kelvin, minK, maxK)
@@ -846,11 +869,21 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragging = true
+                previewed = bound
+                live.begin(event.x, event.y)
                 track(event.y)
             }
-            MotionEvent.ACTION_MOVE -> track(event.y)
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_MOVE -> if (dragging) {
                 track(event.y)
+                // `_ctPickerValue === ct`: nothing new to send.
+                if (live.drags(event.x, event.y) && kelvin != previewed) {
+                    previewed = kelvin
+                    live.changed()
+                }
+            }
+            MotionEvent.ACTION_UP -> if (dragging) {
+                track(event.y)
+                live.end()
                 dragging = false
                 parent?.requestDisallowInterceptTouchEvent(false)
                 onRelease?.invoke(kelvin)
@@ -858,11 +891,7 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
                 dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
                 performClick()
             }
-            MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                bound?.let { kelvin = Int.MIN_VALUE; setKelvin(it); onChange?.invoke(it) }
-            }
+            MotionEvent.ACTION_CANCEL -> cancelDrag()
         }
         return true
     }
@@ -886,13 +915,12 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
         /** Warm amber → warm white → neutral white → cool sky blue, top to bottom. */
         val GRADIENT = intArrayOf(0xFFFF9329.toInt(), 0xFFFFD6AA.toInt(), 0xFFFFFDF7.toInt(), 0xFFA6C8FF.toInt())
 
-        /** Kelvin at [fraction] (0 = top, warm) of the pill, rounded to 50 K; the ends are the device's own limits. */
+        /** Kelvin at [fraction] (0 = top, warm) of the pill, to the kelvin (`steppedValue`); the ends are the light's own limits. */
         fun kelvinAt(fraction: Float, minK: Int, maxK: Int): Int {
             val f = fraction.coerceIn(0f, 1f)
             if (f <= 0f) return minK
             if (f >= 1f) return maxK
-            val k = minK + (maxK - minK) * f
-            return (Math.round(k / 50f) * 50).coerceIn(minOf(minK, maxK), maxOf(minK, maxK))
+            return Math.round(minK + (maxK - minK) * f).coerceIn(minOf(minK, maxK), maxOf(minK, maxK))
         }
 
         /** Where [kelvin] sits on the pill, 0 (top) to 1 (bottom). */

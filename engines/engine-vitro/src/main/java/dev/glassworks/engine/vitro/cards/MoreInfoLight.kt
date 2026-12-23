@@ -204,6 +204,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     fun release() {
         released = true
         wheel.cancelDrag()
+        temp?.cancelDrag()
         colorInput?.dismiss()
     }
 
@@ -243,6 +244,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                 val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MAX_K
                 temp = ColorTempSliderView(ctx.context, minK, maxK).apply {
                     contentDescription = HaText.ui("ui.card.light.color_temperature")
+                    onPreview = { k -> setColor(LightColor.kelvinToArgb(k), k, preview = true) }
                     onRelease = { k -> setColor(LightColor.kelvinToArgb(k), k) }
                 }
                 tempRange = minK to maxK
@@ -276,6 +278,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     fun bind(s: EntityState?) {
         if (s == null) {
             wheel.cancelDrag()
+            temp?.cancelDrag()
             colorInput?.dismiss()
             return
         }
@@ -304,6 +307,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             colorInput?.dismiss()
         }
         temp?.visibility = if (mode == LightMode.TEMP) VISIBLE else GONE
+        if (mode != LightMode.TEMP) temp?.cancelDrag()
         modeButtons.forEach { (k, b) ->
             b.chosen = k == mode
             b.isEnabled = !unavailable

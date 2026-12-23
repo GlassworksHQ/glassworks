@@ -15,13 +15,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ColorTempSliderView
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
+import dev.glassworks.engine.vitro.cards.LightModeButton
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.RgbColorWheelView
 import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -295,6 +298,87 @@ class MoreInfoLightTest {
         wheel.touch(MotionEvent.ACTION_UP, 200f, 100f)
         ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals(listOf(green, blue, red), services)
+    }
+
+    /** The color temperature slider of a 2000 to 6500 K light at 4000 K, 450 px tall: 10 K for each px (#3652). */
+    private fun temperature(): ColorTempSliderView {
+        val sheet = open("on", "supported_color_modes" to listOf("color_temp"), "color_mode" to "color_temp", "brightness" to 200,
+            "color_temp_kelvin" to 4000, "min_color_temp_kelvin" to 2000, "max_color_temp_kelvin" to 6500)
+        all(sheet).first { it.isShown && it is LightModeButton && it.contentDescription == HaText.ui("ui.dialogs.more_info_control.light.color_temp") }.performClick()
+        ShadowLooper.idleMainLooper()
+        return all(sheet).filterIsInstance<ColorTempSliderView>().single { it.isShown }
+    }
+
+    private fun ColorTempSliderView.finger(action: Int, kelvin: Int) {
+        val time = android.os.SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(time, time, action, width / 2f, (kelvin - 2000) * height / 4500f, 0)
+        dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    private fun kelvins() = services.map { JSONObject(it.removePrefix("light.turn_on ")).also { d -> assertEquals(setOf("entity_id", "color_temp_kelvin"), d.keys().asSequence().toSet()) }.getInt("color_temp_kelvin") }
+
+    @Test fun theColorTemperatureIsSentToTheKelvin() {
+        val temp = temperature()
+        temp.finger(MotionEvent.ACTION_DOWN, 3333)
+        assertTrue(services.isEmpty())
+        temp.finger(MotionEvent.ACTION_UP, 3333)
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","color_temp_kelvin":3333}"""), services)
+        assertEquals(3333, store[ID]!!.attributes["color_temp_kelvin"])
+    }
+
+    @Test fun aColorTemperatureDragSendsTheLatestEveryHalfSecondThenTheFinalOne() {
+        val temp = temperature()
+        temp.finger(MotionEvent.ACTION_DOWN, 4000)
+        temp.finger(MotionEvent.ACTION_MOVE, 5000)
+        assertEquals(listOf(5000), kelvins())
+        temp.finger(MotionEvent.ACTION_MOVE, 5201)
+        temp.finger(MotionEvent.ACTION_MOVE, 5402)
+        ShadowLooper.idleMainLooper(499, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf(5000), kelvins())
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf(5000, 5402), kelvins())
+        // The same temperature again is nothing new.
+        ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+        temp.finger(MotionEvent.ACTION_MOVE, 5402)
+        assertEquals(listOf(5000, 5402), kelvins())
+        // One waits when the finger lifts: the final value goes at once, and nothing after it.
+        temp.finger(MotionEvent.ACTION_MOVE, 5500)
+        temp.finger(MotionEvent.ACTION_MOVE, 5600)
+        temp.finger(MotionEvent.ACTION_UP, 5701)
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(listOf(5000, 5402, 5500, 5701), kelvins())
+    }
+
+    @Test fun aColorTemperatureDragThatEndsEarlySendsNothingMore() {
+        fun drag(end: (ColorTempSliderView) -> Unit) {
+            val temp = temperature()
+            services.clear()
+            temp.finger(MotionEvent.ACTION_DOWN, 4000)
+            temp.finger(MotionEvent.ACTION_MOVE, 5000)
+            temp.finger(MotionEvent.ACTION_MOVE, 5500)
+            end(temp)
+            ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+            temp.finger(MotionEvent.ACTION_UP, 5500)
+            ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals(listOf(5000), kelvins())
+            assertFalse(temp.dragging)
+        }
+        drag { it.finger(MotionEvent.ACTION_CANCEL, 5500) }
+        drag { store.putLocal(store[ID]!!.copy(state = "unavailable")) }
+        drag { activity.setContentView(View(activity)) }
+    }
+
+    @Test fun aHeldKeySendsTheColorTemperatureOnRelease() {
+        val temp = temperature()
+        fun key(action: Int, repeat: Int = 0) = temp.dispatchKeyEvent(android.view.KeyEvent(0, 0, action, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, repeat))
+        temp.isFocusableInTouchMode = true
+        temp.requestFocus()
+        repeat(3) { key(android.view.KeyEvent.ACTION_DOWN, it) }
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(services.isEmpty())
+        key(android.view.KeyEvent.ACTION_UP)
+        assertEquals(listOf(4003), kelvins())
     }
 
     @Test fun cancellingTheWheelDropsItsTrailingPreview() {
