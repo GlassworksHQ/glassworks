@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -338,8 +339,7 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         val url = backdropUrl ?: return
         if (width <= 0 || height <= 0) return
         backdropUrl = null
-        // A picture is decoded at a half, a quarter, ... of its size: under twice the card's, never under the card's own.
-        ctx.loadImage(url, this, fullColor = true, dropped = { backdropUrl = url }, maxDim = 2 * maxOf(width, height)) { backdrop = it }
+        loadCover(ctx, this, url, dropped = { backdropUrl = url }) { backdrop = it }
     }
 
     /** `.mmp__bg`'s opacity: the pictures' and the veil's, not the gradient's, which is the player's own. */
@@ -536,5 +536,31 @@ internal class MmpSeparatorSpan : android.text.style.ReplacementSpan() {
             }
             return b
         }
+    }
+}
+
+/** The long edge, px, at which a [w] by [h] picture covers a [boxW] by [boxH] box (`background-size: cover`). */
+internal fun coverLongEdge(w: Int, h: Int, boxW: Int, boxH: Int): Int =
+    kotlin.math.ceil(maxOf(w, h) * maxOf(boxW.toDouble() / w, boxH.toDouble() / h)).toInt()
+
+/** The most a picture is decoded at, as a view's background is. */
+private const val MAX_COVER_DIM = 2048
+
+/**
+ * Loads [url] for `background-size: cover` in [view], sharp at the view's size: [done] gets the picture, or null without
+ * one. A picture is decoded at a half, a quarter, ... of its size, so it's asked for at under twice the view's long edge.
+ * One of another shape than the view (a wide photo on a tall card) is drawn larger than that, and is loaded again for it.
+ */
+internal fun loadCover(ctx: VitroCardContext, view: View, url: String, dropped: () -> Unit, done: (Bitmap?) -> Unit) {
+    val (w, h) = view.width to view.height
+    val first = minOf(2 * maxOf(w, h), MAX_COVER_DIM)
+    ctx.loadImage(url, view, fullColor = true, dropped = dropped, maxDim = first) { bmp ->
+        done(bmp)
+        if (bmp == null) return@loadImage
+        val (fullW, fullH) = VitroImageCache.naturalSize(bmp) ?: return@loadImage
+        val drawn = coverLongEdge(fullW, fullH, w, h)
+        val sharper = minOf(2 * drawn, MAX_COVER_DIM)
+        if (sharper <= first || maxOf(bmp.width, bmp.height) >= minOf(drawn, maxOf(fullW, fullH))) return@loadImage
+        ctx.loadImage(url, view, fullColor = true, dropped = dropped, maxDim = sharper) { if (it != null) done(it) }
     }
 }
