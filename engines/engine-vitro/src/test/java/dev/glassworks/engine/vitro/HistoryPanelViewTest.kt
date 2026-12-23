@@ -53,6 +53,11 @@ class HistoryPanelViewTest {
     private val subs = ArrayList<Sub>()
     private val statsCalls = ArrayList<(Boolean, Any?, JSONObject?) -> Unit>()
     private val watched = ArrayList<String>()
+    private val statsAsked = ArrayList<JSONObject>()
+    private val metadataAsked = ArrayList<JSONObject>()
+
+    /** HA's answer to `recorder/get_statistics_metadata`; null: refused. */
+    private var metadata: (((Boolean, Any?, JSONObject?) -> Unit) -> Unit)? = null
     private val store = EntityStore()
     private val navigated = ArrayList<String>()
     private var backs = 0
@@ -111,7 +116,8 @@ class HistoryPanelViewTest {
             callWs = { msg, done ->
                 val type = msg.optString("type")
                 when {
-                    type == "recorder/statistics_during_period" -> statsCalls += done
+                    type == "recorder/statistics_during_period" -> { statsAsked += msg; statsCalls += done }
+                    type == "recorder/get_statistics_metadata" && metadata != null -> { metadataAsked += msg; metadata!!(done) }
                     pickerAsked != null && type == "entity/source" ->
                         done(true, JSONObject().put(door, JSONObject().put("domain", "hue")), null)
                     pickerAsked != null && type == "brands/access_token" -> {
@@ -1719,6 +1725,126 @@ class HistoryPanelViewTest {
         statsCalls.removeAt(0)(false, null, JSONObject().put("code", "unauthorized"))
         idle()
         assertTrue(connection.isEmpty())
+    }
+
+    @Test
+    fun aSeriesOfOnlyUnavailableStatesHasNoValueAxisAndTakesNoneFromAnother() {
+        // #3759: the chart is there, with its unit and times, and no numbers beside it.
+        putTemp()
+        val hall = "sensor.hall_temperature"
+        store.putLocal(dev.glassworks.engine.vitro.data.EntityState(hall, "20", mapOf("friendly_name" to "Hall", "unit_of_measurement" to "°C", "device_class" to "temperature")))
+        fun states(vararg steps: Pair<String, Long>) = JSONArray(steps.map { (s, ago) -> JSONObject().put("s", s).put("lu", (nowMs - ago) / 1000.0) })
+        val gone = states("unavailable" to 10_000_000L, "unknown" to 7_200_000L, "unavailable" to 3_600_000L)
+        fun numbers(url: String, history: JSONObject): List<String> {
+            subs.clear()
+            val view = panel(url)
+            subs.single().onEvent(JSONObject().put("states", history), true)
+            answerStats()
+            val words = chartTexts(view)
+            assertTrue(words.toString(), "°C" in words && words.any { ":" in it })
+            return words.filter { it.toDoubleOrNull() != null }
+        }
+        assertEquals(emptyList<String>(), numbers("/history?entity_id=$temp&$range", JSONObject().put(temp, gone)))
+        val both = numbers("/history?entity_id=$temp%2C$hall&$range",
+            JSONObject().put(temp, gone).put(hall, states("18" to 10_000_000L, "22" to 3_600_000L)))
+        assertTrue(both.toString(), both.size > 1 && both.all { it.toDouble() in 17.0..23.0 })
+    }
+
+    private val solar = "energy:solar_total"
+    private val solarMetadata = """[{"statistic_id":"$solar","name":"Solar","source":"energy","statistics_unit_of_measurement":"kWh"}]"""
+    private fun ids(m: JSONObject, key: String) = m.getJSONArray(key).let { a -> (0 until a.length()).map(a::getString) }
+    private fun solarStats() = JSONObject().put(solar, JSONArray().put(JSONObject().put("start", nowMs - 7_200_000L).put("end", nowMs - 3_600_000L).put("state", 4.5))
+        .put(JSONObject().put("start", nowMs - 3_600_000L).put("end", nowMs - 1_000L).put("state", 5.5)))
+    private fun chartTexts(view: View): List<String> {
+        layout(view)
+        return charts(view).flatMap { c -> c.builtScene?.texts.orEmpty().map { it.text } }
+    }
+    private fun loading(view: View) = all(view).any { it is HaSpinner && it.isShown }
+
+    @Test
+    fun anExternalStatisticLeavesTheOtherEntitiesTheirHistory() {
+        putDoor()
+        metadata = { it(true, JSONArray(solarMetadata), null) }
+        val view = panel("/history?entity_id=$door%2C${solar.replace(":", "%3A")}&$range")
+        assertEquals("HA refuses a stream that names it", listOf(door), ids(subs.single().msg, "entity_ids"))
+        assertEquals(listOf(door, solar), ids(statsAsked.single(), "statistic_ids"))
+        assertEquals(listOf(solar), ids(metadataAsked.first(), "statistic_ids"))
+        assertEquals("it isn't an entity to follow", emptyList<String>(), watched)
+        subs[0].onEvent(doorStream("off" to nowMs - 3 * 3_600_000L, "on" to nowMs - 3_600_000L), true)
+        statsCalls.removeAt(0)(true, solarStats(), null)
+        idle()
+        val words = chartTexts(view)
+        assertTrue(words.toString(), "Front Door" in words && "kWh" in words)
+        assertTrue(texts(view).toString(), all(view).any { it.contentDescription?.toString() == "Solar" || (it as? TextView)?.text?.toString() == "Solar" })
+    }
+
+    @Test
+    fun externalStatisticsAloneNeedNoStreamAndEndTheLoading() {
+        metadata = { it(true, JSONArray(solarMetadata), null) }
+        val url = "/history?entity_id=${solar.replace(":", "%3A")}&$range"
+        val view = panel(url)
+        assertTrue(subs.isEmpty())
+        assertTrue(loading(view))
+        statsCalls.removeAt(0)(true, solarStats(), null)
+        idle()
+        assertFalse(loading(view))
+        assertTrue("kWh" in chartTexts(view))
+        // The statistics fail: nothing found, not a spinner for ever.
+        val failed = panel(url)
+        answerStats(ok = false)
+        assertFalse(loading(failed))
+        assertTrue(HaText.ui("ui.panel.history.no_results_title") in texts(failed))
+    }
+
+    @Test
+    fun withoutItsMetadataAnExternalStatisticIsStillDrawnBesideTheOthers() {
+        putDoor()
+        metadata = { it(false, null, JSONObject().put("code", "unknown_error")) }
+        val view = panel("/history?entity_id=$door%2C${solar.replace(":", "%3A")}&$range")
+        subs[0].onEvent(doorStream("off" to nowMs - 3 * 3_600_000L, "on" to nowMs - 3_600_000L), true)
+        statsCalls.removeAt(0)(true, solarStats(), null)
+        idle()
+        assertTrue("Front Door" in chartTexts(view))
+        assertEquals(2, charts(view).size)
+        // Named by its id's words, as HA names what it has no attributes of.
+        assertTrue(texts(view).toString(), all(view).any { it.contentDescription?.toString() == "energy:solar total" || (it as? TextView)?.text?.toString() == "energy:solar total" })
+    }
+
+    @Test
+    fun theMetadataCanAnswerAfterTheStatistics() {
+        var held: ((Boolean, Any?, JSONObject?) -> Unit)? = null
+        metadata = { held = it }
+        val view = panel("/history?entity_id=${solar.replace(":", "%3A")}&$range")
+        statsCalls.removeAt(0)(true, solarStats(), null)
+        idle()
+        assertTrue("both", loading(view))
+        held!!(true, JSONArray(solarMetadata), null)
+        idle()
+        assertTrue("kWh" in chartTexts(view))
+    }
+
+    @Test
+    fun anIdWithAColonHaKnowsNothingOfIsNotFound() {
+        putDoor()
+        metadata = { it(true, JSONArray(), null) }
+        val view = panel("/history?entity_id=$door%2Cno%3Asuch&$range", wide = true)
+        subs[0].onEvent(doorStream("off" to nowMs - 3 * 3_600_000L, "on" to nowMs - 3_600_000L), true)
+        answerStats()
+        assertEquals(1, charts(view).size)
+        assertTrue("Front Door" in chartTexts(view))
+        assertTrue(texts(pane(view)).containsAll(listOf("no:such", HaText.ui("ui.components.target-picker.entity_not_found"))))
+        // Alone: nothing found.
+        val alone = panel("/history?entity_id=no%3Asuch&$range")
+        answerStats()
+        assertTrue(HaText.ui("ui.panel.history.no_results_title") in texts(alone))
+    }
+
+    @Test
+    fun aKnownOneHasItsNameAndIntegrationInThePane() {
+        metadata = { it(true, JSONArray(solarMetadata), null) }
+        val view = panel("/history?entity_id=${solar.replace(":", "%3A")}&$range", wide = true)
+        assertTrue(texts(pane(view)).toString(), texts(pane(view)).containsAll(listOf("Solar", "energy")))
+        assertTrue(HaText.ui("ui.components.target-picker.entity_not_found") !in texts(pane(view)))
     }
 
     @Test
