@@ -1,0 +1,24 @@
+{
+ "title": "Markdown in a card a fraction of a px wide: a line that just fits stays whole, one that doesn't wraps (#3612)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "markdown",
+    "content": "Line 1\n\nLine 2\n\nLine 3"
+   },
+   {
+    "type": "markdown",
+    "content": "Line 1\n\nLine 2\n\nLine 3"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "devices": []
+ }
+}
