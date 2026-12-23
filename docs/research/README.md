@@ -223,6 +223,7 @@ This page is the index of every note. Notes about one device live with its frame
 | [bringup.md](bringup.md) | The end-to-end generic bring-up playbook: recon, backup, boot patch, branding/RROs, app/agent/panes, Kiln recipe, stacked PRs, and Allwinner/Rockchip platform lessons |
 | [TEMPLATE.md](TEMPLATE.md) | Start a new note from this |
 | [microwakeword.md](microwakeword.md) | Replacing openWakeWord with microWakeWord: the Kotlin port of TFLite Micro's audio frontend, the models, test speech, and what is left for the panel |
+| [vitro-bubble-audit.md](vitro-bubble-audit.md) | Bubble Card 3.4.3's merged parts read again branch by branch: eight differences pictures had missed (blank options, a swipe, refused and ordered commands, narrow and wrapped cards), and what differs on purpose |
 | [vitro-bubble-pop-up.md](vitro-bubble-pop-up.md) | Bubble Card 3.4.3's pop-ups drawn natively: both config formats, their measured sizes and colors, what opens and closes one, what Vitro leaves out (blur, the extra Back press), and which still open in HA's frontend |
 | [vitro-bubble-slider.md](vitro-bubble-slider.md) | Bubble Card 3.4.3's slider button drawn natively: its values and service calls against Bubble's own code, the color sliders, and when a press is a slide, a scroll or a tap |
 | [vitro-bubble-media-player.md](vitro-bubble-media-player.md) | Bubble Card 3.4.3's media player drawn natively: each branch of its source with ours and the test that holds it, what its page shows that the source doesn't say, and what Vitro does differently on purpose |
