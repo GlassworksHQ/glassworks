@@ -247,6 +247,50 @@ internal class BarCardFlex(context: Context, val direction: Direction = Directio
                     val autos = items.count { (it.layoutParams as Lp).autoTop }
                     if (autos > 0) autoTopSpace = freeH / autos
                 }
+            } else if (freeH < 0) {
+                // CSS Flexbox §9.7 vertical shrink: shrink by flex-shrink × base height, freezing items at their
+                // minimum (0 for overflow:hidden items like bar-card-name, natural height for overflow:visible items).
+                val n = items.size
+                val base = FloatArray(n) { items[it].measuredHeight.toFloat() }
+                val min = FloatArray(n) { i ->
+                    val lp = items[i].layoutParams as Lp
+                    when (lp.min) {
+                        Min.ZERO -> 0f
+                        Min.FIXED -> minOf(base[i], lp.minPx.toFloat())
+                        Min.CONTENT -> base[i]
+                    }
+                }
+                val margins = FloatArray(n) { i ->
+                    val lp = items[i].layoutParams as Lp
+                    (lp.topMargin + lp.bottomMargin).toFloat()
+                }
+                val avail = (outH - paddingTop - paddingBottom).toFloat()
+                val target = FloatArray(n) { max(base[it], min[it]) }
+                val frozen = BooleanArray(n) { (items[it].layoutParams as Lp).shrink == 0f || base[it] <= min[it] }
+                while (true) {
+                    val used = (0 until n).sumOf { (if (frozen[it]) target[it] else base[it]).toDouble() + margins[it] }.toFloat()
+                    val remaining = avail - used
+                    val scaledSum = (0 until n).filter { !frozen[it] }.sumOf { ((items[it].layoutParams as Lp).shrink * base[it]).toDouble() }.toFloat()
+                    if (scaledSum <= 0f) break
+                    var violation = false
+                    for (i in 0 until n) if (!frozen[i]) target[i] = base[i] + remaining * (items[i].layoutParams as Lp).shrink * base[i] / scaledSum
+                    for (i in 0 until n) if (!frozen[i] && target[i] < min[i]) {
+                        target[i] = min[i]
+                        frozen[i] = true
+                        violation = true
+                    }
+                    if (!violation) break
+                }
+                for (i in 0 until n) {
+                    val v = items[i]
+                    val targetH = target[i].roundToInt().coerceAtLeast(0)
+                    if (targetH != v.measuredHeight) {
+                        v.measure(
+                            MeasureSpec.makeMeasureSpec(v.measuredWidth, MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(targetH, MeasureSpec.EXACTLY),
+                        )
+                    }
+                }
             }
         }
         setMeasuredDimension(w, outH)
@@ -567,8 +611,9 @@ internal class BarNameView(context: Context, private val relayout: (TextView) ->
     init {
         // Each line is cut here, never wrapped again by the layout: what is still too wide is clipped at the box.
         setHorizontallyScrolling(true)
-        // `text-align: left`, physical: a wrapped name stays left under RTL too.
-        gravity = android.view.Gravity.LEFT or android.view.Gravity.CENTER_VERTICAL
+        // `text-align: left`, physical: a wrapped name stays left under RTL too; top-aligned so vertical flex shrink
+        // clips from the bottom as CSS `overflow: hidden` does.
+        gravity = android.view.Gravity.LEFT or android.view.Gravity.TOP
     }
 
     var full: String = ""

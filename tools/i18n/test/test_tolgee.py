@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,11 +36,11 @@ class Configuration(unittest.TestCase):
                     for name, folder in SHARDS.items() for tag in check.load_languages()]
         self.assertCountEqual(expected, config['push']['files'])
 
-    def test_workflow_publishes_shard_english_and_opens_prs_for_translations_only(self):
+    def test_workflow_publishes_shard_words_and_opens_prs_for_translations_only(self):
         workflow = (REPO / '.github/workflows/tolgee.yml').read_text(encoding='utf-8')
-        triggers = workflow.split('paths:', 1)[1].split('workflow_dispatch:', 1)[0]
+        triggers = workflow.split('paths:', 1)[1].split('schedule:', 1)[0]
         paths = [line.strip().removeprefix('- ').strip("'\"") for line in triggers.splitlines()]
-        self.assertCountEqual([f'{folder}/en.json' for folder in SHARDS.values()],
+        self.assertCountEqual([f'{folder}/*.json' for folder in SHARDS.values()],
                               [path for path in paths if path.startswith('shards/')])
         staged = [line.strip() for line in workflow.split('add-paths: |', 1)[1].splitlines()]
         self.assertCountEqual([f'{folder}/*.json' for folder in SHARDS.values()],
@@ -69,6 +70,20 @@ class Pull(unittest.TestCase):
                          json.loads((self.folder / 'de.json').read_text(encoding='utf-8')))
         self.assertEqual({'demo.title': 'Título'}, json.loads((self.folder / 'pt-BR.json').read_text(encoding='utf-8')))
         self.assertEqual({'en.json', 'de.json', 'pt-BR.json'}, {p.name for p in self.folder.iterdir()})
+
+    def commit(self, words):
+        write(self.root, str((self.folder / 'de.json').relative_to(self.root)), words)
+        for args in (['init', '-q'], ['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@example.com',
+                                                    '-c', 'commit.gpgsign=false', 'commit', '-qm', 'words']):
+            subprocess.run(['git', *args], cwd=self.root, check=True, capture_output=True)
+
+    def test_text_git_already_replaced_does_not_come_back(self):
+        self.commit({'demo.title': 'Alt', 'demo.other': 'Anderes'})
+        self.commit({'demo.title': 'Neu', 'demo.other': 'Anderes'})
+        write(self.export, 'demo/de.json', {'demo.title': 'Alt', 'demo.other': 'Community'})
+        tolgee.apply_export(self.root, self.export)
+        self.assertEqual({'demo.title': 'Neu', 'demo.other': 'Community'},
+                         json.loads((self.folder / 'de.json').read_text(encoding='utf-8')))
 
     def test_rejects_accidentally_nested_exports(self):
         write(self.export, 'demo/de.json', {'demo': {'title': 'Titel'}})

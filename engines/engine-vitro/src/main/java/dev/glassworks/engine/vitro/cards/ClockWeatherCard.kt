@@ -376,7 +376,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         if (!running) return
         if (!paused) redraw("resume") else schedule()
         if (!paused) {
-            Attention.here()
+            if (!waitedOutOfSight) Attention.here()
             restartIcons(this)
         }
     }

@@ -28,7 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # with (the root build.gradle.kts reads every frame's frame.json for the ABIs). Not tools/ci's own tests or notes:
 # the scripts job, which runs on every change, runs them.
 EVERYTHING = (
-    '.github/workflows', '.github/actions', 'tools/ci/*.py', 'tools/ci/*.sh',
+    '.github/workflows/pr.yml', '.github/actions', 'tools/ci/*.py', 'tools/ci/*.sh',
     'settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat', 'gradle',
     'frames/*/design/frame.json', 'package.json', 'package-lock.json',
 )
@@ -57,6 +57,7 @@ TEST_INPUTS = APK_INPUTS + (
     'frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh',  # CaptivePortalTest: the portal's ports are the helper's
     '**/sh/edm/**',
     'tools/i18n/message-vectors.json',  # MessageTest: the formatter cases the web's passes too
+    '.github/workflows/release.yml', '.github/workflows/test-build.yml',  # ApkAbiListsTest, TestBuildLabelTest
 )
 
 # Clarity's tests: tools/perf, and the frames' budgets and published grades they read.
@@ -169,7 +170,7 @@ RULES = {
     # them is site/ (which runs its own tests in the site job), Markdown (their tests and sources only name it),
     # tools/ci's own tests (the scripts job runs them), and the modules' Kotlin, Java, resources and tests.
     'web': Rule('web', unless_only=(
-        'site', '**/*.md', 'tools/ci/test', f'{MODULES}/**/{{*.kt,*.java}}', f'{MODULES}/**/src/{{test,androidTest}}/**',
+        'site', '**/*.md', 'tools/ci/test', '.github/workflows', f'{MODULES}/**/{{*.kt,*.java}}', f'{MODULES}/**/src/{{test,androidTest}}/**',
         f'{MODULES}/**/src/*/res/**', 'engines/engine-vitro/src/main/resources/**',
         '!testing/kotlin/dev/glassworks/testing/RepoFiles.kt', '!core/src/main/res/font/**')),
     'refract': Rule('refract', when=('kiln/workers',)),

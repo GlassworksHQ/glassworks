@@ -680,13 +680,22 @@ const isOldStack = (card: Obj): boolean => POP_UP_STACKS.has(cardType(card)) && 
 /** Closed, a pop-up (and an old one's whole stack) draws nothing: what's in it counts only once its link opens it. */
 const drawsNothing = (card: Obj): boolean => isPopUp(card) || isOldStack(card);
 
-/** A sub-button that takes its card's `select` or `input_select` entity is a menu, which Vitro doesn't draw (BubbleSubButtons.menuReason). */
-function bubbleMenuReason(card: Obj): string | null {
-  if (!/^(input_)?select\./.test(typeof card.entity === "string" ? card.entity : "")) return null;
+/** A Bubble card's sub-buttons, in groups or not. */
+function subButtons(card: Obj): Obj[] {
   const given = card.sub_button;
   const items: unknown[] = Array.isArray(given) ? given : isObj(given) ? [given.main, given.bottom].flatMap((s) => (Array.isArray(s) ? s : [])) : [];
-  const buttons = items.flatMap((b) => (isObj(b) && Array.isArray(b.group) ? (b.group as unknown[]) : [b])).filter(isObj);
-  return buttons.some((b) => b.entity == null && b.sub_button_type == null) ? gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", "bubbleSubMenu") : null;
+  return items.flatMap((b) => (isObj(b) && Array.isArray(b.group) ? (b.group as unknown[]) : [b])).filter(isObj);
+}
+
+/**
+ * What no option says alone (BubbleSubButtons.menuReason and shortReason): a sub-button that takes its card's `select` or `input_select`
+ * entity is a menu, and one in `large-2-rows` is too short for an icon over or under its text.
+ */
+function bubbleSubReasons(card: Obj): string[] {
+  const buttons = subButtons(card);
+  const menu = /^(input_)?select\./.test(typeof card.entity === "string" ? card.entity : "") && buttons.some((b) => b.entity == null && b.sub_button_type == null);
+  const short = card.card_layout === "large-2-rows" && buttons.some((b) => b.content_layout === "icon-top" || b.content_layout === "icon-bottom");
+  return [menu && "bubbleSubMenu", short && "bubbleShortStack"].flatMap((name) => (name ? [gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", name)] : []));
 }
 
 /** A pop-up with a `trigger` opens by itself, which needs Bubble's own script. */
@@ -723,7 +732,7 @@ function popUpReason(card: Obj): string | null {
   const cards = Array.isArray(card.cards) ? card.cards.filter(isObj) : [];
   const popUps = isPopUp(card) ? [card] : cards.filter(isOldPopUp);
   for (const p of popUps) {
-    const own = cardOptionReasons(NATIVE_OPTIONS, BUBBLE, p, HA_READS)[0] ?? bubbleMenuReason(p);
+    const own = cardOptionReasons(NATIVE_OPTIONS, BUBBLE, p, HA_READS)[0] ?? bubbleSubReasons(p)[0];
     if (own) return own;
   }
   const needsFrontend = (c: Obj): string | null => {
@@ -841,6 +850,8 @@ function verdict(card: Obj): Verdict {
       ...options,
       ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []),
       ...(type === "entity-filter" && hasUnsafeEntityFilterRegex(card) ? ["an entity-filter regex with nested quantifiers"] : []),
+      ...(type === "custom:auto-entities" && hasUnsafeAutoEntitiesRegex(card) ? ["an auto-entities regex with nested quantifiers"] : []),
+      ...(type === "custom:auto-entities" && hasAutoEntitiesDynamicOptions(card) ? ["auto-entities options with this.entity_id or eval_js"] : []),
       ...modCardReasons,
     ];
     if (frontend.length > 0) return { native: false, frontend: true, reasons: frontend, notes: [] };
@@ -926,6 +937,63 @@ function hasUnsafeEntityFilterRegex(card: Obj): boolean {
   return false;
 }
 
+function autoEntitiesRegexBody(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const pat = v.startsWith("$$") ? v.slice(2) : v;
+  if (pat.startsWith("/") && pat.endsWith("/")) return pat.length <= 2 ? "" : pat.slice(1, -1);
+  if (pat.includes("*")) return pat.startsWith("/") ? (pat.length <= 2 ? "" : pat.slice(1, -1)) : `^${pat.replace(/\*/g, ".*")}$`;
+  return null;
+}
+
+/** True when an `auto-entities` card has a `/regex/` or `*` glob with nested quantifiers in any filter rule. */
+function hasUnsafeAutoEntitiesRegex(card: Obj): boolean {
+  const checkPat = (v: unknown): boolean => {
+    const body = autoEntitiesRegexBody(v);
+    return body !== null && hasNestedQuantifier(body);
+  };
+  const checkRule = (rule: unknown, depth: number): boolean => {
+    if (!isObj(rule) || depth > 32) return false;
+    for (const k of ["domain", "entity_id", "state", "name"]) if (checkPat(rule[k])) return true;
+    if (isObj(rule.attributes)) {
+      for (const v of Object.values(rule.attributes)) if (checkPat(v)) return true;
+    }
+    if (checkRule(rule.not, depth + 1)) return true;
+    for (const comb of ["or", "and"]) {
+      const arr = rule[comb];
+      if (Array.isArray(arr) && arr.some((item) => checkRule(item, depth + 1))) return true;
+    }
+    return false;
+  };
+  const filter = isObj(card.filter) ? card.filter : null;
+  if (!filter) return false;
+  for (const key of ["include", "exclude"]) {
+    const arr = filter[key];
+    if (!Array.isArray(arr)) continue;
+    for (const r of arr) {
+      if (!isObj(r)) continue;
+      if (key === "include" && "type" in r && r.type !== null && r.type !== undefined) continue;
+      if (checkRule(r, 0)) return true;
+    }
+  }
+  return false;
+}
+
+/** True when an `auto-entities` card uses `this.entity_id` substitution or `eval_js: true` in options (#3616). */
+function hasAutoEntitiesDynamicOptions(card: Obj): boolean {
+  const hasThisId = (v: unknown, depth: number): boolean => {
+    if (depth > 32) return false;
+    if (typeof v === "string") return v.includes("this.entity_id");
+    if (Array.isArray(v)) return v.some((x) => hasThisId(x, depth + 1));
+    if (isObj(v)) return Object.entries(v).some(([k, val]) => k.includes("this.entity_id") || hasThisId(val, depth + 1));
+    return false;
+  };
+  const isDyn = (o: unknown): boolean => isObj(o) && (o.eval_js === true || hasThisId(o, 0));
+  if (card.eval_js === true) return true;
+  if (Array.isArray(card.entities) && card.entities.some((e) => isDyn(e))) return true;
+  const include = isObj(card.filter) && Array.isArray(card.filter.include) ? card.filter.include : null;
+  return include ? include.some((r) => isObj(r) && isDyn(r.options)) : false;
+}
+
 /**
  * Why a `shortcut` card needs HA's frontend (WebFallback.shortcutReason): with no `label` (or no `icon`), HA shows its
  * action's own, which for a dashboard, view or panel path is that page's title and icon, and for an action the
@@ -968,8 +1036,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       for (const r of buttonCardReasons(card, buttonCardTemplates)) reasons.add(`button-card ${r}`);
       break;
     case BUBBLE: {
-      const menu = bubbleMenuReason(card);
-      if (menu) reasons.add(menu);
+      for (const reason of bubbleSubReasons(card)) reasons.add(reason);
       break;
     }
     case "custom:swipe-card": {
@@ -1040,6 +1107,10 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
     // weather-card's script shows an error without an entity; the island draws that error as HA does.
     case "custom:weather-card":
       if (!optString(card, "entity", "")) reasons.add("weather-card needs an `entity` (HA shows an error)");
+      break;
+    case "custom:auto-entities":
+      if (hasUnsafeAutoEntitiesRegex(card)) reasons.add("an auto-entities regex with nested quantifiers");
+      if (hasAutoEntitiesDynamicOptions(card)) reasons.add("auto-entities options with this.entity_id or eval_js");
       break;
     // MiniMediaPlayerCardSpec.optionCheck: backwards volume range or quoted jump_amount ("30" + "5" seeks to 305).
     case "custom:mini-media-player": {
@@ -1184,9 +1255,20 @@ function parseCss4Num(tok: string): boolean {
 function parseCss4Hue(tok: string, allowNone: boolean): boolean {
   if (allowNone && tok === "none") return true;
   let num = tok;
-  if (tok.endsWith("grad") || tok.endsWith("turn")) num = tok.slice(0, -4);
-  else if (tok.endsWith("deg") || tok.endsWith("rad")) num = tok.slice(0, -3);
-  return parseCss4Num(num);
+  let mult = 1;
+  if (tok.endsWith("grad")) {
+    num = tok.slice(0, -4);
+    mult = 0.9;
+  } else if (tok.endsWith("turn")) {
+    num = tok.slice(0, -4);
+    mult = 360;
+  } else if (tok.endsWith("deg")) {
+    num = tok.slice(0, -3);
+  } else if (tok.endsWith("rad")) {
+    num = tok.slice(0, -3);
+    mult = 180 / Math.PI;
+  }
+  return parseCss4Num(num) && Number.isFinite(Number(num) * mult);
 }
 
 function parseCss4PctOrNum(tok: string, requirePct: boolean, allowNone: boolean): boolean {

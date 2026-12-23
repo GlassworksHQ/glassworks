@@ -83,9 +83,9 @@ internal class EnergyFlowView(private val ctx: VitroCardContext, paused: () -> B
     /** [EnergyFlowStill.showCharge]. */
     fun showCharge(w: EnergyFlowStill.Words): Boolean = still.showCharge(w)
 
-    /** Something changed whether the dots may run: the card waits or doesn't. */
-    fun follow() {
-        Attention.here()
+    /** Something changed whether the dots may run: the card waits or doesn't. [back]: its dashboard or the screen is back, so somebody is there. */
+    fun follow(back: Boolean) {
+        if (back) Attention.here()
         dots.start()
     }
 

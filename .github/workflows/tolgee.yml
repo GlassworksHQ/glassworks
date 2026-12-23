@@ -1,23 +1,26 @@
 name: Tolgee
 
-# Tolgee follows main, the branch that ships the catalogs.
+# Tolgee follows main, the branch that ships the catalogs. A merge that changes a catalog publishes it, and once a
+# day the community's translations come back as a pull request.
 on:
   push:
     branches: [main]
     paths:
-      - '**/src/main/resources/dev/glassworks/i18n/*/en.json'
-      - 'kiln/apps/kiln/src/i18n/catalogs/*/en.json'
-      - 'site/src/i18n/catalogs/*/en.json'
-      - 'shards/photos/src/main/shard/words/en.json'
-      - 'shards/intercom/src/main/shard/words/en.json'
+      - '**/src/main/resources/dev/glassworks/i18n/*/*.json'
+      - 'kiln/apps/kiln/src/i18n/catalogs/*/*.json'
+      - 'site/src/i18n/catalogs/*/*.json'
+      - 'shards/photos/src/main/shard/words/*.json'
+      - 'shards/intercom/src/main/shard/words/*.json'
       - '.tolgeerc.json'
+  schedule:
+    - cron: '47 5 * * *'
   workflow_dispatch:
     inputs:
       operation:
-        description: Pull translations into a PR, push English, or seed English and the existing drafts once
+        description: Pull translations into a PR, or push English and any translations Tolgee is missing
         required: true
         type: choice
-        options: [pull, push, seed]
+        options: [pull, push]
         default: pull
 
 permissions:
@@ -50,7 +53,7 @@ jobs:
     needs: configured
     if: >-
       needs.configured.outputs.enabled == 'true' &&
-      (github.event_name == 'push' || inputs.operation == 'push' || inputs.operation == 'seed')
+      (github.event_name == 'push' || inputs.operation == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency: tolgee-push
@@ -65,35 +68,34 @@ jobs:
           node-version: '24'
       - run: python3 tools/i18n/check.py
       - run: npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund "$TOLGEE_CLI"
-      - name: Publish English and optionally seed missing translations
+      - name: Publish English and fill in missing translations
         shell: bash
         env:
           TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
-          OPERATION: ${{ inputs.operation }}
         run: |
           export PATH="$RUNNER_TEMP/cli/node_modules/.bin:$PATH"
           tolgee push
-          if [ "$OPERATION" = seed ]; then
-            # One language per import. A repeated seed must leave community edits alone.
-            jq -r '.pull.languages[]' .tolgeerc.json | while read -r tag; do
-              tolgee push --languages "$tag" --force-mode KEEP
-            done
-          fi
+          # One language per import. KEEP leaves every translation Tolgee already has alone, community edits included.
+          jq -r '.pull.languages[]' .tolgeerc.json | while read -r tag; do
+            tolgee push --languages "$tag" --force-mode KEEP
+          done
 
   pull:
     needs: configured
-    if: needs.configured.outputs.enabled == 'true' && inputs.operation == 'pull'
+    if: >-
+      needs.configured.outputs.enabled == 'true' &&
+      (github.event_name == 'schedule' || inputs.operation == 'pull')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency: tolgee-pull
-    permissions:
-      contents: write
-      pull-requests: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: main
           persist-credentials: false
+          # tolgee.py reads the catalogs' history. Their old versions download only when it asks.
+          fetch-depth: 0
+          filter: blob:none
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
@@ -113,15 +115,29 @@ jobs:
           npm run panes -w @glassworks/frame-card
           npm run build:lan -w @glassworks/kiln-app
           git diff --exit-code HEAD -- '*/en.json'
+      # A pull request opened with GITHUB_TOKEN gets no CI, so the required checks could never pass. The
+      # glassworks-reports app opens it instead, and needs Contents and Pull requests read and write.
+      - name: The reports app's token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.REPORT_APP_ID }}
+          private-key: ${{ secrets.REPORT_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
       - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
+          token: ${{ steps.app-token.outputs.token }}
           base: main
-          branch: translations/tolgee-next-1.2
+          branch: translations/tolgee
           title: Update community translations from Tolgee
           commit-message: Update community translations from Tolgee
           body: |
             Review the translations against the English catalogs and the glossaries in tools/i18n.
             The Tolgee workflow checked the catalogs and regenerated the loaders, pane catalog and setup page.
+
+            Changelog: none
           add-paths: |
             **/src/main/resources/dev/glassworks/i18n/*/*.json
             kiln/apps/kiln/src/i18n/catalogs/*/*.json

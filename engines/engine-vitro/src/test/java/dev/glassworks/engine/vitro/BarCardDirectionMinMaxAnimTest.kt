@@ -207,4 +207,28 @@ class BarCardDirectionMinMaxAnimTest {
         assertEquals(0f, BarFillView.cssEaseOut(0f), 1e-4f)
         assertEquals(1f, BarFillView.cssEaseOut(1f), 1e-4f)
     }
+
+    @Test
+    fun directionUpAtDefault40pxHeightShrinksNameSoValueStaysInsideBar() {
+        val sensor = EntityState("sensor.tank", "72", mapOf("friendly_name" to "Cistern", "unit_of_measurement" to "%"))
+        val (card, _) = mount(
+            """{"type":"custom:bar-card","entity":"sensor.tank","direction":"up"}""",
+            sensor,
+            width = 240,
+        )
+        val row = card.rows.single()
+        val background = row.fill.parent as View
+        val value = row.valueView!!
+        val name = row.nameView!!
+        val dp = activity.resources.displayMetrics.density
+        assertEquals("default bar height is 40dp", (40f * dp).toInt(), background.height)
+        assertTrue(
+            "value bottom (${value.bottom}) must stay inside 40dp bar (${background.height})",
+            value.bottom <= background.height,
+        )
+        assertTrue(
+            "name (${name.height}) shrinks vertically below its 22.4dp line box so value fits",
+            name.height < (15f * dp).toInt(),
+        )
+    }
 }

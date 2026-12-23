@@ -144,6 +144,30 @@ class BubbleMarqueeTest {
         assertEquals(line.drawnX(name.length)!!, span(latin.length).second, 0.01f)
     }
 
+    /**
+     * bubble-card-climate-heating at 150 px: 74.12 CSS px of text in a box of 74, within the half px Bubble allows (`SCROLL_TOLERANCE`).
+     * Android measures it a px wider, which had it scroll.
+     */
+    @Test
+    fun aLineWithinHalfAPxOfItsBoxStandsStill() {
+        val store = EntityStore().apply { putLocal(EntityState("climate.hall", "heat", mapOf("friendly_name" to "Hall", "current_temperature" to 19.5, "hvac_action" to "heating"))) }
+        val card = BubbleCardView(context(store), LovelaceParser.parseCard(JSONObject("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "climate.hall", "card_layout": "large"}""")))
+        ShadowLooper.idleMainLooper()
+        val line = dev.glassworks.engine.vitro.parity.ParityViews.all(card).filterIsInstance<BubbleTextLine>().first { "19.5" in it.wholeText }
+        line.setLine("Heat • 19.5 °C")
+        // The narrowest box that holds it by Bubble's rule, and the widest that doesn't.
+        val exact = line.naturalWidth()
+        val fits = kotlin.math.ceil(exact - 0.75f).toInt()
+        assertTrue("Android's own width is past it: ${line.paint.measureText(line.text.toString())}, $exact in $fits", line.paint.measureText(line.text.toString()) > fits + 0.75f)
+        fun scrolls(width: Int): Boolean {
+            line.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(27, View.MeasureSpec.EXACTLY))
+            line.layout(0, 0, width, 27)
+            return line.clipRightPx != null
+        }
+        assertFalse(scrolls(fits))
+        assertTrue(scrolls(fits - 1))
+    }
+
     @Test
     fun aNameThatFitsIsDrawnAsItsBoxSays() {
         val (_, line) = nameAt(498)

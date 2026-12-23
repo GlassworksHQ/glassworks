@@ -3684,23 +3684,23 @@
           "normal",
           "large"
         ],
-        "why": "Vitro draws Bubble's normal and large layouts"
+        "why": "Vitro draws a pop-up's header in Bubble's normal and large layouts"
+      },
+      "bubbleLayouts": {
+        "values": [
+          "normal",
+          "large",
+          "large-2-rows",
+          "large-sub-buttons-grid"
+        ]
       },
       "bubbleRows": {
-        "range": [
-          1,
-          24
-        ],
-        "why": "a row size Vitro doesn't lay out",
-        "note": "Below one row a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
-      },
-      "bubbleSeparatorRows": {
         "range": [
           0.8,
           24
         ],
         "why": "a row size Vitro doesn't lay out",
-        "note": "Bubble's own separator default is 0.8; BubbleCardView's BUBBLE_MIN_ROWS_SEPARATOR"
+        "note": "A separator's own default is 0.8. Below it a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
       },
       "bubbleGridOptions": {
         "keys": {
@@ -3722,26 +3722,6 @@
           }
         }
       },
-      "bubbleSeparatorGridOptions": {
-        "keys": {
-          "columns": "any",
-          "min_columns": "any",
-          "max_columns": "any",
-          "min_rows": "any",
-          "max_rows": "any",
-          "rows": {
-            "anyOf": [
-              "@bubbleSeparatorRows",
-              {
-                "values": [
-                  "auto"
-                ]
-              }
-            ],
-            "why": "a row size Vitro doesn't lay out"
-          }
-        }
-      },
       "bubbleEntity": {
         "entity": [
           "alarm_control_panel",
@@ -3750,6 +3730,7 @@
           "button",
           "calendar",
           "camera",
+          "climate",
           "counter",
           "cover",
           "date",
@@ -3758,6 +3739,7 @@
           "event",
           "fan",
           "group",
+          "humidifier",
           "image",
           "input_boolean",
           "input_button",
@@ -3782,20 +3764,20 @@
           "switch",
           "text",
           "time",
+          "timer",
           "todo",
           "update",
           "vacuum",
           "valve",
+          "water_heater",
           "weather",
           "zone"
         ],
-        "why": "Bubble colors a climate, humidifier or water heater icon by its mode and counts a timer down its own way",
-        "note": "getClimateColor (cards/climate/helpers.js) and computeDisplayTimer aren't ported"
+        "why": "a kind of entity Vitro hasn't checked on a Bubble Card"
       },
       "bubbleAttribute": {
-        "pattern": "^(?![\\s\\S]*forecast)(?!(start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)$)[A-Za-z0-9_]+$",
-        "why": "Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way",
-        "note": "TIMESTAMP_DOMAIN_CONTENTS (tools/state-content.js): Bubble writes these as relative times and keeps them current; BubbleStateLine doesn't"
+        "pattern": "^(?![\\s\\S]*forecast)[A-Za-z0-9_]+$",
+        "why": "Bubble formats a forecast or a nested attribute its own way"
       },
       "bubblePopUpLength": {
         "anyOf": [
@@ -3855,6 +3837,7 @@
               "switch",
               "text",
               "time",
+              "timer",
               "todo",
               "update",
               "vacuum",
@@ -3863,7 +3846,7 @@
               "weather",
               "zone"
             ],
-            "why": "Bubble makes a select entity's sub-button a menu, and counts a timer down its own way"
+            "why": "Bubble makes a select entity's sub-button a menu"
           },
           "name": "@bubbleText",
           "icon": "@bubbleIcon",
@@ -3922,8 +3905,8 @@
         }
       },
       "bubbleSubAttribute": {
-        "pattern": "^(?![\\s\\S]*forecast)(?!(fan_modes|start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)$)[A-Za-z0-9_]+$",
-        "why": "Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way"
+        "pattern": "^(?![\\s\\S]*forecast)(?!fan_modes$)[A-Za-z0-9_]+$",
+        "why": "Bubble formats a forecast or a nested attribute its own way"
       },
       "bubbleSubContent": {
         "anyOf": [
@@ -3935,10 +3918,10 @@
             ]
           },
           {
-            "pattern": "^\\s*(?![\\s\\S]*forecast)(?!(fan_modes|device_name|area_name|floor_name|start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)\\s*$)[A-Za-z0-9_]+\\s*$"
+            "pattern": "^\\s*(?![\\s\\S]*forecast)(?!(fan_modes|device_name|area_name|floor_name)\\s*$)[A-Za-z0-9_]+\\s*$"
           }
         ],
-        "why": "Bubble writes a template, a nested attribute, a forecast, a time or a device's, area's or floor's name its own way"
+        "why": "Bubble writes a template, a nested attribute, a forecast or a device's, area's or floor's name its own way"
       },
       "bubbleSubConditions": {
         "list": "@bubbleSubCondition"
@@ -4056,6 +4039,9 @@
       "bubbleSubMenu": {
         "gap": "a sub-button on a select entity, which opens a menu"
       },
+      "bubbleShortStack": {
+        "gap": "a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both"
+      },
       "bubbleSubLayout": {
         "values": [
           "inline",
@@ -4102,8 +4088,9 @@
           "show_last_changed": "@bool",
           "show_last_updated": "@bool",
           "use_accent_color": "@bool",
+          "state_color": "@bool",
           "scrolling_effect": "@bool",
-          "card_layout": "@bubbleLayout",
+          "card_layout": "@bubbleLayouts",
           "rows": "@bubbleRows",
           "grid_options": "@bubbleGridOptions",
           "tap_action": "@action",
@@ -4227,8 +4214,9 @@
           "show_last_changed": "@bool",
           "show_last_updated": "@bool",
           "use_accent_color": "@bool",
+          "state_color": "@bool",
           "scrolling_effect": "@bool",
-          "card_layout": "@bubbleLayout",
+          "card_layout": "@bubbleLayouts",
           "rows": "@bubbleRows",
           "grid_options": "@bubbleGridOptions",
           "tap_action": "@action",
@@ -4898,35 +4886,47 @@
         }
       },
       "autoEntitiesValue": {
-        "why": "a match Vitro doesn't evaluate as auto-entities does",
         "anyOf": [
+          "text",
           {
-            "pattern": "^(?:<=|>=|==|<|>|=)\\s*-?\\d+(?:\\.\\d+)?\\s*$"
+            "values": [
+              true,
+              false
+            ]
           },
           {
-            "pattern": "^(?!\\s*[<>=!])(?!\\$\\$)(?!.*[mhdMHD]\\s+[aA][gG][oO]\\s*$)(?:/.*/|(?!/)[^*]*|(?!/)[^*+?()\\[\\]{}|^$\\\\]*\\*[^+?()\\[\\]{}|^$\\\\]*)$"
+            "range": [
+              null,
+              null
+            ]
           }
-        ],
-        "note": "auto-entities 1.16.1 value match (Me): a numeric comparison, a /regex/, a * glob or an exact string. Left out: `!=` and `!` (parseFloat of '=5' is NaN, so the real card matches everything), comparisons with a non-number, a leading space before an operator (Vitro's COMPARE trims it, the real card doesn't), `$$` (JSON.stringify), 'N m/h/d ago', a value starting with / but not ending with it, and globs with regex characters (the real card doesn't escape them, Vitro does). Strings only: the real card compares a number or boolean with ===, Vitro coerces it"
+        ]
       },
-      "autoEntitiesState": {
-        "why": "auto-entities also matches the translated state; Vitro matches the raw state only",
-        "anyOf": [
-          {
-            "pattern": "^(?:<=|>=|==|<|>|=)\\s*-?\\d+(?:\\.\\d+)?\\s*$"
+      "autoEntitiesIncludeEntry": {
+        "by": "type",
+        "default": "(rule)",
+        "why": "a pass-through row in filter.include Vitro doesn't draw natively",
+        "cases": {
+          "(rule)": "@autoEntitiesRule",
+          "divider": {
+            "keys": {
+              "type": "any"
+            }
           },
-          {
-            "pattern": "^[a-z0-9_.*-]+$"
+          "section": {
+            "keys": {
+              "type": "any",
+              "label": "text"
+            }
           }
-        ],
-        "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 °C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation"
+        }
       },
       "autoEntitiesRule": {
         "keys": {
           "domain": "@autoEntitiesValue",
           "entity_id": "@autoEntitiesValue",
           "name": "@autoEntitiesValue",
-          "state": "@autoEntitiesState",
+          "state": "@autoEntitiesValue",
           "attributes": "any",
           "group": {
             "entity": [
@@ -4952,19 +4952,18 @@
             "keys": {
               "reverse": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "without a method auto-entities sorts nothing, so reverse does nothing; Vitro reverses the list"
+                ]
               },
-              "numeric": "text",
-              "ignore_case": "text",
+              "numeric": "any",
+              "ignore_case": "any",
               "attribute": "text",
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
-                ],
-                "why": "count: 0 is falsy and ignored by auto-entities; Vitro shows nothing"
+                ]
               },
               "first": {
                 "range": [
@@ -4979,16 +4978,16 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "the 'none' comparator returns 0, so the real card never reverses; Vitro does"
+                ]
               },
-              "numeric": "text",
-              "ignore_case": "text",
+              "numeric": "any",
+              "ignore_case": "any",
               "attribute": "text",
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5007,14 +5006,13 @@
                 "values": [
                   true,
                   false
-                ],
-                "why": "entity ids never tie, so reversing the sorted list equals the reversed comparator"
+                ]
               },
               "numeric": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "numeric: Vitro treats non-numbers as equal (no order); the real card compares them as strings"
+                ]
               },
               "ignore_case": {
                 "values": [
@@ -5024,7 +5022,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5041,12 +5039,13 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "Vitro reverses the sorted list, which flips ties; the real card flips only the comparator (stable ties)"
+                ]
               },
               "numeric": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5058,7 +5057,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5075,11 +5074,13 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
               "numeric": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5091,7 +5092,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5108,11 +5109,13 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
               "numeric": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5124,7 +5127,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5141,6 +5144,7 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5158,7 +5162,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5176,6 +5180,7 @@
               "attribute": "text",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5193,7 +5198,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5210,14 +5215,14 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "many entities share last_changed after an HA restart: ties"
+                ]
               },
-              "numeric": "text",
+              "numeric": "any",
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5234,13 +5239,14 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
-              "numeric": "text",
+              "numeric": "any",
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -8256,9 +8262,9 @@
               "sub_button": "@bubbleSubButtons",
               "name": "@bubbleText",
               "icon": "@bubbleIcon",
-              "card_layout": "@bubbleLayout",
-              "rows": "@bubbleSeparatorRows",
-              "grid_options": "@bubbleSeparatorGridOptions",
+              "card_layout": "@bubbleLayouts",
+              "rows": "@bubbleRows",
+              "grid_options": "@bubbleGridOptions",
               "modules": "any"
             }
           },
@@ -8310,6 +8316,7 @@
               "show_last_changed": "@bool",
               "show_last_updated": "@bool",
               "use_accent_color": "@bool",
+              "state_color": "@bool",
               "scrolling_effect": "@bool",
               "card_layout": "@bubbleLayout",
               "rows": "@bubbleRows",
@@ -9349,34 +9356,12 @@
           "card": "any",
           "card_param": "text",
           "entities": {
-            "list": {
-              "anyOf": [
-                {
-                  "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$"
-                },
-                {
-                  "keys": {
-                    "entity": {
-                      "entity": [
-                        "*"
-                      ]
-                    },
-                    "type": "any",
-                    "name": "text",
-                    "icon": "any"
-                  },
-                  "required": [
-                    "entity"
-                  ]
-                }
-              ]
-            },
-            "why": "an entity id, or an entry with one: Vitro drops an entry without `entity` (a section or divider row) that auto-entities passes through"
+            "list": "any"
           },
           "filter": {
             "keys": {
               "include": {
-                "list": "@autoEntitiesRule"
+                "list": "@autoEntitiesIncludeEntry"
               },
               "exclude": {
                 "list": "@autoEntitiesRule"

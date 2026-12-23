@@ -295,6 +295,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
             with self.subTest(css=css):
                 self.assertEqual(auditor.unsupported_sheet(css, "custom:mod-card", True), frontend)
 
+    def test_a_bubble_card_names_both_reasons_of_its_sub_buttons(self):
+        card = {"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "select.mode",
+                "card_layout": "large-2-rows", "sub_button": [{"icon": "mdi:cog", "content_layout": "icon-top"}]}
+        reasons = auditor.option_reasons(card, "custom:bubble-card")
+        self.assertEqual([True, True], ["opens a menu" in reasons[0], "too short for both" in reasons[1]], reasons)
+
     def test_mini_graph_card_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = json.loads(cases_path.read_text(encoding="utf-8"))["cards"]
@@ -415,6 +421,45 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 0, out)
                 self.assertIn("-> NATIVE", out)
+
+    def test_auto_entities_unsafe_regex_and_dynamic_options_fall_back(self):
+        unsafe_cards = [
+            ("state-regex", {"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"state": "/^(a+)+$/"}]}}),
+            ("glob-regex", {"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"entity_id": r"*(\w+)+x"}]}}),
+            ("attr-regex", {"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"attributes": {"note": "/(a|aa)+$/"}}]}}),
+            ("nested-not-or", {"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"exclude": [{"not": {"or": [{"name": "/(a*)*b/"}]}}]}}),
+        ]
+        for label, card in unsafe_cards:
+            with self.subTest(where=label):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 1, out)
+                self.assertIn("TIER 3 [HA FRONTEND]", out)
+                self.assertIn("an auto-entities regex with nested quantifiers", out)
+                custom = {**card, "card": {"type": "custom:mushroom-entity-card"}}
+                rc2, out2, err2 = run_audit({"views": [{"path": "home", "cards": [custom]}]})
+                self.assertEqual(err2, "")
+                self.assertEqual(rc2, 1, out2)
+                self.assertIn("an auto-entities regex with nested quantifiers", out2)
+
+        dynamic_cards = [
+            ("this-entity-id", {"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "scene", "options": {"tap_action": {"service_data": {"entity_id": "this.entity_id"}}}}]}}),
+            ("eval-js", {"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light", "options": {"eval_js": True}}]}}),
+        ]
+        for label, card in dynamic_cards:
+            with self.subTest(where=label):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 1, out)
+                self.assertIn("TIER 3 [HA FRONTEND]", out)
+                self.assertIn("auto-entities options with this.entity_id or eval_js", out)
+
+        rc, out, err = run_audit({
+            "views": [{"path": "home", "cards": [{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"entity_id": r"/^(light|switch)\..+/", "attributes": {"room": "*kitchen*"}}]}}]}]
+        })
+        self.assertEqual(err, "")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("-> NATIVE", out)
 
 
 if __name__ == "__main__":

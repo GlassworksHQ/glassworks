@@ -184,6 +184,9 @@ internal object HaStateColor {
             }
             if (!resolved.isNullOrEmpty() && !resolved.equals(v, ignoreCase = true)) {
                 theme2hex(ctx, resolved, depth + 1)?.let { return it }
+                if (resolved.equals("transparent", ignoreCase = true)) return null
+                CssColors.parse(resolved)?.let { return it or 0xFF000000.toInt() }
+                if (ctx.theme.vars.containsKey("$key-color")) return null
             }
             val fallback = when (key) {
                 "primary" -> ctx.theme.primaryColor

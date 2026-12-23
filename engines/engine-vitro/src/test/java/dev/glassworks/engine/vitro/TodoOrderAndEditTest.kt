@@ -429,7 +429,7 @@ class TodoOrderAndEditTest {
         val texts = descendants(confirm).filterIsInstance<android.widget.TextView>().map { it.text.toString() }.toList()
         assertTrue("shows delete_confirm_title: $texts", texts.any { "Remove completed items?" in it })
         assertTrue("shows delete_confirm_text with count 2: $texts", texts.any { "2 items" in it })
-        assertTrue("no remove_completed_items before confirm", wsCalls.isEmpty())
+        assertTrue("no remove_item before confirm", wsCalls.isEmpty())
 
         // Cancel leaves completed items untouched.
         confirm.dismissButton.performClick()
@@ -437,15 +437,16 @@ class TodoOrderAndEditTest {
         assertTrue(wsCalls.isEmpty())
         assertTrue(descendants(card).filterIsInstance<TodoItemRow>().any { it.summary.text == "Wipe stove" })
 
-        // Confirm calls todo.remove_completed_items.
+        // Confirm calls todo.remove_item with the exact confirmed UIDs.
         completedMenu.performClick()
         idle()
         activity.shownDropdown().dropdownRows().single().performClick()
         idle()
         HaConfirmDialog.lastView!!.confirmButton.performClick()
         idle(400)
-        val call = wsCalls.single { it.optString("service") == "remove_completed_items" }
+        val call = wsCalls.single { it.optString("service") == "remove_item" }
         assertEquals("todo.chores", call.getJSONObject("service_data").getString("entity_id"))
+        assertEquals(JSONArray(listOf("u5", "u6")).toString(), call.getJSONObject("service_data").getJSONArray("item").toString())
     }
 
     @Test
@@ -582,5 +583,158 @@ class TodoOrderAndEditTest {
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)
         val title = descendants(card).filterIsInstance<android.widget.TextView>().first { it.text.toString().contains("Alphabetical") }
         assertEquals("single-word header stays on one line like CSS h1.card-header", 1, title.lineCount)
+    }
+
+    // ---- #3620 follow-ups: minimal diff payload, exact feature gating, confirmed-UID clear, <= 1970 due dates ----
+
+    @Test
+    fun editDialogSendsOnlyChangedFieldsAndPreservesDstRepeatedHourDue() {
+        val prevTz = HaLocale.deviceTimeZone
+        // America/New_York falls back on 2026-11-01 at 02:00 EDT (-04:00) -> 01:00 EST (-05:00).
+        // 01:30 EST (-05:00) is the second occurrence of the repeated hour; re-formatting local 01:30 would shift it to EDT (-04:00).
+        HaLocale.deviceTimeZone = { TimeZone.getTimeZone("America/New_York") }
+        try {
+            val dstItem = TodoItem("u_dst", "Change clocks", completed = false, due = "2026-11-01T01:30:00-05:00", description = "Keep note")
+            val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""", items = listOf(dstItem))
+            descendants(card).filterIsInstance<TodoItemRow>().single().performClick()
+            idle()
+            val v = card.editDialog!!.view!!
+
+            // Edit ONLY the summary.
+            v.summaryField.editor.setText("Change clocks soon")
+            v.saveButton.performClick()
+            idle()
+
+            val data = wsCalls.single { it.optString("service") == "update_item" }.getJSONObject("service_data")
+            assertEquals("todo.chores", data.getString("entity_id"))
+            assertEquals("u_dst", data.getString("item"))
+            assertEquals("Change clocks soon", data.getString("rename"))
+            assertFalse("untouched status omitted", data.has("status"))
+            assertFalse("untouched description omitted", data.has("description"))
+            assertFalse("untouched due_date omitted", data.has("due_date"))
+            assertFalse("untouched due_datetime omitted (no DST shift)", data.has("due_datetime"))
+
+            // Edit ONLY the checkbox -> sends status alone.
+            wsCalls.clear()
+            descendants(card).filterIsInstance<TodoItemRow>().single().performClick()
+            idle()
+            val v2 = card.editDialog!!.view!!
+            v2.checkboxSlot.performClick()
+            v2.saveButton.performClick()
+            idle()
+            val statusData = wsCalls.single { it.optString("service") == "update_item" }.getJSONObject("service_data")
+            assertEquals("completed", statusData.getString("status"))
+            assertFalse("untouched rename omitted", statusData.has("rename"))
+            assertFalse("untouched description omitted", statusData.has("description"))
+            assertFalse("untouched due_date omitted", statusData.has("due_date"))
+            assertFalse("untouched due_datetime omitted", statusData.has("due_datetime"))
+        } finally {
+            HaLocale.deviceTimeZone = prevTz
+        }
+    }
+
+    @Test
+    fun editDialogRespectsExactDueAndDescriptionFeatureFlags() {
+        val prevTz = HaLocale.deviceTimeZone
+        HaLocale.deviceTimeZone = { TimeZone.getTimeZone("UTC") }
+        try {
+            // Datetime-only list: UPDATE (4) | SET_DUE_DATETIME (32) = 36 (no SET_DUE_DATE, no SET_DESCRIPTION).
+            val withDue = TodoItem("u_dt", "Call dentist", completed = false, due = "2026-11-30T12:00:00Z", description = "Server note")
+            val undated = TodoItem("u_none", "Order filter", completed = false, due = null)
+            val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""", features = 4 or 32, items = listOf(withDue, undated))
+
+            // 1. Renaming an item on a datetime-only list never sends due_date or description.
+            descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+            idle()
+            card.editDialog!!.view!!.summaryField.editor.setText("Call dentist today")
+            card.editDialog!!.view!!.saveButton.performClick()
+            idle()
+            val renameData = wsCalls.single().getJSONObject("service_data")
+            assertEquals("Call dentist today", renameData.getString("rename"))
+            assertFalse("description omitted when SET_DESCRIPTION unsupported", renameData.has("description"))
+            assertFalse("due_date omitted when SET_DUE_DATE unsupported", renameData.has("due_date"))
+            assertFalse("due_datetime omitted when untouched", renameData.has("due_datetime"))
+
+            // 2. Clearing due on a datetime-only list sends due_datetime: null, never due_date: null.
+            wsCalls.clear()
+            descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+            idle()
+            val dlgClear = card.editDialog!!
+            dlgClear.view!!.dateField!!.performClick()
+            idle()
+            dlgClear.datePicker!!.view!!.buttons["ui.dialogs.date-picker.clear"]!!.performClick()
+            idle()
+            dlgClear.view!!.saveButton.performClick()
+            idle()
+            val clearData = wsCalls.single().getJSONObject("service_data")
+            assertFalse("due_date never sent on datetime-only list", clearData.has("due_date"))
+            assertTrue("due_datetime sent as JSON null on datetime-only list", clearData.has("due_datetime") && clearData.isNull("due_datetime"))
+
+            // 3. Picking a date on a datetime-only list auto-populates a time and sends due_datetime (never date-only due_date).
+            wsCalls.clear()
+            descendants(card).filterIsInstance<TodoItemRow>().elementAt(1).performClick()
+            idle()
+            val dlgPick = card.editDialog!!
+            dlgPick.view!!.dateField!!.performClick()
+            idle()
+            dlgPick.datePicker!!.view!!.month.cell(18).performClick()
+            dlgPick.datePicker!!.view!!.buttons["ui.common.ok"]!!.performClick()
+            idle()
+            dlgPick.view!!.saveButton.performClick()
+            idle()
+            val pickData = wsCalls.single().getJSONObject("service_data")
+            assertFalse("due_date never sent on datetime-only list", pickData.has("due_date"))
+            assertEquals(
+                TodoItemEditDialog.formatDueInstantUtc(LocalDate.of(2026, 11, 18), "00:00:00", ZoneId.of("UTC")),
+                pickData.getString("due_datetime"),
+            )
+        } finally {
+            HaLocale.deviceTimeZone = prevTz
+        }
+    }
+
+    @Test
+    fun clearCompletedRemovesOnlyConfirmedItemsEvenIfAnotherCompletesWhileDialogOpen() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+        val completedMenu = descendants(card).first { it.isShown && it.contentDescription == "Completed menu" }
+        completedMenu.performClick()
+        idle()
+        activity.shownDropdown().dropdownRows().single().performClick()
+        idle()
+
+        // Dialog promises 2 items (u5, u6). Before confirm, a third item (u1) becomes completed.
+        val updated = sampleItems().map { if (it.uid == "u1") it.copy(completed = true) else it }
+        card.setItemsForTest(updated)
+
+        HaConfirmDialog.lastView!!.confirmButton.performClick()
+        idle(400)
+
+        val call = wsCalls.single { it.optString("service") == "remove_item" }
+        val data = call.getJSONObject("service_data")
+        assertEquals("todo.chores", data.getString("entity_id"))
+        assertEquals(JSONArray(listOf("u5", "u6")).toString(), data.getJSONArray("item").toString())
+        assertTrue("newly completed item u1 stays in card", descendants(card).filterIsInstance<TodoItemRow>().any { it.summary.text.toString() == "Task 10" })
+    }
+
+    @Test
+    fun sortAndEditHandleEpochAndPre1970DueDates() {
+        val items = listOf(
+            TodoItem("a", "Future", false, due = "2026-11-28"),
+            TodoItem("b", "Undated", false, due = null),
+            TodoItem("c", "Epoch", false, due = "1970-01-01T00:00:00Z"),
+            TodoItem("d", "Pre1970", false, due = "1969-12-31T23:00:00Z"),
+        )
+        assertEquals(
+            listOf("Pre1970", "Epoch", "Future", "Undated"),
+            sortTodoItems(items, "duedate_asc").map { it.summary },
+        )
+        assertEquals(
+            LocalDate.of(1970, 1, 1) to "00:00:00",
+            TodoItemEditDialog.parseInitialDue("1970-01-01T00:00:00Z", ZoneId.of("UTC")),
+        )
+        assertEquals(
+            LocalDate.of(1969, 12, 31) to "23:00:00",
+            TodoItemEditDialog.parseInitialDue("1969-12-31T23:00:00Z", ZoneId.of("UTC")),
+        )
     }
 }

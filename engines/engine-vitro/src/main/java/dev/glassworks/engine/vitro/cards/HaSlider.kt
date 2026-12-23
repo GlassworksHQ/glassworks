@@ -269,7 +269,7 @@ internal class HaHorizontalSliderView(
         },
         // A cancelled key or focus gone mid-edit: back to HA's value, nothing sent.
         restore = { setValue(boundFraction, boundActive) },
-    )
+    ).apply { tenth = { scale?.tenth() ?: 10.0 } }
 
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)

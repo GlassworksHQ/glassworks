@@ -5,7 +5,7 @@ evidence: verified
 
 # Bubble Card's slider button drawn natively: how full is it, and when does a press become a slide?
 
-**Status (2026-12-22): working in tests and on the parity emulator, not yet on a panel.** Vitro draws Bubble Card 3.4.3's slider button (`button_type: slider`) itself (#3363). A slider sub-button (#3544), a slider in a pop-up's header and one for a climate entity still go to a web card or Home Assistant's frontend.
+**Status (2026-12-22): working in tests and on the parity emulator, not yet on a panel.** Vitro draws Bubble Card 3.4.3's slider button (`button_type: slider`) itself (#3363). A slider sub-button (#3544) and a slider in a pop-up's header still go to a web card or Home Assistant's frontend.
 
 Device: none (Bubble's own code run in Node, host captures in Chromium and the parity emulator's GeckoView 159, both at 1.5x). Tools: Bubble Card 3.4.3, frontend 20261125.5, `tools/vitro-parity`.
 

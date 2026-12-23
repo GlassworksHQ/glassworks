@@ -70,8 +70,32 @@ internal class BubbleColors(private val ctx: VitroCardContext) {
      * the accent color.
      */
     fun iconColor(s: EntityState, raw: JSONObject): Int {
+        if (s.domain == "climate") return climateColor(s, raw) ?: primaryText
         color("bubble-icon-color")?.let { return it }
         return baseIconColor(s, raw) ?: primaryText
+    }
+
+    /**
+     * `getClimateColor`: what a climate does now, or with `state_color` the mode it's in; null keeps the text's color.
+     * A humidifier's and a water heater's icon is the accent color on a button, as any other's: only Bubble's climate card
+     * has theirs. Home Assistant declares `--state-climate-fan_only-color`, which isn't the name read here, so on its page
+     * a fan alone is `--state-active-color`.
+     */
+    private fun climateColor(s: EntityState, raw: JSONObject): Int? {
+        val asked = raw.optBoolean("state_color", false)
+        val action = s.attributes["hvac_action"]
+        fun mode(property: String): Int? = listOf("bubble-$property", property, "state-climate-active-color", "state-active-color")
+            .firstNotNullOfOrNull { color(it) ?: HaStateColor.property(ctx, it) }
+        return when {
+            s.state == "fan_only" -> mode("state-climate-fan-only-color")
+            s.state == "dry" -> mode("state-climate-dry-color")
+            action == "cooling" || asked && s.state == "cool" -> mode("state-climate-cool-color")
+            action == "heating" || asked && s.state == "heat" -> mode("state-climate-heat-color")
+            !asked || s.state == "off" || s.state == "unknown" -> null
+            s.state == "auto" -> mode("state-climate-auto-color")
+            s.state == "heat_cool" -> mode("state-climate-heat-cool-color")
+            else -> firstColor("bubble-climate-accent-color", "bubble-accent-color") ?: HaStateColor.property(ctx, "accent-color")
+        }
     }
 
     /** `getIconColor` resolved, or null for its `var(--bubble-icon-color)` (unset). */

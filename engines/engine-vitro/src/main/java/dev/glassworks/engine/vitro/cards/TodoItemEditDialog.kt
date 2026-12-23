@@ -23,11 +23,11 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.jsDateMs
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -109,10 +109,8 @@ internal class TodoItemEditDialog(
     internal val isDirty: Boolean
         get() = checked != initialChecked ||
             summary != initialSummary ||
-            description != initialDescription ||
-            hasTime != initialHasTime ||
-            dueDate != initialDueDate ||
-            dueTime != initialDueTime ||
+            (canSetDescription && description != initialDescription) ||
+            ((canSetDueDate || canSetDueDateTime) && (hasTime != initialHasTime || dueDate != initialDueDate || dueTime != initialDueTime)) ||
             view?.timeField?.hasPendingEdit == true
 
     fun show(): Boolean = runCatching {
@@ -164,32 +162,49 @@ internal class TodoItemEditDialog(
             v.render()
             return
         }
+        val summaryChanged = summary != initialSummary
+        val statusChanged = checked != initialChecked
+        val descriptionChanged = canSetDescription && description != initialDescription
+        val dueChanged = (canSetDueDate || canSetDueDateTime) &&
+            (dueDate != initialDueDate || dueTime != initialDueTime || hasTime != initialHasTime)
+        if (!summaryChanged && !statusChanged && !descriptionChanged && !dueChanged) {
+            close()
+            return
+        }
         error = null
         submitting = true
         v.render()
-        val dueWire: String? = dueDate?.let { d ->
-            if (hasTime && dueTime != null) formatDueInstantUtc(d, dueTime!!, zone) else d.toString()
+        val useDateTime = canSetDueDateTime && (hasTime || !canSetDueDate)
+        val dueWire: String? = if (!dueChanged) {
+            item.due
+        } else {
+            dueDate?.let { d ->
+                if (useDateTime) formatDueInstantUtc(d, dueTime ?: "00:00:00", zone)
+                else if (canSetDueDate) d.toString()
+                else null
+            }
         }
         val data = JSONObject()
             .put("entity_id", entityId)
             .put("item", item.uid)
-            .put("rename", summary)
-            .put("status", if (checked) "completed" else "needs_action")
-        if (description.isNotEmpty()) {
-            data.put("description", description)
-        } else if (canSetDescription) {
-            data.put("description", JSONObject.NULL)
+        if (summaryChanged) data.put("rename", summary)
+        if (statusChanged) data.put("status", if (checked) "completed" else "needs_action")
+        if (descriptionChanged) {
+            data.put("description", if (description.isNotEmpty()) description else JSONObject.NULL)
         }
-        if (dueWire != null) {
-            if (hasTime) data.put("due_datetime", dueWire) else data.put("due_date", dueWire)
-        } else if (canSetDueDate || canSetDueDateTime) {
-            // Matches HA `data/todo.ts:updateItem`: clearing due sends `due_date: null` and omits `due_datetime`.
-            data.put("due_date", JSONObject.NULL)
+        if (dueChanged) {
+            if (dueWire != null) {
+                if (useDateTime) data.put("due_datetime", dueWire) else data.put("due_date", dueWire)
+            } else if (canSetDueDate) {
+                data.put("due_date", JSONObject.NULL)
+            } else if (canSetDueDateTime) {
+                data.put("due_datetime", JSONObject.NULL)
+            }
         }
         val updated = item.copy(
-            summary = summary,
-            completed = checked,
-            description = description.ifEmpty { null },
+            summary = if (summaryChanged) summary else item.summary,
+            completed = if (statusChanged) checked else item.completed,
+            description = if (descriptionChanged) description.ifEmpty { null } else item.description,
             due = dueWire,
         )
         callTodo("update_item", data) { ok, err ->
@@ -427,7 +442,7 @@ internal class TodoItemEditDialog(
 
         private fun completedTimeLine(): View? {
             val raw = item.completedTime ?: return null
-            val ms = (EntityStore.parseTimestamp(raw) * 1000).toLong().takeIf { it > 0 } ?: return null
+            val ms = jsDateMs(raw) ?: return null
             return cssText(ctx, 14f, theme.secondaryTextColor).apply {
                 setTypeface(typeface, Typeface.ITALIC)
                 cssWrap()
@@ -486,6 +501,10 @@ internal class TodoItemEditDialog(
                 onPick = { picked ->
                     runGuarded("change") {
                         dueDate = picked
+                        if (!canSetDueDate && canSetDueDateTime) {
+                            hasTime = true
+                            if (dueTime == null) dueTime = "00:00:00"
+                        }
                         render()
                     }
                 },
@@ -610,7 +629,7 @@ internal class TodoItemEditDialog(
             return if ('T' !in raw) {
                 runCatching { LocalDate.parse(raw) }.getOrNull() to null
             } else {
-                val ms = (EntityStore.parseTimestamp(raw) * 1000).toLong().takeIf { it > 0 } ?: return null to null
+                val ms = jsDateMs(raw) ?: return null to null
                 val zdt = Instant.ofEpochMilli(ms).atZone(zone)
                 zdt.toLocalDate() to zdt.toLocalTime().format(CLOCK)
             }

@@ -1440,6 +1440,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           DISPATCH_BASE: ${{ inputs.base }}
+          WEB_CACHE_KEY: ${{ steps.webcache.outputs.key }}
         run: bash tools/vitro-parity/select-ci.sh
 
   # Builds the device parity androidTest APK ONCE instead of once per shard, saving ~15-30 runner-minutes.

@@ -923,6 +923,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "markdown", content: "x", card_mod: { style: "ha-card { color: red; font-size: 18px }" } })).toEqual([]);
   });
 
+  it("names both reasons of a Bubble card's sub-buttons", () => {
+    const card = { type: "custom:bubble-card", card_type: "button", button_type: "state", entity: "select.mode", card_layout: "large-2-rows", sub_button: [{ icon: "mdi:cog", content_layout: "icon-top" }] };
+    island(card, "opens a menu");
+    island(card, "too short for both");
+  });
+
   it("sends the view of a built-in card with an option or content Vitro doesn't draw to HA's frontend", () => {
     frontend({ type: "tile", entity: "light.a", features: [{ type: "light-color-favorites" }] }, "`features[0].type: light-color-favorites`");
     frontend({ type: "entities", entities: [{ type: "custom:slider-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:slider-entity-row`");
@@ -1081,6 +1087,9 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(trailing.ok).toBe(true);
     expect(trailing.triggers).toHaveLength(0);
     expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    // Hue unit conversion overflow (`1e308turn` -> Infinity) is rejected by CssColor4.parseHue on the panel.
+    expect(run({ line_color: "hsl(1e308turn 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: "hsl(1e308rad 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
     expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
     // Object colors with non-callable toString must not throw.
     expect(run({ entities: [{ entity: "sensor.a", color: { toString: null } }] })).toContain(
@@ -1114,5 +1123,35 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "^kitchen_\\d+$" }] })).toEqual([]);
     expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "(a|b)?x" }] })).toEqual([]);
     expect(native({ type: "entity-filter", entities: ["sensor.a"], state_filter: [{ operator: "regex", value: "^(on|off)$" }] })).toEqual([]);
+  });
+
+  it("sends auto-entities unsafe regexes and dynamic options (this.entity_id / eval_js) to HA frontend or island", () => {
+    const unsafe = [
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ state: "/^(a+)+$/" }] } },
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ entity_id: "*(\\w+)+x" }] } },
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ attributes: { note: "/(a|aa)+$/" } }] } },
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { exclude: [{ not: { or: [{ name: "/(a*)*b/" }] } }] } },
+    ];
+    for (const c of unsafe) {
+      frontend(c, "an auto-entities regex with nested quantifiers");
+      const custom = { ...c, card: { type: "custom:mushroom-entity-card" } };
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [custom] }] }));
+      expect(r.triggers.some((t) => t.reasons.includes("an auto-entities regex with nested quantifiers"))).toBe(true);
+    }
+    const dynamic = [
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ domain: "scene", options: { tap_action: { service_data: { entity_id: "this.entity_id" } } } }] } },
+      { type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ domain: "light", options: { eval_js: true } }] } },
+    ];
+    for (const c of dynamic) {
+      frontend(c, "auto-entities options with this.entity_id or eval_js");
+      const custom = { ...c, card: { type: "custom:mushroom-entity-card" } };
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [custom] }] }));
+      expect(r.triggers.some((t) => t.reasons.includes("auto-entities options with this.entity_id or eval_js"))).toBe(true);
+    }
+    const safe = auditDashboard(
+      JSON.stringify({ views: [{ cards: [{ type: "custom:auto-entities", card: { type: "entities" }, filter: { include: [{ entity_id: "/^(light|switch)\\..+/", attributes: { room: "*kitchen*" } }] } }] }] }),
+    );
+    expect(safe.ok).toBe(true);
+    expect(safe.triggers).toHaveLength(0);
   });
 });

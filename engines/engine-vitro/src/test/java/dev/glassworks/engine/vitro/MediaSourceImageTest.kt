@@ -531,4 +531,79 @@ class MediaSourceImageTest {
         assertNull("picture card cleared old bitmap when entity lost picture", picIv.drawable)
         assertNull("picture-elements cleared old bitmap when entity lost picture", elIv.drawable)
     }
+
+    @Test
+    fun repeatedNoStateYetDoesNotClearShownOrLoadingMediaImage() {
+        val png = testPngBytes(12, 12, color = 0xFF4488CC.toInt())
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/media/front.png") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, png.size.toLong())
+                ex.responseBody.use { it.write(png) }
+            }
+            start()
+        }
+        server = srv
+        val base = "http://127.0.0.1:${srv.address.port}"
+        val store = EntityStore() // unloaded: isMissing("image.front") == false
+        val pendingWs = CopyOnWriteArrayList<(Boolean, Any?, JSONObject?) -> Unit>()
+        val session = VitroSession(
+            haBase = base,
+            store = store,
+            accessToken = { "test-token" },
+            callService = { _, _, _, _ -> },
+            navigate = {},
+            openMoreInfo = {},
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            subscribeTemplate = { _, _ -> {} },
+            callWs = { msg, done ->
+                if (msg.optString("type") == "media_source/resolve_media") {
+                    pendingWs += done
+                } else {
+                    done(false, null, null)
+                }
+            },
+        )
+        val ctx = VitroCardContext(session, CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), dark = true), ViewBuildTag()))
+
+        val picCard = PictureCardView(
+            ctx,
+            CardConfig("picture", raw = JSONObject("""{"type":"picture","image":"media-source://image/image.front"}""")),
+        )
+        val elCard = PictureElementsCardView(
+            ctx,
+            CardConfig("picture-elements", raw = JSONObject("""{"type":"picture-elements","image":"media-source://image/image.front"}""")),
+        )
+        val host = android.widget.LinearLayout(activity).apply {
+            addView(picCard)
+            addView(elCard)
+        }
+        activity.setContentView(host)
+        shadowOf(Looper.getMainLooper()).idle()
+        val picIv = firstImageView(picCard)
+        val elIv = firstImageView(elCard)
+        assertTrue("resolve_media request started while store unloaded", pendingWs.isNotEmpty())
+
+        // Repeated "no state yet" while load is still in-flight must NOT cancel or clear the pending load.
+        store.renotifyAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        while (pendingWs.isNotEmpty()) {
+            pendingWs.removeAt(0)(true, JSONObject().put("url", "/media/front.png?authSig=OK"), null)
+        }
+        drainMain { picIv.drawable is BitmapDrawable && elIv.drawable is BitmapDrawable }
+        assertTrue("picture card finished in-flight load after renotifyAll", picIv.drawable is BitmapDrawable)
+        assertTrue("picture-elements finished in-flight load after renotifyAll", elIv.drawable is BitmapDrawable)
+
+        // Repeated "no state yet" while image is already shown must NOT clear it.
+        store.renotifyAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("picture card kept shown bitmap on repeated null before load", picIv.drawable is BitmapDrawable)
+        assertTrue("picture-elements kept shown bitmap on repeated null before load", elIv.drawable is BitmapDrawable)
+
+        // Once store marks snapshot loaded and entity is confirmed missing, both cards clear.
+        store.markSnapshot(emptySet())
+        drainMain { picIv.drawable == null && elIv.drawable == null }
+        assertNull("picture card cleared once entity confirmed missing", picIv.drawable)
+        assertNull("picture-elements cleared once entity confirmed missing", elIv.drawable)
+    }
 }

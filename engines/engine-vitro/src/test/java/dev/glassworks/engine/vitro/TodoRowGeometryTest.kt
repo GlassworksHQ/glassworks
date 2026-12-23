@@ -158,7 +158,7 @@ class TodoRowGeometryTest {
         val list = card(true)
         val summary = (1..10).joinToString("\n")
         list.setItemsForTest(listOf(
-            TodoItem("a", summary, false, due = "1970-01-01T00:00:00Z"),
+            TodoItem("a", summary, false, due = "2026-13-40T00:00:00Z"),
             TodoItem("b", summary, false),
         ))
         relayout(list, 486)
