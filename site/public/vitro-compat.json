@@ -102,7 +102,9 @@
     "custom:mushroom-empty-card",
     "custom:swipe-card",
     "custom:weather-card",
-    "custom:mod-card"
+    "custom:mod-card",
+    "custom:gap-card",
+    "custom:layout-break"
   ],
   "containerTypes": [
     "grid",
@@ -1198,17 +1200,36 @@
           {
             "values": [
               true,
-              false,
-              "true",
-              "false"
+              false
             ]
           },
           {
+            "pattern": "^"
+          },
+          {
             "keys": {
-              "text": "any"
-            }
+              "title": "@confirmationText",
+              "text": "@confirmationText",
+              "dismiss_text": "@confirmationText",
+              "confirm_text": "@confirmationText",
+              "exemptions": {
+                "list": {
+                  "keys": {
+                    "user": "@confirmationText"
+                  }
+                },
+                "array": true,
+                "why": "the dialog's words are text, and an exemption names a user by its ID"
+              }
+            },
+            "why": "the dialog's words are text, and an exemption names a user by its ID"
           }
-        ]
+        ],
+        "note": "HA asks for any truthy value: a plain text asks with HA's own words (src/panels/lovelace/common/handle-action.ts, confirm-action.ts). HaConfirmDialog draws the rest."
+      },
+      "confirmationText": {
+        "pattern": "^",
+        "why": "the dialog's words are text, and an exemption names a user by its ID"
       },
       "visibility": {
         "list": "@condition"
@@ -1418,6 +1439,7 @@
           "secondary_info": "@rowSecondaryInfo",
           "time_format": "@rowTimeFormat",
           "action_name": "text",
+          "confirmation": "@confirmation",
           "tap_action": "@haAction",
           "hold_action": "@haAction",
           "double_tap_action": "@haAction",
@@ -6174,6 +6196,27 @@
       "layout_options": "any",
       "grid_options": "any"
     },
+    "rowConfirmation": {
+      "about": "The entities rows whose button asks for the row's own `confirmation` in HA (EntityRowControls.confirmed), and what the checkers say on any other row. `asksTypes` are the same rows by `type`. A custom row may ask on its own, so only those in `customThatDont` get the note.",
+      "asks": [
+        "button",
+        "input_button",
+        "lock",
+        "scene",
+        "script"
+      ],
+      "asksTypes": [
+        "button-entity",
+        "input-button-entity",
+        "lock-entity",
+        "scene-entity",
+        "script-entity"
+      ],
+      "customThatDont": [
+        "custom:slider-entity-row"
+      ],
+      "note": "Home Assistant doesn't ask for a `confirmation` on this row, so Vitro doesn't either. To be asked, use a `type: button` row with the confirmation in its `tap_action`."
+    },
     "ignored": {
       "about": "Keys nothing reads, though a config may hold them: a key a card's spec doesn't list passes when it's here, and the native card never sees a top-level one (NativeOptions.kt, vitroNativeOptions.ts and the audit script read this). Each has the file that proves it, at the version in `checkedAt`: tools/vitro-parity/test/ignored-options.test.mjs fails when a pin moves, so read the files again before moving it here. `[]` stands for any item of a list. A card_mod template that reads one still gets it: Vitro sends it the dashboard's own map (CardConfig.source). A card that sends its whole config with `hass-action` sends it to handleAction alone (src/state/action-mixin.ts:19-33), which reads its actions, `entity`, `camera_image` and `image_entity`.",
       "checkedAt": {
@@ -6212,7 +6255,9 @@
       },
       "cards": {
         "entities": {
-          "entities[].toggle": "no row reads it: src/panels/lovelace/components/hui-generic-entity-row.ts, entity-rows/, special-rows/"
+          "entities[].toggle": "no row reads it: src/panels/lovelace/components/hui-generic-entity-row.ts, entity-rows/, special-rows/",
+          "entities[].confirmation": "only the button, input-button, lock, scene and script rows read it (src/panels/lovelace/entity-rows/); a button row reads its actions' own (special-rows/hui-button-row.ts)",
+          "entities[].row.confirmation": "only the button, input-button, lock, scene and script rows read it (src/panels/lovelace/entity-rows/); a button row reads its actions' own (special-rows/hui-button-row.ts)"
         },
         "glance": {
           "entities[].show_name": "src/panels/lovelace/cards/hui-glance-card.ts:285-425 reads the card's `show_name` alone"
@@ -9223,6 +9268,25 @@
       "custom:mushroom-empty-card": {
         "keys": {}
       },
+      "custom:gap-card": {
+        "keys": {
+          "height": {
+            "range": [
+              0,
+              null
+            ]
+          },
+          "size": {
+            "range": [
+              0,
+              null
+            ]
+          }
+        }
+      },
+      "custom:layout-break": {
+        "keys": {}
+      },
       "custom:bubble-card": {
         "by": "card_type",
         "default": "button",
@@ -9426,23 +9490,15 @@
               "anyOf": [
                 {
                   "entity": [
-                    "sensor",
-                    "input_number",
-                    "number",
-                    "counter"
-                  ],
-                  "why": "the card graphs numeric states only"
+                    "*"
+                  ]
                 },
                 {
                   "keys": {
                     "entity": {
                       "entity": [
-                        "sensor",
-                        "input_number",
-                        "number",
-                        "counter"
-                      ],
-                      "why": "the card graphs numeric states only"
+                        "*"
+                      ]
                     },
                     "name": "text",
                     "color": "text",
@@ -9654,6 +9710,30 @@
               "smooth",
               "hard"
             ]
+          },
+          "state_map": {
+            "list": {
+              "anyOf": [
+                {
+                  "pattern": ""
+                },
+                {
+                  "keys": {
+                    "value": {
+                      "pattern": ""
+                    },
+                    "label": {
+                      "pattern": ""
+                    }
+                  },
+                  "required": [
+                    "value"
+                  ]
+                }
+              ]
+            },
+            "array": true,
+            "why": "a state and its label are text"
           },
           "cache": "any",
           "compress": "any",

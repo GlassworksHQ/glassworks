@@ -296,6 +296,9 @@ class HaDashboardClient(
     /** The signed-in HA user from `auth/current_user` (`id`, `name`, `is_admin`, ...); empty until it arrives. */
     val currentUser: JSONObject get() = metadata.currentUser
 
+    /** [currentUser]'s `id` while a connection that has named the user lasts; [currentUser] keeps the last one's record. */
+    val knownUserId: String? get() = metadata.knownUserId
+
     /**
      * `lovelace/dashboards/list` as Home Assistant last answered it on this connection, for the panel's Dashboard select
      * ([Listener.onDashboards]); null until it has, or when it refused. Who may open which is [mayOpen]'s.
@@ -484,6 +487,12 @@ class HaDashboardClient(
     /** [fetchHistory] for the [hours] before [endMs]: a graph whose window ends with the day or the hour. */
     fun fetchHistoryUntil(entityIds: List<String>, hours: Int, endMs: Long, onPoints: (Map<String, List<HistoryPoint>>) -> Unit) =
         history.fetch(entityIds, endMs - hours.coerceAtLeast(1) * 3_600_000L, endMs, onPoints)
+
+    /** [fetchHistory], or [fetchHistoryUntil] with an [endMs], of one entity whose states [value] reads ([HistoryReads.fetchStates]). */
+    fun fetchStateHistory(entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, onPoints: (List<HistoryPoint>) -> Unit) {
+        val end = endMs ?: VitroClock.now()
+        history.fetchStates(entityId, end - hours.coerceAtLeast(1) * 3_600_000L, endMs ?: (end + 60_000L), value, onPoints)
+    }
 
     /**
      * The forecast of weather [entityId] (`weather/subscribe_forecast`), held open as HA's weather card holds it: every

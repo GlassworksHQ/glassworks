@@ -22,6 +22,24 @@ def run_audit(data: dict) -> tuple[int, str, str]:
 
 
 class AuditVitroDashboardTest(unittest.TestCase):
+    def test_rows_that_dont_ask_for_their_confirmation_are_noted(self):
+        sure = {"text": "Sure?"}
+        asking = [{"entity": f"{d}.a", "confirmation": sure} for d in ("script", "scene", "button", "input_button", "lock")]
+        self.assertEqual(auditor.confirmation_notes({"entities": asking}), [])
+        notes = auditor.confirmation_notes({"entities": ["sun.sun", {"entity": "switch.pump", "confirmation": sure},
+                                                       {"type": "conditional", "row": {"entity": "switch.pump", "confirmation": True}},
+                                                       {"type": "button", "entity": "scene.a", "confirmation": True},
+                                                       {"entity": "switch.pump", "confirmation": False}]})
+        self.assertEqual([n.split(":")[0] for n in notes], ["`entities[1]`", "`entities[2].row`", "`entities[3]`"])
+        for kind in ("lock-entity", "script-entity", "scene-entity", "button-entity", "input-button-entity", "custom:acme-row"):
+            self.assertEqual(auditor.confirmation_notes({"entities": [{"type": kind, "entity": "lock.a", "confirmation": True}]}), [], kind)
+        self.assertEqual(len(auditor.confirmation_notes({"entities": [{"type": "custom:slider-entity-row", "entity": "light.a", "confirmation": True}]})), 1)
+        warnings = []
+        auditor.walk_card({"type": "entities", "entities": [{"entity": "switch.pump", "confirmation": sure}]}, "v/card[0]",
+                        {"tier1": 0, "tier2": 0, "tier3": 0}, [], warnings)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("Home Assistant doesn't ask", warnings[0])
+
     def test_host_classes_end_at_the_card(self):
         for selector in (":host(.hero)", ":host(.hero.warn) ha-card", ":host(.hero)>ha-card", ":host(.hero) > ha-card"):
             with self.subTest(selector=selector):
@@ -211,6 +229,14 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
                 self.assertNotIn(auditor.MATCHED_ROWS_NOTE, out)
 
+    def test_a_named_theme_gets_a_note_on_its_other_card_mod_styles(self):
+        tile = {"type": "tile", "entity": "light.a"}
+        for view, notes in (({"cards": [tile]}, 0), ({"cards": [{**tile, "theme": "Glass"}]}, 1), ({"theme": "Glass", "cards": [tile]}, 1), ({"theme": "default", "cards": [tile]}, 0)):
+            with self.subTest(view=view):
+                rc, out, _ = run_audit({"views": [view]})
+                self.assertEqual(rc, 0, "a note, not a reason")
+                self.assertEqual(out.count(auditor.THEME_CARD_MOD_NOTE), notes, out)
+
     def test_routes_match_engine_shared_cases(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = json.loads(path.read_text(encoding="utf-8"))["cards"]
@@ -355,42 +381,42 @@ class AuditVitroDashboardTest(unittest.TestCase):
                         self.assertIn(f"type='custom:mini-graph-card': {c['reason']}", out)
 
     def test_mini_graph_card_number_parsing_matches_kotlin_double(self):
-        # Huge ints must not crash with OverflowError; +inf satisfies Math.rint(h) == h and h >= 1, and triggers > 24h with extrema.
+        # Huge ints must not crash with OverflowError; +inf satisfies Math.rint(h) == h and h >= 1.
         self.assertEqual(
-            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": 10 ** 400, "show": {"extrema": True}}),
-            ["mini-graph-card `show.extrema` over more than 24 hours"],
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": 10 ** 400}),
+            [],
         )
         # Negative huge int fails hours < 1.
         self.assertEqual(
             auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": -(10 ** 400)}),
             ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
         )
-        # Kotlin Double.toDoubleOrNull accepts "48d", "NaN", "Infinity", and rejects Python underscores ("1_0") and Arabic digits.
+        # Kotlin Double.toDoubleOrNull accepts "48.5d", "NaN", "Infinity", and rejects Python underscores ("1_0") and Arabic digits.
         self.assertEqual(
-            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "48d", "show": {"extrema": True}}),
-            ["mini-graph-card `show.extrema` over more than 24 hours"],
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "48.5d"}),
+            ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
         )
         self.assertEqual(
             auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "NaN"}),
             ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
         )
         self.assertEqual(
-            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "Infinity", "show": {"extrema": True}}),
-            ["mini-graph-card `show.extrema` over more than 24 hours"],
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "Infinity"}),
+            [],
         )
         # Hex floats and ASCII control characters <= 0x20 match Kotlin's ScreenFloatValueRegEx; BOM and NEL do not.
         self.assertEqual(
-            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "0x30p0", "show": {"extrema": True}}),
-            ["mini-graph-card `show.extrema` over more than 24 hours"],
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "0x30.8p0"}),
+            ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
         )
         self.assertEqual(
-            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "48\x01", "show": {"extrema": True}}),
-            ["mini-graph-card `show.extrema` over more than 24 hours"],
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "48.5\x01"}),
+            ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
         )
-        for bad_hours in ("48\ufeff", "48\x85"):
+        for bad_hours in ("48.5\ufeff", "48.5\x85"):
             with self.subTest(hours=bad_hours):
                 self.assertEqual(
-                    auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": bad_hours, "show": {"extrema": True}}),
+                    auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": bad_hours}),
                     [],
                 )
         for bad_val in ("1_0", "١٠"):

@@ -16,11 +16,21 @@ const ENTRY_KEYS = ['ei', 'pl', 'tk', 'dp', 'ic', 'di', 'en', 'ai', 'np', 'hb', 
  * entries' own translation keys. [icons] and [translations] are lookups: (category, name) -> HA's `resources`
  * for that one name. [areas] is `config/area_registry/list`; of it the block keeps the areas in [areaIds] (the ones
  * the case's area cards name) and the ones its entities or their devices are in, with the fields HaDisplay.applyAreas
- * reads, and has no `areas` key without any. A device keeps its `area_id`.
+ * reads, and has no `areas` key without any. A device keeps its `area_id`. Of [targets] ([targetNames]), the
+ * devices keep their ids, as the case's config has them, and what has one of the labels keeps it.
  */
-export function buildDisplay(ids, registry, devices, icons, translations, deviceClasses = {}, areas = [], areaIds = [], floors = []) {
+export function buildDisplay(ids, registry, devices, icons, translations, deviceClasses = {}, areas = [], areaIds = [], floors = [], targets = { devices: [], labels: [] }) {
   const byId = new Map((registry.entities || []).map((e) => [e.ei, e]));
   const deviceIds = new Map();
+  const named = new Set(targets.devices);
+  const labelsOf = (all) => (all || []).filter((l) => targets.labels.includes(l));
+  let last = 0;
+  const addDevice = (id) => {
+    if (deviceIds.has(id)) return;
+    if (named.has(id)) return void deviceIds.set(id, id);
+    do last++; while (named.has(`device-${last}`));
+    deviceIds.set(id, `device-${last}`);
+  };
   const entities = [];
   for (const id of [...ids].sort()) {
     const e = byId.get(id);
@@ -28,19 +38,22 @@ export function buildDisplay(ids, registry, devices, icons, translations, device
     const out = {};
     for (const k of ENTRY_KEYS) if (e[k] !== undefined && e[k] !== null) out[k] = e[k];
     if (out.di) {
-      if (!deviceIds.has(out.di)) deviceIds.set(out.di, `device-${deviceIds.size + 1}`);
+      addDevice(out.di);
       out.di = deviceIds.get(out.di);
     }
+    if (labelsOf(e.lb).length) out.lb = labelsOf(e.lb);
     entities.push(out);
   }
   // Follow parent_device_id transitively so parent devices (and their areas/floors) are kept with synthetic ids too.
   const devicesById = new Map(devices.map((x) => [x.id, x]));
+  // A device a target names is there without an entity the case shows too: left out, Vitro would say that it's gone.
+  for (const id of named) if (devicesById.has(id)) addDevice(id);
   const deviceQueue = [...deviceIds.keys()];
   for (let i = 0; i < deviceQueue.length; i++) {
     const d = devicesById.get(deviceQueue[i]);
     const pid = d && d.parent_device_id;
     if (pid && !deviceIds.has(pid)) {
-      deviceIds.set(pid, `device-${deviceIds.size + 1}`);
+      addDevice(pid);
       deviceQueue.push(pid);
     }
   }
@@ -51,12 +64,14 @@ export function buildDisplay(ids, registry, devices, icons, translations, device
     const name = d.name_by_user || d.name;
     const parentId = d.parent_device_id && deviceIds.get(d.parent_device_id);
     // Keep unnamed devices when they carry an area_id or parent_device_id so area/floor lookups match HA (#885).
-    if (name || d.area_id || parentId) {
+    const labels = labelsOf(d.labels);
+    if (name || d.area_id || parentId || named.has(real) || labels.length) {
       deviceList.push({
         id: synthetic,
         ...(name ? { name } : {}),
         ...(d.area_id ? { area_id: d.area_id } : {}),
         ...(parentId ? { parent_device_id: parentId } : {}),
+        ...(labels.length ? { labels } : {}),
       });
     }
   }
@@ -104,6 +119,7 @@ export function buildDisplay(ids, registry, devices, icons, translations, device
     if (!wantedAreas.has(a.area_id)) continue;
     const out = {};
     for (const k of AREA_KEYS) if (a[k] !== undefined && a[k] !== null) out[k] = a[k];
+    if (labelsOf(a.labels).length) out.labels = labelsOf(a.labels);
     areaList.push(out);
   }
   const floorList = [];
@@ -165,12 +181,16 @@ export function targetEntities(config, calls) {
   return [...new Set(calls.filter((c) => c.request?.type === 'logbook/event_stream').flatMap((c) => c.request.entity_ids || []))];
 }
 
-/** [display] with the labels its entities have in [registry], only those the logbook cards' targets in [config] name. */
-export function withTargetLabels(display, registry, config) {
-  const named = new Set(registryTargets(config).flatMap((t) => t.label_id ?? []));
-  if (!named.size) return display;
-  const labels = new Map((registry.entities || []).map((e) => [e.ei, (e.lb || []).filter((l) => named.has(l))]));
-  return { ...display, entities: display.entities.map((e) => (labels.get(e.ei)?.length ? { ...e, lb: labels.get(e.ei) } : e)) };
+/**
+ * The devices and labels the logbook cards' targets in [config] name, for [buildDisplay], and the devices HA says that a
+ * named one was split into (`list_composite_splits` in [calls]).
+ */
+export function targetNames(config, calls = []) {
+  const targets = registryTargets(config);
+  const devices = targets.flatMap((t) => t.device_id ?? []);
+  const splits = calls.filter((c) => c.request?.type === 'config/device_registry/list_composite_splits').map((c) => c.result || {});
+  const parts = devices.flatMap((id) => splits.flatMap((s) => s[id]?.split_ids ?? []));
+  return { devices: [...new Set([...devices, ...parts])], labels: [...new Set(targets.flatMap((t) => t.label_id ?? []))] };
 }
 
 /** The areas [config]'s area cards name (`type: area`, `area: <id>`), nested cards included. */

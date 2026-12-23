@@ -29,7 +29,7 @@ class TimersPaneTest {
     private val pane = TimersPane(
         chimes = TimerChimes(
             schedule = { _, _ -> CompletableFuture<Unit>().also { jobs += it } as Future<*> },
-            play = { played++ },
+            play = { played++; 0 },
             silence = { silenced++ },
         ),
         ui = { it() },
@@ -47,7 +47,7 @@ class TimersPaneTest {
         assertEquals(1, woke)
         assertEquals(1, changed)
         assertEquals(1, played)
-        assertEquals(TimerChimes.COUNT - 1, jobs.size)
+        assertEquals("the next chime", 1, jobs.size)
     }
 
     @Test

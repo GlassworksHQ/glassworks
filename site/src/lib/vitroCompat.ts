@@ -7,7 +7,7 @@
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
-import { type HaReads, type NativeOptionsSchema, cardOptionReasons, gapReason, viewOptionReasons } from "./vitroNativeOptions";
+import { type HaReads, type NativeOptionsSchema, cardOptionReasons, confirmationNotes, gapReason, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
 
@@ -864,6 +864,7 @@ function verdict(card: Obj): Verdict {
     for (const r of options) reasons.add(r);
   }
   checkOptions(card, type, reasons);
+  if (type === "entities") for (const note of confirmationNotes(NATIVE_OPTIONS, card)) notes.add(note);
   checkCardMod(card, type, reasons, notes);
   // The island runs a custom card's own code but has no HA frontend, so a built-in card there would be a plain
   // summary. A built-in card stays native for its card_mod, and so does a custom card Vitro draws with a built-in card
@@ -1159,10 +1160,14 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if (Number.isNaN(hours) || (Number.isFinite(hours) && !Number.isInteger(hours)) || hours < 1) {
         reasons.add("mini-graph-card `hours_to_show` that isn't a whole number of hours");
       }
-      const show = isObj(card.show) ? card.show : {};
-      const extrema = optBool(show, "extrema") || optBool(show, "average");
-      if (extrema && hours > 24) reasons.add("mini-graph-card `show.extrema` over more than 24 hours");
+      const map = Array.isArray(card.state_map) ? card.state_map : [];
+      if (map.some((m) => m == null)) reasons.add("mini-graph-card with an empty `state_map` entry (the card shows an error)");
       if (entities) {
+        const numeric = (e: unknown) => {
+          const id = isObj(e) ? e.entity : e;
+          return typeof id !== "string" || ["sensor", "input_number", "number", "counter"].includes(id.split(".")[0]);
+        };
+        if (map.length === 0 && !entities.every(numeric)) reasons.add("mini-graph-card graphs only numbers without a `state_map`");
         let secondaries = 0;
         for (let i = 1; i < entities.length; i++) {
           const e = entities[i];
@@ -2151,6 +2156,10 @@ function backgroundProblem(value: string, allowGradient: boolean): string | null
   return null;
 }
 
+/** The checker sees the dashboard, not what's in a theme it names. */
+const THEME_CARD_MOD_NOTE = "card-mod styles from your theme: only the card's own are drawn (`card-mod-card`, or `.` in `card-mod-card-yaml`). Check on the panel";
+const namesTheme = (o: Obj) => typeof o.theme === "string" && !["", "default", "Backend-selected"].includes(o.theme.trim());
+
 // ---- The dashboard (CompatChecker.walk) ----
 
 /**
@@ -2170,6 +2179,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
+  if (namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
   // What a closed pop-up holds isn't part of its view.
   if (drawsNothing(card)) {
     view.tier2++;
@@ -2294,6 +2304,7 @@ export function auditDashboard(input: string): VitroAuditResult {
     // view option checks run, replacing any saved `cards`. Generated cards can still send the view to HA's frontend
     // (`map` when a `geo_location` exists),
     // so report it as "check on the panel" instead of PASS.
+    if (namesTheme(v)) view.warnings.push(`${name}: ${THEME_CARD_MOD_NOTE}`);
     const originalStates = isOriginalStates(v);
     let viewForCheck = v;
     if (originalStates) {
