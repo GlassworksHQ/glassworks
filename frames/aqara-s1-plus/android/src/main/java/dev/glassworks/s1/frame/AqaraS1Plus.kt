@@ -90,11 +90,12 @@ class AqaraS1Plus(private val aqaraCloud: AqaraCloud = AqaraCloud()) : Frame {
     }
 
     /**
-     * Its Wi-Fi chip has no PNO scans, so the app scans while the screen is off (#3); and the boot writer's Magisk APK,
-     * fetched only while the writer asks for it (#139). One of each per service run.
+     * Its Wi-Fi chip has no PNO scans, so the app scans while the screen is off (#3); the boot writer's Magisk APK,
+     * fetched only while the writer asks for it (#139); and readable buttons for Android's own dialogs. One of each per
+     * service run.
      */
     override fun serviceWork(context: Context, onForegroundOnly: () -> Unit): ServiceWork =
-        S1ServiceWork(listOf(ScreenOffWifiScanner(context, onForegroundOnly = onForegroundOnly), MagiskFetch(context)))
+        S1ServiceWork(listOf(ScreenOffWifiScanner(context, onForegroundOnly = onForegroundOnly), MagiskFetch(context), DialogColors(context)))
 
     /** The S1's per-run work, started and stopped together, in order. */
     class S1ServiceWork(val parts: List<ServiceWork>) : ServiceWork {

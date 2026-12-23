@@ -151,6 +151,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Keep time zone, Time zone, Time zone status | `keep_time_zone`, `time_zone`, `time_zone_status` | Time zone | Config / Diagnostic | No | S1 Plus persistent time zone |
 | Base relay N, Base button N, Base power, Base energy | `base_relay_N`, `base_button_N`, `base_power`, `base_energy` | Wall base | None | Yes | S1 Plus relay base controls (present when mounted) |
 | Base protection | `base_protection` | Wall base | Diagnostic | Yes | Overheat and overload alerts |
+| Base relay N name, Relay N name | `base_relay_N_name`, `relay_N_name` | Wall base, Relay | Config | No | What the panel calls each relay on its own screens (every panel with relays) |
 | Wall base, Block Aqara cloud, Aqara cloud daemon, Base, Base firmware | `wall_base`, `block_aqara_cloud`, `aqara_cloud`, `base`, `base_firmware` | Wall base | Config / Diagnostic | No | Base and Aqara cloud controls (S1 Plus) |
 
 Home Assistant also creates its own built-in Assist entities automatically (**Assist satellite**, **Assist pipeline**, **Wake word**, and **Finished speaking detection**) using Home Assistant's defaults.
@@ -321,8 +322,9 @@ On the Aqara S1 Plus, Glassworks detects the attached mains relay wall base usin
 | `sensor` **Base energy** (`total_increasing`) | `base_energy` | Switch base | Cumulative energy (Wh, integrated from power under the UART driver) |
 | `text_sensor` **Base protection** | `base_protection` | Switch base | `normal`, `over_temperature`, `over_load`, and related fault/clear states |
 | `event` **Base button N** | `base_button_1`..`3` | Switch base | Click events (`single`, `double`, `triple`, `long`, `release`, `unknown`; LocalService backend only) |
+| `text` **Base relay N name** | `base_relay_1_name`..`3` | Switch base | What the panel calls the relay on its own screens, up to 32 characters; blank shows its number. Kept on the panel, so it's there while Home Assistant isn't. Also under Settings → Wall base |
 
-Channel names stay fixed (`Base relay 1`, etc.) rather than pulling Aqara app labels so Home Assistant unique IDs never break—rename them inside Home Assistant if desired. When a wall base is attached or removed for 5 seconds, the panel updates its entity list and prompts Home Assistant to reconnect cleanly.
+Channel names stay fixed (`Base relay 1`, etc.) rather than pulling Aqara app labels so Home Assistant unique IDs never break—rename them inside Home Assistant if desired. **Base relay N name** changes only what the panel shows, not the entity's name. When a wall base is attached or removed for 5 seconds, the panel updates its entity list and prompts Home Assistant to reconnect cleanly.
 
 ### Camera entities
 

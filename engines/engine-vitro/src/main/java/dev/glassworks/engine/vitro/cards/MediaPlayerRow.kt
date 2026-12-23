@@ -179,7 +179,7 @@ internal object MediaPlayerRow {
         private var content = 0
         private var state: EntityState? = null
         internal val mute = RoundButton(ctx)
-        internal val slider = EntityRowControls.HaRowSlider(ctx) { v -> call("volume_set") { put("volume_level", v / 100.0) } }
+        internal val slider = HaRowSlider(ctx) { v -> call("volume_set") { put("volume_level", v / 100.0) } }
         internal val down = RoundButton(ctx)
         internal val up = RoundButton(ctx)
         internal val controls = ButtonRun(ctx, { playback(content) }) { call(it) {} }

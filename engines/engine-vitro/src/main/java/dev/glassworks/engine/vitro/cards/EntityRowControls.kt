@@ -7,13 +7,10 @@ package dev.glassworks.engine.vitro.cards
 import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -21,14 +18,11 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaFormat
-import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
-import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -90,11 +84,19 @@ internal object EntityRowControls {
         val secondary: ((EntityState?) -> String)? = null,
         /** A line of its own under the row. */
         val below: View? = null,
+        /** It draws past its box at both sides, inside the row's padding (a slider's thumb, a word too wide for it). */
+        val spills: Boolean = false,
+        /** The row is the control alone: it takes no tap of its own. */
+        val alone: Boolean = false,
+        /** The state's badge stands at its start. */
+        val badge: Boolean = true,
+        /** The row draws nothing now, and leaves only the card's gap. */
+        val empty: ((EntityState?) -> Boolean)? = null,
         val update: (EntityState?) -> Unit,
     )
 
-    /** Whether [build] makes a control for a row of [entityId]: its domain is one HA draws a control for. */
-    fun hasControl(entityId: String): Boolean = entityId.substringBefore('.') in DOMAINS
+    /** Whether [build] makes a control for [row]: its domain is one HA draws a control for, or it's a slider-entity-row. */
+    fun hasControl(row: EntityRowConfig): Boolean = row.rowType == "entity" && row.entity.substringBefore('.') in DOMAINS || row.isSlider
 
     /**
      * The control for [row]'s domain, or null when it isn't one of [DOMAINS]. [name] is the row's name as HA's
@@ -103,7 +105,7 @@ internal object EntityRowControls {
      * its padding, which `hui-generic-entity-row`'s flex layout shares between the name and a slider.
      */
     fun build(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control? =
-        when (row.entity.substringBefore('.')) {
+        if (row.isSlider) SliderEntityRow.build(ctx, row, name, rowContentWidth) else when (row.entity.substringBefore('.')) {
             "input_number", "number" -> numberControl(ctx, row, name, rowContentWidth)
             "input_select", "select" -> selectControl(ctx, row, name, rowContentWidth)
             "script" -> scriptControl(ctx, row, name, rowContentWidth)
@@ -156,7 +158,7 @@ internal object EntityRowControls {
     private fun labelText(ctx: VitroCardContext) = if (ctx.theme.dark) 0x99FFFFFF.toInt() else 0x99000000.toInt()
 
     /** `--disabled-color`: an `ha-slider`'s track. */
-    private fun sliderTrack(ctx: VitroCardContext) =
+    internal fun sliderTrack(ctx: VitroCardContext) =
         themeColor(ctx, "ha-slider-track-color") ?: ctx.theme.color("disabled-color")
 
     /** A one-line text: a [GeckoCutText] when [cut], for an HA element that's `nowrap` and cut with an ellipsis. */
@@ -720,7 +722,7 @@ internal object EntityRowControls {
     }
 
     /** A number attribute, or null for none and for one that isn't finite (`"NaN"`, `"Infinity"` parse as doubles). */
-    private fun numberAttr(s: EntityState?, key: String): Double? =
+    internal fun numberAttr(s: EntityState?, key: String): Double? =
         ((s?.attributes?.get(key) as? Number)?.toDouble() ?: (s?.attributes?.get(key) as? String)?.toDoubleOrNull())?.takeIf { it.isFinite() }
 
     /** The value HA's `setValue` sends: a whole number without a fraction. */
@@ -830,147 +832,6 @@ internal object EntityRowControls {
             slider.layout(w - stateW - sw + shift, sTop, w - stateW + shift, sTop + slider.measuredHeight)
             // `.flex` runs from the right in a right-to-left page: the state on the left, the slider to its right.
             mirrorChildren(this)
-        }
-    }
-
-    /**
-     * `ha-slider` (Web Awesome's slider, `size="s"`): a 4 px rounded track in `--disabled-color`, the indicator in
-     * `--primary-color` from the start to the value, and a 16 px thumb in `--primary-color` centered on the value (the
-     * view reaches 8 px past the track on both sides for it). Dragging moves it in steps; letting go sends the value
-     * (`set_value`, as HA's `change` event does). Disabled (unavailable), it's drawn at half opacity and doesn't move.
-     */
-    @SuppressLint("ViewConstructor")
-    class HaRowSlider(private val ctx: VitroCardContext, private val onCommit: (Double) -> Unit) : View(ctx.context) {
-        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        private val rect = RectF()
-        private var lo = 0.0
-        private var hi = 100.0
-        private var step = 1.0
-        private var bound = 0.0
-        /** The value shown: HA's, or the one being dragged or keyed in. */
-        var value = 0.0
-            private set
-        private var dragging = false
-        private var disabled = false
-
-        init {
-            SliderAccess.install(this)
-        }
-
-        fun bind(s: EntityState?, label: String) {
-            lo = numberAttr(s, "min") ?: 0.0
-            hi = numberAttr(s, "max") ?: 100.0
-            step = numberAttr(s, "step")?.takeIf { it > 0.0 } ?: 1.0
-            disabled = s == null || s.state == "unavailable"
-            bound = s?.state?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: lo
-            contentDescription = label
-            isEnabled = !disabled
-            alpha = if (disabled) 0.5f else 1f
-            if (!dragging && !access.editing) {
-                value = bound
-                invalidate()
-            }
-        }
-
-        private val steps: Int get() = max(0, ((hi - lo) / step).roundToInt())
-        private fun index(v: Double): Int = ((v - lo) / step).roundToInt().coerceIn(0, steps)
-        private fun at(i: Int): Double = snap(lo + i * step)
-
-        /** The value at step [i], rounded as the slider's decimal steps would be (`0.1 + 0.2` is `0.3`). */
-        private fun snap(v: Double): Double {
-            // The step's decimals and the minimum's: `min: 0.5` with `step: 1` moves through 0.5, 1.5, 2.5.
-            fun scale(d: Double) = BigDecimal(d.toString()).stripTrailingZeros().scale().coerceAtLeast(0)
-            val decimals = maxOf(scale(step), scale(lo))
-            return BigDecimal(v).setScale(decimals, java.math.RoundingMode.HALF_UP).toDouble().coerceIn(min(lo, hi), max(lo, hi))
-        }
-
-        private val fraction: Float get() = if (hi > lo) ((value - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f) else 0f
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val inset = 8f * ctx.dp
-            val left = inset
-            val right = width - inset
-            val track = 4f * ctx.dp
-            val cy = height / 2f
-            val radius = track / 2f
-            trackPaint.color = sliderTrack(ctx)
-            fillPaint.color = ctx.theme.primaryColor
-            rect.set(left, cy - track / 2f, right, cy + track / 2f)
-            canvas.drawRoundRect(rect, radius, radius, trackPaint)
-            // Web Awesome's indicator runs from the inline start: from the right in a right-to-left page.
-            val rtl = pageRtl(this)
-            val x = if (rtl) right - (right - left) * fraction else left + (right - left) * fraction
-            if (rtl) rect.set(x, cy - track / 2f, right, cy + track / 2f) else rect.set(left, cy - track / 2f, x, cy + track / 2f)
-            canvas.drawRoundRect(rect, radius, radius, fillPaint)
-            canvas.drawCircle(x, cy, 8f * ctx.dp, fillPaint)
-        }
-
-        private fun dragTo(x: Float) {
-            val inset = 8f * ctx.dp
-            val along = if (pageRtl(this)) width - x else x
-            val f = ((along - inset) / max(1f, width - 2 * inset)).coerceIn(0f, 1f)
-            value = at(index(lo + f * (hi - lo)))
-            invalidate()
-        }
-
-        @SuppressLint("ClickableViewAccessibility")
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (disabled) return false
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                    dragging = true
-                    dragTo(event.x)
-                }
-                MotionEvent.ACTION_MOVE -> dragTo(event.x)
-                MotionEvent.ACTION_UP -> {
-                    dragTo(event.x)
-                    dragging = false
-                    parent?.requestDisallowInterceptTouchEvent(false)
-                    if (value != bound) onCommit(value)
-                    VitroAccess.valueChanged(this)
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    dragging = false
-                    parent?.requestDisallowInterceptTouchEvent(false)
-                    value = bound
-                    invalidate()
-                }
-            }
-            return true
-        }
-
-        /** TalkBack and keys move it by the entity's steps; TalkBack reads the value as HA formats a number. */
-        private val access = AdjustableAccess(
-            min = { 0 }, max = { steps }, step = { 1 },
-            value = { index(value) },
-            preview = { i -> value = at(i); invalidate(); VitroAccess.valueChanged(this) },
-            commit = { i -> if (at(i) != bound) onCommit(at(i)) },
-            restore = { value = bound; invalidate() },
-            valueText = { i -> HaFormat.formatNumber(at(i)) },
-            // Drawn from the right in a right-to-left page, so its arrow keys swap too, as Web Awesome's do there.
-            mirrored = { pageRtl(this) },
-        )
-
-        override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
-            super.onInitializeAccessibilityNodeInfo(info)
-            if (!disabled) access.onInitialize(info)
-        }
-
-        override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean =
-            (if (disabled) null else access.perform(action, arguments)) ?: super.performAccessibilityAction(action, arguments)
-
-        override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
-            (!disabled && access.keyDown(keyCode)) || super.onKeyDown(keyCode, event)
-
-        override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
-            (!disabled && access.keyUp(event)) || super.onKeyUp(keyCode, event)
-
-        override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
-            super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
-            if (!gainFocus) access.cancel()
         }
     }
 

@@ -74,7 +74,8 @@ What works today on real hardware (verified through stock Shelly `2.8.7`, with S
 - **Vitro, the native dashboard renderer** (*Settings → Labs*, [Try Vitro](../../docs/vitro.md)). Recommended on this
   1 GB RAM panel for larger Home Assistant dashboards.
 
-If Home Assistant stops answering, a **Relays** tab appears on the panel's right edge: pull it out to switch them. This
+If Home Assistant stops answering, the relays fill the screen, one large card each: tap a card to switch it. Name
+them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them). This
 hasn't been tried on a real panel yet.
 
 Still to verify on a powered wall base: live mains load switching on `relay1` and `relay2`, wired SW input polarity on `event5`

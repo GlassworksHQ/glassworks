@@ -12,6 +12,7 @@ import dev.glassworks.pane.LocalRelay
 import dev.glassworks.pane.LocalRelays
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
+import dev.glassworks.pane.RelayNames
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -30,6 +31,7 @@ private val T = Catalog("relay")
  * - **Button 1 LED** to **Button 4 LED** (`button_1_led` … `button_4_led`): switches for each bezel button's LED.
  * - **Configuration** (`wall_switch_link`, `button_1_mode` … `button_4_mode`): choose detached vs. linked wall switch
  *   and per-button mode (`Button`, `Switch`, or `Relay`) without ever changing which entities exist.
+ * - **Relay name** (`relay_1_name`, `relay_2_name`): what the panel's own screens call the relay ([RelayNames]).
  *
  * While Home Assistant is out of reach, button 1 stands in as a relay button ([borrowed]), whatever its saved mode.
  */
@@ -46,6 +48,9 @@ class RelayPane(
     private val relay2: RelayDriver? = null,
 ) : Pane, LocalRelays {
     override val id = "relay"
+
+    /** What the person calls the relays. */
+    val names = RelayNames(ctx, id)
 
     /** Relay 1 as last read: true closed (on), null unknown. */
     @Volatile var relayOn: Boolean? = null
@@ -84,8 +89,8 @@ class RelayPane(
     fun ledOn(n: Int): Boolean? = synchronized(lock) { ledStates.getOrNull(n - 1) }
 
     override val localRelays = listOfNotNull(
-        LocalRelay(1, on = { relayOn }, set = ::setRelay),
-        relay2?.let { LocalRelay(2, on = { relay2On }, set = ::setRelay2) },
+        LocalRelay(1, on = { relayOn }, set = ::setRelay, name = { names[1] }),
+        relay2?.let { LocalRelay(2, on = { relay2On }, set = ::setRelay2, name = { names[2] }) },
     )
 
     val relayEntity = if (relay2 != null) {
@@ -135,8 +140,10 @@ class RelayPane(
         ).apply { authOnly = true }
     }
 
+    val nameEntities = listOfNotNull(names.entity(1, relayEntity), relay2Entity?.let { names.entity(2, it) })
+
     override fun entities(): List<ApiEntity> =
-        listOfNotNull(relayEntity, relay2Entity, switchEntity) + buttonEntities + ledEntities + listOf(switchLinkEntity) + buttonModeEntities
+        listOfNotNull(relayEntity, relay2Entity, switchEntity) + buttonEntities + ledEntities + listOf(switchLinkEntity) + buttonModeEntities + nameEntities
 
     /** Reads the relay and LEDs (never writes them), then listens to the wall switch and the buttons. */
     override fun start() {
@@ -343,7 +350,8 @@ class RelayPane(
             (1..RelayKeys.BUTTONS.size).map(::buttonId) +
             (1..RelayKeys.BUTTONS.size).map(::ledId) +
             listOf(WALL_SWITCH_LINK) +
-            (1..RelayKeys.BUTTONS.size).map(::buttonModeId)
+            (1..RelayKeys.BUTTONS.size).map(::buttonModeId) +
+            RelayNames.entityId(RELAY_1)
 
         /** How often the relay and LED nodes are read again, for a change nobody told the pane about. */
         const val POLL_MS = 5_000L

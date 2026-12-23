@@ -3110,6 +3110,33 @@ export function apexSettle(opts) {
 }
 
 /**
+ * slider-entity-row 17.5.0's rows, with their state shown or hidden by the width they have.
+ *
+ * The card hides its state in a row 335 px wide or narrower (180 px with `full_row`). It measures its parent once, as it's
+ * attached and first drawn (`resized`), with no ResizeObserver. HA's sections view lays every section out in one 150 px
+ * column until its own ResizeObserver first reports ([apexSettle]), so on a page GeckoView draws, every row's state was
+ * gone, at 672 px too, where Chromium measures after the columns are laid out and shows it. Which of the two a panel gets is
+ * timing, and coming back to the view measures again.
+ *
+ * A row whose `hide_state` isn't what its width says measures again, by the card's own `resized`. It counts in `pending`
+ * until then. A row that isn't laid out is left alone. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function sliderRowSettle() {
+  const rows = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'slider-entity-row') rows.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(document);
+  let pending = 0;
+  for (const row of rows) {
+    const width = row.parentElement ? row.parentElement.clientWidth : 0;
+    if (!width || !row._config || typeof row.resized !== 'function') continue;
+    if (row.hide_state === width <= (row._config.full_row ? 180 : 335)) continue;
+    pending++;
+    row.resized();
+  }
+  return { pending };
+}
+
+/**
  * Whether each mini-media-player under [root] has drawn its track's artwork yet (#2939). The card (1.16.12) fetches the
  * art after it first renders (`computeArtwork`: `fetch`, then the bytes as a data URL in `thumbnail`) and, for
  * `artwork: material` or `adaptive_color`, takes its colors from the picture (`setColors`, node-vibrant), each on its
@@ -3239,6 +3266,7 @@ export function frameMark(opts, slot) {
  * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`. The graph
  * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`;
  * apexcharts' charts drawn for another width are drawn again ([apexSettle]): counted in `chartsPending`, and `apexcharts`.
+ * slider-entity-row's rows that hid their state for another width measure again ([sliderRowSettle]): in `chartsPending` too.
  * Shadow roots with a `:host … :has(…)` rule are matched again before the page is read ([hasSettle]): `hasRestyled`.
  */
 export function probeSource(topLevelViewCards) {
@@ -3255,6 +3283,7 @@ export function probeSource(topLevelViewCards) {
     const m = await (${masonrySettle})(opts);
     const g = await (${graphSettle})(opts);
     const a = (${apexSettle})(opts);
+    const rows = (${sliderRowSettle})();
     const h = (${hasSettle})();
     const extra = {
       ...(opts && opts.moreInfo ? { dialog: (${moreInfoDialog})(opts) } : {}),
@@ -3291,7 +3320,7 @@ export function probeSource(topLevelViewCards) {
     r.graphsPending = g.pending + g.reset;
     r.graphsReset = g.reset;
     r.graphs = g.graphs;
-    r.chartsPending = (r.chartsPending || 0) + a.pending;
+    r.chartsPending = (r.chartsPending || 0) + a.pending + rows.pending;
     r.apexcharts = a.charts;
     r.hasRestyled = h.restyled;
     return r;

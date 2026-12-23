@@ -1,0 +1,68 @@
+{
+ "title": "An entities card's icon before its title, one that's cut, and an icon alone (#861)",
+ "frames": [],
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "view_config": {
+  "title": "Icons",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "entities",
+    "title": "Lamps",
+    "icon": "mdi:lamp",
+    "entities": [
+     "light.desk"
+    ]
+   },
+   {
+    "type": "entities",
+    "title": "Lamps and lights upstairs and in the hall, all of them together",
+    "icon": "mdi:lamp",
+    "entities": [
+     "light.desk",
+     "light.hall"
+    ]
+   },
+   {
+    "type": "entities",
+    "icon": "mdi:home",
+    "entities": [
+     "light.desk"
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "brightness": 166,
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "supported_features": 0
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": null,
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}
