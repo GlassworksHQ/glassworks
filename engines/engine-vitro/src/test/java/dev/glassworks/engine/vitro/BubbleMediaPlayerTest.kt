@@ -66,7 +66,7 @@ class BubbleMediaPlayerTest {
     private fun build(more: String = "", width: Int = 400): BubbleCardView {
         val v = BubbleCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.tv" $more}""")))
         val page = object : FrameLayout(activity) {
-            override fun dispatchTouchEvent(ev: MotionEvent): Boolean { if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.here(); return super.dispatchTouchEvent(ev) }
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean { if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.touched(); return super.dispatchTouchEvent(ev) }
         }
         activity.setContentView(page)
         page.addView(v, FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT))
@@ -203,6 +203,24 @@ class BubbleMediaPlayerTest {
         assertTrue("and is cut", (pinned.iconTarget!!.parent as ViewGroup).clipToPadding)
     }
 
+    @Test fun theNameAndTheSubButtonsMoveWithTheButtons() {
+        val states = listOf("off", "idle", "playing", "off", "playing")
+        fun now(state: String) = put(state, "media_title" to "Feeling Good", "media_artist" to "Nina Simone")
+        for (more in listOf("", """, "sub_button": [{"entity": "media_player.tv", "icon": "mdi:cog"}]""")) {
+            fun places(v: BubbleCardView): Map<String, Any> {
+                val row = v.iconTarget!!.parent as ViewGroup
+                return (0 until row.childCount).filter { row.getChildAt(it).visibility == View.VISIBLE }.associate { "part $it" to v.across(row.getChildAt(it)) } +
+                    v.subLayer?.atEnd.orEmpty().mapIndexed { i, s -> "sub $i" to v.across(s) } +
+                    v.media!!.buttons.filter { it.value.visibility == View.VISIBLE }.map { it.key to v.across(it.value) }
+            }
+            val built = states.map { now(it); places(build(more)) }
+            now(states[0])
+            val v = build(more)
+            assertEquals("the buttons that come and go", 3, built.map { it.size }.toSet().size)
+            for ((i, state) in states.withIndex()) { now(state); lay(v); assertEquals("$more $state", built[i], places(v)) }
+        }
+    }
+
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun linesThatWrapStayInTheMiddle() {
         val long = "Concerto for Two Violins in D minor, BWV 1043: II. Largo ma non tanto"
         put("playing", "media_title" to long, "media_artist" to long)
@@ -247,6 +265,64 @@ class BubbleMediaPlayerTest {
         assertEquals("closing sends nothing", emptyList<String>(), took())
     }
 
+    @Test fun anotherCardThatWakesThePageLeavesItOpen() {
+        put("playing")
+        val v = build()
+        v.press("volume"); lay(v)
+        Attention.here(); lay(v)
+        assertTrue("nobody touched anything", v.media!!.slider!!.isOpen)
+        touch(v, 800f, 500f)
+        assertFalse(v.media!!.slider!!.isOpen)
+    }
+
+    @Test fun theNumberIsTheVolumeThereIs() {
+        put("playing", "volume_level" to 0.8)
+        val v = build(""", "max_volume": 50""")
+        v.press("volume"); lay(v)
+        val track = v.media!!.slider!!.track
+        fun number() = track.number.text.filter { it.isDigit() }
+        assertEquals("louder than the slider goes, and it says so", "80" to 100.0, number() to track.percentage)
+        val (_, y) = at(v, track)
+        touch(v, 52f + 148, y)
+        assertEquals("25", number())
+        answer!!(false)
+        assertEquals("80", number())
+        put("playing", "volume_level" to 0.9); lay(v)
+        assertEquals("90", number())
+    }
+
+    @Test fun aKeyOnTheSliderMovesItsNumberAndNothingTakesItBack() {
+        put("playing")
+        val v = build()
+        v.press("volume"); lay(v)
+        val track = v.media!!.slider!!.track
+        fun number() = track.number.text.filter { it.isDigit() }
+        fun key(action: Int) = android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_DPAD_RIGHT).let { if (action == android.view.KeyEvent.ACTION_DOWN) track.track.onKeyDown(it.keyCode, it) else track.track.onKeyUp(it.keyCode, it) }
+        val (_, y) = at(v, track)
+        touch(v, 52f + 148, y) // 50%, which nobody answers
+        took()
+        key(android.view.KeyEvent.ACTION_DOWN); key(android.view.KeyEvent.ACTION_DOWN)
+        assertEquals("52", number())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(BubbleMediaPlayer.ANSWER_MS + 1_000))
+        assertEquals("a key still down", "52", number())
+        key(android.view.KeyEvent.ACTION_UP)
+        assertEquals(listOf("media_player.volume_set entity_id=media_player.tv, volume_level=0.52"), took())
+        key(android.view.KeyEvent.ACTION_DOWN); track.track.stopEditing()
+        assertEquals("let go of: what Home Assistant has", "40", number())
+    }
+
+    @Test fun whatTheSliderHidesGetsItsOwnPlaceBackForTalkBack() {
+        put("playing")
+        val v = build(""", "sub_button": [{"icon": "mdi:cog", "tap_action": {"action": "none"}}, {"icon": "mdi:cog"}]""")
+        fun read() = v.subLayer!!.atEnd.map { it.importantForAccessibility } + v.media!!.buttons.values.map { it.importantForAccessibility }
+        val before = read()
+        assertEquals("one that isn't a control", View.IMPORTANT_FOR_ACCESSIBILITY_NO, before[0])
+        v.press("volume"); lay(v)
+        assertEquals(setOf(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS), read().toSet())
+        v.media!!.slider!!.close()
+        assertEquals(before, read())
+    }
+
     @Test fun aNewTrackIsOnlyDrawnAgain() {
         put("playing", "media_title" to "Feeling Good", "media_artist" to "Nina Simone")
         val v = build()
@@ -284,7 +360,7 @@ class BubbleMediaPlayerTest {
     @Test fun aCoverIsNeverAnotherTracks() {
         val loads = Loads(); val icon = CoverFade(activity, 1f); val c = cover(loads, icon, FrameLayout(activity))
         c.play("/a", "A")
-        assertEquals("small from the start", 84, loads.side)
+        assertEquals("small from the start", 168, loads.side)
         val red = art(Color.RED); loads.asked[0].third(red)
         assertSame(red, icon.cover)
         // B is asked for, then C before B arrives: B's picture is for nobody.
@@ -300,12 +376,55 @@ class BubbleMediaPlayerTest {
         c.play("/d", "D"); loads.asked[3].third(null)
         assertNull(icon.cover)
         assertEquals("not asked for again at once", 4, loads.asked.size.also { c.play("/d", "D") })
-        // The same track names its picture another way: what shows is right.
-        c.play("/e", "E"); val e = art(Color.YELLOW); loads.asked[4].third(e)
-        c.play("/e-large", "E")
-        assertEquals(5, loads.asked.size); assertSame(e, icon.cover)
+        c.play("/e", "E"); loads.asked[4].third(art(Color.YELLOW))
         c.play(null, "E", "off")
         assertNull(icon.cover)
+    }
+
+    @Test fun aPictureThatComesAfterItsTitleIsShown() {
+        val loads = Loads(); val icon = CoverFade(activity, 1f); val c = cover(loads, icon, FrameLayout(activity))
+        fun wait(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        c.play("/a", "A"); val a = art(Color.RED); loads.asked[0].third(a)
+        // B's title, still with A's picture, and then its own.
+        c.play("/a", "B"); val again = art(Color.RED); loads.asked[1].third(again)
+        assertSame(again, icon.cover)
+        assertFalse("the same picture doesn't fade", icon.fading)
+        c.play("/b", "B")
+        assertEquals("/b", loads.asked.last().first)
+        assertSame("what shows stays for a moment", again, icon.cover)
+        val b = art(Color.BLUE); loads.asked[2].third(b)
+        assertSame(b, icon.cover)
+        assertFalse("nor does a picture that comes late", icon.fading)
+        // Another address for a picture that is B's: it stays however long that takes.
+        c.play("/b-large", "B"); wait(BubbleMediaCover.STALE_MS + 50)
+        assertSame(b, icon.cover)
+        // One that was another track's goes in time.
+        c.play("/b-large", "C"); loads.asked.last().third(art(Color.BLUE)); c.play("/c", "C"); wait(BubbleMediaCover.STALE_MS + 50)
+        assertNull(icon.cover)
+        loads.asked.last().third(b)
+        assertSame(b, icon.cover)
+    }
+
+    @Test fun aHiddenCardLoadsNothingUntilItShows() {
+        val loads = Loads(); val icon = CoverFade(activity, 1f); val card = FrameLayout(activity); val c = cover(loads, icon, card)
+        c.play("/a", "A"); loads.asked[0].third(art(Color.RED))
+        card.visibility = View.GONE
+        c.play("/b", "B"); c.play("/c", "C")
+        assertEquals(listOf("/a"), loads.asked.map { it.first })
+        assertNull("another track's doesn't wait to be seen", icon.cover)
+        card.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals(1, loads.asked.size)
+        card.visibility = View.VISIBLE
+        card.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals("the last one, once", listOf("/a", "/c"), loads.asked.map { it.first })
+    }
+
+    @Test fun aWideCoverIsLargeEnoughForItsCircle() {
+        val loads = Loads(); val icon = CoverFade(activity, 1f); val c = cover(loads, icon, FrameLayout(activity))
+        c.play("/wide", "A"); loads.asked[0].third(art(Color.RED, 160, 80))
+        assertEquals("as it came: the circle is 42 px", 160 to 80, icon.cover!!.let { it.width to it.height })
+        c.play("/square", "B"); loads.asked[1].third(art(Color.RED, 160, 160))
+        assertEquals("and never twice what it needs", 80 to 80, icon.cover!!.let { it.width to it.height })
     }
 
     @Test fun aCardOutOfItsWindowLoadsNothing() {

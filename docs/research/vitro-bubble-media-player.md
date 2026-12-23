@@ -18,6 +18,7 @@ The card has the icon, name and state line every Bubble card has (`components/ba
 | `updateEntity`: `volume_set`, two decimals | `BubbleSlider.calls` | `theVolumeGoesOutOnceWhenTheFingerLifts`. Bubble sends the level as text (`"0.75"`), Vitro as a number; Home Assistant takes both |
 | `computeMediaDescription`: music, image, playlist, tvshow, channel, the rest, then the artist, then the app | `BubbleMedia.description` | `theSecondLineSaysWhatKindOfThingPlays`, Bubble's own cases among them |
 | the same `withApp: false` | `BubbleMedia.showsMedia` | `theTitleShowsOnlyWhenSomethingIsKnownOfWhatPlays` |
+| the slider's number is the volume there is, past `min_volume` and `max_volume` too (`formatDisplayValueFromEntity`) | `BubbleSlider.volume` | `theNumberIsTheVolumeThereIs` |
 | `getSupportedFeatures`: 0 for anything but a number | `BubbleMedia.features` | `aButtonNeedsItsFeature` |
 | `hasMediaControl`: playing, paused, unknown, on | `BubbleMedia.controls` | `eachStateShowsItsButtons` |
 | `computePlaybackControl` | `BubbleMedia.play` | `playSendsWhatThePlayerSupports` |
@@ -46,7 +47,8 @@ The card has the icon, name and state line every Bubble card has (`components/ba
 | `changePlayPauseIcon`, `changeMuteIcon` | `BubbleMediaPlayer.render` | `playSendsWhatThePlayerSupports`, `muteWaitsForTheTap` |
 | `changePowerIcon`: `--accent-color` while on | the text's color, as on the page (below) | `bubble-media-playing-*` |
 | `evaluateCoverState`: kept through a moment without one, gone when off, unavailable, unknown or standby, two seconds after idle, and with a track that has none | `BubbleCover` | `aCoverStaysThroughAMomentWithoutOneAndGoesWithItsTrack`, `aPlayerThatIsOffHasNoCover`, `anIdlePlayersCoverGoesAfterTwoSeconds` |
-| `crossfadeTo`: 2 s, the same artwork at another address doesn't fade again | `CoverFade`, `BubbleMediaCover` | `aCoverIsNeverAnotherTracks` |
+| `crossfadeTo`: 2 s, the same artwork at another address doesn't fade again | `CoverFade`, `BubbleMediaCover` | `aCoverIsNeverAnotherTracks`, `aPictureThatComesAfterItsTitleIsShown` |
+| the name and the sub-buttons share what the buttons leave, as they come and go | `Row` | `theNameAndTheSubButtonsMoveWithTheButtons` |
 | `changeStyle`: which button shows, by its feature, the state and `hide` | `BubbleMedia.shows*` | `eachStateShowsItsButtons`, `aButtonNeedsItsFeature`, `hideTakesAButtonAway`, `bubble-media-hide` |
 
 ## `styles.css`
@@ -80,9 +82,11 @@ px, the slider at 58, 368 px wide, the cross at 434. A press at its middle moved
 - **Mute acts on a tap.** In Bubble it acts as a finger comes down, so a scroll that starts there mutes the player. It's the
   only control of the card that does.
 - **Another song's cover never stays.** While the next one loads, the last one shows for 2 s at most, and it goes when the
-  load fails. Bubble leaves it there.
+  load fails. Some integrations name the new song before its picture: Bubble then keeps the old cover for the whole song,
+  and Vitro swaps the new one in as it comes, without a fade.
+- **A hidden card loads no cover** until it shows.
 - **The slider goes back** when Home Assistant refuses a volume or says nothing for 5 s. Bubble leaves it where the finger did.
-- **A touch elsewhere closes the slider,** where Bubble waits for a click, so a scroll closes it too.
+- **A touch elsewhere closes the slider** (only a finger, nothing else that wakes the page), where Bubble waits for a click, so a scroll closes it too.
 - **No fade with Android's animations off,** off screen, or with nobody there for a minute.
 
 ## Still a web card

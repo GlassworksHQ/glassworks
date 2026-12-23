@@ -48,6 +48,8 @@ internal class CoverFade(context: android.content.Context, private val opacity: 
 
     init { VitroAccess.notAControl(this) }
 
+    val fading: Boolean get() = before != null
+
     fun show(next: Bitmap?) {
         if (next === cover) return
         motion?.cancel()
@@ -64,10 +66,11 @@ internal class CoverFade(context: android.content.Context, private val opacity: 
         invalidate()
     }
 
-    /** The same cover made for another size: no fade. */
+    /** The same cover made again (another size, another address), or one that comes late: no fade. */
     fun replace(same: Bitmap?) {
+        motion?.cancel()
         cover = same
-        invalidate()
+        settle()
     }
 
     private fun settle() {
@@ -118,7 +121,8 @@ internal class CoverFade(context: android.content.Context, private val opacity: 
  * from it off the main thread. Both go with their track.
  *
  * A picture that arrives after the track it's for is dropped. The last track's stays while the next one loads, for
- * [STALE_MS] at most, and goes when that fails: Bubble leaves it, and the card shows another song's cover.
+ * [STALE_MS] at most, and goes when that fails: Bubble leaves it, and the card shows another song's cover. So it does
+ * when an integration names the new track before its picture; here the picture takes the old one's place when it comes.
  */
 internal class BubbleMediaCover(
     private val ctx: VitroCardContext, private val card: View, forceIcon: Boolean, private val icon: CoverFade?, private val behind: CoverFade?,
@@ -133,9 +137,14 @@ internal class BubbleMediaCover(
     private var small: Bitmap? = null
     private var fetch: SnapshotFetch? = null
     private var failedAt: Long? = null
+    /** The picture [wanted], and the one [shown], came with its track: not at an address the track before had. */
+    private var own = false
+    private var ownShown = false
+    /** The card is hidden, and decides when it shows. */
+    private var waits = false
     private var last: Pair<String?, BubbleMedia?>? = null
     private var state = ""
-    private val stale = Runnable { if (wanted != shown) { shown = null; small = null; icon?.show(null); behind?.show(null) } }
+    private val stale = Runnable { if (wanted != shown) clear() }
     private val idle = Runnable { decide() }
 
     init {
@@ -165,37 +174,47 @@ internal class BubbleMediaCover(
         rule.fadesAt?.let { card.postDelayed(idle, max(0L, it - now)) }
         val retry = next != null && next == wanted && failedAt?.let { now - it >= PICTURE_RETRY_MS } == true
         if (next == wanted && !retry) return
-        // The same artwork at another address (an integration often names it twice): what shows is right.
-        val same = next != null && next.playing.isNotEmpty() && next.playing == shown?.playing
+        // Nobody sees a hidden card's cover: it loads the one there is when it shows, and doesn't show another till then.
+        if (next != null && !card.isShown) {
+            stop()
+            wanted = null
+            clear()
+            if (!waits) { waits = true; ctx.awaitShown(card, { waits = false }) { waits = false; decide() } }
+            return
+        }
+        if (next?.url != wanted?.url) own = true else if (next?.playing != wanted?.playing) own = false
         wanted = next
         stop()
-        when {
-            next == null -> { shown = null; small = null; icon?.show(null); behind?.show(null) }
-            same -> shown = next
-            else -> load(next)
-        }
+        if (next == null) clear() else load(next, own)
     }
 
-    private fun load(p: BubbleCover.Picture) {
+    private fun clear() { shown = null; small = null; icon?.show(null); behind?.show(null) }
+
+    private fun load(p: BubbleCover.Picture, own: Boolean) {
         failedAt = null
         val request = SnapshotFetch().also { fetch = it }
-        if (shown != null) card.postDelayed(stale, STALE_MS)
-        // Twice the circle on its longer side: a wide picture is cropped to the middle.
-        val side = (max(iconCss, 32f) * ctx.dp * 2).roundToInt()
-        fetchPicture(p.url, request, side) { bmp ->
+        val before = shown
+        // The same picture for another track, or another one for the same: it takes the old one's place without a fade.
+        val fades = before == null || before.url != p.url && before.playing != p.playing
+        if (before != null && !(ownShown && before.playing == p.playing)) card.postDelayed(stale, STALE_MS)
+        // Twice the circle, for a picture twice as wide as it's tall, which is cropped to its middle.
+        val need = (max(iconCss, 32f) * ctx.dp * 2).roundToInt()
+        fetchPicture(p.url, request, 2 * need) { full ->
             if (fetch !== request) return@fetchPicture
             fetch = null
             card.removeCallbacks(stale)
-            if (bmp == null) {
+            if (full == null) {
                 failedAt = SystemClock.uptimeMillis()
-                shown = null; small = null
-                icon?.show(null); behind?.show(null)
+                clear()
                 return@fetchPicture
             }
+            // Half of it still fills the circle.
+            val bmp = if (min(full.width, full.height) <= need) full else Bitmap.createScaledBitmap(full, full.width / 2, full.height / 2, true).also { full.recycle() }
+            ownShown = own
             shown = p
             small = bmp
-            icon?.show(bmp)
-            blur(fades = true)
+            if (fades) icon?.show(bmp) else icon?.replace(bmp)
+            blur(fades)
         }
     }
 

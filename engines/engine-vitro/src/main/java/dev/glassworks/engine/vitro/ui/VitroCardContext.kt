@@ -429,7 +429,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (view.isAttachedToWindow) decide() else main.post(::decide)
     }
 
-    private fun awaitShown(view: View, dropped: (() -> Unit)?, action: () -> Unit) {
+    internal fun awaitShown(view: View, dropped: (() -> Unit)?, action: () -> Unit) {
         val observer = view.viewTreeObserver
         lateinit var detach: View.OnAttachStateChangeListener
         val preDraw = object : android.view.ViewTreeObserver.OnPreDrawListener {

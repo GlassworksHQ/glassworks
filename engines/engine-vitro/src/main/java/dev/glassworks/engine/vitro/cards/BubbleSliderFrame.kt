@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
+import java.math.BigDecimal
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import kotlin.math.abs
@@ -112,7 +113,7 @@ internal class BubbleSliderFrame(
         // A slide leaves it where the finger did until Home Assistant answers (`_sliderSyncedState`).
         if (dragging || same) return
         val at = slider.percentage(s, on)
-        if (steady) number.text = s?.let { numberText(it, at) }.orEmpty()
+        numberAtRest()
         // Drawn to the fraction as it's built, to the whole percent from then on (`updateSlider`).
         moveTo(if (shown) at.roundToInt().toDouble() else at, animate = shown)
         shown = true
@@ -271,21 +272,27 @@ internal class BubbleSliderFrame(
         motion?.cancel()
         percentage = p
         track.at = slider.visual(p).toFloat()
-        if (dragging && showsNumber) number.text = state?.let { numberText(it, p) }.orEmpty()
+        if ((dragging || steady) && showsNumber) number.text = state?.let { numberText(it, p) }.orEmpty()
     }
 
     private fun numberText(s: EntityState, p: Double): String {
-        val (value, unit) = slider.shown(s, p, on) ?: return "0%" // Bubble asks for a word HA doesn't have (`state.default.off`), and falls back to this
+        return numberText(slider.shown(s, p, on) ?: return "0%") // Bubble asks for a word HA doesn't have (`state.default.off`), and falls back to this
+    }
+
+    private fun numberText(shown: Pair<BigDecimal, String>): String {
+        val (value, unit) = shown
         val n = value.toPlainString().let { if ('.' in it) it.replace('.', DecimalFormatSymbols.getInstance(Locale.forLanguageTag(HaLocale.current.language)).decimalSeparator) else it }
         return if (unit.isEmpty()) n else "$n $unit"
     }
 
-    /** What the last slide asked for isn't coming: back to what the entity has. */
+    /** A number that always shows says what the entity has (`formatDisplayValueFromEntity`), past the slider's ends too. */
+    private fun numberAtRest() { if (steady) number.text = state?.let { numberText(slider.volume(it)) }.orEmpty() }
+
+    /** What the last slide asked for isn't coming: back to what the entity has, unless a finger or a key is moving it on. */
     fun giveUp() {
-        if (dragging) return
-        val at = slider.percentage(state, on)
-        if (steady) number.text = state?.let { numberText(it, at) }.orEmpty()
-        moveTo(at, animate = true)
+        if (dragging || track.editing) return
+        numberAtRest()
+        moveTo(slider.percentage(state, on), animate = true)
     }
 
     private fun end() {
@@ -303,7 +310,7 @@ internal class BubbleSliderFrame(
         end()
         removeCallbacks(later)
         waiting = null
-        if (steady) number.text = state?.let { numberText(it, slider.percentage(it, on)) }.orEmpty()
+        numberAtRest()
         moveTo(slider.percentage(state, on), animate = true)
     }
 
@@ -437,7 +444,7 @@ internal class BubbleSliderFrame(
             value = ::now,
             preview = { v -> show(percent(v)); VitroAccess.valueChanged(this) },
             commit = { v -> if (this@BubbleSliderFrame.isEnabled) sendNow(percent(v)) },
-            restore = { moveTo(slider.percentage(state, on), animate = false) },
+            restore = { numberAtRest(); moveTo(slider.percentage(state, on), animate = false) },
             valueText = { v -> state?.let { numberText(it, percent(v)) }.orEmpty() },
         )
         private fun steps(p: Double): Double = p / 100 * slider.keySteps(state)

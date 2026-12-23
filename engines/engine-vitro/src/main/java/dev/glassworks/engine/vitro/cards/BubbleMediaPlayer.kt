@@ -131,10 +131,20 @@ internal class BubbleMediaPlayer(
             buttons.values.forEach(::addView)
         }
 
+        /** The [taken] that [inner] was last measured with. */
+        private var room = -1f
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val h = MeasureSpec.getSize(heightMeasureSpec)
             setMeasuredDimension(w, h)
+            // A button came or went: the name and the sub-buttons have another width to share, in boxes of the same size,
+            // which Android wouldn't measure again.
+            if (room != taken()) {
+                room = taken()
+                inner.forceLayout()
+                (inner as? ViewGroup)?.let { for (i in 0 until it.childCount) it.getChildAt(i).forceLayout() }
+            }
             inner.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
             for (b in shown()) dpx(b.size).let { b.measure(MeasureSpec.makeMeasureSpec(it, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(it, MeasureSpec.EXACTLY)) }
             slider?.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
@@ -194,22 +204,31 @@ internal class BubbleMediaPlayer(
         fun open() {
             if (isOpen) return close()
             visibility = VISIBLE
-            hideRest(true)
+            hideRest()
             watchTouches()
         }
 
         fun close() {
             if (!isOpen) return
             visibility = GONE
-            hideRest(false)
+            showRest()
             Attention.forget(this)
         }
 
-        private fun hideRest(hidden: Boolean) {
+        /** What it hides, and whether TalkBack read each. */
+        private val hidden = LinkedHashMap<View, Int>()
+
+        private fun hideRest() {
             for (v in rest() + buttons.values) {
-                v.alpha = if (hidden) 0f else 1f
-                v.importantForAccessibility = if (hidden) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                hidden[v] = v.importantForAccessibility
+                v.alpha = 0f
+                v.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
+        }
+
+        private fun showRest() {
+            for ((v, read) in hidden) { v.alpha = 1f; v.importantForAccessibility = read }
+            hidden.clear()
         }
 
         // ---- a touch outside it
@@ -217,7 +236,7 @@ internal class BubbleMediaPlayer(
         private var inside = false
 
         /** [Attention] tells of each finger that comes down on the dashboard, before the view under it gets it. */
-        private fun watchTouches(): Unit = Attention.onBack(this) {
+        private fun watchTouches(): Unit = Attention.onTouch(this) {
             inside = false
             post { if (isOpen) if (inside) watchTouches() else close() }
         }
