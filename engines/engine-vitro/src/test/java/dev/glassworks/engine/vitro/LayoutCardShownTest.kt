@@ -76,14 +76,14 @@ class LayoutCardShownTest {
         }
     }
 
-    /** A turned tablet or a split screen (`_placeCards`, `_makeLayout`): the cards follow, each still the view it was. */
+    /** A turned tablet or a split screen (`_placeCards`, `_makeLayout`): the cards follow, and one that stays is still the view it was. */
     @Test fun theCardsFollowTheWindowAndTheColumnsTheSidebar() {
         for (type in listOf("grid", "masonry")) {
             dock = "docked"
             val made = LinkedHashMap<String, View>()
             val cards = listOf(card("A", "\"always\""), card("W", """{"mediaquery": "(min-width: 800px)"}"""), card("N", """{"mediaquery": "(max-width: 799px)"}"""),
                 card("S", """{"sidebar": "shown"}"""))
-            val view = LayoutCardView(ctx, config(""", "layout_type": "$type"""", cards), { c -> Block(ctx.context).also { assertNull("$type: built twice", made.put(c.title!!, it)) } }, widthDp = 960)
+            val view = LayoutCardView(ctx, config(""", "layout_type": "$type"""", cards), { c -> Block(ctx.context).also { val old = made.put(c.title!!, it); if (c.title == "A") assertNull("$type: it never left", old) } }, widthDp = 960)
             fun now(width: Int = 960): String {
                 view.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                 shadowOf(Looper.getMainLooper()).idle()

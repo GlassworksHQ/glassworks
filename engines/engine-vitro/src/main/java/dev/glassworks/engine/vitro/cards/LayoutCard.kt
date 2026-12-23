@@ -134,9 +134,9 @@ class LayoutCardView(
     /** The cards it shows, as the sidebar and the window are now ([layoutCardShows]). */
     private var cards = children.filter { layoutCardShows(ctx, it) }
 
-    /** The view of each card shown so far: one that comes back is the same view. */
+    /** The view of each card shown now. */
     private val built = java.util.IdentityHashMap<CardConfig, View>()
-    private fun viewOf(card: CardConfig): View = built.getOrPut(card) { build(card) }.also { (it.parent as? ViewGroup)?.removeView(it) }
+    private fun viewOf(card: CardConfig): View = built.getOrPut(card) { build(card) }
 
     /** The sidebar's dock as the columns were last dealt. */
     private var dock = ctx.scope.sidebarDock()
@@ -148,6 +148,7 @@ class LayoutCardView(
     private fun showAgain() {
         val now = children.filter { layoutCardShows(ctx, it) }
         if (now == cards) return
+        for (card in cards) if (now.none { it === card }) built.dropHidden(card)
         cards = now
         place()
         requestLayout()
@@ -285,6 +286,7 @@ class LayoutCardView(
                 maxCols = layout.optInt("max_cols", 0).takeIf { it != 0 }
                 minHeight = layout.optInt("min_height", 0).takeIf { it != 0 } ?: 5
                 place = {
+                    // The cards that stay are moved by the next layout, at once: one taken out here would lose its page.
                     columnCards.clear()
                     for (c in cards) columnCards += c to (if (isBreak(c)) null else viewOf(c))
                     placedCols = -1
@@ -502,7 +504,7 @@ class LayoutCardView(
             val spanned = tracksSpec.subList(used, used + span)
             val fixed = spanned.sumOf { it.fixedDp.toDouble() }.toFloat() + gap * (span - 1)
             val weight = spanned.sumOf { it.fr.toDouble() }.toFloat()
-            val view = viewOf(child)
+            val view = viewOf(child).also { (it.parent as? ViewGroup)?.removeView(it) }
             // A track whose minimum is `auto` is as wide as its cards' min-content at least: a card that can tell asks
             // for it now ([CssMinContent]).
             if (spanned.any { it.autoMin }) CssMinContent.find(view)?.wantMinContent()
