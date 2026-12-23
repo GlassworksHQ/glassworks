@@ -1512,6 +1512,31 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (formatLocale) formatLocale.polyfilled = !!Intl.NumberFormat.polyfilled;
     }
   } catch (e) { /* no formatters yet: HA isn't up */ }
+  // A chart's own texts (axis numbers, "No data"), which no DOM node holds (#3528): zrender's display list has every text
+  // ECharts draws, one element a line, and leaves out the labels it hides. Boxes in CSS px in the viewport.
+  const chartTexts = (chart, at) => {
+    if (typeof chart?.getZr !== 'function' || chart.isDisposed?.()) return null;
+    const out = [];
+    const pen = document.createElement('canvas').getContext('2d');
+    for (const el of chart.getZr().storage.getDisplayList(false)) {
+      const s = el.style;
+      // A halo is the same text again, only its border.
+      if (el.type !== 'tspan' || el.ignore || el.invisible || !s?.text || !s.fill || s.fill === 'none' || s.opacity === 0) continue;
+      // Its own anchor and words: the element's box is its whole block's for a wrapped line, and holds the outline.
+      pen.font = s.font;
+      const w = pen.measureText(s.text).width;
+      const align = s.textAlign === 'center' || s.textAlign === 'middle' ? 'center' : s.textAlign === 'right' || s.textAlign === 'end' ? 'right' : 'left';
+      const left = align === 'center' ? s.x - w / 2 : align === 'right' ? s.x - w : s.x;
+      const b = el.getBoundingRect();
+      const m = el.transform || [1, 0, 0, 1, 0, 0];
+      const turned = Math.abs(m[1]) > 1e-3 || Math.abs(m[2]) > 1e-3;
+      out.push({
+        text: String(s.text), x: at.x + m[0] * left + m[4], w: m[0] * w, cy: at.y + m[3] * (b.y + b.height / 2) + m[5],
+        align, font: s.font, baseline: s.textBaseline, color: String(s.fill), ...(turned ? { turned } : {}),
+      });
+    }
+    return out;
+  };
   // Each ECharts canvas: its box (CSS px in the viewport), the bitmap zrender gave it (`canvas.width`/`height`, device
   // px) and the section it is in, so a chart's own placement and scale can be read next to Vitro's (#1306).
   const charts = [];
@@ -1524,7 +1549,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     for (const c of e.shadowRoot.querySelectorAll('canvas')) {
       const r = c.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) continue;
-      charts.push({ section: si, x: r.x, y: r.y, w: r.width, h: r.height, bw: c.width, bh: c.height });
+      charts.push({ section: si, x: r.x, y: r.y, w: r.width, h: r.height, bw: c.width, bh: c.height, texts: chartTexts(e.chart, r) });
     }
   }
   // Each calendar card's month grid (HA's FullCalendar, whose own class names are hashed: HA names its parts with
