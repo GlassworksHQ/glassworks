@@ -291,7 +291,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     private fun warns(el: PictureElement): Boolean {
         val eid = el.entity?.takeIf { el.type != "icon" } ?: return false
         val s = ctx.store[eid] ?: return ctx.store.isMissing(eid)
-        return el.type == "state-label" && attributeMissing(el, s)
+        return el.type == "state-label" && StateLabelText.attributeMissing(el, s)
     }
 
     /** `hasAction` of any of the three: more-info unless configured, for a tap and a hold. */
@@ -384,9 +384,9 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         if (bindOwnActions) bindActions(view, el, "more-info")
         val eid = el.entity
         if (eid != null) {
-            observe(eid) { s -> if (warns(el)) view.warn(haWarningColor(ctx)) else view.show(labelText(el, s)) }
+            observe(eid) { s -> if (warns(el)) view.warn(haWarningColor(ctx), StateLabelText.warning(el, s)) else view.show(StateLabelText.of(el, s)) }
         } else {
-            view.show(labelText(el, null))
+            view.show(StateLabelText.of(el, null))
         }
         return view
     }
@@ -511,31 +511,6 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         /** `NEAREST_ROUTED_TYPES`: the elements whose taps the card gives to the nearest ([PictureElementsTouch]). */
         private val ROUTED_TYPES = setOf("state-icon", "state-badge", "icon", "state-label")
 
-        /** `!(attribute in stateObj.attributes)`, for a state label with an `attribute`. */
-        private fun attributeMissing(el: PictureElement, s: EntityState): Boolean =
-            el.raw.text("attribute").orEmpty().let { it.isNotEmpty() && !s.attributes.containsKey(it) }
-
-        /** An attribute as the label's template writes it: nothing for null, a list's items one after another. */
-        private fun attributeText(v: Any?): String = when (v) {
-            null, JSONObject.NULL -> ""
-            is List<*> -> v.joinToString("") { attributeText(it) }
-            is Double -> if (v == kotlin.math.floor(v) && kotlin.math.abs(v) < 1e15) v.toLong().toString() else v.toString()
-            else -> v.toString()
-        }
-
-        /**
-         * A `state-label`'s text: `prefix`, the state (`formatEntityState`, not a tile's "65%") or the `attribute` as it
-         * is, `suffix`; `…` until HA has answered for the entity.
-         */
-        fun labelText(el: PictureElement, s: EntityState?): String {
-            val attr = el.raw.text("attribute").orEmpty()
-            val value = when {
-                s == null -> "…"
-                attr.isNotEmpty() -> attributeText(s.attributes[attr])
-                else -> s.plainState()
-            }
-            return "${el.prefix}$value${el.suffix}"
-        }
     }
 }
 
@@ -723,11 +698,14 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
                             spillBox = c
                             return true
                         }
-                    } else if (inContent) {
-                        return super.dispatchTouchEvent(ev)
+                    } else if (inBox) {
+                        // Beside its pill, a sized button's box holds the press and does nothing with it.
+                        return inContent && super.dispatchTouchEvent(ev)
                     }
-                } else if (inBox && takesTouches(c)) {
-                    return super.dispatchTouchEvent(ev)
+                } else if (inBox) {
+                    // `_resolveGesture`: a press on an element that isn't routed is that element's, one with no action (an
+                    // overlay picture) included: never the icon's under it or beside it.
+                    return takesTouches(c) && super.dispatchTouchEvent(ev)
                 }
             }
             return touch.press(ev)

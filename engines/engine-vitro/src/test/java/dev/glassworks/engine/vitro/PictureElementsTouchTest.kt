@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.cards.pickNearestTarget
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONObject
@@ -159,6 +160,61 @@ class PictureElementsTouchTest {
             {"type": "state-icon", "entity": "light.a", "style": {"left": "100px", "top": "100px"}}"""), 100f, 78f))
     }
 
+    private val lock = """{"type": "state-icon", "entity": "lock.door", "tap_action": {"action": "perform-action", "perform_action": "lock.unlock"},
+        "style": {"left": "100px", "top": "60px"}}"""
+
+    private fun glow(left: String) = """{"type": "image", "image": "/glow.png", "tap_action": {"action": "none"}, "hold_action": {"action": "none"},
+        "style": {"left": "$left", "top": "60px", "width": "60px", "height": "60px"}}"""
+
+    @Test
+    fun anImageWithNoActionHoldsTheTapAndNeverOpensTheLockUnderOrBesideIt() {
+        store.putLocal(EntityState("lock.door", "locked", mapOf("friendly_name" to "Door")))
+        val over = card("$lock, ${glow("100px")}")
+        touch(over, 100f, 60f)
+        assertEquals("the image is over the lock", emptyList<String>(), calls)
+        // Its left edge at 108 px: the press at 112 is on it, 12 px from the lock's middle.
+        val beside = card("$lock, ${glow("138px")}")
+        touch(beside, 112f, 60f)
+        assertEquals("the image is beside the lock", emptyList<String>(), calls)
+        touch(beside, 100f, 60f)
+        assertEquals("the lock's own middle still works", listOf("lock.unlock"), calls)
+        calls.clear()
+        touch(card("${glow("100px")}, $lock"), 100f, 60f)
+        assertEquals("a lock over the image too", listOf("lock.unlock"), calls)
+    }
+
+    @Test
+    fun aPressBesideASizedButtonsPillIsNoNeighboursTap() {
+        store.putLocal(EntityState("lock.door", "locked", mapOf("friendly_name" to "Door")))
+        val card = card("""$lock,
+            {"type": "service-button", "title": "A", "action": "light.turn_off", "style": {"left": "104px", "top": "40px", "width": "200px", "height": "60px", "transform": "none"}}""")
+        // The pill is 40 px of the box's 60. The press is on the box under it, 23 px from the lock's middle and off its badge.
+        val pill = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>().single()
+        assertTrue("the pill ends above the press", pill.height <= 41 * dp)
+        touch(card, 106f, 82f)
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun aFingerThatDragsAwayAndComesBackDoesNotTap() {
+        val card = card("""{"type": "state-icon", "entity": "light.a", "hold_action": {"action": "none"}, "style": {"left": "100px", "top": "60px"}}""")
+        val floor = floor(card)
+        val at = IntArray(2).also { floor.getLocationInWindow(it) }
+        val t = SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float) {
+            val e = MotionEvent.obtain(t, SystemClock.uptimeMillis(), action, at[0] + x * dp, at[1] + 60f * dp, 0)
+            card.rootView.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, 100f)
+        send(MotionEvent.ACTION_MOVE, 112f)
+        send(MotionEvent.ACTION_MOVE, 100f)
+        send(MotionEvent.ACTION_UP, 100f)
+        idleMainLooper(400, TimeUnit.MILLISECONDS)
+        assertEquals(emptyList<String>(), opened)
+        assertEquals("a tap alone", listOf("light.a"), touch(card, 100f, 60f))
+    }
+
     @Test
     fun aServiceButtonKeepsItsOwnTap() {
         val card = card("""
@@ -182,6 +238,17 @@ class PictureElementsTouchTest {
         assertEquals(listOf("true") to 0, label(""""entity": "sensor.t", "attribute": "low""""))
         assertEquals(listOf("21") to 0, label(""""entity": "sensor.t", "attribute": "n""""))
         assertEquals("an attribute that is null shows nothing", listOf("<>") to 0, label(""""entity": "sensor.t", "attribute": "none", "prefix": "<", "suffix": ">""""))
+    }
+
+    @Test
+    fun aWarningSaysWhatIsMissingAndTheLabelItsOwnTitleAfter() {
+        fun said(card: View) = floor(card).getChildAt(1).contentDescription?.toString()
+        assertEquals(HaText.ui("ui.card.common.entity_not_found"), said(card("""{"type": "state-label", "entity": "sensor.gone", "style": {"left": "9%", "top": "9%"}}""")))
+        val card = card("""{"type": "state-label", "entity": "sensor.t", "attribute": "missing", "title": "Tank", "style": {"left": "50%", "top": "50%"}}""")
+        assertEquals(HaText.ui("ui.panel.lovelace.warning.attribute_not_found", "attribute" to "missing", "entity" to "sensor.t"), said(card))
+        store.putLocal(EntityState("sensor.t", "21", mapOf("missing" to "found")))
+        idleMainLooper(100, TimeUnit.MILLISECONDS)
+        assertEquals("Tank", said(card))
     }
 
     @Test

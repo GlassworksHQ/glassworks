@@ -583,6 +583,7 @@
  "ui.panel.lovelace.strategy.security.other_devices": "Andere Geräte",
  "ui.panel.lovelace.unused_entities.title": "Nicht verwendete Entitäten",
  "ui.panel.lovelace.views.unnamed_view": "Unbenannte Ansicht",
+ "ui.panel.lovelace.warning.attribute_not_found": "Attribut {attribute} nicht verfügbar in: {entity}",
  "ui.panel.lovelace.warning.attribute_not_numeric": "Attribut {attribute} ist nicht numerisch",
  "ui.panel.lovelace.warning.entity_non_numeric": "Entität ist nicht-numerisch: {entity}",
  "ui.panel.lovelace.warning.entity_not_found": "Entität nicht verfügbar: {entity}",

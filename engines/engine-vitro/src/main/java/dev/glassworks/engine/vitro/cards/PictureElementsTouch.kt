@@ -8,6 +8,8 @@ import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.engine.vitro.ui.ActionGestures
+import kotlin.math.hypot
 
 /**
  * Which picture element a touch belongs to: HA's `picture-elements/nearest-hit.ts` (frontend 20261125.6, the same since
@@ -67,6 +69,8 @@ internal class RoutedElement(val target: View, val text: android.widget.TextView
 internal class PictureElementsTouch(private val floor: ViewGroup, private val density: Float) {
     private val routed = HashMap<View, RoutedElement>()
     private var active: RoutedElement? = null
+    private var downX = 0f
+    private var downY = 0f
 
     /** Routes the touches of [child], one of [floor]'s children, to [element]. */
     fun route(child: View, element: RoutedElement) {
@@ -79,6 +83,8 @@ internal class PictureElementsTouch(private val floor: ViewGroup, private val de
     fun press(ev: MotionEvent): Boolean {
         val hit = pick(ev.x, ev.y) ?: return false
         active = hit
+        downX = ev.x
+        downY = ev.y
         send(hit, ev)
         return true
     }
@@ -95,6 +101,12 @@ internal class PictureElementsTouch(private val floor: ViewGroup, private val de
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
                 active = null
                 send(element, ev, cancel = true)
+            }
+            // Past HA's touch slop a press is a drag, wherever it ends: [send] hides the move from the element itself.
+            MotionEvent.ACTION_MOVE -> {
+                val dragged = hypot(ev.x - downX, ev.y - downY) > ActionGestures.TOUCH_SLOP_PX * density
+                if (dragged) active = null
+                send(element, ev, cancel = dragged)
             }
             else -> send(element, ev)
         }

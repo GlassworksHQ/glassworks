@@ -476,13 +476,15 @@ class PictureElementsStyleTest {
         }
         assertTrue("width: 100% label takes taps on its text", tap(20f, 25f))
         assertFalse("width: 100% label ignores taps outside its text", tap(250f, 25f))
-        assertTrue("narrow label takes taps on overflowing text even under a pass-through image", tap(80f, 85f))
+        assertFalse("an image over the label holds the tap, though it has no action (HA's _resolveGesture)", tap(80f, 85f))
+        floor.removeViewAt(3)
+        assertTrue("narrow label takes taps on overflowing text", tap(80f, 85f))
 
         // TalkBack one-stop check: ElementBox around a sized label or service-button has no duplicate contentDescription.
         val labelBox = floor.getChildAt(1) as ViewGroup
         assertNull("sized state-label ElementBox has no duplicate contentDescription", labelBox.contentDescription)
         assertEquals("Percent", labelBox.getChildAt(0).contentDescription)
-        val btnBox = floor.getChildAt(4) as ViewGroup
+        val btnBox = floor.getChildAt(3) as ViewGroup
         assertNull("sized service-button ElementBox has no duplicate contentDescription", btnBox.contentDescription)
     }
 

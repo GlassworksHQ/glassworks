@@ -583,6 +583,7 @@
  "ui.panel.lovelace.strategy.security.other_devices": "מכשירים אחרים",
  "ui.panel.lovelace.unused_entities.title": "ישויות שאינן בשימוש",
  "ui.panel.lovelace.views.unnamed_view": "תצוגה ללא שם",
+ "ui.panel.lovelace.warning.attribute_not_found": "השדה {attribute} אינו זמין ב־{entity}",
  "ui.panel.lovelace.warning.attribute_not_numeric": "המאפיין {attribute} אינו מספרי",
  "ui.panel.lovelace.warning.entity_non_numeric": "הישות אינה מספרית: {entity}",
  "ui.panel.lovelace.warning.entity_not_found": "הישות אינה זמינה: {entity}",

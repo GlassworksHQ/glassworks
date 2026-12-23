@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import java.util.WeakHashMap
@@ -55,15 +56,24 @@ internal class AlarmDefaultCode(private val ctx: VitroCardContext, private val e
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, error ->
             val entry = (result as? JSONObject).takeIf { ok }
             val code = entry?.optJSONObject("options")?.optJSONObject("alarm_control_panel")?.opt("default_code") as? String
-            // A lookup that failed on the way says nothing about the code: what's known stays. No entry has none.
-            val answer = if (entry != null || error?.optString("code") == "not_found") !code.isNullOrEmpty() else null
-            ctx.main.post { if (mine == request) answered(answer) }
+            val offline = error?.opt("code") == HaDashboardClient.DISCONNECTED
+            ctx.main.post { if (mine == request) answered(if (entry != null) !code.isNullOrEmpty() else null, offline) }
         }
     }
 
-    private fun answered(answer: Boolean?) {
+    /**
+     * [answer], or null for a lookup that failed. HA's card then has no entry and shows the keypad, and so does this one:
+     * a "yes" kept from before could hide it from an alarm that needs its code to disarm. Only without a connection
+     * ([offline]) does it stay, as nothing can be sent then and the reconnect asks again.
+     */
+    private fun answered(answer: Boolean?, offline: Boolean) {
         val before = stored to waiting
-        if (answer == null) gaveUp = true else answers.getOrPut(ctx.store) { HashMap() }[entityId] = answer
+        if (answer != null) {
+            answers.getOrPut(ctx.store) { HashMap() }[entityId] = answer
+        } else {
+            gaveUp = true
+            if (!offline) answers[ctx.store]?.remove(entityId)
+        }
         if (before != stored to waiting) changed()
     }
 

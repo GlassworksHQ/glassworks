@@ -583,6 +583,7 @@
  "ui.panel.lovelace.strategy.security.other_devices": "Прочие устройства",
  "ui.panel.lovelace.unused_entities.title": "Неиспользуемые объекты",
  "ui.panel.lovelace.views.unnamed_view": "Вид без названия",
+ "ui.panel.lovelace.warning.attribute_not_found": "Атрибут {attribute} недоступен в {entity}",
  "ui.panel.lovelace.warning.attribute_not_numeric": "Атрибут {attribute} является нечисловым",
  "ui.panel.lovelace.warning.entity_non_numeric": "Объект не является числом: {entity}",
  "ui.panel.lovelace.warning.entity_not_found": "Объект {entity} недоступен.",

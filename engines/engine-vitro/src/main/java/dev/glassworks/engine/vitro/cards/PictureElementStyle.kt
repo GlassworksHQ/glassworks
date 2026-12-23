@@ -282,27 +282,3 @@ internal class ElementBox(
         content.layout(x, 0, x + content.measuredWidth, content.measuredHeight)
     }
 }
-
-/** hui-state-label-element: its [label], or HA's hui-warning-element (an alert outline of [iconPx]) in its place. */
-internal class StateLabelView(ctx: dev.glassworks.engine.vitro.ui.VitroCardContext, val label: android.widget.TextView, private val iconPx: Int) :
-    FrameLayout(ctx.context) {
-    private var icon: dev.glassworks.engine.vitro.ui.MdiIconView? = null
-
-    init { addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)) }
-
-    fun show(text: String) {
-        label.text = text
-        label.visibility = VISIBLE
-        icon?.visibility = GONE
-    }
-
-    fun warn(color: Int) {
-        val v = icon ?: dev.glassworks.engine.vitro.ui.MdiIconView(context).also {
-            icon = it
-            addView(it, LayoutParams(iconPx, iconPx))
-        }
-        v.setIcon("mdi:alert-outline", color)
-        v.visibility = VISIBLE
-        label.visibility = GONE
-    }
-}

@@ -127,6 +127,27 @@ class CoreCardCommandsTest {
     }
 
     @Test
+    fun aLookupThatFailsAfterAKnownDefaultCodeBringsTheKeypadBack() {
+        alarm()
+        answer("1234")
+        // The next card of the same alarm starts from that answer, and its own lookup fails.
+        val card = alarm()
+        assertEquals("known: no keypad", null, key(card, "1"))
+        lookups.single()(false, null, JSONObject("""{"code": "unknown_error"}"""))
+        lookups.clear()
+        idleMainLooper()
+        assertTrue("the keypad is back: Disarm would send no code", key(card, "1") != null)
+        // Without a connection nothing can be sent, and the reconnect asks again: what's known stays.
+        val offline = alarm()
+        answer("1234")
+        registryChanged!!(JSONObject("""{"data": {"entity_id": "alarm_control_panel.home"}}"""))
+        idleMainLooper()
+        lookups.single()(false, null, JSONObject("""{"code": "disconnected"}"""))
+        idleMainLooper()
+        assertEquals(null, key(offline, "1"))
+    }
+
+    @Test
     fun aDragOnAnUnknownLightSetsItsBrightnessAndAnUnavailableOneTakesNone() {
         fun drag(state: String) {
             calls.clear()
