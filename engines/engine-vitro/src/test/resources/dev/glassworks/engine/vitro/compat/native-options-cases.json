@@ -91,6 +91,17 @@
       "card": { "type": "clock", "clock_style": "analog", "card_mod": { "style": "ha-card { --ha-clock-card-analog-face-background: linear-gradient(red, blue), radial-gradient(circle at right 20px bottom 30px, red, blue); }" } } },
     { "what": "analog clock supported layered linear and radial gradients stay native", "route": "native",
       "card": { "type": "clock", "clock_style": "analog", "card_mod": { "style": "ha-card { --ha-clock-card-analog-face-background: linear-gradient(180deg, rgba(255,0,0,0.4), transparent), radial-gradient(circle at center, #112233, #000000); }" } } },
+    { "what": "tile fan direction, oscillate, and preset modes features", "route": "native",
+      "card": { "type": "tile", "entity": "fan.bedroom", "features": [
+        { "type": "fan-direction" },
+        { "type": "fan-oscillate" },
+        { "type": "fan-preset-modes", "style": "dropdown", "preset_modes": ["auto", "sleep"] },
+        { "type": "fan-preset-modes", "style": "icons" }
+      ] } },
+    { "what": "tile fan-preset-modes rejects non-array preset_modes", "route": "frontend",
+      "card": { "type": "tile", "entity": "fan.bedroom", "features": [{ "type": "fan-preset-modes", "preset_modes": "auto" }] } },
+    { "what": "tile fan-oscillate rejects unknown option", "route": "frontend",
+      "card": { "type": "tile", "entity": "fan.bedroom", "features": [{ "type": "fan-oscillate", "style": "dropdown" }] } },
     { "what": "tile cover tilt, tilt position, and favorite features", "route": "native",
       "card": { "type": "tile", "entity": "cover.blinds", "features": [
         { "type": "cover-tilt" },

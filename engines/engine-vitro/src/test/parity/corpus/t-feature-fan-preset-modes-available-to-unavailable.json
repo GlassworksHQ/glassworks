@@ -1,0 +1,63 @@
+{
+ "title": "feature:fan-preset-modes: fan.bedroom_tower becomes unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "fan.bedroom_tower": "unavailable"
+ },
+ "transition": {
+  "states": {
+   "fan.bedroom_tower": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "preset_modes": [
+      "auto",
+      "sleep",
+      "nature"
+     ],
+     "friendly_name": "Bedroom Tower",
+     "supported_features": 15
+    }
+   }
+  },
+  "source": [
+   "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 disabled",
+   "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 disabled",
+   "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 UNAVAILABLE"
+  ]
+ },
+ "card": {
+  "type": "tile",
+  "entity": "fan.bedroom_tower",
+  "features": [
+   {
+    "type": "fan-preset-modes"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "fan.bedroom_tower": {
+    "state": "on",
+    "last_changed": "-10m",
+    "attributes": {
+     "percentage": 50,
+     "direction": "forward",
+     "oscillating": true,
+     "preset_mode": "auto",
+     "preset_modes": [
+      "auto",
+      "sleep",
+      "nature"
+     ],
+     "friendly_name": "Bedroom Tower",
+     "supported_features": 15
+    }
+   }
+  }
+ }
+}
