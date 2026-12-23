@@ -111,7 +111,7 @@ class MushroomShapeParityTest {
         }
         assertEquals("beside the 54 px icon, centered on it", listOf(84, 15, 30, 45, 24), at(""))
         assertEquals("15 px under the icon", listOf(153, 84, 30, 114, 24), at(""", "layout": "vertical""""))
-        assertEquals("an icon alone has no gap under it", 84, at(""", "layout": "vertical", "primary_info": "none", "secondary_info": "none"""").first())
+        assertEquals("an icon alone has no gap under it", 84, at(""", "layout": "vertical", "hide_name": true, "hide_state": true""").first())
     }
 
     @Test
