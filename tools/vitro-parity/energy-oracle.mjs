@@ -454,12 +454,14 @@ async function sankey() {
 
 /** HA's energy badges on each of the fixture's homes. */
 async function badges() {
+  await import(pathToFileURL(path.join(SRC, "src/panels/lovelace/badges/energy/hui-power-total-badge.ts")).href);
+  await import(pathToFileURL(path.join(SRC, "src/panels/lovelace/badges/energy/hui-gas-total-badge.ts")).href);
+  await import(pathToFileURL(path.join(SRC, "src/panels/lovelace/badges/energy/hui-water-total-badge.ts")).href);
   const localize = (key) => key.replace("ui.panel.lovelace.cards.energy.", "");
   const out = [];
   for (const home of fx.homes) {
     const says = {};
     for (const what of ["power", "gas", "water"]) {
-      await import(pathToFileURL(path.join(SRC, `src/panels/lovelace/badges/energy/hui-${what}-total-badge.ts`)).href);
       let values = null;
       globalThis.__vitroHtml = (v) => { values = v; };
       Object.assign(new globalThis.__vitroCards[`hui-${what}-total-badge`](), {
