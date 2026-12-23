@@ -1148,7 +1148,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         return { s ->
             val st = s?.state.orEmpty()
             header.bind(s, MoreInfoStateHeader.stateOf(s, ctx.now()))
-            val color = alarmColor(st)
+            // `stateColorCss(stateObj)`: the theme's color for the alarm's state, else `--control-select-color`'s default.
+            val color = s?.let { HaStateColor.of(ctx, it) } ?: theme.primaryColor
             val changing = st in AlarmModes.CHANGING
             select.visibility = if (changing) GONE else VISIBLE
             status.visibility = if (changing) VISIBLE else GONE
@@ -1456,13 +1457,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         fun alarmIcon(state: String): String =
             MdiIcons.resolveIconName(null, EntityState("alarm_control_panel.", state, emptyMap()))
-
-        fun alarmColor(state: String): Int = when {
-            state == "triggered" -> 0xFFF44336.toInt()
-            state == "arming" || state == "pending" -> 0xFFFF9800.toInt()
-            state.startsWith("armed") -> 0xFF4CAF50.toInt()
-            else -> 0xFF9E9E9E.toInt()
-        }
 
 
 
