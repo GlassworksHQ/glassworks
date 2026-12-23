@@ -56,9 +56,12 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
     /** `--ha-color-text-secondary`: a time's ":". */
     val separator = ctx.theme.color("ha-color-text-secondary")
 
+    /** A card's own `--ha-color-form-background` ([HaInputField.colors]). */
+    var form: Int? = null
+
     /** The base: `--ha-color-form-background` with 4 px top corners, 56 px tall (or [heightPx] for a textarea). */
     fun drawBase(canvas: Canvas, left: Int, right: Int, heightPx: Int = ctx.px(HEIGHT)) {
-        fill.setColor(faded(if (disabled) disabledBackground else background))
+        fill.setColor(faded(if (disabled) disabledBackground else form ?: background))
         fill.setBounds(left, 0, right, heightPx)
         fill.draw(canvas)
     }
@@ -312,6 +315,24 @@ internal class HaInputField(
         settingText = true
         try { shown.text = bound } finally { settingText = false }
         edited = false
+    }
+
+    /** What's in the field now, sent or not. */
+    val typedText: String get() = shown.text.toString()
+
+    /** Empties the field and leaves it, its keyboard closed: what was in it isn't sent ([onChange]). */
+    fun clear() {
+        bound = ""
+        showBound()
+        typed?.takeIf { it.isFocused }?.let { HaInputLook.blur(it, this) }
+        refresh()
+    }
+
+    /** The field's own `--ha-color-form-background` and value color where its card sets them; null: the theme's. */
+    fun colors(form: Int?, value: Int?) {
+        look.form = form
+        shown.setTextColor(value ?: ctx.theme.primaryTextColor)
+        invalidate()
     }
 
     /** Checks [Rules] against the current text and updates the error underline; true when valid. */

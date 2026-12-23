@@ -219,6 +219,11 @@ carry it.
   `ClockWeatherCardParts.kt`, `ClockWeatherListGrid.kt` and `ClockWeatherCardModel.kt`, which stay under MIT; its
   translations, flattened, in
   `dev/glassworks/engine/vitro/cwc/locales.json` (Java resources).
+- **mini-media-player** (its config, state and commands, its stylesheets' layout, and its own words in `src/translations.ts`,
+  for Vitro's native `custom:mini-media-player`). MIT, Copyright (c) 2018-2019 Karl Kihlström. Ported from
+  https://github.com/kalkih/mini-media-player at tag `v1.16.12` to Kotlin in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/MiniMediaPlayer*.kt` and `Mmp*.kt`; its words for the
+  text field and the speaker list are in `dev/glassworks/engine/vitro/mini-media/words.json` (Java resources).
 - **culori** (the OKLCH, OKLab and linear-sRGB conversions, `formatHex` and WCAG luminance, for the primary palette
   HA 2026.12 generates for a custom theme). MIT, Copyright (c) 2018 Dan Burzo. Ported from culori 4.0.2 (the version
   Home Assistant's frontend 20261125.1 bundles; `src/oklab/`, `src/lrgb/`, `src/lch/`, `src/formatter.js`,

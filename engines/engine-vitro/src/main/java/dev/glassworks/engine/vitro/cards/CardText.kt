@@ -159,6 +159,9 @@ internal class ClippedNameText(context: Context, private val density: Float) : G
         set(v) { if (field != v) { field = v; bare = null } }
     private var bare: GeckoBareCut? = null
 
+    /** Its line's own height, px. */
+    val textHeight: Int get() = layout?.height ?: height
+
     /** Preserve the CSS edge before the parent rounds the view width to a device pixel. */
     fun fitName(boxCss: Float) {
         exactBox = boxCss * density

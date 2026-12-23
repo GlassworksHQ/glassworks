@@ -150,6 +150,8 @@ internal class MmpLayout(
         fun labelWidth(): Float
         fun levelWidth(): Float
         fun sourceWidth(): Float
+        /** How tall what's under the controls is in [width] (shortcuts, text field, speaker list: [MmpAddsView]). */
+        fun moreHeight(width: Float): Float = 0f
     }
 
     /** The font size (`calc(var(--mmp-unit) * 0.35)`) and its line height (HA's 1.6). */
@@ -224,6 +226,8 @@ internal class MmpLayout(
         val controls: List<Pair<MmpControl, MmpBox>>,
         /** `.mmp-player`'s box (the full-cover gradient's). */
         val player: MmpBox,
+        /** What's under the controls ([Text.moreHeight]). */
+        val more: MmpBox,
     )
 
     private val button = 48f
@@ -394,7 +398,8 @@ internal class MmpLayout(
         val addsW = innerW - if (i.responsive) 0f else unit * 1.2f
         val addsH = i.adds?.let { controls(it, addsX, top + coreH, addsW, wrap = true, justify = "space-between", rtl = i.rtl, out = controls) } ?: 0f
 
-        val playerH = pad[0] + coreH + addsH + pad[2]
+        val moreH = text.moreHeight(addsW)
+        val playerH = pad[0] + coreH + addsH + moreH + pad[2]
         val coverH = contentW * i.coverRatio
         val contentH = max(playerH, coverH)
         val playerY = border + contentH - playerH
@@ -414,6 +419,7 @@ internal class MmpLayout(
             strip = strip.map { it.first to it.second.down().flip() },
             controls = controls.map { it.first to it.second.down().flip() },
             player = MmpBox(border, playerY, contentW, playerH),
+            more = MmpBox(addsX, top + coreH + addsH, addsW, moreH).down().flip(),
         )
     }
 

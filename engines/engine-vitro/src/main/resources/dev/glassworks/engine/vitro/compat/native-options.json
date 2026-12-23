@@ -2,6 +2,18 @@
   "version": 1,
   "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
   "defs": {
+    "serviceName": {"pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$", "why": "a service as `domain.name`"},
+    "miniMediaTtsTarget": {"list": {"pattern": "^(all|group|[a-z_]+\\.[a-z0-9_]+)$"}},
+    "miniMediaShortcuts": {
+      "array": true,
+      "list": {
+        "why": "a shortcut needs its `type` and `id`, a script or service as `domain.name`",
+        "anyOf": [
+          {"keys": {"type": {"values": ["script", "service"]}, "id": "@serviceName", "name": "text", "icon": "@icon", "image": "@imageUrl", "cover": {"pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$", "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"}, "data": {"keys": {}, "others": "any"}}, "required": ["type", "id"]},
+          {"keys": {"type": {"pattern": "^(?!(script|service)$)."}, "id": "text", "name": "text", "icon": "@icon", "image": "@imageUrl", "cover": {"pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$", "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"}, "data": "any"}, "required": ["type", "id"]}
+        ]
+      }
+    },
     "navigationPath": {"pattern": "^(?:#[^\\\\\\x00-\\x1f\\x7f]*|/(?!/)[^\\\\\\x00-\\x1f\\x7f]*|(?![A-Za-z][A-Za-z0-9+.-]*:|[/ ]|[^?]*//|.*[?&](?:edit|conversation|more-info-entity-id)=)[^#\\\\\\x00-\\x1f\\x7f]+)$", "why": "Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment after a relative path or a query its page acts on (Assist, More Info, the editor)"},
     "configString": {"pattern": "^", "why": "HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it"},
     "energyKey": {"pattern": "^(energy_|$)", "why": "HA shows an error for an energy collection key that doesn't start with energy_"},
@@ -3270,20 +3282,54 @@
       }
     },
     "custom:mini-media-player": {
-      "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color, info scroll, a speaker_group that lists speakers, shortcuts, tts, sound_mode, icon_image, idle_view after, hide.sound_mode false",
+      "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color, info scroll, the speakers of a platform other than sonos, media_player and heos, sound_mode, icon_image, idle_view after, hide.sound_mode false",
       "keys": {
         "entity": {"entity": ["media_player"]},
         "name": "text",
         "icon": {"anyOf": ["@icon", {"values": [""]}]},
         "background": {"pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$", "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"},
         "speaker_group": {
-          "why": "a list of speakers to group isn't drawn yet",
+          "why": "speakers to group on sonos, media_player or heos, or only the group's size",
+          "anyOf": [
+            {
+              "keys": {
+                "platform": {"pattern": "^[a-z_]+$"}, "show_group_count": {"values": [true, false]}, "supports_master": {"values": [true, false]}, "icon": "any", "group_mgmt_entity": {"entity": ["media_player"]},
+                "expanded": {"values": [false]}, "sync_volume": {"values": [false]},
+                "entities": {"list": {"values": []}, "array": true}
+              },
+              "notNull": ["entities", "platform", "show_group_count"]
+            },
+            {
+              "keys": {
+                "platform": {"values": ["sonos", "media_player", "heos"]}, "show_group_count": {"values": [true, false]}, "supports_master": {"values": [true, false]}, "icon": "@icon", "group_mgmt_entity": {"entity": ["media_player"]},
+                "expanded": {"values": [true, false]}, "sync_volume": {"values": [true, false]},
+                "entities": {"list": {"keys": {"entity_id": {"entity": ["media_player"]}, "name": "text", "volume_offset": {"range": [-100, 100]}}, "required": ["entity_id"]}, "array": true}
+              },
+              "required": ["entities"],
+              "notNull": ["platform", "show_group_count", "supports_master"]
+            }
+          ]
+        },
+        "shortcuts": {
           "keys": {
-            "platform": "text", "show_group_count": {"values": [true, false]}, "supports_master": {"values": [true, false]}, "icon": "any",
-            "expanded": {"values": [false]}, "sync_volume": {"values": [false]},
-            "entities": {"list": {"values": []}, "array": true}
-          },
-          "notNull": ["entities", "platform", "show_group_count"]
+            "buttons": "@miniMediaShortcuts", "list": "@miniMediaShortcuts", "hide_when_off": {"values": [true, false]}, "columns": {"range": [1, 6], "integer": true},
+            "column_height": {"range": [0, 1000]}, "label": "text", "attribute": "text", "align_text": {"values": ["left", "center", "right"]}
+          }
+        },
+        "tts": {
+          "why": "a text field for one of the card's platforms, with a service it can send to",
+          "anyOf": [
+            {"keys": {"platform": {"values": ["alexa", "sonos", "ga"]}, "entity_id": "@miniMediaTtsTarget", "language": "text", "type": "text", "volume": {"range": [null, null], "numberOnly": true}, "data": {"keys": {}, "others": "any"}}, "required": ["platform"]},
+            {"keys": {"platform": {"values": ["webos"]}, "entity_id": {"entity": ["*"]}, "language": "text", "type": "text", "volume": "any", "data": {"keys": {"entity_id": {"entity": ["*"]}}, "others": "any"}}, "required": ["platform"]},
+            {
+              "keys": {
+                "platform": {"values": ["service"]}, "entity_id": "@miniMediaTtsTarget", "language": "text", "type": "any", "volume": "any",
+                "data": {"keys": {"service": "@serviceName", "message_field": {"pattern": "."}, "service_data": {"keys": {}, "others": "any"}}, "others": "any", "required": ["service"]}
+              },
+              "required": ["platform", "data"]
+            },
+            {"keys": {"platform": {"pattern": "^(?!(alexa|sonos|ga|webos|service)$)[a-z0-9_]+$"}, "entity_id": "@miniMediaTtsTarget", "language": "text", "type": "any", "volume": "any", "data": {"keys": {}, "others": "any"}}, "required": ["platform"]}
+          ]
         },
         "artwork": {"values": ["default", "none", "cover", "full-cover", "full-cover-fit"]},
         "info": {"values": ["default", "short"]},

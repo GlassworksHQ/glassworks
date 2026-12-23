@@ -295,17 +295,20 @@ internal class HaDropdown(
             transformationMethod = PageParagraph
         }
         if (icon == null) item.addView(text) else {
-            val glyph = MdiIconView(context).apply { setIcon(icon, if (primary) theme.primaryColor else iconColor) }
-            val lp = LinearLayout.LayoutParams(px(24f), px(24f))
+            val glyph = MdiIconView(context).apply { setIcon(icon, if (primary) theme.primaryColor else if (sourceUnit != null) theme.primaryTextColor else iconColor) }
+            // mini-media-player's own menu (dropdown.js) has its icons at the card's scale, 8 px from their names.
+            val side = px(sourceUnit?.times(.6f) ?: 24f)
+            val gap = px(if (sourceUnit != null) 8f else size * .75f)
+            val lp = LinearLayout.LayoutParams(side, side)
             // The row lays out left to right, so a right-to-left page's icon goes after its label, at the right. The
             // label comes first, so it takes the weight: it gets only the room left beside the icon and its gap, its
             // text against them: a long one is cut on the side away from its icon, not the icon pushed out of the row.
             if (pageRtl(this)) {
                 text.gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
                 item.addView(text, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 1f))
-                item.addView(glyph, lp.apply { leftMargin = px(size * .75f) })
+                item.addView(glyph, lp.apply { leftMargin = gap })
             } else {
-                item.addView(glyph, lp.apply { rightMargin = px(size * .75f) })
+                item.addView(glyph, lp.apply { rightMargin = gap })
                 item.addView(text)
             }
         }

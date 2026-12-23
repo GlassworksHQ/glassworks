@@ -36,7 +36,12 @@ import kotlin.math.roundToInt
  * The thumb casts `--ha-box-shadow-s`. Before, the switch drew `--primary-color` for the thumb and border and an 18 %
  * wash of it for the track, which on the device run's toggle rows was a darker thumb on a lighter track than HA's.
  */
-internal class HaSwitchView(private val ctx: VitroCardContext, private val endAlignedCard: View? = null) : View(ctx.context) {
+internal class HaSwitchView(
+    private val ctx: VitroCardContext,
+    private val endAlignedCard: View? = null,
+    /** `ha-switch`'s own size, 48 x 24 with an 18 px thumb, where a card of its own has one; else an `ha-entity-toggle`'s. */
+    private val full: Boolean = false,
+) : View(ctx.context) {
     private var endTrimPx = 0f
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     /**
@@ -101,7 +106,7 @@ internal class HaSwitchView(private val ctx: VitroCardContext, private val endAl
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // ha-switch: a 38 x 20 track with a 1 px border and a 14 px thumb 3 px in (measured).
-        setMeasuredDimension(ctx.px(38f), ctx.px(20f))
+        setMeasuredDimension(ctx.px(if (full) 48f else 38f), ctx.px(if (full) 24f else 20f))
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -139,7 +144,7 @@ internal class HaSwitchView(private val ctx: VitroCardContext, private val endAl
             ring.addRoundRect(innerRect, radius - borderPx, radius - borderPx, android.graphics.Path.Direction.CW)
             canvas.drawPath(ring, stroke)
         }
-        val thumbR = ctx.dp * 7f
+        val thumbR = ctx.dp * if (full) 9f else 7f
         val room = (h - 2f * thumbR) / 2f
         val top = room
         val snapped = p <= 0f || p >= 1f

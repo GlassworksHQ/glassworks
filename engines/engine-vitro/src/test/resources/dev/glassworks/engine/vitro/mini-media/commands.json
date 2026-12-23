@@ -1,0 +1,8060 @@
+{
+ "about": "What mini-media-player's own code sends for each tap (tools/vitro-parity/mini-media-oracle.mjs).",
+ "cases": [
+  {
+   "name": "buttons on a player that is playing",
+   "config": {
+    "entity": "media_player.den",
+    "shortcuts": {
+     "buttons": [
+      {
+       "type": "source",
+       "id": "Radio"
+      },
+      {
+       "type": "sound_mode",
+       "id": "Movie"
+      },
+      {
+       "type": "script",
+       "id": "script.wake"
+      },
+      {
+       "type": "script",
+       "id": "script.wake",
+       "data": {
+        "volume": 3,
+        "entity_id": "media_player.kitchen",
+        "nothing": null
+       }
+      },
+      {
+       "type": "service",
+       "id": "light.toggle",
+       "data": {
+        "entity_id": "light.den"
+       }
+      },
+      {
+       "type": "service",
+       "id": "homeassistant.restart"
+      },
+      {
+       "type": "playlist",
+       "id": "spotify:playlist:a.b"
+      },
+      {
+       "type": "music",
+       "id": 42
+      },
+      {
+       "type": "channel",
+       "id": "BBC",
+       "data": {
+        "ignored": true
+       }
+      },
+      {
+       "type": "service",
+       "id": "notify.a.b",
+       "data": {
+        "message": "m"
+       }
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "shortcut": 0,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 1,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 2,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 3,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 4,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 5,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 6,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 7,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 8,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 9,
+     "of": "buttons"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "select_source",
+      {
+       "entity_id": "media_player.den",
+       "source": "Radio"
+      }
+     ],
+     [
+      "media_player",
+      "select_sound_mode",
+      {
+       "entity_id": "media_player.den",
+       "sound_mode": "Movie"
+      }
+     ],
+     [
+      "script",
+      "wake",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "script",
+      "wake",
+      {
+       "entity_id": "media_player.kitchen",
+       "volume": 3,
+       "nothing": null
+      }
+     ],
+     [
+      "light",
+      "toggle",
+      {
+       "entity_id": "light.den"
+      }
+     ],
+     [
+      "homeassistant",
+      "restart",
+      {}
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "playlist",
+       "media_content_id": "spotify:playlist:a.b"
+      }
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "music",
+       "media_content_id": 42
+      }
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "channel",
+       "media_content_id": "BBC"
+      }
+     ],
+     [
+      "notify",
+      "a",
+      {
+       "message": "m"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "buttons on a player that is off",
+   "config": {
+    "entity": "media_player.den",
+    "shortcuts": {
+     "buttons": [
+      {
+       "type": "source",
+       "id": "Radio"
+      },
+      {
+       "type": "sound_mode",
+       "id": "Movie"
+      },
+      {
+       "type": "script",
+       "id": "script.wake"
+      },
+      {
+       "type": "script",
+       "id": "script.wake",
+       "data": {
+        "volume": 3,
+        "entity_id": "media_player.kitchen",
+        "nothing": null
+       }
+      },
+      {
+       "type": "service",
+       "id": "light.toggle",
+       "data": {
+        "entity_id": "light.den"
+       }
+      },
+      {
+       "type": "service",
+       "id": "homeassistant.restart"
+      },
+      {
+       "type": "playlist",
+       "id": "spotify:playlist:a.b"
+      },
+      {
+       "type": "music",
+       "id": 42
+      },
+      {
+       "type": "channel",
+       "id": "BBC",
+       "data": {
+        "ignored": true
+       }
+      },
+      {
+       "type": "service",
+       "id": "notify.a.b",
+       "data": {
+        "message": "m"
+       }
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "off",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "shortcut": 0,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 1,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 2,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 3,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 4,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 5,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 6,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 7,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 8,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 9,
+     "of": "buttons"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "select_source",
+      {
+       "entity_id": "media_player.den",
+       "source": "Radio"
+      }
+     ],
+     [
+      "media_player",
+      "select_sound_mode",
+      {
+       "entity_id": "media_player.den",
+       "sound_mode": "Movie"
+      }
+     ],
+     [
+      "script",
+      "wake",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "script",
+      "wake",
+      {
+       "entity_id": "media_player.kitchen",
+       "volume": 3,
+       "nothing": null
+      }
+     ],
+     [
+      "light",
+      "toggle",
+      {
+       "entity_id": "light.den"
+      }
+     ],
+     [
+      "homeassistant",
+      "restart",
+      {}
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "playlist",
+       "media_content_id": "spotify:playlist:a.b"
+      }
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "music",
+       "media_content_id": 42
+      }
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "channel",
+       "media_content_id": "BBC"
+      }
+     ],
+     [
+      "notify",
+      "a",
+      {
+       "message": "m"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "buttons on a player that is unavailable",
+   "config": {
+    "entity": "media_player.den",
+    "shortcuts": {
+     "buttons": [
+      {
+       "type": "source",
+       "id": "Radio"
+      },
+      {
+       "type": "sound_mode",
+       "id": "Movie"
+      },
+      {
+       "type": "script",
+       "id": "script.wake"
+      },
+      {
+       "type": "script",
+       "id": "script.wake",
+       "data": {
+        "volume": 3,
+        "entity_id": "media_player.kitchen",
+        "nothing": null
+       }
+      },
+      {
+       "type": "service",
+       "id": "light.toggle",
+       "data": {
+        "entity_id": "light.den"
+       }
+      },
+      {
+       "type": "service",
+       "id": "homeassistant.restart"
+      },
+      {
+       "type": "playlist",
+       "id": "spotify:playlist:a.b"
+      },
+      {
+       "type": "music",
+       "id": 42
+      },
+      {
+       "type": "channel",
+       "id": "BBC",
+       "data": {
+        "ignored": true
+       }
+      },
+      {
+       "type": "service",
+       "id": "notify.a.b",
+       "data": {
+        "message": "m"
+       }
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "unavailable",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "shortcut": 0,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 1,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 2,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 3,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 4,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 5,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 6,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 7,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 8,
+     "of": "buttons"
+    },
+    {
+     "shortcut": 9,
+     "of": "buttons"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "select_source",
+      {
+       "entity_id": "media_player.den",
+       "source": "Radio"
+      }
+     ],
+     [
+      "media_player",
+      "select_sound_mode",
+      {
+       "entity_id": "media_player.den",
+       "sound_mode": "Movie"
+      }
+     ],
+     [
+      "script",
+      "wake",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "script",
+      "wake",
+      {
+       "entity_id": "media_player.kitchen",
+       "volume": 3,
+       "nothing": null
+      }
+     ],
+     [
+      "light",
+      "toggle",
+      {
+       "entity_id": "light.den"
+      }
+     ],
+     [
+      "homeassistant",
+      "restart",
+      {}
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "playlist",
+       "media_content_id": "spotify:playlist:a.b"
+      }
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "music",
+       "media_content_id": 42
+      }
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "channel",
+       "media_content_id": "BBC"
+      }
+     ],
+     [
+      "notify",
+      "a",
+      {
+       "message": "m"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "list on a player that is playing",
+   "config": {
+    "entity": "media_player.den",
+    "shortcuts": {
+     "list": [
+      {
+       "type": "source",
+       "id": "Radio"
+      },
+      {
+       "type": "sound_mode",
+       "id": "Movie"
+      },
+      {
+       "type": "script",
+       "id": "script.wake"
+      },
+      {
+       "type": "script",
+       "id": "script.wake",
+       "data": {
+        "volume": 3,
+        "entity_id": "media_player.kitchen",
+        "nothing": null
+       }
+      },
+      {
+       "type": "service",
+       "id": "light.toggle",
+       "data": {
+        "entity_id": "light.den"
+       }
+      },
+      {
+       "type": "service",
+       "id": "homeassistant.restart"
+      },
+      {
+       "type": "playlist",
+       "id": "spotify:playlist:a.b"
+      },
+      {
+       "type": "music",
+       "id": 42
+      },
+      {
+       "type": "channel",
+       "id": "BBC",
+       "data": {
+        "ignored": true
+       }
+      },
+      {
+       "type": "service",
+       "id": "notify.a.b",
+       "data": {
+        "message": "m"
+       }
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "shortcut": 0,
+     "of": "list"
+    },
+    {
+     "shortcut": 1,
+     "of": "list"
+    },
+    {
+     "shortcut": 2,
+     "of": "list"
+    },
+    {
+     "shortcut": 3,
+     "of": "list"
+    },
+    {
+     "shortcut": 4,
+     "of": "list"
+    },
+    {
+     "shortcut": 5,
+     "of": "list"
+    },
+    {
+     "shortcut": 6,
+     "of": "list"
+    },
+    {
+     "shortcut": 7,
+     "of": "list"
+    },
+    {
+     "shortcut": 8,
+     "of": "list"
+    },
+    {
+     "shortcut": 9,
+     "of": "list"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "select_source",
+      {
+       "entity_id": "media_player.den",
+       "source": "Radio"
+      }
+     ],
+     [
+      "media_player",
+      "select_sound_mode",
+      {
+       "entity_id": "media_player.den",
+       "sound_mode": "Movie"
+      }
+     ],
+     [
+      "script",
+      "wake",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "script",
+      "wake",
+      {
+       "entity_id": "media_player.kitchen",
+       "volume": 3,
+       "nothing": null
+      }
+     ],
+     [
+      "light",
+      "toggle",
+      {
+       "entity_id": "light.den"
+      }
+     ],
+     [
+      "homeassistant",
+      "restart",
+      {}
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "playlist",
+       "media_content_id": "spotify:playlist:a.b"
+      }
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "music",
+       "media_content_id": 42
+      }
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "channel",
+       "media_content_id": "BBC"
+      }
+     ],
+     [
+      "notify",
+      "a",
+      {
+       "message": "m"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "list on a player that is off",
+   "config": {
+    "entity": "media_player.den",
+    "shortcuts": {
+     "list": [
+      {
+       "type": "source",
+       "id": "Radio"
+      },
+      {
+       "type": "sound_mode",
+       "id": "Movie"
+      },
+      {
+       "type": "script",
+       "id": "script.wake"
+      },
+      {
+       "type": "script",
+       "id": "script.wake",
+       "data": {
+        "volume": 3,
+        "entity_id": "media_player.kitchen",
+        "nothing": null
+       }
+      },
+      {
+       "type": "service",
+       "id": "light.toggle",
+       "data": {
+        "entity_id": "light.den"
+       }
+      },
+      {
+       "type": "service",
+       "id": "homeassistant.restart"
+      },
+      {
+       "type": "playlist",
+       "id": "spotify:playlist:a.b"
+      },
+      {
+       "type": "music",
+       "id": 42
+      },
+      {
+       "type": "channel",
+       "id": "BBC",
+       "data": {
+        "ignored": true
+       }
+      },
+      {
+       "type": "service",
+       "id": "notify.a.b",
+       "data": {
+        "message": "m"
+       }
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "off",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "shortcut": 0,
+     "of": "list"
+    },
+    {
+     "shortcut": 1,
+     "of": "list"
+    },
+    {
+     "shortcut": 2,
+     "of": "list"
+    },
+    {
+     "shortcut": 3,
+     "of": "list"
+    },
+    {
+     "shortcut": 4,
+     "of": "list"
+    },
+    {
+     "shortcut": 5,
+     "of": "list"
+    },
+    {
+     "shortcut": 6,
+     "of": "list"
+    },
+    {
+     "shortcut": 7,
+     "of": "list"
+    },
+    {
+     "shortcut": 8,
+     "of": "list"
+    },
+    {
+     "shortcut": 9,
+     "of": "list"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "select_source",
+      {
+       "entity_id": "media_player.den",
+       "source": "Radio"
+      }
+     ],
+     [
+      "media_player",
+      "select_sound_mode",
+      {
+       "entity_id": "media_player.den",
+       "sound_mode": "Movie"
+      }
+     ],
+     [
+      "script",
+      "wake",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "script",
+      "wake",
+      {
+       "entity_id": "media_player.kitchen",
+       "volume": 3,
+       "nothing": null
+      }
+     ],
+     [
+      "light",
+      "toggle",
+      {
+       "entity_id": "light.den"
+      }
+     ],
+     [
+      "homeassistant",
+      "restart",
+      {}
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "playlist",
+       "media_content_id": "spotify:playlist:a.b"
+      }
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "music",
+       "media_content_id": 42
+      }
+     ],
+     [
+      "media_player",
+      "play_media",
+      {
+       "entity_id": "media_player.den",
+       "media_content_type": "channel",
+       "media_content_id": "BBC"
+      }
+     ],
+     [
+      "notify",
+      "a",
+      {
+       "message": "m"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "sonos: the master of a group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "sonos",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": [
+        "media_player.den",
+        "media_player.kitchen"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "sonos: a member of somebody else's group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "sonos",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.kitchen",
+       "media_player.den"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": false
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": true,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": true,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "sonos: in no group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "sonos",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": []
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "sonos: alone in its own group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "sonos",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "sonos: without the attribute",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "sonos",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "sonos: the master with a speaker not listed",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "sonos",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen",
+       "media_player.attic"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.attic"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "media_player: the master of a group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "media_player",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": [
+        "media_player.den",
+        "media_player.kitchen"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "media_player: a member of somebody else's group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "media_player",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.kitchen",
+       "media_player.den"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": false
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": true,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": true,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "media_player: in no group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "media_player",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": []
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "media_player: alone in its own group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "media_player",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "media_player: without the attribute",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "media_player",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "media_player: the master with a speaker not listed",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "media_player",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen",
+       "media_player.attic"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.attic"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "heos: the master of a group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "heos",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.gone"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "heos: a member of somebody else's group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "heos",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.kitchen",
+       "media_player.den"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": false
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": true,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": true,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "heos: in no group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "heos",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": []
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.kitchen"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.hall"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.gone"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "heos: alone in its own group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "heos",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.hall"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.gone"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "heos: without the attribute",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "heos",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.kitchen"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.hall"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.gone"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "heos: the master with a speaker not listed",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "heos",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen",
+       "media_player.attic"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.attic",
+        "media_player.hall"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.attic",
+        "media_player.gone"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.attic",
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "the default platform: the master of a group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": [
+        "media_player.den",
+        "media_player.kitchen"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "the default platform: a member of somebody else's group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.kitchen",
+       "media_player.den"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": false
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": true,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": true,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "the default platform: in no group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": []
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "the default platform: alone in its own group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "the default platform: without the attribute",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "the default platform: the master with a speaker not listed",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen",
+       "media_player.attic"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.attic"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "off, the master of a group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "off",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": [
+        "media_player.den",
+        "media_player.kitchen"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "unavailable",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "unavailable",
+     "attributes": {
+      "friendly_name": "Den"
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "no master in this platform",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ],
+     "supports_master": false
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.kitchen",
+       "media_player.den"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": [
+        "media_player.kitchen",
+        "media_player.den"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "another entity manages the group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ],
+     "group_mgmt_entity": "media_player.kitchen"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": []
+     }
+    },
+    "media_player.kitchen": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.kitchen",
+       "media_player.hall"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.kitchen",
+       "group_members": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.kitchen",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": [
+        "media_player.kitchen",
+        "media_player.hall"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.kitchen",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.hall",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "another entity manages the group, HEOS",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "platform": "heos",
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ],
+     "group_mgmt_entity": "media_player.kitchen"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": []
+     }
+    },
+    "media_player.kitchen": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.kitchen",
+       "media_player.hall"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.kitchen",
+       "group_members": [
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.den"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.kitchen",
+       "group_members": [
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.kitchen",
+       "group_members": [
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.hall",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "the entity that manages the group is missing",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ],
+     "group_mgmt_entity": "media_player.gone"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.hall"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "switch": "media_player.den"
+    },
+    {
+     "switch": "media_player.kitchen"
+    },
+    {
+     "switch": "media_player.hall"
+    },
+    {
+     "switch": "media_player.gone"
+    },
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.kitchen"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.hall"
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": "media_player.gone"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": [
+        "media_player.den",
+        "media_player.hall"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": [
+        "media_player.den",
+        "media_player.kitchen",
+        "media_player.hall",
+        "media_player.gone"
+       ]
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "no speakers listed, opened from the start",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "entities": [],
+     "expanded": true
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "button": "Leave"
+    },
+    {
+     "button": "Ungroup"
+    },
+    {
+     "button": "Group all"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": "media_player.den"
+      }
+     ],
+     [
+      "media_player",
+      "unjoin",
+      {
+       "entity_id": [
+        "media_player.den",
+        "media_player.kitchen"
+       ]
+      }
+     ],
+     [
+      "media_player",
+      "join",
+      {
+       "entity_id": "media_player.den",
+       "group_members": []
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "volume of the player alone, in a group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {}
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen",
+       "media_player.hall",
+       "media_player.attic"
+      ],
+      "volume_level": 0.3,
+      "is_volume_muted": false
+     }
+    }
+   },
+   "do": [
+    {
+     "volume": 0.4
+    },
+    {
+     "volume": 0.98
+    },
+    {
+     "mute": true
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "volume_set",
+      {
+       "entity_id": "media_player.den",
+       "volume_level": 0.4
+      }
+     ],
+     [
+      "media_player",
+      "volume_set",
+      {
+       "entity_id": "media_player.den",
+       "volume_level": 0.98
+      }
+     ],
+     [
+      "media_player",
+      "volume_mute",
+      {
+       "entity_id": "media_player.den",
+       "is_volume_muted": true
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "volume of the player alone, alone",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {}
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [],
+      "volume_level": 0.3,
+      "is_volume_muted": false
+     }
+    }
+   },
+   "do": [
+    {
+     "volume": 0.4
+    },
+    {
+     "volume": 0.98
+    },
+    {
+     "mute": true
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "volume_set",
+      {
+       "entity_id": "media_player.den",
+       "volume_level": 0.4
+      }
+     ],
+     [
+      "media_player",
+      "volume_set",
+      {
+       "entity_id": "media_player.den",
+       "volume_level": 0.98
+      }
+     ],
+     [
+      "media_player",
+      "volume_mute",
+      {
+       "entity_id": "media_player.den",
+       "is_volume_muted": true
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "volume of every listed member, with its offset, in a group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "sync_volume": true,
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen",
+       "media_player.hall",
+       "media_player.attic"
+      ],
+      "volume_level": 0.3,
+      "is_volume_muted": false
+     }
+    }
+   },
+   "do": [
+    {
+     "volume": 0.4
+    },
+    {
+     "volume": 0.98
+    },
+    {
+     "mute": true
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "volume_set",
+      {
+       "entity_id": "media_player.den",
+       "volume_level": 0.4
+      }
+     ],
+     [
+      "media_player",
+      "volume_set",
+      {
+       "entity_id": "media_player.kitchen",
+       "volume_level": 0.4
+      }
+     ],
+     [
+      "media_player",
+      "volume_set",
+      {
+       "entity_id": "media_player.hall",
+       "volume_level": 0.45
+      }
+     ],
+     [
+      "media_player",
+      "volume_set",
+      {
+       "entity_id": "media_player.den",
+       "volume_level": 0.98
+      }
+     ],
+     [
+      "media_player",
+      "volume_set",
+      {
+       "entity_id": "media_player.kitchen",
+       "volume_level": 0.98
+      }
+     ],
+     [
+      "media_player",
+      "volume_set",
+      {
+       "entity_id": "media_player.hall",
+       "volume_level": 1
+      }
+     ],
+     [
+      "media_player",
+      "volume_mute",
+      {
+       "entity_id": "media_player.den",
+       "is_volume_muted": true
+      }
+     ],
+     [
+      "media_player",
+      "volume_mute",
+      {
+       "entity_id": "media_player.kitchen",
+       "is_volume_muted": true
+      }
+     ],
+     [
+      "media_player",
+      "volume_mute",
+      {
+       "entity_id": "media_player.hall",
+       "is_volume_muted": true
+      }
+     ],
+     [
+      "media_player",
+      "volume_mute",
+      {
+       "entity_id": "media_player.attic",
+       "is_volume_muted": true
+      }
+     ]
+    ],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": true,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": false
+     },
+     {
+      "word": "Ungroup",
+      "disabled": false
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "volume of every listed member, with its offset, alone",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "sync_volume": true,
+     "entities": [
+      {
+       "entity_id": "media_player.den",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall",
+       "name": "Hall",
+       "volume_offset": 5
+      },
+      {
+       "entity_id": "media_player.gone",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [],
+      "volume_level": 0.3,
+      "is_volume_muted": false
+     }
+    }
+   },
+   "do": [
+    {
+     "volume": 0.4
+    },
+    {
+     "volume": 0.98
+    },
+    {
+     "mute": true
+    }
+   ],
+   "expected": {
+    "calls": [],
+    "rows": [
+     {
+      "id": "media_player.den",
+      "on": true,
+      "disabled": true,
+      "master": true
+     },
+     {
+      "id": "media_player.kitchen",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.hall",
+      "on": false,
+      "disabled": false,
+      "master": false
+     },
+     {
+      "id": "media_player.gone",
+      "on": false,
+      "disabled": false,
+      "master": false
+     }
+    ],
+    "buttons": [
+     {
+      "word": "Leave",
+      "disabled": true
+     },
+     {
+      "word": "Group all",
+      "disabled": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "volume of no member listed, in a group",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "sync_volume": true,
+     "entities": []
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen",
+       "media_player.hall",
+       "media_player.attic"
+      ],
+      "volume_level": 0.3,
+      "is_volume_muted": false
+     }
+    }
+   },
+   "do": [
+    {
+     "volume": 0.4
+    },
+    {
+     "volume": 0.98
+    },
+    {
+     "mute": true
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "media_player",
+      "volume_mute",
+      {
+       "entity_id": "media_player.den",
+       "is_volume_muted": true
+      }
+     ],
+     [
+      "media_player",
+      "volume_mute",
+      {
+       "entity_id": "media_player.kitchen",
+       "is_volume_muted": true
+      }
+     ],
+     [
+      "media_player",
+      "volume_mute",
+      {
+       "entity_id": "media_player.hall",
+       "is_volume_muted": true
+      }
+     ],
+     [
+      "media_player",
+      "volume_mute",
+      {
+       "entity_id": "media_player.attic",
+       "is_volume_muted": true
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "volume of no member listed, alone",
+   "config": {
+    "entity": "media_player.den",
+    "speaker_group": {
+     "sync_volume": true,
+     "entities": []
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [],
+      "volume_level": 0.3,
+      "is_volume_muted": false
+     }
+    }
+   },
+   "do": [
+    {
+     "volume": 0.4
+    },
+    {
+     "volume": 0.98
+    },
+    {
+     "mute": true
+    }
+   ],
+   "expected": {
+    "calls": []
+   }
+  },
+  {
+   "name": "tts alexa alone",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "alexa"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "alexa_media",
+      {
+       "message": "Dinner is ready",
+       "data": {
+        "type": "tts"
+       },
+       "target": "media_player.den"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts alexa with everything",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "alexa",
+     "language": "de",
+     "type": "announce",
+     "volume": 0.8,
+     "data": {
+      "method": "all",
+      "volume": 0.3
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "alexa_media",
+      {
+       "message": "Dinner is ready",
+       "data": {
+        "type": "announce",
+        "method": "all",
+        "volume": 0.3
+       },
+       "target": "media_player.den"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts alexa for one speaker",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "alexa",
+     "entity_id": "media_player.kitchen"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "alexa_media",
+      {
+       "message": "Dinner is ready",
+       "data": {
+        "type": "tts"
+       },
+       "target": "media_player.kitchen"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts alexa for speakers",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "alexa",
+     "entity_id": [
+      "media_player.kitchen",
+      "media_player.hall"
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "alexa_media",
+      {
+       "message": "Dinner is ready",
+       "data": {
+        "type": "tts"
+       },
+       "target": [
+        "media_player.kitchen",
+        "media_player.hall"
+       ]
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts alexa for the group",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "alexa",
+     "entity_id": "group"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "alexa_media",
+      {
+       "message": "Dinner is ready",
+       "data": {
+        "type": "tts"
+       },
+       "target": [
+        "media_player.den",
+        "media_player.kitchen"
+       ]
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts alexa with an entity and a message in its data",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "alexa",
+     "data": {
+      "entity_id": "media_player.hall",
+      "message": "other"
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "alexa_media",
+      {
+       "message": "Dinner is ready",
+       "data": {
+        "type": "tts",
+        "entity_id": "media_player.hall",
+        "message": "other"
+       },
+       "target": "media_player.hall"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts sonos alone",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "sonos"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "script",
+      "sonos_say",
+      {
+       "sonos_entity": "media_player.den",
+       "volume": 0.5,
+       "message": "Dinner is ready"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts sonos with everything",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "sonos",
+     "language": "de",
+     "type": "announce",
+     "volume": 0.8,
+     "data": {
+      "method": "all",
+      "volume": 0.3
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "script",
+      "sonos_say",
+      {
+       "sonos_entity": "media_player.den",
+       "volume": 0.3,
+       "message": "Dinner is ready",
+       "method": "all"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts sonos for one speaker",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "sonos",
+     "entity_id": "media_player.kitchen"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "script",
+      "sonos_say",
+      {
+       "sonos_entity": "media_player.kitchen",
+       "volume": 0.5,
+       "message": "Dinner is ready"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts sonos for speakers",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "sonos",
+     "entity_id": [
+      "media_player.kitchen",
+      "media_player.hall"
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "script",
+      "sonos_say",
+      {
+       "sonos_entity": [
+        "media_player.kitchen",
+        "media_player.hall"
+       ],
+       "volume": 0.5,
+       "message": "Dinner is ready"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts sonos for the group",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "sonos",
+     "entity_id": "group"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "script",
+      "sonos_say",
+      {
+       "sonos_entity": [
+        "media_player.den",
+        "media_player.kitchen"
+       ],
+       "volume": 0.5,
+       "message": "Dinner is ready"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts sonos with an entity and a message in its data",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "sonos",
+     "data": {
+      "entity_id": "media_player.hall",
+      "message": "other"
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "script",
+      "sonos_say",
+      {
+       "sonos_entity": "media_player.hall",
+       "volume": 0.5,
+       "message": "other",
+       "entity_id": "media_player.hall"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts webos alone",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "webos"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "den",
+      {
+       "message": "Dinner is ready"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts webos with everything",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "webos",
+     "language": "de",
+     "type": "announce",
+     "volume": 0.8,
+     "data": {
+      "method": "all",
+      "volume": 0.3
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "den",
+      {
+       "message": "Dinner is ready",
+       "method": "all",
+       "volume": 0.3
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts webos for one speaker",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "webos",
+     "entity_id": "media_player.kitchen"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "kitchen",
+      {
+       "message": "Dinner is ready"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts webos with an entity and a message in its data",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "webos",
+     "data": {
+      "entity_id": "media_player.hall",
+      "message": "other"
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "hall",
+      {
+       "message": "other",
+       "entity_id": "media_player.hall"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts ga alone",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "ga"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "ga_broadcast",
+      {
+       "message": "Dinner is ready"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts ga with everything",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "ga",
+     "language": "de",
+     "type": "announce",
+     "volume": 0.8,
+     "data": {
+      "method": "all",
+      "volume": 0.3
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "ga_broadcast",
+      {
+       "message": "Dinner is ready",
+       "method": "all",
+       "volume": 0.3
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts ga for one speaker",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "ga",
+     "entity_id": "media_player.kitchen"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "ga_broadcast",
+      {
+       "message": "Dinner is ready"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts ga for speakers",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "ga",
+     "entity_id": [
+      "media_player.kitchen",
+      "media_player.hall"
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "ga_broadcast",
+      {
+       "message": "Dinner is ready"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts ga for the group",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "ga",
+     "entity_id": "group"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "ga_broadcast",
+      {
+       "message": "Dinner is ready"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts ga with an entity and a message in its data",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "ga",
+     "data": {
+      "entity_id": "media_player.hall",
+      "message": "other"
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "ga_broadcast",
+      {
+       "message": "other",
+       "entity_id": "media_player.hall"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts google_translate alone",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "google_translate"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "google_translate_say",
+      {
+       "message": "Dinner is ready",
+       "entity_id": "media_player.den"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts google_translate with everything",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "google_translate",
+     "language": "de",
+     "type": "announce",
+     "volume": 0.8,
+     "data": {
+      "method": "all",
+      "volume": 0.3
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "google_translate_say",
+      {
+       "message": "Dinner is ready",
+       "entity_id": "media_player.den",
+       "method": "all",
+       "volume": 0.3,
+       "language": "de"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts google_translate for one speaker",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "google_translate",
+     "entity_id": "media_player.kitchen"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "google_translate_say",
+      {
+       "message": "Dinner is ready",
+       "entity_id": "media_player.kitchen"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts google_translate for speakers",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "google_translate",
+     "entity_id": [
+      "media_player.kitchen",
+      "media_player.hall"
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "google_translate_say",
+      {
+       "message": "Dinner is ready",
+       "entity_id": [
+        "media_player.kitchen",
+        "media_player.hall"
+       ]
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts google_translate for the group",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "google_translate",
+     "entity_id": "group"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "google_translate_say",
+      {
+       "message": "Dinner is ready",
+       "entity_id": [
+        "media_player.den",
+        "media_player.kitchen"
+       ]
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts google_translate with an entity and a message in its data",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "google_translate",
+     "data": {
+      "entity_id": "media_player.hall",
+      "message": "other"
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "google_translate_say",
+      {
+       "message": "other",
+       "entity_id": "media_player.hall"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts cloud alone",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "cloud"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "cloud_say",
+      {
+       "message": "Dinner is ready",
+       "entity_id": "media_player.den"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts cloud with everything",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "cloud",
+     "language": "de",
+     "type": "announce",
+     "volume": 0.8,
+     "data": {
+      "method": "all",
+      "volume": 0.3
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "cloud_say",
+      {
+       "message": "Dinner is ready",
+       "entity_id": "media_player.den",
+       "method": "all",
+       "volume": 0.3,
+       "language": "de"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts cloud for one speaker",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "cloud",
+     "entity_id": "media_player.kitchen"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "cloud_say",
+      {
+       "message": "Dinner is ready",
+       "entity_id": "media_player.kitchen"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts cloud for speakers",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "cloud",
+     "entity_id": [
+      "media_player.kitchen",
+      "media_player.hall"
+     ]
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "cloud_say",
+      {
+       "message": "Dinner is ready",
+       "entity_id": [
+        "media_player.kitchen",
+        "media_player.hall"
+       ]
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts cloud for the group",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "cloud",
+     "entity_id": "group"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "cloud_say",
+      {
+       "message": "Dinner is ready",
+       "entity_id": [
+        "media_player.den",
+        "media_player.kitchen"
+       ]
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts cloud with an entity and a message in its data",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "cloud",
+     "data": {
+      "entity_id": "media_player.hall",
+      "message": "other"
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV",
+      "group_members": [
+       "media_player.den",
+       "media_player.kitchen"
+      ]
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "cloud_say",
+      {
+       "message": "other",
+       "entity_id": "media_player.hall"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts service, plain, language None",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "service",
+     "entity_id": "tts.cloud",
+     "data": {
+      "service": "tts.speak"
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "speak",
+      {
+       "message": "Dinner is ready",
+       "entity_id": "tts.cloud"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts service, plain, language de",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "service",
+     "entity_id": "tts.cloud",
+     "language": "de",
+     "data": {
+      "service": "tts.speak"
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "speak",
+      {
+       "message": "Dinner is ready",
+       "entity_id": "tts.cloud",
+       "language": "de"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts service, its own field, language None",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "service",
+     "entity_id": "tts.cloud",
+     "data": {
+      "service": "tts.speak",
+      "message_field": "text"
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "speak",
+      {
+       "text": "Dinner is ready",
+       "entity_id": "tts.cloud"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts service, its own field, language de",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "service",
+     "entity_id": "tts.cloud",
+     "language": "de",
+     "data": {
+      "service": "tts.speak",
+      "message_field": "text"
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "speak",
+      {
+       "text": "Dinner is ready",
+       "entity_id": "tts.cloud",
+       "language": "de"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts service, its own data, language None",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "service",
+     "entity_id": "tts.cloud",
+     "data": {
+      "service": "tts.speak",
+      "service_data": {
+       "cache": false,
+       "media_player_entity_id": "media_player.kitchen",
+       "language": "fr"
+      }
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "speak",
+      {
+       "message": "Dinner is ready",
+       "entity_id": "tts.cloud",
+       "cache": false,
+       "media_player_entity_id": "media_player.kitchen",
+       "language": "fr"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts service, its own data, language de",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "service",
+     "entity_id": "tts.cloud",
+     "language": "de",
+     "data": {
+      "service": "tts.speak",
+      "service_data": {
+       "cache": false,
+       "media_player_entity_id": "media_player.kitchen",
+       "language": "fr"
+      }
+     }
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "playing",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Dinner is ready"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "tts",
+      "speak",
+      {
+       "message": "Dinner is ready",
+       "entity_id": "tts.cloud",
+       "language": "fr",
+       "cache": false,
+       "media_player_entity_id": "media_player.kitchen"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "name": "tts on a player that is off",
+   "config": {
+    "entity": "media_player.den",
+    "tts": {
+     "platform": "alexa"
+    }
+   },
+   "states": {
+    "media_player.den": {
+     "state": "off",
+     "attributes": {
+      "friendly_name": "Den",
+      "source_list": [
+       "TV",
+       "Radio"
+      ],
+      "source": "TV"
+     }
+    }
+   },
+   "do": [
+    {
+     "say": "Wake up"
+    }
+   ],
+   "expected": {
+    "calls": [
+     [
+      "notify",
+      "alexa_media",
+      {
+       "message": "Wake up",
+       "data": {
+        "type": "tts"
+       },
+       "target": "media_player.den"
+      }
+     ]
+    ]
+   }
+  }
+ ],
+ "card": "v1.16.12"
+}
