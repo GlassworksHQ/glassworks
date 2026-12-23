@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.AutoEntitiesConfig
+import dev.glassworks.engine.vitro.model.text
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -413,7 +414,7 @@ internal class CompiledAutoEntities(raw: JSONObject) {
                         staticIds += it
                     }
                     is JSONObject -> {
-                        val id = e.optString("entity", "").ifEmpty { null }
+                        val id = e.text("entity")
                         if (id != null) {
                             val opts = JSONObject(e.toString()).apply { remove("entity") }
                             statics += AutoEntitiesFilter.Match(id, opts.takeIf { it.length() > 0 })
@@ -494,7 +495,7 @@ internal class CompiledAutoEntities(raw: JSONObject) {
         if (canShortCircuit) {
             var membershipChanged = false
             var matchedMutated = false
-            for (id in dirtyIds!!) {
+            for (id in dirtyIds) {
                 val cur = store[id]
                 val prev = evalCache[id]
                 if (cur == null) {
