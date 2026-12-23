@@ -2123,7 +2123,7 @@
       "keys": {
         "entity": {"entity": ["climate", "water_heater"], "why": "HA shows an error for another domain"},
         "name": "@name",
-        "show_current_as_primary": {"values": [false]},
+        "show_current_as_primary": {"values": [true, false]},
         "features": {"list": "@thermostatFeature"}
       }
     },
@@ -2131,7 +2131,7 @@
       "keys": {
         "entity": {"entity": ["humidifier"], "why": "HA shows an error for another domain"},
         "name": "@name",
-        "show_current_as_primary": {"values": [false]},
+        "show_current_as_primary": {"values": [true, false]},
         "features": {"list": "@humidifierFeature"}
       }
     },

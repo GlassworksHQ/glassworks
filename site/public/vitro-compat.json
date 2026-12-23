@@ -6494,6 +6494,7 @@
           "name": "@name",
           "show_current_as_primary": {
             "values": [
+              true,
               false
             ]
           },
@@ -6513,6 +6514,7 @@
           "name": "@name",
           "show_current_as_primary": {
             "values": [
+              true,
               false
             ]
           },

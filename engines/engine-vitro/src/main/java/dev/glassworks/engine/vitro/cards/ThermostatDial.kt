@@ -297,6 +297,14 @@ internal class ThermostatDialView(
     var dehumidifier = false
 
     /**
+     * `show_current_as_primary`: the reading is the big number and the target, or a range's two ends, the small line under
+     * it. HA's water heater control has no such switch.
+     */
+    var currentAsPrimary = false
+
+    private val showsCurrentFirst: Boolean get() = currentAsPrimary && !waterHeater
+
+    /**
      * The label over the target in HA's own words, when the caller has them (More Info's climate controls, #1906): it
      * replaces the dial's own ([labelText]).
      */
@@ -314,7 +322,7 @@ internal class ThermostatDialView(
      * HA's label over the target: the HVAC action while it runs (anything but `off`), else the state as HA names it
      * ("Heat/Cool"), else the mode.
      */
-    private fun labelText() = label ?: labelMemo.of(action, mode) {
+    private fun labelText() = label ?: if (showsCurrentFirst) currentFirstLabel() else labelMemo.of(action, mode) {
         val a = action
         when {
             waterHeater -> if (target != null) HaText.ui("ui.card.water_heater.target") else stateLabel
@@ -331,6 +339,12 @@ internal class ThermostatDialView(
         }
     }
 
+    /** [labelText] with [currentAsPrimary]: the running action, else the state beside a reading. */
+    private fun currentFirstLabel(): String {
+        val a = action?.takeIf { it != "off" } ?: return if (current == null) "" else stateLabel.ifEmpty { humanize(mode) }
+        return humanize(a)
+    }
+
     private fun humanize(s: String) = s.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
 
     /**
@@ -341,10 +355,16 @@ internal class ThermostatDialView(
     private fun describe() {
         val cur = current
         val t = target
-        val parts = ArrayList<String>(4)
+        val parts = ArrayList<String>(5)
         val lo = low
         val hi = high
-        if (t == null && lo != null && hi != null) {
+        if (showsCurrentFirst) {
+            val unavailable = mode == "unavailable"
+            (if (unavailable) stateLabel else labelText()).let { if (it.isNotEmpty()) parts += it }
+            if (cur != null) parts += info.bigCurrentText(cur) else if (!unavailable) parts += stateLabel
+            if (t != null) parts += info.smallTargetText(t)
+            else if (lo != null && hi != null) parts += info.smallEndText(lo) + " \u00B7 " + info.smallEndText(hi)
+        } else if (t == null && lo != null && hi != null) {
             parts += labelText()
             parts += info.targetText(lo)
             parts += info.targetText(hi)
@@ -789,6 +809,10 @@ internal class ThermostatDialView(
         }
         drawGlow(canvas, actionTint)
 
+        if (showsCurrentFirst) {
+            drawCurrentFirst(canvas, actionTint)
+            return
+        }
         if (target == null || unavailable) {
             if (unavailable || stateLabel.isEmpty() || waterHeater) {
                 // HA's third control with the entity unavailable (or a water heater with no target): the state as the
@@ -804,6 +828,16 @@ internal class ThermostatDialView(
         }
         val tint = actionTint ?: ctx.theme.primaryTextColor
         info.draw(canvas, labelText(), tint, DialInfo.Primary.SINGLE, cur, tint)
+    }
+
+    /** The dial's middle with [currentAsPrimary]: HA's `_renderLabel`, `_renderPrimary` and `_renderSecondary`. */
+    private fun drawCurrentFirst(canvas: Canvas, actionTint: Int?) {
+        val cur = current
+        val small = if (target != null) DialInfo.Small.TARGET else if (isRange) DialInfo.Small.RANGE else DialInfo.Small.NONE
+        val primary = if (cur != null) DialInfo.Primary.CURRENT else DialInfo.Primary.STATE.takeIf { mode != "unavailable" }
+        val tint = actionTint ?: ctx.theme.primaryTextColor
+        if (mode == "unavailable") info.draw(canvas, stateLabel, ctx.theme.secondaryTextColor, primary, cur, tint, small)
+        else info.draw(canvas, labelText(), tint, primary, cur, tint, small)
     }
 
     /** HA's radial glow in the running action's color (the slider's `::after`, 120 % of it, at 0.15), over the arcs. */
@@ -891,6 +925,7 @@ internal class ThermostatDialView(
         drawThumb(canvas, lo, if (isActive) handleColor(ClimateHandle.LOW) else off, isFocused && selected == ClimateHandle.LOW)
         drawThumb(canvas, hi, if (isActive) handleColor(ClimateHandle.HIGH) else off, isFocused && selected == ClimateHandle.HIGH)
         drawGlow(canvas, actionTint)
+        if (showsCurrentFirst) return drawCurrentFirst(canvas, actionTint)
         val tint = actionTint ?: ctx.theme.primaryTextColor
         info.draw(canvas, labelText(), tint, DialInfo.Primary.RANGE, cur, tint)
     }
