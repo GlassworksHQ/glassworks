@@ -15,7 +15,7 @@
      "editable": true,
      "friendly_name": "Tea",
      "remaining": "0:10:00",
-     "finishes_at": "@+7m30s"
+     "finishes_at": "@+7m30.499s"
     }
    }
   }

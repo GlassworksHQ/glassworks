@@ -106,6 +106,8 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         val body = FrameLayout(ctx.context).apply {
             val pad = Math.round(PADDING * ctx.dp)
             setPadding(pad, pad, pad, pad)
+            // The SVGs are `overflow="visible"`: a half ring's round ends reach below its box.
+            clipChildren = false
         }
         body.addView(dial, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         body.addView(nameView, FrameLayout.LayoutParams(MATCH_PARENT, Math.round(NAME_LINE * ctx.dp), Gravity.BOTTOM))

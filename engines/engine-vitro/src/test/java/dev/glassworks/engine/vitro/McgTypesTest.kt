@@ -160,6 +160,22 @@ class McgTypesTest {
         assertTrue(colored("", sensor("4")))
     }
 
+    /** `overflow="visible"`: as low as its card lets it, a half ring's ends still are round. */
+    @Test
+    fun aHalfRingsRoundEndsReachBelowItsBox() {
+        val c = gauge(", gauge_type: 'half', show_header: false", sensor("40"))
+        c.layoutParams = FrameLayout.LayoutParams(500, 200)
+        ShadowLooper.idleMainLooper()
+        val b = Bitmap.createBitmap(500, 200, Bitmap.Config.ARGB_8888)
+        (c.parent as View).draw(Canvas(b))
+        val dial = c.dial
+        val bottom = generateSequence(dial as View) { it.parent as? View }.takeWhile { it !== c }.sumOf { it.top } + dial.height
+        val left = 250 - Math.round(47 * dial.height / 50f)
+        assertEquals("the box is as low as it gets", 140, dial.height)
+        assertTrue("the ring's end is there", b.getPixel(left, bottom - 4) != b.getPixel(250, bottom - 4))
+        assertTrue("and goes on below", b.getPixel(left, bottom + 4) != b.getPixel(250, bottom + 4))
+    }
+
     @Test
     fun theHalfAndFullRingsFitTheirBox() {
         fun box(c: ModernCircularGaugeCardView) = with(c.dial.layoutParams as FrameLayout.LayoutParams) { topMargin to bottomMargin }
