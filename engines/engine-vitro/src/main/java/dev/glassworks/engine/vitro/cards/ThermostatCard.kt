@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 
 /**
  * Native HA `thermostat` (`hui-thermostat-card`), and through [HumidifierCardView] `humidifier`
@@ -44,6 +45,9 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     // for its line on a Hebrew page keeps its end, "…hermostat" (#3027).
     private val titleView = graphLabel(ctx, 16f, ctx.theme.primaryTextColor, cut = true).apply {
         (this as GeckoCutText).pageParagraph = true
+        // GeckoView sets it with "fi" as two letters, as it does a glance card's lines. Joined they're a px narrower, and a
+        // cut title kept the space before its "…" (w150/rtl-he-humidifier-features: "… Humidifier", #3586).
+        cssNoOptionalLigatures()
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -281,7 +285,11 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             dial.onSelect = { styleSteppers() }
             observe(eid) { s ->
                 // hui-thermostat-card and hui-humidifier-card: hui-warning instead of the card while the entity doesn't exist.
-                if (showEntityNotFound(eid, s)) return@observe
+                // Its features go with it (told there's no entity): they come back on what HA has then.
+                if (showEntityNotFound(eid, s)) {
+                    featureBinders.forEach { it(null) }
+                    return@observe
+                }
                 setTitle(config.name(s) ?: s?.displayName ?: eid)
                 featureBinders.forEach { it(s) }
                 if (humid) {

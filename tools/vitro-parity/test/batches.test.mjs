@@ -624,9 +624,9 @@ test('the cases\' button-card templates go at the top of the device dashboard, a
   assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await startFakeServer('), 'before the fake server starts');
 });
 
-test('panel and bottom-sheet viewports fit inside the emulator skin and sort to at most three switches per shard (#2122)', () => {
-  // All three viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
-  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'narrow', 'wide']);
+test('panel and bottom-sheet viewports fit inside the emulator skin and sort to at most four switches per shard (#2122)', () => {
+  // All four viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
+  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'narrow', 'phone', 'wide']);
   for (const vp of Object.values(VIEWPORTS)) {
     assert.equal(vp.density, CANVAS.density);
     assert.ok(vp.width <= CANVAS.width, `${vp.id} width ${vp.width} <= ${CANVAS.width}`);
@@ -828,7 +828,7 @@ test('view_config cases expand device_viewports alongside their default canvas s
   assert.equal(plainBatches[0].viewport, undefined);
 });
 
-test('real narrow-view corpus files (view-sidebar, view-masonry, sections-sidebar-tabs) plan narrow screens (#2227)', () => {
+test('real narrow-view corpus files (view-sidebar, view-masonry, sections-sidebar-tabs) plan narrow screens, and the two 500 px views a phone\'s (#2227, #3567)', () => {
   const ids = ['view-sidebar', 'view-masonry', 'sections-sidebar-tabs'];
   const cases = ids.map((id) => {
     const url = new URL(`../../../engines/engine-vitro/src/test/parity/corpus/${id}.json`, import.meta.url);
@@ -837,10 +837,9 @@ test('real narrow-view corpus files (view-sidebar, view-masonry, sections-sideba
   const batches = planBatches(cases, { heightOf: () => 200, budget: 5400 });
   for (const id of ids) {
     const forCase = batches.filter((b) => b.cases[0] === id);
-    assert.equal(forCase.length, 2, `${id}: expected default view plus narrow viewport screen`);
-    assert.equal(forCase[0].viewport, undefined, `${id}: default canvas view screen preserved`);
-    assert.equal(forCase[1].viewport, 'narrow', `${id}: narrow viewport screen planned`);
-    assert.deepEqual(forCase[1].canvas, VIEWPORTS.narrow, `${id}: narrow canvas dimensions`);
+    const want = id === 'sections-sidebar-tabs' ? ['narrow'] : ['phone', 'narrow'];
+    assert.deepEqual(forCase.map((b) => b.viewport), [undefined, ...want], `${id}: the default canvas view, then each viewport's screen`);
+    for (const b of forCase.slice(1)) assert.deepEqual(b.canvas, VIEWPORTS[b.viewport], `${id}: ${b.viewport} canvas dimensions`);
   }
 });
 

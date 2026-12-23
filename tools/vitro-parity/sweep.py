@@ -645,6 +645,7 @@ def null_arm(target, field, spec, claimed):
 # Cases whose HA render the capture couldn't take, by id, with why: their arms have no case.
 UNCAPTURED = {
     "s-bubble-card_type-pop-up": "a Bubble Card pop-up draws nothing until it opens",
+    "s-layout-layout_type-unset": "HA 2026.11 and later draw it blank, and Vitro draws HA 2026.10's masonry columns (#3369)",
 }
 
 

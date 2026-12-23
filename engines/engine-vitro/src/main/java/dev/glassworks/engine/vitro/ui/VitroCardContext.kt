@@ -63,6 +63,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         navigate: (path: String) -> Unit,
         openMoreInfo: (entityId: String) -> Unit,
         fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit,
+        fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
+            { ids, hours, _, done -> fetchHistory(ids, hours, done) },
         subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
         islandServer: VitroIslandServer? = null,
         openIslandPage: ((url: String) -> Page?)? = null,
@@ -119,6 +121,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             navigate = navigate,
             openMoreInfo = openMoreInfo,
             fetchHistory = fetchHistory,
+            fetchHistoryUntil = fetchHistoryUntil,
             subscribeTemplate = subscribeTemplate,
             islandServer = islandServer,
             openIslandPage = openIslandPage,
@@ -184,6 +187,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val navigate: (path: String) -> Unit get() = session.navigate
     val openMoreInfo: (entityId: String) -> Unit get() = session.openMoreInfo
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistory
+    val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistoryUntil
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit get() = session.subscribeTemplate
     val islandServer: VitroIslandServer? get() = session.islandServer
     val openIslandPage: ((url: String) -> Page?)? get() = session.openIslandPage
@@ -713,26 +717,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
          */
         const val OPTIMISTIC_SETTLE_MS = 5_000L
 
-        /**
-         * The optimistic writes to one entity still waiting for HA, per store ([callOptimistic]); main thread only.
-         * Going back takes [EntityStore.delivered], what HA last delivered. [confirmed] is only the fallback for an entity
-         * HA never delivered (one only ever put locally): the state seen before the writes, or one seen since that
-         * wasn't ours. Never one of our proposals.
-         */
-        private class PendingWrites(var confirmed: EntityState) {
-            /** The newest proposal shown. */
-            var latest: EntityState? = null
-            var outstanding = 0
-
-            /** The newest write's settle check, while it waits ([OPTIMISTIC_SETTLE_MS]). */
-            var settle: Runnable? = null
-
-            /** [now] is what the store holds: anything but our newest proposal came from HA. */
-            fun noteDelivered(now: EntityState?) {
-                if (now != null && latest != null && now !== latest) confirmed = now
-            }
-        }
-
+        /** Each store's entities with writes on their way ([PendingWrites]), by entity id; main thread only. */
         private val optimisticWrites = java.util.WeakHashMap<EntityStore, HashMap<String, PendingWrites>>()
 
         /**

@@ -1669,8 +1669,8 @@
           "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, …). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
         },
         "grid-gap": {
-          "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)\\s*$",
-          "why": "one px value; Vitro uses the first number for both row and column gap"
+          "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)(?:\\s+(?:0|\\d+(?:\\.\\d+)?px))?\\s*$",
+          "why": "one px value, or two (the rows' gap, then the columns')"
         },
         "margin": "@cssBox",
         "padding": "@cssBox"
@@ -1682,10 +1682,11 @@
         "width": {"range": [1, null]},
         "max_width": {"range": [1, null]},
         "max_cols": {
-          "range": [1, null],
-          "why": "0 is falsy in layout-card (default 4, or 3 with a docked sidebar); Vitro clamps it to 1"
+          "range": [0, null],
+          "integer": true,
+          "why": "a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open)"
         },
-        "min_height": {"range": [1, null], "why": "0 is falsy in layout-card (default 5); Vitro uses 0"},
+        "min_height": {"range": [0, null], "integer": true, "why": "a whole number of card-size units (0 is layout-card's default, 5)"},
         "card_margin": "@cssBox",
         "margin": "@cssBox",
         "padding": "@cssBox"
@@ -2598,7 +2599,8 @@
         "hours_to_show": {"range": [1, 744]},
         "points_per_hour": {"range": [0.001, 120]},
         "aggregate_func": "@miniGraphAggregate",
-        "group_by": {"values": ["interval"], "why": "a `date` or `hour` group ends the window at the next midnight or hour"},
+        "group_by": {"values": ["interval", "date", "hour"], "why": "Vitro groups by interval, date or hour"},
+        "bar_spacing": {"range": [0, 500]},
         "line_width": {"range": [0, 100]},
         "line_color": {"anyOf": ["text", {"list": "text"}]},
         "height": {"range": [1, 2000]},
@@ -2622,7 +2624,7 @@
             "name": {"values": [true, false]},
             "icon": {"values": [true, false]},
             "state": {"values": [true, false]},
-            "graph": {"values": ["line"], "why": "Vitro draws the line graph only"},
+            "graph": {"values": ["line", "bar"], "why": "Vitro draws a line or bars; `false` leaves the graph out"},
             "fill": {"values": [true, false, "fade"]},
             "points": {"values": [true, false, "hover"]},
             "labels": {"values": [true, false, "hover"]},
@@ -2841,8 +2843,9 @@
     "custom:layout-card": {
       "by": "layout_type",
       "default": "(unset)",
-      "why": "a layout Vitro doesn't draw (without a layout_type, layout-card uses HA's own masonry view)",
+      "why": "a layout Vitro doesn't draw",
       "cases": {
+        "(unset)": {"keys": {"cards": "any", "layout": "any", "layout_options": "any", "column_width": "any"}},
         "grid-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardGrid"}},
         "custom:grid-layout": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardGrid"}},
         "grid": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardGrid"}},
@@ -2860,7 +2863,7 @@
         "vertical": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}},
         "custom:vertical": {"keys": {"layout_type": "any", "cards": "any", "layout": "@layoutCardColumns"}}
       },
-      "note": "with no layout_type, layout-card uses HA's own hui-masonry-view, whose columns differ; Vitro draws layout-card masonry"
+      "note": "with no layout_type, layout-card uses HA's own hui-masonry-view, which reads no layout (nor layout-card 1's column_width). HA 2026.11 and later draw that card blank (layout-card gives the view no path); Vitro draws HA 2026.10's columns"
     },
     "custom:swipe-card": {
       "keys": {

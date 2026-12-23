@@ -693,7 +693,7 @@ async function main() {
         if (b.engine === 'vitro') sampler = startSampler(() => withTimeout(shell(LOAD_CMD), 10000));
         const batch = views.get(b.batch);
         // Switch the emulator display size when this screen uses another viewport profile (#2122). Shards are sorted
-        // by viewport so this runs at most three times per shard. Only advance currentSizePx once `wm size` confirms
+        // by viewport so this runs at most four times per shard. Only advance currentSizePx once `wm size` confirms
         // the change, so a dropped command is retried on the next batch rather than silently drawing at the wrong size.
         const wantSizePx = sizePxOf(batch.canvas || CANVAS);
         const sw = await switchViewportSize({

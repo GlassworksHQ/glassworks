@@ -1959,6 +1959,17 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun aHistoryWindowCanEndAtALaterTime() {
+        // mini-graph-card's `group_by: date`: the week that ends with today, not now.
+        val c = connected()
+        c.fetchHistoryUntil(listOf("sensor.kitchen_temp"), 168, Instant.parse("2026-11-13T06:00:00Z").toEpochMilli()) {}
+        awaitCondition("history request") { server.commands("history/history_during_period").isNotEmpty() }
+        val msg = server.commands("history/history_during_period").single()
+        assertEquals(Instant.parse("2026-11-06T06:00:00Z"), Instant.parse(msg.getString("start_time")))
+        assertEquals(Instant.parse("2026-11-13T06:00:00Z"), Instant.parse(msg.getString("end_time")))
+    }
+
+    @Test
     fun historyReturnsNumericPointsAndThenUnsubscribes() {
         server.history = JSONObject(
             """{"states": {
@@ -1984,7 +1995,9 @@ class HaDashboardClientTest {
         val expected = Instant.now().minusSeconds(6 * 3600L)
         assertTrue("start_time is 6 hours back: $start vs $expected", kotlin.math.abs(start.epochSecond - expected.epochSecond) < 120)
         val end = Instant.parse(msg.getString("end_time"))
-        assertTrue("end_time is now: $end", kotlin.math.abs(end.epochSecond - Instant.now().epochSecond) < 180)
+        // A minute past now, for a panel whose clock is behind Home Assistant's: the newest change is still in it.
+        val ahead = end.epochSecond - Instant.now().epochSecond
+        assertTrue("end_time is a minute from now: $ahead s", ahead in 30..61)
         assertTrue(server.commands("history/stream").isEmpty())
         assertTrue(server.commands("unsubscribe_events").isEmpty())
     }

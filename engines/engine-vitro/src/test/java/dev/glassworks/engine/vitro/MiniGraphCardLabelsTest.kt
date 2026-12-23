@@ -88,13 +88,27 @@ class MiniGraphCardLabelsTest {
         }
     }
 
+    /** The baselines GeckoView has for the same rows and graph at 1.5x (the device run's bars-hourly): 263 and 309 px down the card. */
+    @Test
+    @Config(qualifiers = "w1080dp-h720dp-hdpi")
+    fun theLabelsBaselinesAreWhereGeckoViewRoundsThem() {
+        for (l in labelsAt(324)) {
+            var top = 0
+            var v: View = l
+            while (v !is MiniGraphCardView) { top += v.top; v = v.parent as View }
+            val (max, min) = texts(l)
+            assertEquals(listOf(263, 309), listOf(max, min).map { top + it.top + it.baseline })
+        }
+    }
+
     @Test
     fun onAWideCardTheMinSitsAtTheGraphsBottom() {
         for (l in labelsAt(498)) {
             val (max, min) = texts(l)
             assertTrue("${min.text} fits inside the graph", min.bottom < l.height)
-            // `space-between`: the min as far from the bottom as the max is from the top (the column's padding and the chip's).
-            assertTrue("${min.text} sits at the bottom: ${l.height - min.bottom} px under it, ${max.top} px over the max", kotlin.math.abs((l.height - min.bottom) - max.top) <= 1)
+            // `space-between`: the min's line as far from the bottom as the max's is from the top (the column's padding and the
+            // chip's). Both texts sit up to a px lower than their lines, where GeckoView rounds their baselines.
+            assertTrue("${min.text} sits at the bottom: ${l.height - min.bottom} px under it, ${max.top} px over the max", kotlin.math.abs((l.height - min.bottom) - max.top) <= 2)
         }
     }
 }

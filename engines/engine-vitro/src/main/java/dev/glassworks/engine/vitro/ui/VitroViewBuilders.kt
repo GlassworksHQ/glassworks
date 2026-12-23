@@ -545,7 +545,7 @@ internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: In
 /**
  * HA's masonry view: the cards dealt into columns by [HaMasonry], the columns at most 500 px wide and centered
  * ([MasonryColumnsLayout]), `#columns { margin: 0 4px }` under the view's 4 px top padding, and each card in
- * `--masonry-view-card-margin` (4px 4px 8px; no side margins at 500 px and narrower). A theme's
+ * `--masonry-view-card-margin` (4px 4px 8px), at every width. A theme's
  * `--masonry-view-padding` (Vitro's own) replaces the view's padding.
  */
 internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCardContext, widthDp: Int): View {
@@ -596,14 +596,14 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         // A live camera below the first screen is made and attached now all the same, in its place: its stream
         // starts with the view, as in a build in one go.
         if (deferred == null || top < firstScreenDp || playsLiveVideo(card)) {
-            column.addView(make(configIndex, card), cardMarginParams(ctx, widthDp))
+            column.addView(make(configIndex, card), cardMarginParams(ctx))
         } else {
             val slot = View(context).apply { visibility = GONE }
-            column.addView(slot, cardMarginParams(ctx, widthDp))
+            column.addView(slot, cardMarginParams(ctx))
             deferred += CardStep(card, { make(configIndex, card) }, { v ->
                 val at = column.indexOfChild(slot)
                 column.removeViewAt(at)
-                column.addView(v, at, cardMarginParams(ctx, widthDp))
+                column.addView(v, at, cardMarginParams(ctx))
             })
         }
     }
@@ -627,7 +627,7 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
         clarity?.cardBuilt(scheduler.buildingIndex, cardIndex, card, v)
         cacheCardAsLayer(v, card, ctx)
         startCamerasEarly(v)
-        column.addView(v, cardMarginParams(ctx, widthDp))
+        column.addView(v, cardMarginParams(ctx))
     }
     if (!split) {
         return SidebarStackLayout(context).apply {
@@ -657,12 +657,14 @@ internal fun VitroView.cardColumn(ctx: VitroCardContext): CardColumn {
     return CardColumn(context, px(m[0]), px(maxOf(0f, m[0] - m[2])))
 }
 
-/** `margin: var(--masonry-view-card-margin, 4px 4px 8px)`, the side margins dropped at 500 px and narrower. */
-internal fun VitroView.cardMarginParams(ctx: VitroCardContext, widthDp: Int): LinearLayout.LayoutParams {
+/**
+ * `margin: var(--masonry-view-card-margin, 4px 4px 8px)`, at every width: HA's `max-width: 500px` rule that would take
+ * the side margins off is on `.column > *`, which loses to the margin's own `.column > *:not([hidden])` (#3567).
+ */
+internal fun VitroView.cardMarginParams(ctx: VitroCardContext): LinearLayout.LayoutParams {
     val m = cardMargin(ctx)
-    val narrow = widthDp <= 500
     return LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-        setMargins(if (narrow) 0 else px(m[3]), px(m[0]), if (narrow) 0 else px(m[1]), px(m[2]))
+        setMargins(px(m[3]), px(m[0]), px(m[1]), px(m[2]))
     }
 }
 
