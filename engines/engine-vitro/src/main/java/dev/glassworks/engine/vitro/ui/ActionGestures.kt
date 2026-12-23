@@ -54,6 +54,12 @@ internal class ActionGestures private constructor(private val view: View) : View
          * release, a tap cancelled past 5 px (`movementThreshold`) and a hold past 15 px (`holdReleaseDeadZone`).
          */
         BUBBLE(200L, 5f, 15f),
+
+        /**
+         * One of its buttons that opens a menu: the same for a hold and a double tap. The menu itself opens from the browser's
+         * click (components/dropdown/create.js), so from a tap within Android's own touch slop too.
+         */
+        BUBBLE_MENU(200L, 5f, 15f),
     }
 
     /** The hold, or null without one; [ActionGestures.bindHold] sets it. */
@@ -71,6 +77,8 @@ internal class ActionGestures private constructor(private val view: View) : View
     var touching = false
         private set
     private var tapCancelled = false
+    /** How far the finger got from where it came down, dp; past any slop once it's no tap at all. */
+    private var farthest = 0f
     private var holdCancelled = false
     private var held = false
     private var downX = 0f
@@ -108,6 +116,7 @@ internal class ActionGestures private constructor(private val view: View) : View
                 tapCancelled = false
                 holdCancelled = false
                 held = false
+                farthest = 0f
                 downX = ev.rawX
                 downY = ev.rawY
                 main.removeCallbacks(holdTimer)
@@ -118,6 +127,7 @@ internal class ActionGestures private constructor(private val view: View) : View
             // A finger always moves a little while it's down: only past the slop does a tap or a hold become a drag.
             MotionEvent.ACTION_MOVE -> if (touching) {
                 val moved = hypot(ev.rawX - downX, ev.rawY - downY) / density
+                farthest = maxOf(farthest, moved)
                 if (moved > style.tapSlopPx) tapCancelled = true
                 if (moved > style.holdSlopPx) {
                     holdCancelled = true
@@ -151,7 +161,10 @@ internal class ActionGestures private constructor(private val view: View) : View
         }
         // Moved or scrolled while down: nothing runs (and, in Bubble's, it starts no double tap).
         if (tapCancelled) {
-            endAsCancel(v, ev, flash = false)
+            val clicks = style == Style.BUBBLE_MENU && farthest * density <= ViewConfiguration.get(v.context).scaledTouchSlop
+            if (clicks && doubleTap == null) return false
+            endAsCancel(v, ev, flash = clicks)
+            if (clicks) clickLater(v)
             return true
         }
         // No double tap: the view's own click is the tap, at once.
@@ -161,7 +174,7 @@ internal class ActionGestures private constructor(private val view: View) : View
             return false
         }
         endAsCancel(v, ev, flash = true)
-        if (style == Style.BUBBLE) {
+        if (style != Style.HA) {
             // handleEnd: a release within 200 ms of the view's last one is the double tap; else the tap waits that long.
             val last = lastReleaseAt
             lastReleaseAt = now
@@ -170,12 +183,7 @@ internal class ActionGestures private constructor(private val view: View) : View
             if (last != 0L && now - last < style.doubleTapMs) {
                 fire(double)
             } else {
-                val tap = Runnable {
-                    bubbleTap = null
-                    v.performClick()
-                }
-                bubbleTap = tap
-                main.postDelayed(tap, style.doubleTapMs)
+                clickLater(v)
             }
             return true
         }
@@ -183,8 +191,20 @@ internal class ActionGestures private constructor(private val view: View) : View
         return true
     }
 
+    /** Bubble's tap, once no second one came. */
+    private fun clickLater(v: View) {
+        bubbleTap?.let(main::removeCallbacks)
+        val tap = Runnable {
+            bubbleTap = null
+            v.performClick()
+        }
+        bubbleTap = tap
+        main.postDelayed(tap, style.doubleTapMs)
+    }
+
     private fun cancel() {
         tapCancelled = true
+        farthest = Float.POSITIVE_INFINITY
         holdCancelled = true
         main.removeCallbacks(holdTimer)
     }

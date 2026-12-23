@@ -200,7 +200,7 @@ class BubbleCardView internal constructor(
         override fun act(view: View, tap: ActionConfig, hold: ActionConfig, double: ActionConfig?, entity: String?, radius: Float, label: () -> CharSequence?) =
             wireActions(view, tap, hold, double, entity, oval = false, radius, label)
         override fun menu(view: View, hold: ActionConfig, double: ActionConfig?, entity: String?, radius: Float, label: () -> CharSequence?, open: () -> Unit) =
-            wireActions(view, hold, double, entity, oval = false, radius, label, open)
+            wireActions(view, hold, double, entity, oval = false, radius, label, open).also { ActionGestures.style(view, ActionGestures.Style.BUBBLE_MENU) }
         override fun action(raw: JSONObject?, default: String, entity: String?) = bubbleAction(raw, default, entity)
         override fun loadPicture(url: String, view: View, done: (android.graphics.Bitmap?) -> Unit) = ctx.loadImage(url, view, done = done)
     }

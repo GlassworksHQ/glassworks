@@ -217,6 +217,7 @@ internal fun VitroView.updateCardsHidden() {
     viewCache.values.forEach(::follow)
     viewCache.overlayFrames.values.forEach(::follow)
     popUps.content?.let(::follow)
+    OpenMenus.follow(this, onScreen)
 }
 
 /**

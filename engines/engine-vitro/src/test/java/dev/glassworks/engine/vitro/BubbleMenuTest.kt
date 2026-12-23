@@ -52,6 +52,8 @@ import org.robolectric.shadows.ShadowLooper
 class BubbleMenuTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val did = ArrayList<String>()
+    /** The media source each command asked for, as it was sent. */
+    private val sources = ArrayList<Any?>()
     private val before = HaLocale.current
     private val modes = listOf("quiet_night", "day", "away")
     private val store = EntityStore()
@@ -59,7 +61,7 @@ class BubbleMenuTest {
     private val ctx by lazy {
         testContext(activity, store, theme = theme, session = testSession(
             store, haConfig = { JSONObject().put("version", "2026.12.0") },
-            callService = { domain, service, data, _ -> did += "$domain.$service " + data?.plain()?.toSortedMap() }, openMoreInfo = { did += "info $it" },
+            callService = { domain, service, data, _ -> data?.opt("source")?.let(sources::add); did += "$domain.$service " + data?.plain()?.toSortedMap() }, openMoreInfo = { did += "info $it" },
         ))
     }
 
@@ -199,6 +201,44 @@ class BubbleMenuTest {
         assertNull("it waits for a second tap", menu())
         ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
         assertTrue(menu() != null)
+    }
+
+    /** Bubble opens it from the browser's click, which a finger that rolls a little still makes; its own 5 px are the double tap's. */
+    @Test fun aTapThatMovesALittleStillOpensIt() {
+        fun touch(sub: BubbleSubButtonView, action: Int, x: Float) = MotionEvent.obtain(0, android.os.SystemClock.uptimeMillis(), action, x, 18f, 0).let { sub.dispatchTouchEvent(it); it.recycle() }
+        val slop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
+        for (more in listOf(""""double_tap_action": {"action": "more-info"}""", """"hold_action": {"action": "more-info"}""")) {
+            for ((moved, opens) in listOf(0f to true, 7f to true, slop + 1f to false)) {
+                val sub = show("""[{"entity": "input_select.mode", $more}]""").sub()
+                touch(sub, MotionEvent.ACTION_DOWN, 18f); touch(sub, MotionEvent.ACTION_MOVE, 18f + moved); touch(sub, MotionEvent.ACTION_UP, 18f + moved)
+                ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS)
+                assertEquals("$more after $moved px", opens, menu() != null)
+                menu()?.dismiss()
+                assertEquals(emptyList<String>(), did)
+            }
+        }
+        // Two that move are no double tap, as before: the menu opens once.
+        val sub = show("""[{"entity": "input_select.mode", "double_tap_action": {"action": "more-info"}}]""").sub()
+        repeat(2) { touch(sub, MotionEvent.ACTION_DOWN, 18f); touch(sub, MotionEvent.ACTION_MOVE, 25f); touch(sub, MotionEvent.ACTION_UP, 25f); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS) }
+        ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS)
+        assertEquals(emptyList<String>(), did)
+        assertTrue(menu() != null)
+    }
+
+    /** Bubble lists what the list holds, and sends it as it is. */
+    @Test fun anOptionThatIsntTextIsListedAndSentAsItIs() {
+        put("media_player.den", "playing", "source_list" to listOf("TV", 1, 2.5, true), "source" to 1)
+        open("""[{"entity": "media_player.den", "select_attribute": "source_list"}]""")
+        assertEquals(listOf("TV", "1", "2.5", "True"), menu()!!.labels())
+        assertEquals(listOf(1), menu()!!.marked())
+        menu()!!.dropdownRows()[1].performClick()
+        assertEquals("the one it has", emptyList<String>(), did)
+        for ((row, sent) in listOf(2 to "2.5", 3 to "true")) {
+            open("""[{"entity": "media_player.den", "select_attribute": "source_list"}]""")
+            menu()!!.dropdownRows()[row].performClick()
+            assertEquals("media_player.select_source {entity_id=media_player.den, source=$sent}", did.last())
+        }
+        assertEquals("not as text", listOf<Any?>(2.5, true), sources)
     }
 
     @Test fun theArrowStandsAtTheEndAndTurnsWhileItIsOpen() {

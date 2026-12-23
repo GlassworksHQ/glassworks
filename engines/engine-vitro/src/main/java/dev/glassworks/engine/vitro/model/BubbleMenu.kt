@@ -13,15 +13,18 @@ import org.json.JSONObject
  * disarming can need a code, for which Bubble shows a keypad.
  */
 internal class BubbleMenu private constructor(val entity: String, private val list: Choice) {
-    /** The options there are now, empty while the entity gives none. */
-    fun options(s: EntityState?): List<String> = when {
+    /** The options there are now, as they are: text, or a number or a boolean. Empty while the entity gives none. */
+    fun options(s: EntityState?): List<Any> = when {
         s == null || s.state == "unavailable" -> emptyList()
         list === DIRECTION -> if (((s.attributes["supported_features"] as? Number)?.toInt() ?: 0) and FAN_SUPPORTS_DIRECTION != 0) listOf("forward", "reverse") else emptyList()
-        else -> (s.attributes[list.attribute] as? List<*>).orEmpty().filterIsInstance<String>()
+        else -> (s.attributes[list.attribute] as? List<*>).orEmpty().filterNotNull().filter { it is String || it is Number || it is Boolean }
     }
 
     /** `getSelectedAttribute`: the option it has, null for none. */
-    fun selected(s: EntityState): String? = if (list.current == null) s.state else (s.attributes[list.current] as? String)?.takeIf { it.isNotEmpty() }
+    fun selected(s: EntityState): Any? = if (list.current == null) s.state else s.attributes[list.current]?.takeIf { it != "" && it != false && (it as? Number)?.toDouble() != 0.0 }
+
+    /** Where [value] is in [options], -1 for nowhere: `===`, for which 1 is 1.0 and not "1". */
+    fun indexIn(options: List<Any>, value: Any?): Int = options.indexOfFirst { it == value || it is Number && value is Number && it.toDouble() == value.toDouble() }
 
     /** `getOptionIcon`: the attribute whose icons Home Assistant gives the options; null for none, or for [isHvac]. */
     val iconOf: String? get() = list.icon
@@ -38,7 +41,7 @@ internal class BubbleMenu private constructor(val entity: String, private val li
     class Call(val domain: String, val service: String, val data: JSONObject)
 
     /** `callSelectService`: the one command that sets [option]. */
-    fun call(option: String) = Call(entity.substringBefore('.'), list.service, JSONObject().put("entity_id", entity).put(list.field, option))
+    fun call(option: Any) = Call(entity.substringBefore('.'), list.service, JSONObject().put("entity_id", entity).put(list.field, option))
 
     /** A list, the attribute that holds what is chosen ([current]; null: the state), and the command that chooses. */
     private class Choice(

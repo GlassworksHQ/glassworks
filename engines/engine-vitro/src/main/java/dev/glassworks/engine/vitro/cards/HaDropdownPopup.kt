@@ -13,8 +13,9 @@ import android.widget.PopupWindow
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.HaDropdown.Placement
+import dev.glassworks.engine.vitro.ui.OpenMenus
 
-/** A card or sheet owns the popup. Its trigger can go away before the card does. */
+/** A card or sheet owns the popup. Its trigger can go away before the card does, and out of sight before that ([OpenMenus]). */
 internal class HaDropdownPopup : View.OnAttachStateChangeListener {
     private var open: PopupWindow? = null
 
@@ -80,7 +81,7 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         anchor: View, theme: ResolvedTheme, placement: Placement, closed: () -> Unit = {},
         populate: (HaDropdown, PopupWindow) -> Unit,
     ) {
-        if (open != null || !anchor.isAttachedToWindow) return
+        if (open != null || !OpenMenus.canSee(anchor)) return
         val window = PopupWindow(anchor.context)
         val menu = HaDropdown(anchor, theme, placement = placement) { window.dismiss() }
         populate(menu, window)
@@ -89,14 +90,17 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         window.height = MATCH_PARENT
         window.isFocusable = true
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        val entry = OpenMenus.Menu(anchor, ::dismiss)
         window.setOnDismissListener {
             anchor.removeOnAttachStateChangeListener(this)
+            OpenMenus.remove(entry)
             open = null
             menu.restoreTrigger()
             closed()
         }
         window.showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0)
         open = window
+        OpenMenus.add(entry)
         anchor.addOnAttachStateChangeListener(this)
         // ha-dropdown selects only ha-icon-button triggers, in the button's current color.
         if (!menu.triggerSelected) when (placement) {
