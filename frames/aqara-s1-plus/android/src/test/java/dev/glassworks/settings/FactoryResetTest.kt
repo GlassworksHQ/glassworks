@@ -184,7 +184,7 @@ class FactoryResetTest {
 
     private fun security(reset: ((done: (String?) -> Unit) -> Unit)? = null, closed: () -> Unit = {}) = CoreSettings(
         prefs, "1.0.0", status = { "" }, deviceSettings = null,
-        licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
+        licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
         live = CoreSettings.Live(closeSetup = closed, factoryReset = reset), hardware = MenuFixture.S1_HARDWARE,
     ).sections().getValue(SettingsPlace.SECURITY)
 

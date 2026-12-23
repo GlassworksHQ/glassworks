@@ -48,6 +48,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         /** A render is queued for it ([requestRender]). Guarded by [renderLock]. */
         var queued = false
 
+        /** The state it last drew: what a new one may wait to replace ([StateDraws]). Written on the main thread, read on the store's. */
+        @Volatile var drawn: EntityState? = null
+
         /** It changed while its view was hidden ([setViewHidden]): it renders when the view shows. Guarded by [renderLock]. */
         var stale = false
     }
@@ -62,6 +65,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private val renderLock = Any()
     private val renderQueue = ArrayList<Subscription>()
     private var renderPosted = false
+
+    /** The render pass posted may wait for the page's other numbers ([StateDraws]). Guarded by [renderLock]. */
+    private var renderWaits = false
     private val renderQueued = Runnable { renderQueued() }
 
     /**
@@ -879,18 +885,29 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         bindDoubleTapAction(ctx, action, entityId)
     }
 
-    protected fun observe(entityId: String, onState: (EntityState?) -> Unit) {
+    protected fun observe(entityId: String, onState: (EntityState?) -> Unit) = observe(entityId, { false }, onState)
+
+    /**
+     * [observe], where [numbersWait] says that all [onState] does with a sensor's new number is show it: it may wait
+     * ([StateDraws]). Asked for each change, on the store's thread.
+     */
+    protected fun observe(entityId: String, numbersWait: () -> Boolean, onState: (EntityState?) -> Unit) {
         // Subscribed before the first read, so a change between the two isn't missed; each render reads the store
         // then, not the value a dispatch carried, so dispatches posted out of order never leave an older one on screen.
         // A change queues the card's render pass ([requestRender]): every change before it runs renders once.
         lateinit var sub: Subscription
+        fun draw() {
+            val s = ctx.store[entityId]
+            sub.drawn = s
+            onState(s)
+        }
         sub = Subscription(
-            subscribe = { ctx.store.subscribe(entityId) { _ -> requestRender(sub) } },
+            subscribe = { ctx.store.subscribe(entityId) { s -> requestRender(sub, mayWait = StateDraws.mayWait(sub.drawn, s) && numbersWait()) } },
             renewable = !isAttachedToWindow,
-            catchUp = { rendersRun++; guarded("update") { onState(ctx.store[entityId]) } },
+            catchUp = { rendersRun++; guarded("update") { draw() } },
         )
         add(sub)
-        guarded("update") { onState(ctx.store[entityId]) }
+        guarded("update") { draw() }
     }
 
     /**
@@ -910,9 +927,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /**
      * [s]'s entity changed (any thread): its render is queued, and the card posts one pass for everything queued
-     * before it runs. Hidden in a cached view, nothing is posted: the render waits for the view to show.
+     * before it runs. Hidden in a cached view, nothing is posted: the render waits for the view to show. [mayWait]: the
+     * pass may be drawn with other cards' ([StateDraws]); one change that may not wait takes the whole pass along.
      */
-    private fun requestRender(s: Subscription) {
+    private fun requestRender(s: Subscription, mayWait: Boolean = false) {
         synchronized(renderLock) {
             if (viewHidden) {
                 s.stale = true
@@ -922,10 +940,11 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
                 s.queued = true
                 renderQueue += s
             }
-            if (renderPosted) return
+            if (renderPosted && (mayWait || !renderWaits)) return
             renderPosted = true
+            renderWaits = mayWait
         }
-        ctx.main.post(renderQueued)
+        ctx.session.stateDraws.draw(renderQueued, mayWait)
     }
 
     private fun renderQueued() {

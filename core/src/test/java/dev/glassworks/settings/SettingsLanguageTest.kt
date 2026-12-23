@@ -131,7 +131,7 @@ class SettingsLanguageTest {
         assertFalse("off after the screensaver starts", flagged())
         prefs.screensaverSec = 120
         assertTrue("both at once: off first", flagged())
-        assertTrue("amber", notes().single().fixable())
+        assertTrue("amber", notes().single { it.title() == "Screensaver won't show" }.fixable())
         prefs.idleOffSec = 30 // the Panel night mode blueprint's night
         assertTrue(flagged())
         prefs.idleOffSec = 0

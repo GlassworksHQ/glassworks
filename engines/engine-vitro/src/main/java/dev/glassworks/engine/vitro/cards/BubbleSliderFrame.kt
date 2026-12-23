@@ -48,12 +48,11 @@ import kotlin.math.roundToInt
 internal class BubbleSliderFrame(
     private val ctx: VitroCardContext, private val raw: JSONObject, private val slider: BubbleSlider, private val palette: BubbleColors,
     /** The card's corners, px, which the fill has too. */
-    private val radius: Float,
+    private val radius: Float, private val entity: String,
     /** What TalkBack calls it: the card's name. */
     private val label: () -> CharSequence?,
     /** Its number always shows (a media player's volume), not only while a finger is on it. */
     private val steady: Boolean = false,
-    private val send: (BubbleSlider.Call) -> Unit,
 ) : FrameLayout(ctx.context) {
     internal val track = Track()
     /** The number a finger slides to, `.bubble-range-value`: over the card's end while it slides. */
@@ -339,7 +338,45 @@ internal class BubbleSliderFrame(
     private fun sendNow(p: Double) {
         waiting = null
         sentAt = SystemClock.uptimeMillis()
-        state?.let { slider.calls(it, p, on) }?.forEach(send)
+        val s = state ?: return
+        val calls = slider.calls(s, p, on)
+        if (calls.size < 2) {
+            // This one is newer than what a climate waits for.
+            wake = null
+            return calls.forEach { send(it) }
+        }
+        // A climate that is off is turned on first, and gets the last value there is once it is.
+        wake?.takeIf { sentAt - it.at < FORGET_MS }?.let {
+            it.value = p
+            it.at = sentAt
+            return awaitNews()
+        }
+        val asked = Wake(p, sentAt).also { wake = it }
+        send(calls[0]) { ok ->
+            if (wake !== asked) return@send
+            wake = null
+            if (ok && SystemClock.uptimeMillis() - asked.at < FORGET_MS) send(slider.calls(state ?: s, asked.value, on = true).last())
+        }
+    }
+
+    /** What a climate being turned on gets then, and when that was asked for. */
+    private class Wake(var value: Double, var at: Long)
+    private var wake: Wake? = null
+    private var sent = 0
+    private val unanswered = guardedRunnable("slide") { giveUp() }
+    private fun awaitNews() {
+        removeCallbacks(unanswered)
+        postDelayed(unanswered, ANSWER_MS)
+    }
+
+    /** Sends [call]. Refused, or with nothing new from Home Assistant in a while, the slider goes back to what the entity has, unless another has gone out since. */
+    private fun send(call: BubbleSlider.Call, then: (Boolean) -> Unit = {}) {
+        val turn = ++sent
+        awaitNews()
+        ctx.callServiceThen(call.domain, call.service, call.data.put("entity_id", entity), null) { ok ->
+            then(ok)
+            if (!ok && turn == sent) giveUp()
+        }
     }
 
     // ---- drawing, and what TalkBack and keys reach
@@ -472,15 +509,20 @@ internal class BubbleSliderFrame(
         }
     }
 
-    private companion object {
-        const val HOLD_MS = 200L
-        const val THROTTLE_MS = 200L
-        const val FADE_MS = 300L
-        const val TAP = 5f
-        const val INTENT = 4f
-        const val IMMEDIATE = 6f
-        const val SCROLL = 10f
-        const val EDGE = 30f
-        val WHITES = intArrayOf(0xFFD2E7FF.toInt(), 0xFFF3F7FF.toInt(), 0xFFFFF1E0.toInt(), 0xFFFFB56B.toInt())
+    internal companion object {
+        /** How long the slider stays where the finger left it without a word from Home Assistant. */
+        const val ANSWER_MS = 5_000L
+
+        /** A climate that takes longer than this to answer gets no temperature: nobody expects it any more. */
+        const val FORGET_MS = 60_000L
+        private const val HOLD_MS = 200L
+        private const val THROTTLE_MS = 200L
+        private const val FADE_MS = 300L
+        private const val TAP = 5f
+        private const val INTENT = 4f
+        private const val IMMEDIATE = 6f
+        private const val SCROLL = 10f
+        private const val EDGE = 30f
+        private val WHITES = intArrayOf(0xFFD2E7FF.toInt(), 0xFFF3F7FF.toInt(), 0xFFFFF1E0.toInt(), 0xFFFFB56B.toInt())
     }
 }

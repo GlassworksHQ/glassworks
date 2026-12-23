@@ -1,0 +1,41 @@
+{
+ "title": "Bubble Card: name buttons without an icon, and a character reference in a name (#3794, #3796)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "name",
+    "name": "Hello"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "name",
+    "name": "Tom &amp; Jerry &lt;3"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "name",
+    "name": "Kids < 5 & more"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "name"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "name",
+    "name": "Sofa",
+    "icon": "mdi:sofa"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

@@ -200,8 +200,8 @@ internal class MoreInfoCoverView(
         command.value?.let { data.put(if (command.mode == CoverMode.TILT) "tilt_position" else "position", jsNumber(it)) }
         val sequence = ++commandSequence
         ctx.callServiceThen("cover", CoverLogic.service(command), data, null) { ok ->
-            // A newer command can arrive before the failure or while it waits on the main thread.
-            if (!ok) ctx.main.post { if (sequence == commandSequence) requests.clear() }
+            // A newer command can arrive before the failure.
+            if (!ok && sequence == commandSequence) requests.clear()
         }
         requests.commandSent(command, s)
     }

@@ -135,6 +135,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Voice status | `voice_status` | Assist | Diagnostic | Yes | Wake word readiness & error reporting |
 | Voice, Wake sound, Voice overlay, Mic gain, Wake word threshold | `voice`, `wake_sound`, `voice_overlay`, `mic_gain`, `wake_word_threshold` | Assist | Config | No | One-time voice tuning |
 | Custom wake word URL | `custom_wake_word_url` | Assist | Config | No | Add or remove your own microWakeWord model by its manifest address |
+| Timer sound, Wake sound URL, Timer sound URL | `timer_sound`, `wake_sound_url`, `timer_sound_url` | Assist | Config | No | One-time sound choices |
 | Music (pane switch) | `music` | Music | Config | No | Pane on/off |
 | Sendspin, AirPlay | `sendspin`, `airplay` | Music | Config | No | Each source on/off (Sendspin on, AirPlay off by default) |
 | Show what's playing | `music_card` | Music | Config | No | The audio halo over the dashboard on/off (off by default) |
@@ -209,6 +210,8 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `number` **Mic gain** | `mic_gain` | Scales microphone input gain from `0.5` to `4.0×`. |
 | `number` **Wake word threshold** | `wake_word_threshold` | Detection cutoff (`0.10`–`0.99`; lower = more sensitive). Resets to each microWakeWord model's default cutoff when switching wake words (`0.97` for Okay Nabu and Hey Jarvis, `0.95` for Hey Mycroft, `0.90` for Alexa; `0.50` for legacy openWakeWord). |
 | `text` **Custom wake word URL** | `custom_wake_word_url` | Address of a microWakeWord manifest (`.json`, as ESPHome's `micro_wake_word` takes). Setting it downloads the model in the background, checks it, and offers the word in Home Assistant's wake word select; clearing it removes the word. Shows the address being added, or the last one that failed, or the word's own. Progress and failures are on the Manage page ([Voice and timers](voice-and-timers.md#adding-your-own-wake-word)). 255 characters at most; longer addresses are added on the Manage page. |
+| `switch` **Timer sound** | `timer_sound` | Plays a chime when a timer finishes (default on). |
+| `text` **Wake sound URL**, **Timer sound URL** | `wake_sound_url`, `timer_sound_url` | Address of a sound file (WAV, MP3 or FLAC, up to 10 seconds and 4 MB) to play in place of the built-in chime. Setting it downloads and keeps the sound; clearing it brings the chime back. Shows the address of the sound in use, so one that fails goes back to the last that worked; the reason is on the Manage page ([Voice and timers](voice-and-timers.md#using-your-own-sounds)). 255 characters at most; longer addresses are added on the Manage page. |
 | `text_sensor` **Voice status** | `voice_status` | Wake word readiness (`Ready`, `Getting ready`, or specific failure reason; see [When voice can't get ready](#when-voice-cant-get-ready)). |
 | `select` **Radio mode** | `radio_mode` | `Off` (default), `Zigbee coordinator (TCP)`, `Zigbee router (repeater)`, `Thread border router`, `Thread router (repeater)` ([Radio guide](../frames/aqara-s1-plus/docs/radio-guide.md)). Requires root helper (encrypted connection only). |
 | `text_sensor` **Radio status** | `radio_status` | Active radio mode, port/URL details, and allowed clients. |

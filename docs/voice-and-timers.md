@@ -57,6 +57,22 @@ Things to know:
 - **Home Assistant entity:** the disabled-by-default **Custom wake word URL** (`text`) does the same as the address field, for automations. Home Assistant limits a text entity to 255 characters, so add a longer address on the Manage page.
 - **Experimental.** Glassworks can't judge how well a model works. If it triggers too often or not at all, tune **Wake word threshold** and **Mic gain**.
 
+### Using your own sounds
+
+The panel plays a chime when it hears the wake word and another when a timer finishes. You can replace either with a sound of your own, for example the one your ESPHome voice satellites already use.
+
+1. **Host the file** on a web server the panel can reach. Home Assistant works: put it in `/config/www/` and use `http://homeassistant.local:8123/local/my_wake_beep.wav`.
+2. **Paste the address** on the [Manage page](manage.md) under **Voice**, then **Sounds**: **Your own wake sound** or **Your own timer sound**. The same fields are on the panel under **Settings → Panes → Assist**.
+
+Things to know:
+
+- **WAV, MP3 and FLAC work**, up to 10 seconds and 4 MB. Keep the wake sound well under a second: the panel is already listening while it plays, so a long one can end up in what you say.
+- **The panel keeps its own copy.** It downloads the file once and plays it from then on, also when the server is off. If you change the file, save the address again.
+- **A failed try changes nothing.** The page says why, and the sound you had keeps playing.
+- **Clear the address** to go back to the built-in chime, or turn off **Wake sound** or **Timer sound** for silence.
+- **The volume** is the panel's own, as for the built-in chimes, but those are mixed quietly. If your sound is too loud next to the assistant's voice, lower it in the file.
+- **To set every panel from Home Assistant**, enable the **Wake sound URL** and **Timer sound URL** (`text`) entities. They hold up to 255 characters.
+
 ## Voice timers
 
 Voice timers are managed by Home Assistant and displayed automatically on the panel whenever the Voice pane is active. There is no separate setup required—just ask your assistant to set, pause, cancel, or add time to a timer (for example, *"Set a 10-minute pasta timer"* or *"Pause the pasta timer"*).
@@ -67,7 +83,7 @@ Timers take both your picked **Theme** (light or dark, including **Home Assistan
 - **Final countdown:** During the last 10 seconds, the edge glow breaks out around all four sides of the screen in amber with a gentle pulse each second, and the countdown switches to larger amber digits.
 - **Three or more timers:** Gather into a single theme-tinted glass board that lists up to five timers soonest first (with `+N more` underneath), a row progress bar for each timer, and a **Hide** control on touch screens.
 - **Moving and hiding timers:** Drag the timers to any corner or edge center—they snap into place, move the edge beam with them, and remember your spot. Tap a timer and choose **Hide timers** to tuck the pills away, leaving only the quiet countdown beam and a compact edge chip you can tap to expand. Hidden timers reappear automatically for their last 10 seconds or when a new timer starts.
-- **When a timer finishes:** The screen wakes up, lights up all four edges in your theme's colors with a floating glass caption showing the timer's name, length, and any timers still running, and plays a chime three times about 3 seconds apart. Tap anywhere to dismiss and silence remaining chimes, or let it close automatically after 60 seconds. On screens without touch, such as the Mirror, it notes that it closes on its own after a minute.
+- **When a timer finishes:** The screen wakes up, lights up all four edges in your theme's colors with a floating glass caption showing the timer's name, length, and any timers still running, and plays a chime three times about 3 seconds apart (further apart for [your own sound](#using-your-own-sounds) if it is longer than 2 seconds), unless **Timer sound** is off. Tap anywhere to dismiss and silence remaining chimes, or let it close automatically after 60 seconds. On screens without touch, such as the Mirror, it notes that it closes on its own after a minute.
 - **Orb look:** If you pick **Orb** under **Assist** on the **Appearance** page, running timers use circular glass rings (tucking into a half-orb when hidden), the 3+ timer board uses mini rings, and finished timers show the full-screen orb stage. All surfaces still tint from your active theme.
 
 ## Announcements across panels
@@ -86,6 +102,8 @@ Home Assistant creates the standard Assist entities on your panel's device page 
 | **Voice status** (`sensor`) | Yes | Reports `Ready`, `Getting ready`, or a specific error if the wake word cannot start. |
 | **Voice** (`switch`) | No | Turns the Voice pane (and timers) on or off. |
 | **Wake sound** (`switch`) | No | Plays a soft chime when the wake word triggers (on by default). |
+| **Timer sound** (`switch`) | No | Plays a chime when a timer finishes (on by default). |
+| **Wake sound URL**, **Timer sound URL** (`text`) | No | The address of [your own sound](#using-your-own-sounds) for each. Setting it downloads the sound; clearing it brings the built-in chime back. |
 | **Voice overlay** (`switch`) | No | Shows the full-screen voice overlay while listening, thinking, and speaking (on by default). |
 | **Mic gain** (`number`, 0.5–4x) | No | Adjusts microphone gain before wake word detection and speech streaming. |
 | **Wake word threshold** (`number`, 0.10–0.99) | No | Sets detection sensitivity for the active wake word. Lower values make the panel more sensitive; switching wake words resets this to the new model's default cutoff. |
