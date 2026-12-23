@@ -29,7 +29,7 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
     )
     private var activeControl = coverControls.firstOrNull()
     private val slider = if ("position_control" in coverControls)
-        mushroomSlider(BLUE) { frac ->
+        mushroomSlider(mushroomCoverColor(ctx, "open")) { frac ->
             // cover-position-control.ts: mushroom-slider keeps the dropped position (callShowing).
             val pos = (frac * 100f).roundToInt()
             callShowing({ it.copy(attributes = it.attributes + ("current_position" to pos)) }, "cover", "set_cover_position") { it.put("position", pos) }
@@ -39,7 +39,7 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
      * indicator at it (no fill), in the position slider's colors; it sends `set_cover_tilt_position`.
      */
     private val tiltSlider = if ("tilt_position_control" in coverControls)
-        mushroomSlider(BLUE) { frac ->
+        mushroomSlider(mushroomCoverColor(ctx, "open")) { frac ->
             // cover-tilt-position-control.ts: the slider keeps the dropped tilt (callShowing).
             val tilt = (frac * 100f).roundToInt()
             callShowing({ it.copy(attributes = it.attributes + ("current_tilt_position" to tilt)) }, "cover", "set_cover_tilt_position") {
@@ -77,6 +77,9 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
     init {
         buttons.forEach { (_, b) -> addCell(row, b) }
         slider?.let { addCell(row, it, fill = true) }
+        slider?.showWhileSliding({ eid?.let { ctx.store[it] } }, { s, at -> s.with("current_position", (at * 100f).roundToInt()) }) {
+            setSecondary(mushroomStateLine(config.type, it))
+        }
         tiltSlider?.let { addCell(row, it, fill = true) }
         nextButton?.let { row.addView(it, LinearLayout.LayoutParams(ctx.px(42f), ctx.px(42f)).apply { marginStart = ctx.px(12f) }) }
         showActive()
@@ -121,14 +124,16 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
     }
 
     override fun render(s: EntityState?) {
-        // Mushroom: blue while open or opening, the disabled color otherwise. The controls stay: cover-card.ts has no
+        // Mushroom: `--rgb-state-cover-open` while open or opening, the disabled color otherwise. The controls stay: cover-card.ts has no
         // `collapsible_controls`, which only its size reads (base-card.ts, [HaGridSize.mushroomGrid]).
         val open = s != null && mushroomActive(s)
         val icon = MdiIcons.resolveIconName(null, s)
-        if (mushroomIconColor(config.type, config.raw, s, ctx) != null) setShape(icon, BLUE, true) else setShapeDisabled(icon)
+        mushroomIconColor(config.type, config.raw, s, ctx)?.let { setShape(icon, it, true) } ?: setShapeDisabled(icon)
         val pos = (s?.attributes?.get("current_position") as? Number)?.toInt()
         // Mushroom: HA's state label, then a position that isn't 0 ("Open ⸱ 100%").
         setSecondary(s?.let { mushroomStateLine(config.type, it) } ?: "…")
+        // `--slider-color`: the state's color, whatever it is. An unavailable cover's slider has the disabled look.
+        for (it in listOfNotNull(slider, tiltSlider)) if (!open) it.inactiveColor = mushroomCoverColor(ctx, s?.state)
         slider?.setValue((pos ?: 0) / 100f, active = open)
         val tilt = (s?.attributes?.get("current_tilt_position") as? Number)?.toDouble()?.roundToInt()
         tiltSlider?.setValue((tilt ?: 0) / 100f, active = open)
@@ -173,9 +178,6 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
         const val COVER_STOP = 8
         const val COVER_SET_POSITION = 4
         const val COVER_SET_TILT_POSITION = 128
-
-        /** `--rgb-state-cover`: Mushroom's blue. */
-        val BLUE = 0xFF2196F3.toInt()
 
         /** Mushroom's cover CONTROLS_ICONS. */
         val COVER_CONTROL_ICONS = mapOf(

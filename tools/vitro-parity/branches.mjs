@@ -154,6 +154,8 @@ const MUSHROOM_CHIPS = ["action", "alarm-control-panel", "back", "entity", "ligh
 export const UNSWEPT = {
   "card:custom:clock-weather-card": "hand-written clock-weather-card* cases cover its options (source not extracted yet)",
   "card:custom:bar-card": "hand-written bar-card* cases cover its options (source not extracted yet)",
+  "card:custom:gap-card": "the hand-written layout-card-gap-in-stack case shows its height, the only option it draws",
+  "card:custom:layout-break": "it has no options and draws nothing; layout-card-gap-in-stack has one",
   "card:custom:mini-graph-card": "hand-written mini-graph-card* cases cover its options (source not extracted yet)",
   "card:custom:modern-circular-gauge": "hand-written modern-circular-gauge* cases cover its options (source not extracted yet)",
   "card:custom:swipe-card": "cards.json pins no source for it, so the harness can't load it in HA either",
