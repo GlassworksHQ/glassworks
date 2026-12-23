@@ -38,13 +38,12 @@ internal fun mushroomActive(s: EntityState): Boolean {
  */
 internal fun mushroomIconColor(type: String, raw: org.json.JSONObject, s: EntityState?, ctx: VitroCardContext): Int? {
     if (s == null) return null
-    fun named(name: String, fallback: Long) = MushroomColors.parse(name, ctx.theme) ?: fallback.toInt()
     return when (type) {
-        "custom:mushroom-cover-card" -> if (s.state == "open" || s.state == "opening") named("blue", 0xFF2196F3) else null
+        "custom:mushroom-cover-card" -> if (s.state == "open" || s.state == "opening") mushroomCoverColor(ctx, s.state) else null
         "custom:mushroom-light-card" -> if (!mushroomActive(s)) null
             else (if (raw.optBoolean("use_light_color", false)) s.mushroomOwnColor() else null) ?: mushroomLightColor(ctx)
-        "custom:mushroom-fan-card" -> if (mushroomActive(s)) named("green", 0xFF4CAF50) else null
-        else -> if (mushroomActive(s)) named("blue", 0xFF2196F3) else null
+        "custom:mushroom-fan-card" -> if (mushroomActive(s)) mushroomFanColor(ctx) else null
+        else -> if (mushroomActive(s)) mushroomEntityColor(ctx) else null
     }
 }
 
@@ -94,6 +93,17 @@ internal fun EntityState.mushroomOwnColor(): Int? {
     fun channel(c: Float) = (value * (1f - s * (if (chroma == 0f) 0f else (max - c) / chroma))).roundToInt()
     return LightColor.pack(channel(r), channel(g), channel(b))
 }
+
+/**
+ * Shows the value under the finger in the card's text, as Mushroom's cards do on `mushroom-slider`'s `current-change`:
+ * [show] gets the entity as [at] has it with the slider there, and the entity as it is once the drag ends.
+ */
+internal fun HaHorizontalSliderView.showWhileSliding(state: () -> EntityState?, at: (EntityState, Float) -> EntityState, show: (EntityState) -> Unit) {
+    onSliding = { fraction -> state()?.let { show(if (fraction == null) it else at(it, fraction)) } }
+}
+
+/** [this] with [value] as its attribute [name]. */
+internal fun EntityState.with(name: String, value: Any): EntityState = copy(attributes = attributes + (name to value))
 
 /** An alarm's color in Mushroom's alarm card and chip (`alarm-control-panel-card/const.ts`), by its state's first word. */
 internal fun mushroomAlarmColor(ctx: VitroCardContext, state: String): Int = when (state.substringBefore('_')) {
