@@ -54,7 +54,7 @@ class VitroA11yCorpusTest {
             for (case in cases) {
                 val walked = A11yWalk.case(root, frame, shared, case)
                 problems += walked.problems
-                missing += walked.picturesMissing.map { "${case.id}: $it" }
+                missing += walked.missingLines(case)
             }
         } finally {
             Locale.setDefault(locale)
@@ -87,7 +87,10 @@ internal object A11yWalk {
      * A case walked: the [problems] found, named by the case, its view, which nothing should keep ([view]), and the
      * pictures its own server was asked for and didn't have, less those HA couldn't load either ([picturesMissing]).
      */
-    class Walked(val problems: List<String>, val view: WeakReference<View>, val picturesMissing: List<String>)
+    class Walked(val problems: List<String>, val view: WeakReference<View>, val picturesMissing: List<String>) {
+        /** What the walk fails with for [case]: each of its missing pictures, named by the case that asked for it. */
+        fun missingLines(case: ParityCase): List<String> = picturesMissing.map { "${case.id}: $it" }
+    }
 
     /** The committed corpus, its shared HA data and the S1 frame the walk draws on, with Inter loaded as on a panel. */
     fun setUp(): Triple<File, ParityShared?, ParityFrame> {
