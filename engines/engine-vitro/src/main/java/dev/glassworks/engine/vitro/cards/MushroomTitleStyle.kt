@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssFluidLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.styleVars
 import dev.glassworks.engine.vitro.ui.windowWidthDp
 import dev.glassworks.ui.Inter
 import java.util.Locale
