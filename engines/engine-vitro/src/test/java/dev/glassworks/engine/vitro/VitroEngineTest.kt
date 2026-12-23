@@ -138,6 +138,34 @@ class VitroEngineTest {
         return page
     }
 
+    /** Its OK would act over whatever is there next. At once: the dashboard before stays on screen until the next one's config is here. */
+    @Test fun anotherPageOrASleepUnderBlackCancelsAnOpenConfirmation() {
+        val page = readyPage()
+        val ctx = testContext(activity, session = testSession())
+        val ways = mapOf<String, () -> Unit>(
+            "another dashboard" to { page.load("$base/clarity-ref/typical") },
+            "a page of HA's" to { page.load("$base/config/areas") },
+            "asleep under black" to { page.load("$base/wall-test/living"); awaitMain("back") { vitroView(page).dashboardShown }; page.setDark(true) },
+        )
+        for ((how, away) in ways) {
+            val did = ArrayList<String>()
+            dev.glassworks.engine.vitro.cards.HaConfirmDialog.forget()
+            if (how == "asleep under black") away().also { page.setDark(false); idle() }
+            dev.glassworks.engine.vitro.cards.HaConfirmDialog.ask(
+                ctx, dev.glassworks.engine.vitro.cards.HaConfirmDialog.Words("Sure?", "Unlock?", "Cancel", "OK"), onConfirm = { did += "confirmed" }, onDismiss = { did += "cancelled" },
+            )
+            idle()
+            val dialog = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown!!
+            val ok = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastView!!.confirmButton
+            assertTrue("$how: open", dialog.isShowing)
+            if (how == "asleep under black") page.setDark(true) else away()
+            assertFalse("$how: closed", dialog.isShowing)
+            ok.performClick(); idle()
+            assertEquals(how, listOf("cancelled"), did)
+            if (how == "another dashboard") awaitMain("it's there") { server.commands("lovelace/config").size == 2 && host.messages("ready").size == 2 }
+        }
+    }
+
     @Test fun theScreensaverOverThePageRestsTheDashboardAndLeavesThePageInUse() {
         val page = readyPage()
         val view = vitroView(page)
