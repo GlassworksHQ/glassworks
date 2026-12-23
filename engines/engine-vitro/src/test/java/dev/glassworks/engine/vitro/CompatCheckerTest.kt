@@ -507,6 +507,25 @@ class CompatCheckerTest {
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "markdown", "content": "<script>x</script> <iframe src=\"x\"></iframe>"}""")))
     }
 
+    /** The same texts as `vitroCompat.test.ts` and `test_audit_vitro_dashboard.py`. */
+    @Test
+    fun gitHubsAlertsAndTaskListsInMarkdownGoToHa() {
+        fun reason(content: String) = dev.glassworks.engine.vitro.compat.WebFallback.cardReason(
+            dev.glassworks.engine.vitro.model.CardConfig("markdown", JSONObject().put("type", "markdown").put("content", content)))
+        for (type in listOf("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning")) {
+            for (text in listOf("> [!$type]\n> Door open", "Hi\n\n>[!$type] Door open", "- a\n    > [!$type]\n    > b", "1. > [!$type]")) {
+                assertTrue(text, reason(text).toString().contains("alerts"))
+            }
+        }
+        for (text in listOf("- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b")) {
+            assertTrue(text, reason(text).toString().contains("checkboxes"))
+        }
+        for (text in listOf(
+            "```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a", "[!NOTE] no quote",
+            "> [!HINT]", "> a quote", "- [link](/a)", "- []", "a - [ ] b", "[ ] a",
+        )) assertNull(text, reason(text))
+    }
+
     // ---- Routing ----
 
     @Test

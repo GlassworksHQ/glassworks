@@ -1460,7 +1460,52 @@ function markdownReasons(content: string): string[] {
     const tag = m[1].toLowerCase();
     if (has(UNDRAWN_MARKDOWN_TAGS, tag)) reasons.add(`Markdown \`<${tag}>\` (${UNDRAWN_MARKDOWN_TAGS[tag]}) isn't drawn natively`);
   }
+  for (const reason of markdownFormReasons(content)) reasons.add(reason);
   return [...reasons];
+}
+
+/** GitHub's alerts and task lists outside code blocks, which HA draws as an alert box and checkboxes (CardCompat.markdownFormReasons). */
+function markdownFormReasons(content: string): string[] {
+  let alert = false;
+  let task = false;
+  let fence: string | null = null;
+  let list = false;
+  for (const raw of content.split("\n")) {
+    const line = raw.replace(/\t/g, "    ").trimEnd();
+    let rest = line.replace(/^ +/, "");
+    const indent = line.length - rest.length;
+    if (fence !== null) {
+      const mark: string = fence[0];
+      if (rest.length >= fence.length && [...rest].every((c) => c === mark)) fence = null;
+      continue;
+    }
+    // Four spaces in are code, but not under a list item.
+    if (rest === "" || (indent >= 4 && !list)) continue;
+    const open = /^(`{3,})[^`]*$|^(~{3,}).*$/.exec(rest);
+    if (open) {
+      fence = open[1] ?? open[2];
+      continue;
+    }
+    if (indent === 0) list = false;
+    let quote = false;
+    for (;;) {
+      if (rest.startsWith(">")) {
+        quote = true;
+        rest = rest.slice(1).replace(/^ +/, "");
+        continue;
+      }
+      const item = /^(?:[-*+]|[0-9]{1,9}[.)])[ ]+/.exec(rest);
+      if (!item) break;
+      list = true;
+      rest = rest.slice(item[0].length);
+      if (/^\[[ xX]\][ ]/.test(`${rest} `)) task = true;
+    }
+    if (quote && /\[!(?:caution|important|note|tip|warning)\]/i.test(rest)) alert = true;
+  }
+  return [
+    ...(alert ? ["Markdown alerts (`> [!NOTE]`) aren't drawn natively"] : []),
+    ...(task ? ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] : []),
+  ];
 }
 
 // ---- card_mod ----

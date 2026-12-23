@@ -22,6 +22,19 @@ def run_audit(data: dict) -> tuple[int, str, str]:
 
 
 class AuditVitroDashboardTest(unittest.TestCase):
+    def test_githubs_alerts_and_task_lists_in_markdown_go_to_ha(self):
+        """The same texts as CompatCheckerTest and vitroCompat.test.ts."""
+        def code(content):
+            return run_audit({"views": [{"cards": [{"type": "markdown", "content": content}]}]})[0]
+        for kind in ("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning"):
+            for text in (f"> [!{kind}]\n> Door open", f"Hi\n\n>[!{kind}] Door open", f"- a\n    > [!{kind}]\n    > b", f"1. > [!{kind}]"):
+                self.assertEqual(1, code(text), text)
+        for text in ("- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b"):
+            self.assertEqual(1, code(text), text)
+        for text in ("```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a",
+                     "[!NOTE] no quote", "> [!HINT]", "> a quote", "- [link](/a)", "- []", "a - [ ] b", "[ ] a"):
+            self.assertEqual(0, code(text), text)
+
     def test_host_classes_end_at_the_card(self):
         for selector in (":host(.hero)", ":host(.hero.warn) ha-card", ":host(.hero)>ha-card", ":host(.hero) > ha-card"):
             with self.subTest(selector=selector):

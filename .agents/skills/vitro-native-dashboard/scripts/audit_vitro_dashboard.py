@@ -2025,6 +2025,46 @@ def pop_up_reason(card: dict) -> str | None:
 THEME_COLORS_NOTE = "colors from your theme: check on the panel"
 
 
+def markdown_form_reasons(content):
+    """GitHub's alerts and task lists outside code blocks, which HA draws as an alert box and checkboxes (CardCompat.markdownFormReasons)."""
+    alert = task = in_list = False
+    fence = None
+    for raw in content.split("\n"):
+        line = raw.replace("\t", "    ").rstrip()
+        rest = line.lstrip(" ")
+        indent = len(line) - len(rest)
+        if fence is not None:
+            if len(rest) >= len(fence) and set(rest) == {fence[0]}:
+                fence = None
+            continue
+        # Four spaces in are code, but not under a list item.
+        if not rest or (indent >= 4 and not in_list):
+            continue
+        opened = re.match(r"(`{3,})[^`]*$|(~{3,}).*$", rest)
+        if opened:
+            fence = opened.group(1) or opened.group(2)
+            continue
+        if indent == 0:
+            in_list = False
+        quote = False
+        while True:
+            if rest.startswith(">"):
+                quote = True
+                rest = rest[1:].lstrip(" ")
+                continue
+            item = re.match(r"(?:[-*+]|[0-9]{1,9}[.)])[ ]+", rest)
+            if not item:
+                break
+            in_list = True
+            rest = rest[item.end():]
+            if re.match(r"\[[ xX]\][ ]", rest + " "):
+                task = True
+        if quote and re.search(r"\[!(?:caution|important|note|tip|warning)\]", rest, re.IGNORECASE):
+            alert = True
+    return (["Markdown alerts (`> [!NOTE]`) aren't drawn natively"] if alert else []) + (
+        ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] if task else [])
+
+
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
     if not isinstance(card, dict):
         return
@@ -2062,6 +2102,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             frontend += [f"Markdown <{t.lower()}> isn't drawn natively"
                          for t in re.findall(r"<([a-zA-Z][a-zA-Z0-9-]*)", str(card.get("content") or ""))
                          if t.lower() in UNDRAWN_MARKDOWN_TAGS]
+            frontend += markdown_form_reasons(str(card.get("content") or ""))
         if ctype == "entity-filter" and _has_unsafe_entity_filter_regex(card):
             frontend.append("an entity-filter regex with nested quantifiers")
         if ctype == "custom:auto-entities" and _has_unsafe_auto_entities_regex(card):
