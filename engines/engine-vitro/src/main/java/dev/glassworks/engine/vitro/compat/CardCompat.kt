@@ -506,8 +506,7 @@ object CardCompat {
         if (benign) return Sel.Benign
         if (restLink && sheet != Sheet.CARD && sheet != Sheet.STACK) return Sel.Noted(sel, ":link")
         return when (sheet) {
-            Sheet.CARD -> Sel.Unsupported(sel, "it reaches inside the card, whose DOM Vitro doesn't model")
-            Sheet.STACK -> Sel.Unsupported(sel, "it reaches inside the stack, whose DOM Vitro doesn't model")
+            Sheet.CARD, Sheet.STACK -> Sel.Unsupported(sel, "it reaches inside the ${if (sheet == Sheet.CARD) "card" else "stack"}, whose DOM Vitro doesn't model")
             else -> {
                 val parsed = CssSelector.parse(sel.trim()) ?: return Sel.Unsupported(sel, "Vitro can't parse it")
                 val skeleton = skeleton(sheet)

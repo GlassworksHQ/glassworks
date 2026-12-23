@@ -7,6 +7,7 @@
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
+import { TITLE_CARD, drawsTitle, findsNothing, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
 import { type HaReads, type NativeOptionsSchema, cardOptionReasons, confirmationNotes, gapReason, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
@@ -1571,7 +1572,7 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
       if (typeof v === "string") sheets.push([k, v]);
       else {
         // A nested selector map walks further into shadow roots than Vitro models.
-        reasons.add(`card_mod path \`${redactAttributeValues(k)}\` nests further into the card's shadow DOM, which Vitro doesn't model`);
+        if (!pathFindsNothing(type, k)) reasons.add(`card_mod path \`${redactAttributeValues(k)}\` nests further into the card's shadow DOM, which Vitro doesn't model`);
         sheets.push([k, ""]);
       }
     }
@@ -1579,6 +1580,10 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
   const allowed = has(CARD_MOD_SHEETS, type) ? CARD_MOD_SHEETS[type] : CARD_MOD_SHEETS["*"];
   const notApplied = has(CARD_MOD_NOT_APPLIED, type) ? CARD_MOD_NOT_APPLIED[type] : null;
   for (const [key, css] of sheets) {
+    if (pathFindsNothing(type, key)) {
+      notes.add(noEffect(redactAttributeValues(key), "path"));
+      continue;
+    }
     if (!allowed.includes(key)) {
       reasons.add(`card_mod path \`${redactAttributeValues(key)}\` styles the card's inner DOM, which Vitro doesn't model`);
       continue;
@@ -1967,7 +1972,15 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
   for (const at of topLevelAtRules(css)) {
     if (!HARMLESS_AT_RULES.has(at)) reasons.add(`card_mod \`@${at}\` rules aren't evaluated natively`);
   }
-  const rules = cssRules(css).map(({ selector, decls }) => ({
+  let parsed = cssRules(css);
+  if (type === TITLE_CARD && sheet === "card") {
+    const selectors = (list: string) => splitTopLevel(list, ",");
+    const { own, rest } = splitTitle(parsed, selectors);
+    for (const d of own) if (!drawsTitle(d, selectors)) propertyReasons.add(`card_mod \`${key}\` \`${d.name}: ${shownValue(d.value)}\` isn't supported here`);
+    parsed = rest;
+  }
+  const own = ownClasses(isObj(card.card_mod) ? card.card_mod.class : null);
+  const rules = parsed.map(({ selector, decls }) => ({
     selector, decls,
     verdicts: splitTopLevel(selector, ",")
       .map((p) => p.trim())
@@ -1979,6 +1992,10 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
           } else if (/^ha-card\./i.test(p) && p.split(".").slice(1).some((name) => LIVE_SURFACE_CLASSES[type]?.includes(name))) {
             notes.add(`card_mod on ${type}: Vitro cannot track a class that depends on state or layout`);
           }
+        }
+        if (sheet === "card" && findsNothing(type, p, own)) {
+          notes.add(noEffect(redactAttributeValues(key), `\`${redactAttributeValues(p)}\``));
+          return { kind: "benign" } as Sel;
         }
         return classifySelector(p, sheet);
       }),

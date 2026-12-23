@@ -374,8 +374,8 @@ class CompatCheckerTest {
     @Test
     fun unmodeledShadowPathsFallBack() {
         assertIsland(
-            """{"type": "custom:mushroom-template-card", "card_mod": {"style": {"mushroom-shape-icon$": ${style(".shape { --icon-size: 64px }")}}}}""",
-            "card_mod path `mushroom-shape-icon$`",
+            """{"type": "custom:mushroom-template-card", "card_mod": {"style": {"ha-tile-icon$": ${style(".shape { --icon-size: 64px }")}}}}""",
+            "card_mod path `ha-tile-icon$`",
         )
         assertIsland(
             """{"type": "markdown", "content": "x", "card_mod": {"style": {"ha-markdown$": {"ha-markdown-element$": "p { color: red }"}}}}""",
@@ -417,13 +417,13 @@ class CompatCheckerTest {
         // The browser reads `"/*"` as a string, so the `@media` after it applies; read as a comment up to the real one,
         // it hid the at-rule and the card stayed native.
         assertIsland(mushroom("""ha-card { --label: "/*"; } @media (max-width: 1px) { ha-card { padding: 0 } } /* note */"""), "`@media`")
-        assertIsland(mushroom("""ha-card { --label: '/*'; } ha-card .primary { font-size: 20px } /* note */"""), "reaches inside the card")
+        assertIsland(mushroom("""ha-card { --label: '/*'; } ha-card .content { font-size: 20px } /* note */"""), "reaches inside the card")
         // A real comment still goes, the at-rule in it included.
         assertNative(mushroom("/* @media (max-width: 1px) { } */ ha-card { opacity: 0.5 }"))
         // Nor does a brace or a `;` in a string open a block or end a selector.
         assertNative(mushroom("""ha-card { --label: "/* { */"; opacity: 0.5 }"""))
         assertNative(mushroom("""ha-card[data-label="a;b{"] { opacity: 0.5 }"""))
-        assertIsland(mushroom("""ha-card { --label: "{"; } ha-card .primary { font-size: 20px }"""), "reaches inside the card")
+        assertIsland(mushroom("""ha-card { --label: "{"; } ha-card .content { font-size: 20px }"""), "reaches inside the card")
     }
 
     @Test
@@ -581,7 +581,7 @@ class CompatCheckerTest {
 
     @Test
     fun aNativeTypeOutsideTheSetIsTierThree() {
-        val c = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": {"mushroom-shape-icon$": ".shape { color: red }"}}}""")
+        val c = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": {"ha-tile-icon$": ".shape { color: red }"}}}""")
         assertEquals(CardTier.WEB_ISLAND, CardRouter.tier(c))
         assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "custom:mushroom-template-card"}""")))
         // A built-in card stays native: the island has no HA frontend to draw it.
@@ -689,7 +689,7 @@ class CompatCheckerTest {
         assertFalse(ThemeResolver.isHostSelector("ha-card.active>div"))
         assertFalse(ThemeResolver.isHostSelector("ha-card#x + ha-card"))
         assertIsland(
-            """{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card.big .primary { font-size: 20px }")}}}""",
+            """{"type": "custom:mushroom-template-card", "card_mod": {"style": ${style("ha-card.big .content { font-size: 20px }")}}}""",
             "reaches inside the card",
         )
     }
@@ -1042,7 +1042,7 @@ class CompatCheckerTest {
         assertEquals(1, CompatChecker.check(view).islands.size)
 
         // A card_mod-only fallback also needs card-mod: without it, HA ignores card_mod and draws the card plain.
-        val pathOnly = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": {"mushroom-shape-icon$": ".shape { color: red }"}}}""")
+        val pathOnly = card("""{"type": "custom:mushroom-template-card", "card_mod": {"style": {"ha-tile-icon$": ".shape { color: red }"}}}""")
         assertTrue(pathOnly.compat.cardModOnly)
         assertTrue(pathOnly.compat.inIsland(res(mushroom, cardMod)))
         assertFalse(pathOnly.compat.inIsland(res(mushroom)))
