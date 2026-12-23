@@ -107,10 +107,14 @@ class BubbleSliderTest {
         page.minimumHeight = 3000
         activity.setContentView(ScrollView(activity).also { it.addView(page); scroller = it })
         ShadowLooper.idleMainLooper()
-        scroller.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
-        scroller.layout(0, 0, 960, 600)
+        lay()
         did.clear()
         return ParityViews.all(page).filterIsInstance<BubbleSliderFrame>().single()
+    }
+
+    private fun lay() {
+        scroller.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        scroller.layout(0, 0, 960, 600)
     }
 
     private var down = 0L
@@ -147,10 +151,10 @@ class BubbleSliderTest {
         assertFalse("not yet", s.dragging)
         pass(100)
         assertTrue("after 200 ms", s.dragging)
-        assertEquals("20 %", s.number.wholeText.toString())
+        assertEquals("20 %", s.number.text)
         assertEquals(View.VISIBLE, s.number.visibility)
         s.send(MotionEvent.ACTION_MOVE, 0f)
-        assertEquals("never to 0: that would turn it off", "1 %", s.number.wholeText.toString())
+        assertEquals("never to 0: that would turn it off", "1 %", s.number.text)
         s.send(MotionEvent.ACTION_UP, 0f)
         assertEquals(listOf("""light.turn_on {"brightness":3}"""), did)
         assertEquals(View.GONE, s.number.visibility)
@@ -189,11 +193,32 @@ class BubbleSliderTest {
         assertEquals(0, scroller.scrollY)
     }
 
+    /** A layout pass of the page each move cost a wall panel more than drawing it (measured: 4 to 6 ms of a frame, #3363). */
+    @Test fun aSlideAsksForNoLayoutOnceItRuns() {
+        for (more in listOf("", """, "show_state": true, "sub_button": [{"entity": "sensor.battery", "show_state": true}]""", """, "light_slider_type": "hue"""", """, "slider_value_position": "center"""")) {
+            val s = show(more)
+            s.send(MotionEvent.ACTION_DOWN, 40f); pass(16)
+            s.send(MotionEvent.ACTION_MOVE, 60f)
+            pass(400) // the number is there now, and the card's own parts are gone
+            lay()
+            val said = HashSet<String>()
+            for (i in 1..20) {
+                s.send(MotionEvent.ACTION_MOVE, 60f + i * 21f)
+                assertFalse("$more: move $i asks the page for a layout", scroller.isLayoutRequested) // what any view's request comes to
+                said += s.number.text
+                pass(16)
+            }
+            assertTrue("$more: it moved, ${s.percentage}", s.percentage > 90)
+            assertEquals("$more: $said", if ("hue" in more) 1 else 20, said.size)
+            s.send(MotionEvent.ACTION_CANCEL, 480f)
+        }
+    }
+
     @Test fun theNumberShowsOnlyWhileAFingerSlidesWhereBubbleShowsOne() {
         for (more in listOf("", """, "slider_value_position": "center"""")) {
             val s = show(more)
             s.send(MotionEvent.ACTION_DOWN, 200f); pass(16); s.send(MotionEvent.ACTION_MOVE, 300f)
-            assertEquals("$more: ${s.number.wholeText}", View.VISIBLE, s.number.visibility)
+            assertEquals("$more: ${s.number.text}", View.VISIBLE, s.number.visibility)
             s.send(MotionEvent.ACTION_UP, 300f)
             assertEquals(more, View.GONE, s.number.visibility)
         }

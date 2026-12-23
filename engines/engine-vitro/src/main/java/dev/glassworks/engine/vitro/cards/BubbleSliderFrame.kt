@@ -10,7 +10,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Shader
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -55,7 +54,16 @@ internal class BubbleSliderFrame(
 ) : FrameLayout(ctx.context) {
     internal val track = Track()
     /** The number a finger slides to, `.bubble-range-value`: over the card's end while it slides. */
-    internal val number = BubbleTextLine(ctx, 14f, 400, scrolling = false).apply { shown = false; VitroAccess.notAControl(this) }
+    internal val number = BubbleSliderNumber(ctx) {
+        val rtl = pageRtl(this)
+        when (raw.text("slider_value_position")) {
+            "center" -> BubbleSliderNumber.Side.CENTER
+            "left" -> BubbleSliderNumber.Side.LEFT
+            "right" -> BubbleSliderNumber.Side.RIGHT
+            "inline-start" -> if (rtl) BubbleSliderNumber.Side.RIGHT else BubbleSliderNumber.Side.LEFT
+            else -> if (rtl) BubbleSliderNumber.Side.LEFT else BubbleSliderNumber.Side.RIGHT
+        }
+    }
     /** A color slider's cursor, over the card's own parts (`z-index: 1`). */
     private val cursor = object : View(ctx.context) {
         init { VitroAccess.notAControl(this) }
@@ -71,7 +79,7 @@ internal class BubbleSliderFrame(
         content = view
         addView(view, params)
         if (slider.color != null) addView(cursor, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        addView(number, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER_VERTICAL))
+        addView(number, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     // ---- the state
@@ -254,12 +262,12 @@ internal class BubbleSliderFrame(
         motion?.cancel()
         percentage = p
         track.at = slider.visual(p).toFloat()
-        number.setLine(state?.let { numberText(it, p) }.orEmpty())
+        if (dragging && showsNumber) number.text = state?.let { numberText(it, p) }.orEmpty()
     }
 
     private fun numberText(s: EntityState, p: Double): String {
         val (value, unit) = slider.shown(s, p, on) ?: return "0%" // Bubble asks for a word HA doesn't have (`state.default.off`), and falls back to this
-        val n = value.toPlainString().replace('.', DecimalFormatSymbols.getInstance(Locale.forLanguageTag(HaLocale.current.language)).decimalSeparator)
+        val n = value.toPlainString().let { if ('.' in it) it.replace('.', DecimalFormatSymbols.getInstance(Locale.forLanguageTag(HaLocale.current.language)).decimalSeparator) else it }
         return if (unit.isEmpty()) n else "$n $unit"
     }
 
@@ -317,8 +325,6 @@ internal class BubbleSliderFrame(
             set(v) { if (field != v) { field = v; invalidate(); cursor.invalidate() } }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var shaderFor: String? = null
-        private val part = Path()
-        private val whole = Path()
 
         fun tint(fill: Pair<Int, Float>) {
             val (color, opacity) = fill
@@ -331,17 +337,15 @@ internal class BubbleSliderFrame(
             val w = width.toFloat(); val h = height.toFloat(); val v = at / 100
             if (v <= 0f) return
             // Cut to the card's round ends itself: an outline clips it only on the screen's own surface.
-            part.rewind()
+            canvas.save()
             when (fill) {
-                Fill.LEFT -> part.addRect(0f, 0f, snap(w * v), h, Path.Direction.CW)
-                Fill.RIGHT -> part.addRect(snap(w - w * v), 0f, w, h, Path.Direction.CW)
-                Fill.TOP -> part.addRect(0f, 0f, w, snap(h * v), Path.Direction.CW)
-                Fill.BOTTOM -> part.addRect(0f, snap(h - h * v), w, h, Path.Direction.CW)
+                Fill.LEFT -> canvas.clipRect(0f, 0f, snap(w * v), h)
+                Fill.RIGHT -> canvas.clipRect(snap(w - w * v), 0f, w, h)
+                Fill.TOP -> canvas.clipRect(0f, 0f, w, snap(h * v))
+                Fill.BOTTOM -> canvas.clipRect(0f, snap(h - h * v), w, h)
             }
-            whole.rewind()
-            whole.addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW)
-            part.op(whole, Path.Op.INTERSECT)
-            canvas.drawPath(part, paint)
+            canvas.drawRoundRect(0f, 0f, w, h, radius, radius, paint)
+            canvas.restore()
         }
 
         private fun hs(): Pair<Double, Double> = slider.hs(state)
@@ -441,22 +445,6 @@ internal class BubbleSliderFrame(
             super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
             if (!gainFocus) access.cancel()
         }
-    }
-
-    // ---- where the number stands (`slider_value_position`), 14 px from the end and 6 px in
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        super.onLayout(changed, l, t, r, b)
-        val gap = (20f * ctx.dp).roundToInt()
-        val rtl = pageRtl(this)
-        val left = when (raw.text("slider_value_position")) {
-            "center" -> (width - number.measuredWidth) / 2
-            "left" -> gap
-            "inline-start" -> if (rtl) width - gap - number.measuredWidth else gap
-            "right" -> width - gap - number.measuredWidth
-            else -> if (rtl) gap else width - gap - number.measuredWidth
-        }
-        number.offsetLeftAndRight(left - number.left)
     }
 
     private companion object {
