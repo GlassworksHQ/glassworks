@@ -19,6 +19,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.ceil
@@ -61,6 +62,8 @@ class ChartLine(
     val bandBottom: ChartLine? = null, val areaColor: Int = 0,
     /** An area down to the value axis' origin (ECharts' `areaStyle` with `origin: auto`), filled with [areaColor]. */
     val areaToOrigin: Boolean = false,
+    /** Drawn at half opacity before this time (ms): the part of a history from its long-term statistics; NaN for none. */
+    val fadedBefore: Double = Double.NaN,
 )
 
 private fun theme(ctx: VitroCardContext) = ctx.theme
@@ -148,7 +151,7 @@ internal fun ChartLine.inWindow(lo: Double, hi: Double): ChartLine {
     val band = bandBottom?.takeIf { it.xs.size == xs.size }?.let { b ->
         ChartLine(b.xs.pick(), b.ys.pick(), b.color, b.width, b.step, b.smooth, null, b.areaColor, b.areaToOrigin)
     }
-    return ChartLine(xs.pick(), ys.pick(), color, width, step, smooth, band ?: bandBottom, areaColor, areaToOrigin)
+    return ChartLine(xs.pick(), ys.pick(), color, width, step, smooth, band ?: bandBottom, areaColor, areaToOrigin, fadedBefore)
 }
 
 /** The value axis' data extent: the values of the points the time window keeps ([inWindow]). */
@@ -421,7 +424,15 @@ object HaLineChart {
             if (l.width > 0f) {
                 val path = Path()
                 ECharts.polyline(px, py, l.smooth, path, 1f)
-                strokes += ChartScene.Stroke(path, l.color, l.width, clip)
+                val x = xOf(l.fadedBefore).toFloat()
+                if (x.isNaN() || x <= clip.left) {
+                    strokes += ChartScene.Stroke(path, l.color, l.width, clip)
+                } else {
+                    // HA's `visualMap` colors the line in two pieces, cut where the entity's first state is.
+                    val cut = minOf(x, clip.right)
+                    strokes += ChartScene.Stroke(path, CardSurface.withAlpha(l.color, 0.5f), l.width, RectF(clip.left, clip.top, cut, clip.bottom))
+                    if (cut < clip.right) strokes += ChartScene.Stroke(path, l.color, l.width, RectF(cut, clip.top, clip.right, clip.bottom))
+                }
             }
         }
         for (st in strokes) s.stroke(st)
@@ -464,11 +475,13 @@ object HaTimelineChart {
     private const val INSIDE_PAD_LEFT = 2f
 
     /**
-     * `labelWidth` of a narrow card: each name's width + 5, at most 105; none when names are hidden (`show_names`) or
-     * drawn inside the plot, which reports no width to share.
+     * `labelWidth`: each name's width + 5, at most 105 in a [narrow] card and 185 in a wider one; none when names are
+     * hidden (`show_names`) or drawn inside the plot, which reports no width to share.
      */
-    fun labelWidth(rows: List<TimelineRow>, names: Map<String, String>, showNames: Boolean = true, insideLabels: Boolean = false): Float =
-        if (!showNames || insideLabels) 0f else rows.maxOfOrNull { r -> min(ChartView.measure(names[r.entityId] ?: r.name) + 5f, 105f) } ?: 0f
+    fun labelWidth(
+        rows: List<TimelineRow>, names: Map<String, String>, showNames: Boolean = true, insideLabels: Boolean = false, narrow: Boolean = true,
+    ): Float = if (!showNames || insideLabels) 0f else
+        rows.maxOfOrNull { r -> min(ChartView.measure(names[r.entityId] ?: r.name) + 5f, if (narrow) 105f else 185f) } ?: 0f
 
     /** The chart's height: its rows (64 px each when their names show inside, else 30) and the time axis under them. */
     fun height(rows: Int, insideLabels: Boolean = false, showNames: Boolean = true) =
@@ -476,7 +489,7 @@ object HaTimelineChart {
 
     fun scene(
         rows: List<TimelineRow>, names: Map<String, String>, start: Long, end: Long, paddingYAxis: Float, widthCss: Float, ctx: VitroCardContext,
-        showNames: Boolean = true, insideLabels: Boolean = false,
+        showNames: Boolean = true, insideLabels: Boolean = false, narrow: Boolean = true,
     ): ChartScene {
         val t = theme(ctx)
         val s = ChartScene()
@@ -484,7 +497,7 @@ object HaTimelineChart {
         val rtl = pageRtl()
         // Names in the column on the start side: the grid sits inside it. Inside: at the shared y-axis width.
         val sideNames = showNames && !insideLabels
-        val labelW = if (sideNames) max(paddingYAxis, labelWidth(rows, names)) else paddingYAxis
+        val labelW = if (sideNames) max(paddingYAxis, labelWidth(rows, names, narrow = narrow)) else paddingYAxis
         val h = height(rows.size, insideLabels, showNames)
         // ECharts' outer bounds: the widest name's box (5 px from the grid, cut at labelW) stays inside the chart.
         val widest = if (sideNames) rows.maxOfOrNull { r -> min(ChartView.width(names[r.entityId] ?: r.name), labelW) } ?: 0f else 0f

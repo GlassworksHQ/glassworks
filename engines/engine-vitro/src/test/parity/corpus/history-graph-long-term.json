@@ -1,0 +1,46 @@
+{
+ "title": "History graph: a week, of which the recorder keeps three days: the statistics before them at half opacity (#3787)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "history-graph",
+  "hours_to_show": 168,
+  "entities": [
+   "sensor.attic_temperature"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.attic_temperature": {
+    "state": "21.4",
+    "last_changed": "-10m",
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Attic"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.attic_temperature",
+    "pl": "demo",
+    "en": "Attic"
+   }
+  ],
+  "history": {
+   "sensor.attic_temperature": {
+    "wave": {
+     "min": 17,
+     "max": 24,
+     "period": "24h",
+     "step": "30m",
+     "decimals": 1
+    },
+    "kept": "-3d"
+   }
+  }
+ }
+}
