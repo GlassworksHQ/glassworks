@@ -49,8 +49,8 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
     init {
         slider?.let { addCell(row, it, fill = true) }
         listOfNotNull(oscillate, direction).forEach { b ->
-            row.addView(b, LinearLayout.LayoutParams(if (slider == null) 0 else ctx.px(42f), ctx.px(42f), if (slider == null) 1f else 0f).apply {
-                if (row.childCount > 0) marginStart = ctx.px(12f)
+            row.addView(b, LinearLayout.LayoutParams(if (slider == null) 0 else ctx.px(controlHeight), ctx.px(controlHeight), if (slider == null) 1f else 0f).apply {
+                if (row.childCount > 0) marginStart = ctx.px(controlGap)
             })
         }
         start()
