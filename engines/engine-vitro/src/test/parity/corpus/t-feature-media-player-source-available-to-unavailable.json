@@ -1,0 +1,68 @@
+{
+ "title": "feature:media-player-source: media_player.living_room_avr becomes unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "media_player.living_room_avr": "unavailable"
+ },
+ "transition": {
+  "states": {
+   "media_player.living_room_avr": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "source_list": [
+      "HDMI 1",
+      "Spotify",
+      "Phono"
+     ],
+     "sound_mode_list": [
+      "Music",
+      "Movie",
+      "Direct"
+     ],
+     "friendly_name": "Living Room AVR",
+     "supported_features": 88509
+    }
+   }
+  },
+  "source": []
+ },
+ "card": {
+  "type": "tile",
+  "entity": "media_player.living_room_avr",
+  "features": [
+   {
+    "type": "media-player-source"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.living_room_avr": {
+    "state": "playing",
+    "last_changed": "-10m",
+    "attributes": {
+     "volume_level": 0.45,
+     "is_volume_muted": false,
+     "source": "HDMI 1",
+     "source_list": [
+      "HDMI 1",
+      "Spotify",
+      "Phono"
+     ],
+     "sound_mode": "Movie",
+     "sound_mode_list": [
+      "Music",
+      "Movie",
+      "Direct"
+     ],
+     "friendly_name": "Living Room AVR",
+     "supported_features": 88509
+    }
+   }
+  }
+ }
+}

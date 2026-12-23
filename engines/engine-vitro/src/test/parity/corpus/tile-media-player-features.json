@@ -1,0 +1,63 @@
+{
+ "title": "Tile: media player source, sound mode and volume buttons features",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "media_player.living_room_avr",
+    "features": [
+     {
+      "type": "media-player-source"
+     },
+     {
+      "type": "media-player-sound-mode"
+     },
+     {
+      "type": "media-player-volume-buttons"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "media_player.living_room_avr",
+    "features": [
+     {
+      "type": "media-player-volume-buttons",
+      "step": 10,
+      "show_mute_button": false
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.living_room_avr": {
+    "state": "playing",
+    "last_changed": "-10m",
+    "attributes": {
+     "volume_level": 0.45,
+     "is_volume_muted": false,
+     "source": "HDMI 1",
+     "source_list": [
+      "HDMI 1",
+      "Spotify",
+      "Phono"
+     ],
+     "sound_mode": "Movie",
+     "sound_mode_list": [
+      "Music",
+      "Movie",
+      "Direct"
+     ],
+     "friendly_name": "Living Room AVR",
+     "supported_features": 88509
+    }
+   }
+  }
+ }
+}

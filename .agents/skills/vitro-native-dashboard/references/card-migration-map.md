@@ -30,6 +30,7 @@ Two cases need extra care.
 | Feature | Allowed `style` | Other options |
 | --- | --- | --- |
 | `alarm-modes` | — | `modes` |
+| `area-controls` | — | `controls` |
 | `climate-fan-modes` | `dropdown`, `icons` | `fan_modes` |
 | `climate-hvac-modes` | `dropdown`, `icons` | `hvac_modes` |
 | `climate-preset-modes` | `dropdown`, `icons` | `preset_modes` |
@@ -45,6 +46,9 @@ Two cases need extra care.
 | `light-color-temp` | — | — |
 | `lock-commands` | — | — |
 | `media-player-playback` | — | `controls`, `hide_disabled_controls` |
+| `media-player-sound-mode` | — | `sound_modes` |
+| `media-player-source` | — | `sources` |
+| `media-player-volume-buttons` | — | `show_mute_button`, `step` |
 | `media-player-volume-slider` | — | `show_mute_button` |
 | `numeric-input` | `buttons`, `slider` | — |
 | `select-options` | `buttons`, `dropdown` | `options` |
@@ -381,6 +385,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.tileFeature.cases.climate-swing-horizontal-modes.keys.swing_horizontal_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.humidifier-modes.keys.modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.water-heater-operation-modes.keys.operation_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
+| `defs.tileFeature.cases.media-player-source.keys.sources.why` | HA's filterModes throws on sources that aren't a list |
+| `defs.tileFeature.cases.media-player-sound-mode.keys.sound_modes.why` | HA's filterModes throws on sound_modes that aren't a list |
 | `defs.filterCondition.why` | only state, numeric_state and logical conditions are drawn in entity-filter |
 | `defs.stateFilter.anyOf[1].why` | only HA's evaluateStateFilter operators are drawn |
 | `defs.filterCard.why` | entity-filter passes an entities list to its inner card, which Vitro draws only for cards that take entities |

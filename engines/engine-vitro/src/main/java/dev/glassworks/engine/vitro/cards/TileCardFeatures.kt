@@ -264,7 +264,11 @@ private fun TileCardView.buildFeatureView(
 
     return when (type) {
         "alarm-modes" -> buildAlarmModesFeature(cfg, entityId)
+        "area-controls" -> View(ctx.context).apply { visibility = GONE }
         "lock-commands" -> buildLockCommandsFeature(entityId)
+        "media-player-source" -> buildMediaPlayerSourceFeature(cfg, entityId)
+        "media-player-sound-mode" -> buildMediaPlayerSoundModeFeature(cfg, entityId)
+        "media-player-volume-buttons" -> buildMediaPlayerVolumeButtonsFeature(cfg, entityId)
         "select-options" -> buildSelectOptionsFeature(cfg, entityId)
         "numeric-input" -> buildNumericInputFeature(cfg, entityId)
         "fan-speed" -> buildFanSpeedFeature(cfg, entityId)

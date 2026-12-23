@@ -1,0 +1,285 @@
+{
+ "case": "rtl-he-tile-media-player-features",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d9fa66b35903c5085ef44e8e782e6a6efaa69dd917a8b4af64dedea7ed8b5385",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 234
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 218,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living Room AVR",
+   "x": 334.7,
+   "y": 12.61,
+   "w": 109.3,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מנגן",
+   "x": 421.28,
+   "y": 32,
+   "w": 22.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מקור",
+   "x": 52,
+   "y": 61.5,
+   "w": 26.45,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "HDMI 1",
+   "x": 52,
+   "y": 77.5,
+   "w": 48.03,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מצב קול",
+   "x": 52,
+   "y": 115.5,
+   "w": 44.3,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Movie",
+   "x": 52,
+   "y": 131.5,
+   "w": 38.95,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "45",
+   "x": 274.19,
+   "y": 177,
+   "w": 15.92,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 263.91,
+   "y": 177,
+   "w": 10.28,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "media_player.living_room_avr": {
+   "s": "playing",
+   "a": {
+    "volume_level": 0.45,
+    "is_volume_muted": false,
+    "source": "HDMI 1",
+    "source_list": [
+     "HDMI 1",
+     "Spotify",
+     "Phono"
+    ],
+    "sound_mode": "Movie",
+    "sound_mode_list": [
+     "Music",
+     "Movie",
+     "Direct"
+    ],
+    "friendly_name": "Living Room AVR",
+    "supported_features": 88509
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "media_player"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "media_player": {
+     "_": {
+      "default": "mdi:cast",
+      "state": {
+       "off": "mdi:cast-off",
+       "paused": "mdi:cast-connected",
+       "playing": "mdi:cast-connected"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.media_player.entity_component._.state.buffering": "אוגר",
+    "component.media_player.entity_component._.state.idle": "מצב סרק",
+    "component.media_player.entity_component._.state.off": "כבוי",
+    "component.media_player.entity_component._.state.on": "מופעל",
+    "component.media_player.entity_component._.state.paused": "מושהה",
+    "component.media_player.entity_component._.state.playing": "מנגן",
+    "component.media_player.entity_component._.state_attributes.app_id.name": "מזהה יישום",
+    "component.media_player.entity_component._.state_attributes.app_name.name": "יישום",
+    "component.media_player.entity_component._.state_attributes.entity_picture_local.name": "תמונת ישות נגישה מקומית",
+    "component.media_player.entity_component._.state_attributes.groups_members.name": "חברי הקבוצה",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.name": "מושתק",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.state.false": "לא",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.state.true": "כן",
+    "component.media_player.entity_component._.state_attributes.media_album_artist.name": "אמן אלבום",
+    "component.media_player.entity_component._.state_attributes.media_album_name.name": "אלבום",
+    "component.media_player.entity_component._.state_attributes.media_artist.name": "אמן",
+    "component.media_player.entity_component._.state_attributes.media_channel.name": "ערוץ",
+    "component.media_player.entity_component._.state_attributes.media_content_id.name": "מזהה תוכן",
+    "component.media_player.entity_component._.state_attributes.media_content_type.name": "סוג תוכן",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.album": "אלבום",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.app": "יישום",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.artist": "אמן",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.channel": "ערוץ",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.channels": "ערוצים",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.composer": "מלחין",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.contributing_artist": "אמן תורם",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.episode": "פרק",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.game": "משחק",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.genre": "ז'אנר",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.image": "תמונה",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.movie": "סרט",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.music": "מוזיקה",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.playlist": "רשימת השמעה",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.podcast": "הסכת",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.season": "עונה",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.track": "רצועה",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.tvshow": "תוכנית טלוויזיה",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.url": "כתובת אתר",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.video": "וידאו",
+    "component.media_player.entity_component._.state_attributes.media_duration.name": "משך זמן",
+    "component.media_player.entity_component._.state_attributes.media_episode.name": "פרק",
+    "component.media_player.entity_component._.state_attributes.media_playlist.name": "רשימת השמעה",
+    "component.media_player.entity_component._.state_attributes.media_position.name": "מיקום",
+    "component.media_player.entity_component._.state_attributes.media_position_updated_at.name": "המיקום עודכן",
+    "component.media_player.entity_component._.state_attributes.media_season.name": "עונה",
+    "component.media_player.entity_component._.state_attributes.media_series_title.name": "סדרה",
+    "component.media_player.entity_component._.state_attributes.media_title.name": "כותרת",
+    "component.media_player.entity_component._.state_attributes.media_track.name": "רצועה",
+    "component.media_player.entity_component._.state_attributes.repeat.name": "חזרה",
+    "component.media_player.entity_component._.state_attributes.repeat.state.all": "הכל",
+    "component.media_player.entity_component._.state_attributes.repeat.state.off": "כבוי",
+    "component.media_player.entity_component._.state_attributes.repeat.state.one": "אחד",
+    "component.media_player.entity_component._.state_attributes.shuffle.name": "עירבוב",
+    "component.media_player.entity_component._.state_attributes.shuffle.state.false": "כבוי",
+    "component.media_player.entity_component._.state_attributes.shuffle.state.true": "מופעל",
+    "component.media_player.entity_component._.state_attributes.sound_mode.name": "מצב סאונד",
+    "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "מצבי סאונד זמינים",
+    "component.media_player.entity_component._.state_attributes.source.name": "מקור",
+    "component.media_player.entity_component._.state_attributes.source_list.name": "מקורות זמינים",
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "עוצמת שמע"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

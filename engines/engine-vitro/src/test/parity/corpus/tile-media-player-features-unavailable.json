@@ -1,0 +1,46 @@
+{
+ "title": "Tile: media player source, sound mode and volume buttons when unavailable",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "media_player.living_room_avr",
+    "features": [
+     {
+      "type": "media-player-source"
+     },
+     {
+      "type": "media-player-sound-mode"
+     },
+     {
+      "type": "media-player-volume-buttons"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.living_room_avr": {
+    "state": "unavailable",
+    "last_changed": "-10m",
+    "attributes": {
+     "source_list": [
+      "HDMI 1",
+      "Spotify"
+     ],
+     "sound_mode_list": [
+      "Music",
+      "Movie"
+     ],
+     "friendly_name": "Living Room AVR",
+     "supported_features": 88509
+    }
+   }
+  }
+ }
+}

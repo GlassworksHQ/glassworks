@@ -46,7 +46,8 @@ class TileFeatureDomainsTest {
 
     /** Every attribute a feature asks of its entity, so that only its domain can be what's missing. */
     private val attributes = mapOf(
-        "supported_features" to 0xFFFF, "supported_color_modes" to listOf("color_temp", "hs"), "options" to listOf("a", "b"),
+        "supported_features" to 0x1FFFF, "supported_color_modes" to listOf("color_temp", "hs"), "options" to listOf("a", "b"),
+        "source_list" to listOf("HDMI 1", "Spotify"), "sound_mode_list" to listOf("Music", "Movie"),
         "hvac_modes" to listOf("off", "heat"), "fan_modes" to listOf("a", "b"), "preset_modes" to listOf("a", "b"),
         "swing_modes" to listOf("a", "b"), "swing_horizontal_modes" to listOf("a", "b"), "temperature" to 20, "min_temp" to 7, "max_temp" to 35,
         "min" to 0, "max" to 10, "step" to 1,
@@ -63,7 +64,10 @@ class TileFeatureDomainsTest {
             "target-temperature" to setOf("climate", "water_heater"), "climate-hvac-modes" to setOf("climate"),
             "climate-fan-modes" to setOf("climate"), "climate-preset-modes" to setOf("climate"), "climate-swing-modes" to setOf("climate"),
             "climate-swing-horizontal-modes" to setOf("climate"), "media-player-playback" to setOf("media_player"),
+            "media-player-source" to setOf("media_player"), "media-player-sound-mode" to setOf("media_player"),
+            "media-player-volume-buttons" to setOf("media_player"),
             "media-player-volume-slider" to setOf("media_player"),
+            "area-controls" to emptySet(),
         )
         val domains = drawn.values.flatten().toSet() + setOf("valve", "humidifier", "remote", "script", "scene", "button", "group", "lawn_mower", "sensor")
         for (domain in domains) store.putLocal(EntityState("$domain.a", if (domain == "lock") "locked" else "on", attributes))
