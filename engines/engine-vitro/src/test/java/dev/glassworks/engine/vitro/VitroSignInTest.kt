@@ -56,7 +56,7 @@ class VitroSignInTest {
     private val base = FakeHaServer.BASE
     private val living = "$base/wall-test/living"
     private val authorize = "$base/auth/authorize"
-    private val settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = living)
+    private var settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = living)
     private lateinit var activity: Activity
     private val host = RecordingHost()
     private val fallback = RecordingEngine()
@@ -261,7 +261,9 @@ class VitroSignInTest {
 
     @Test fun anotherHomeAssistantClosesTheLastOnesQuestions() = openQuestionsGoWhen { p ->
         server.refuseConnections = true
-        p.load("http://192.0.2.20:8123/wall-test/living")
+        val other = "http://192.0.2.20:8123/wall-test/living"
+        settings = settings.copy(dashboard = other)
+        p.load(other)
     }
 
     @Test fun aNewSignInIsFollowedWithoutALoadOnTheNextTokenCheck() {
