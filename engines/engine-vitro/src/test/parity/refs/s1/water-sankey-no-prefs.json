@@ -1,0 +1,123 @@
+{
+ "case": "water-sankey-no-prefs",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b807700d57eed6fc831580a7b78c876b7f5c4ca6ceed57c1b45cb4e9716bc3f8",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 392
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 376,
+   "type": "hui-water-sankey-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Water flow",
+   "x": 17,
+   "y": 21,
+   "w": 111.58,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "There is no data for this period.",
+   "x": 17,
+   "y": 68.8,
+   "w": 193.78,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/get_prefs"
+   },
+   "events": [],
+   "result": {
+    "energy_sources": [],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/info"
+   },
+   "events": [],
+   "result": {
+    "cost_sensors": {},
+    "solar_forecast_domains": []
+   }
+  }
+ ]
+}

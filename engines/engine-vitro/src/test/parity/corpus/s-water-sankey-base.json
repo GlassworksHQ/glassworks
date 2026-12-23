@@ -1,0 +1,604 @@
+{
+ "title": "card:water-sankey: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "collection_key",
+   "arm": "unset"
+  },
+  {
+   "field": "combine_sources",
+   "arm": "unset"
+  },
+  {
+   "field": "group_by_area",
+   "arm": "unset"
+  },
+  {
+   "field": "group_by_floor",
+   "arm": "unset"
+  },
+  {
+   "field": "layout",
+   "arm": "unset"
+  },
+  {
+   "field": "max_devices",
+   "arm": "unset"
+  },
+  {
+   "field": "show_values",
+   "arm": "unset"
+  },
+  {
+   "field": "title",
+   "arm": "unset"
+  }
+ ],
+ "card": {
+  "type": "water-sankey"
+ },
+ "fixture": {
+  "states": {
+   "sensor.water_meter": {
+    "state": "1398.00",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "L",
+     "device_class": "water",
+     "friendly_name": "Water meter"
+    }
+   },
+   "sensor.water_meter_rate": {
+    "state": "26.5",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "L/min",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Water meter"
+    }
+   },
+   "sensor.garden_meter": {
+    "state": "1096.00",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "L",
+     "device_class": "water",
+     "friendly_name": "Garden meter"
+    }
+   },
+   "sensor.garden_meter_rate": {
+    "state": "3.9",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "L/min",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Garden meter"
+    }
+   },
+   "sensor.washing_machine": {
+    "state": "1062.00",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "L",
+     "device_class": "water",
+     "friendly_name": "Washing machine"
+    }
+   },
+   "sensor.washing_machine_rate": {
+    "state": "8.4",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "L/min",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Washing machine"
+    }
+   },
+   "sensor.kitchen_tap": {
+    "state": "1031.00",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "L",
+     "device_class": "water",
+     "friendly_name": "Kitchen tap"
+    }
+   },
+   "sensor.kitchen_tap_rate": {
+    "state": "0",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "L/min",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Kitchen tap"
+    }
+   },
+   "sensor.hot_water": {
+    "state": "1118.00",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "L",
+     "device_class": "water",
+     "friendly_name": "Hot water"
+    }
+   },
+   "sensor.hot_water_rate": {
+    "state": "6.2",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "L/min",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Hot water"
+    }
+   },
+   "sensor.shower": {
+    "state": "1084.00",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "L",
+     "device_class": "water",
+     "friendly_name": "Shower"
+    }
+   },
+   "sensor.shower_rate": {
+    "state": "4.8",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "L/min",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Shower"
+    }
+   },
+   "sensor.toilet": {
+    "state": "1045.00",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "L",
+     "device_class": "water",
+     "friendly_name": "Toilet"
+    }
+   },
+   "sensor.toilet_rate": {
+    "state": "2.1",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "L/min",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Toilet"
+    }
+   },
+   "sensor.drip_line": {
+    "state": "1074.00",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "L",
+     "device_class": "water",
+     "friendly_name": "Drip line"
+    }
+   },
+   "sensor.drip_line_rate": {
+    "state": "3.5",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "L/min",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Drip line"
+    }
+   },
+   "sensor.ice_maker": {
+    "state": "1000.20",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "L",
+     "device_class": "water",
+     "friendly_name": "Ice maker"
+    }
+   },
+   "sensor.ice_maker_rate": {
+    "state": "0.01",
+    "last_changed": -60,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "L/min",
+     "device_class": "volume_flow_rate",
+     "friendly_name": "Ice maker"
+    }
+   }
+  },
+  "history": {
+   "sensor.water_meter": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1079.60"
+     ],
+     [
+      "-338m",
+      "1218.90"
+     ],
+     [
+      "-158m",
+      "1318.40"
+     ],
+     [
+      "-38m",
+      "1398.00"
+     ]
+    ]
+   },
+   "sensor.garden_meter": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1019.20"
+     ],
+     [
+      "-338m",
+      "1052.80"
+     ],
+     [
+      "-158m",
+      "1076.80"
+     ],
+     [
+      "-38m",
+      "1096.00"
+     ]
+    ]
+   },
+   "sensor.washing_machine": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1012.40"
+     ],
+     [
+      "-338m",
+      "1034.10"
+     ],
+     [
+      "-158m",
+      "1049.60"
+     ],
+     [
+      "-38m",
+      "1062.00"
+     ]
+    ]
+   },
+   "sensor.kitchen_tap": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1006.20"
+     ],
+     [
+      "-338m",
+      "1017.05"
+     ],
+     [
+      "-158m",
+      "1024.80"
+     ],
+     [
+      "-38m",
+      "1031.00"
+     ]
+    ]
+   },
+   "sensor.hot_water": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1023.60"
+     ],
+     [
+      "-338m",
+      "1064.90"
+     ],
+     [
+      "-158m",
+      "1094.40"
+     ],
+     [
+      "-38m",
+      "1118.00"
+     ]
+    ]
+   },
+   "sensor.shower": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1016.80"
+     ],
+     [
+      "-338m",
+      "1046.20"
+     ],
+     [
+      "-158m",
+      "1067.20"
+     ],
+     [
+      "-38m",
+      "1084.00"
+     ]
+    ]
+   },
+   "sensor.toilet": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1009.00"
+     ],
+     [
+      "-338m",
+      "1024.75"
+     ],
+     [
+      "-158m",
+      "1036.00"
+     ],
+     [
+      "-38m",
+      "1045.00"
+     ]
+    ]
+   },
+   "sensor.drip_line": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1014.80"
+     ],
+     [
+      "-338m",
+      "1040.70"
+     ],
+     [
+      "-158m",
+      "1059.20"
+     ],
+     [
+      "-38m",
+      "1074.00"
+     ]
+    ]
+   },
+   "sensor.ice_maker": {
+    "points": [
+     [
+      "-20h",
+      "1000.00"
+     ],
+     [
+      "-458m",
+      "1000.04"
+     ],
+     [
+      "-338m",
+      "1000.11"
+     ],
+     [
+      "-158m",
+      "1000.16"
+     ],
+     [
+      "-38m",
+      "1000.20"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "water",
+     "stat_energy_from": "sensor.water_meter",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_rate": "sensor.water_meter_rate"
+    },
+    {
+     "type": "water",
+     "stat_energy_from": "sensor.garden_meter",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_rate": "sensor.garden_meter_rate",
+     "name": "Garden"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [
+    {
+     "stat_consumption": "sensor.washing_machine",
+     "stat_rate": "sensor.washing_machine_rate"
+    },
+    {
+     "stat_consumption": "sensor.kitchen_tap",
+     "stat_rate": "sensor.kitchen_tap_rate"
+    },
+    {
+     "stat_consumption": "sensor.hot_water",
+     "stat_rate": "sensor.hot_water_rate"
+    },
+    {
+     "stat_consumption": "sensor.shower",
+     "stat_rate": "sensor.shower_rate",
+     "included_in_stat": "sensor.hot_water"
+    },
+    {
+     "stat_consumption": "sensor.toilet",
+     "stat_rate": "sensor.toilet_rate"
+    },
+    {
+     "stat_consumption": "sensor.drip_line",
+     "stat_rate": "sensor.drip_line_rate"
+    },
+    {
+     "stat_consumption": "sensor.ice_maker",
+     "stat_rate": "sensor.ice_maker_rate"
+    }
+   ],
+   "device_consumption_gas": []
+  },
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0
+   },
+   {
+    "floor_id": "first",
+    "name": "First floor",
+    "level": 1
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "bathroom",
+    "name": "Bathroom",
+    "floor_id": "first"
+   },
+   {
+    "area_id": "garden",
+    "name": "Garden"
+   }
+  ],
+  "entities": [
+   {
+    "ei": "sensor.washing_machine",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.washing_machine_rate",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.kitchen_tap",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.kitchen_tap_rate",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.hot_water",
+    "pl": "esphome",
+    "ai": "bathroom"
+   },
+   {
+    "ei": "sensor.hot_water_rate",
+    "pl": "esphome",
+    "ai": "bathroom"
+   },
+   {
+    "ei": "sensor.shower",
+    "pl": "esphome",
+    "ai": "bathroom"
+   },
+   {
+    "ei": "sensor.shower_rate",
+    "pl": "esphome",
+    "ai": "bathroom"
+   },
+   {
+    "ei": "sensor.toilet",
+    "pl": "esphome",
+    "ai": "bathroom"
+   },
+   {
+    "ei": "sensor.toilet_rate",
+    "pl": "esphome",
+    "ai": "bathroom"
+   },
+   {
+    "ei": "sensor.drip_line",
+    "pl": "esphome",
+    "ai": "garden"
+   },
+   {
+    "ei": "sensor.drip_line_rate",
+    "pl": "esphome",
+    "ai": "garden"
+   },
+   {
+    "ei": "sensor.ice_maker",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.ice_maker_rate",
+    "pl": "esphome",
+    "ai": "kitchen"
+   }
+  ]
+ }
+}
