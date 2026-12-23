@@ -2,7 +2,7 @@
  "case": "ha2611-todo-list-markdown",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "213d2c189b8109b6ff3bab11b9bac5ef3a3e0f4d7422780de4091d915b857d22",
+ "pngSha256": "0c3866399a8b7a9d05ba15a3b8e60b4c1abb1388827d75b6c447545217fa9f2c",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.11.3",
@@ -89,10 +89,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "ones, see the",
+   "text": "ones:",
    "x": 128.38,
    "y": 93.22,
-   "w": 71.81,
+   "w": 29.59,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -102,10 +102,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "spec sheet",
-   "x": 203.3,
+   "text": "spec",
+   "x": 161.06,
    "y": 93.22,
-   "w": 59.28,
+   "w": 26.09,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -329,7 +329,7 @@
        "uid": "item-1",
        "status": "needs_action",
        "due": null,
-       "description": "Ask for the **F7** ones, see the [spec sheet](https://homeassistant.local/filters)"
+       "description": "Ask for the **F7** ones: [spec](https://homeassistant.local/filters)"
       },
       {
        "summary": "Pack for the lake",
