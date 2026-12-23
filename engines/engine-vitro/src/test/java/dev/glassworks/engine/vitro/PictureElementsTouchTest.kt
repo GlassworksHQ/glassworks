@@ -1,0 +1,198 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.RectF
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HitTarget
+import dev.glassworks.engine.vitro.cards.PictureElementsCardView
+import dev.glassworks.engine.vitro.cards.pickNearestTarget
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper.idleMainLooper
+import java.util.concurrent.TimeUnit
+
+/** Which picture element a touch belongs to (#3664), as hui-picture-elements-card routes it, and the state label's texts (#3658, #3660). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // a label is touched on its text, which has no size in the legacy mode
+@Config(sdk = [34], application = Application::class)
+class PictureElementsTouchTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val dp get() = activity.resources.displayMetrics.density
+    private val store = EntityStore()
+    private val opened = mutableListOf<String>()
+    private val calls = mutableListOf<String>()
+
+    @Before
+    fun setUp() {
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A", "brightness" to 166)))
+        store.putLocal(EntityState("light.b", "off", mapOf("friendly_name" to "B")))
+        store.putLocal(EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C", "list" to listOf("x", 2), "low" to true, "none" to null, "n" to 21.0)))
+        store.markSnapshot(emptySet())
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun card(elements: String): PictureElementsCardView {
+        val ctx = testContext(activity, store, session = testSession(store, openMoreInfo = { opened += it },
+            callService = { d, s, _, _ -> calls += "$d.$s" }))
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
+        activity.setContentView(card)
+        idleMainLooper()
+        return card
+    }
+
+    private fun floor(card: View) = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+
+    /** A finger down at one place and up at another (CSS px of the floorplan), [holdMs] later; what opened. */
+    private fun touch(card: View, x: Float, y: Float, toX: Float = x, toY: Float = y, holdMs: Long = 40): List<String> {
+        opened.clear()
+        val floor = floor(card)
+        val at = IntArray(2).also { floor.getLocationInWindow(it) }
+        val t = SystemClock.uptimeMillis()
+        fun send(action: Int, px: Float, py: Float) {
+            val e = MotionEvent.obtain(t, SystemClock.uptimeMillis(), action, at[0] + px * dp, at[1] + py * dp, 0)
+            card.rootView.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, x, y)
+        idleMainLooper(holdMs, TimeUnit.MILLISECONDS)
+        if (toX != x || toY != y) send(MotionEvent.ACTION_MOVE, toX, toY)
+        send(MotionEvent.ACTION_UP, toX, toY)
+        idleMainLooper(400, TimeUnit.MILLISECONDS)
+        return opened.toList()
+    }
+
+    private val twoIcons = """{"type": "state-icon", "entity": "light.a", "style": {"left": "100px", "top": "60px"}},
+        {"type": "state-icon", "entity": "light.b", "style": {"left": "150px", "top": "60px"}}"""
+
+    @Test
+    fun theOrderIsLabelTextIconBoxNearestIconNearestLabel() {
+        fun icon(name: String, x: Float, y: Float, half: Float = 20f) = HitTarget(name, true, RectF(x - half, y - half, x + half, y + half))
+        fun label(name: String, left: Float, right: Float, y: Float) = HitTarget(name, false, RectF(left, y - 8f, right, y + 8f))
+        fun pick(x: Float, y: Float, vararg t: HitTarget<String>) = pickNearestTarget(t.toList(), x, y, 24f)?.element
+        val a = icon("a", 100f, 100f)
+        assertEquals("a label's own text over an icon's box", "text", pick(100f, 112f, a, label("text", 80f, 120f, 118f)))
+        assertEquals("an icon's corner, past 24 px of its middle", "a", pick(119f, 119f, a))
+        assertEquals("a", pick(100f, 123f, a))
+        assertEquals("24 px away is out of reach", null, pick(100f, 124f, a))
+        assertEquals("an icon in reach before a nearer label", "small", pick(100f, 100f, icon("small", 120f, 100f, 5f), label("text", 60f, 98f, 100f)))
+        assertEquals("a label in reach", "text", pick(130f, 100f, label("text", 60f, 110f, 100f)))
+        assertEquals("the nearer of two", "b", pick(127f, 100f, icon("a", 100f, 100f, 5f), icon("b", 150f, 100f, 5f)))
+        assertEquals("the first of two as near", "a", pick(110f, 100f, icon("a", 100f, 100f, 5f), icon("b", 120f, 100f, 5f)))
+    }
+
+    @Test
+    fun aTapBetweenTwoIconsGoesToTheNearer() {
+        val card = card(twoIcons)
+        assertEquals(listOf("light.a"), touch(card, 122f, 60f))
+        assertEquals(listOf("light.b"), touch(card, 128f, 60f))
+        assertEquals("above both, out of their boxes", listOf("light.a"), touch(card, 100f, 37f))
+        assertEquals("the picture", emptyList<String>(), touch(card, 100f, 120f))
+    }
+
+    @Test
+    fun aHoldBesideAnIconIsItsHold() {
+        val card = card("""{"type": "state-icon", "entity": "light.a", "tap_action": {"action": "none"}, "style": {"left": "100px", "top": "60px"}}""")
+        assertEquals(emptyList<String>(), touch(card, 100f, 82f))
+        assertEquals(listOf("light.a"), touch(card, 100f, 82f, holdMs = 600))
+    }
+
+    @Test
+    fun aFingerLiftedOverAnotherElementOrAfterADragRunsNothing() {
+        val card = card(twoIcons)
+        assertEquals("a small move over the middle", emptyList<String>(), touch(card, 122f, 60f, 129f, 60f))
+        assertEquals("a drag that ends on the same icon", emptyList<String>(), touch(card, 100f, 60f, 100f, 78f))
+        assertEquals("a small move on one icon", listOf("light.a"), touch(card, 100f, 60f, 105f, 60f))
+    }
+
+    @Test
+    fun aPressOnThePictureIsLeftToThePageThatScrolls() {
+        val card = card(twoIcons)
+        val floor = floor(card)
+        fun taken(y: Float): Boolean {
+            val t = SystemClock.uptimeMillis()
+            val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 100f * dp, y * dp, 0)
+            val cancel = MotionEvent.obtain(t, t, MotionEvent.ACTION_CANCEL, 100f * dp, y * dp, 0)
+            return floor.dispatchTouchEvent(down).also { floor.dispatchTouchEvent(cancel); down.recycle(); cancel.recycle() }
+        }
+        assertFalse(taken(120f))
+        assertTrue(taken(60f))
+    }
+
+    @Test
+    fun anElementWithNoActionsOrAWarningIsPassedOver() {
+        val card = card("""
+            {"type": "state-icon", "entity": "light.a", "style": {"left": "100px", "top": "60px"}},
+            {"type": "state-icon", "entity": "light.b", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "style": {"left": "112px", "top": "60px"}},
+            {"type": "state-icon", "entity": "light.gone", "style": {"left": "112px", "top": "60px"}}""")
+        assertEquals(listOf("light.a"), touch(card, 116f, 60f))
+    }
+
+    @Test
+    fun aLabelIsTouchedOnItsTextAndBesideItWithNoIconNear() {
+        val label = """{"type": "state-label", "entity": "sensor.t", "style": {"left": "100px", "top": "60px"}}"""
+        assertEquals(listOf("sensor.t"), touch(card(label), 100f, 60f))
+        assertEquals("under it, within 24 px", listOf("sensor.t"), touch(card(label), 100f, 80f))
+        assertEquals("an icon in reach comes first", listOf("light.a"), touch(card("""$label,
+            {"type": "state-icon", "entity": "light.a", "style": {"left": "100px", "top": "100px"}}"""), 100f, 78f))
+    }
+
+    @Test
+    fun aServiceButtonKeepsItsOwnTap() {
+        val card = card("""
+            {"type": "state-icon", "entity": "light.a", "style": {"left": "100px", "top": "60px"}},
+            {"type": "service-button", "title": "Lights off", "action": "light.turn_off", "style": {"left": "100px", "top": "60px"}}""")
+        assertEquals(emptyList<String>(), touch(card, 100f, 60f))
+        assertEquals(listOf("light.turn_off"), calls)
+    }
+
+    private fun label(json: String): Pair<List<String>, Int> {
+        val views = all(card("""{"type": "state-label", $json, "style": {"left": "100px", "top": "60px"}}"""))
+        val shown = views.filter { it.isShown }
+        return shown.filterIsInstance<TextView>().map { it.text.toString() } to shown.filterIsInstance<MdiIconView>().size
+    }
+
+    @Test
+    fun aStateLabelShowsThePlainStateAndAnAttributeAsItIs() {
+        assertEquals(listOf("On") to 0, label(""""entity": "light.a""""))
+        assertEquals(listOf("21\u00A0°C") to 0, label(""""entity": "sensor.t""""))
+        assertEquals(listOf("[x2]") to 0, label(""""entity": "sensor.t", "attribute": "list", "prefix": "[", "suffix": "]""""))
+        assertEquals(listOf("true") to 0, label(""""entity": "sensor.t", "attribute": "low""""))
+        assertEquals(listOf("21") to 0, label(""""entity": "sensor.t", "attribute": "n""""))
+        assertEquals("an attribute that is null shows nothing", listOf("<>") to 0, label(""""entity": "sensor.t", "attribute": "none", "prefix": "<", "suffix": ">""""))
+    }
+
+    @Test
+    fun aMissingEntityOrAttributeIsHasWarningIconAndTakesNoTap() {
+        assertEquals(emptyList<String>() to 1, label(""""entity": "sensor.gone""""))
+        assertEquals(emptyList<String>() to 1, label(""""entity": "sensor.t", "attribute": "missing", "prefix": "x""""))
+        val card = card("""{"type": "state-label", "entity": "sensor.t", "attribute": "missing", "style": {"left": "100px", "top": "60px"}}""")
+        assertEquals(emptyList<String>(), touch(card, 100f, 60f))
+        store.putLocal(EntityState("sensor.t", "21", mapOf("missing" to "found")))
+        idleMainLooper(100, TimeUnit.MILLISECONDS) // the frame that lays the text out
+        assertEquals("back, with its tap", listOf("sensor.t"), touch(card, 100f, 60f))
+        assertEquals(listOf("found"), all(card).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() })
+    }
+}

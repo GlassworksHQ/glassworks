@@ -239,6 +239,10 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 widthSize = widthSize, heightSize = heightSize, transform = transform,
             ),
         )
+        if (el.type in ROUTED_TYPES) {
+            val target = if (ownActions) built else view
+            floorplan.touch.route(view, RoutedElement(target, (built as? StateLabelView)?.label) { !warns(el) && hasAnyAction(el) })
+        }
         if (conditions.isNotEmpty()) showWhile(view, conditions)
     }
 
@@ -283,6 +287,19 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     /** Whether [eid] doesn't exist, as an element's `!stateObj` reads it: HA draws its hui-warning-element then. */
     private fun warnsMissing(eid: String, s: EntityState?): Boolean = s == null && ctx.store.isMissing(eid)
 
+    /** Whether [el] is HA's hui-warning-element now: its entity doesn't exist, or a state label's `attribute`. An icon never is. */
+    private fun warns(el: PictureElement): Boolean {
+        val eid = el.entity?.takeIf { el.type != "icon" } ?: return false
+        val s = ctx.store[eid] ?: return ctx.store.isMissing(eid)
+        return el.type == "state-label" && attributeMissing(el, s)
+    }
+
+    /** `hasAction` of any of the three: more-info unless configured, for a tap and a hold. */
+    private fun hasAnyAction(el: PictureElement): Boolean {
+        fun isNone(key: String) = el.raw.optJSONObject(key)?.opt("action") == "none" || (el.raw.has(key) && el.raw.isNull(key))
+        return !isNone("tap_action") || !isNone("hold_action") || ActionConfig.doubleTap(el.raw) != null
+    }
+
     private fun bindActions(
         view: View,
         el: PictureElement,
@@ -306,7 +323,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         fun entityFor(action: ActionConfig?): String? = if (action?.action == "more-info") moreInfoEntity else el.entity
         // hui-warning-element, drawn while the entity doesn't exist, has no action handler: no tap, hold or double tap
         // acts then, and they act again once the entity is back. Image elements have no missing-entity warning.
-        fun missing() = warnWhenMissing && el.entity?.let { ctx.store[it] == null && ctx.store.isMissing(it) } == true
+        fun missing() = warnWhenMissing && warns(el)
         if (passThroughWhenNone && tap.action == "none" && dbl == null) {
             view.setOnClickListener(null)
             view.isClickable = false
@@ -358,20 +375,20 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         // hui-state-label-element: `div { padding: 8px; white-space: nowrap }` in the card's 14 px / 400 on a 1.6 line,
         // nothing behind it. Its own `font-size` and `color` are the text's, as the div inherits them (#3335).
         val size = cssPx(styleOf(el)?.text("font-size")) ?: 14f
-        val label = extLabel(ctx, size, styleColor(el) ?: ctx.theme.primaryTextColor).apply {
+        val view = StateLabelView(ctx, extLabel(ctx, size, styleColor(el) ?: ctx.theme.primaryTextColor).apply {
             maxLines = 1
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
             minHeight = ((size * 1.6f + 16f) * ctx.dp).roundToInt()
-        }
-        if (bindOwnActions) bindActions(label, el, "more-info")
+        }, iconPx(el, 24f))
+        if (bindOwnActions) bindActions(view, el, "more-info")
         val eid = el.entity
         if (eid != null) {
-            observe(eid) { s -> label.text = labelText(el, s) }
+            observe(eid) { s -> if (warns(el)) view.warn(haWarningColor(ctx)) else view.show(labelText(el, s)) }
         } else {
-            label.text = labelText(el, null)
+            view.show(labelText(el, null))
         }
-        return label
+        return view
     }
 
     private fun stateBadge(el: PictureElement, bindOwnActions: Boolean = true): View {
@@ -491,13 +508,31 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             return out
         }
 
-        /** A `state-label`'s text: `prefix`, the state (or `attribute`), `suffix`; `…` while the state is unknown. */
+        /** `NEAREST_ROUTED_TYPES`: the elements whose taps the card gives to the nearest ([PictureElementsTouch]). */
+        private val ROUTED_TYPES = setOf("state-icon", "state-badge", "icon", "state-label")
+
+        /** `!(attribute in stateObj.attributes)`, for a state label with an `attribute`. */
+        private fun attributeMissing(el: PictureElement, s: EntityState): Boolean =
+            el.raw.text("attribute").orEmpty().let { it.isNotEmpty() && !s.attributes.containsKey(it) }
+
+        /** An attribute as the label's template writes it: nothing for null, a list's items one after another. */
+        private fun attributeText(v: Any?): String = when (v) {
+            null, JSONObject.NULL -> ""
+            is List<*> -> v.joinToString("") { attributeText(it) }
+            is Double -> if (v == kotlin.math.floor(v) && kotlin.math.abs(v) < 1e15) v.toLong().toString() else v.toString()
+            else -> v.toString()
+        }
+
+        /**
+         * A `state-label`'s text: `prefix`, the state (`formatEntityState`, not a tile's "65%") or the `attribute` as it
+         * is, `suffix`; `…` until HA has answered for the entity.
+         */
         fun labelText(el: PictureElement, s: EntityState?): String {
-            val attr = el.raw.optString("attribute", "")
+            val attr = el.raw.text("attribute").orEmpty()
             val value = when {
                 s == null -> "…"
-                attr.isNotEmpty() -> s.attributes[attr]?.toString() ?: "…"
-                else -> s.formattedState()
+                attr.isNotEmpty() -> attributeText(s.attributes[attr])
+                else -> s.plainState()
             }
             return "${el.prefix}$value${el.suffix}"
         }
@@ -628,6 +663,9 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
         }
     }
 
+    /** Whose touch it is, for the elements HA routes ([PictureElementsTouch]). */
+    internal val touch = PictureElementsTouch(this, context.resources.displayMetrics.density)
+
     private var spillBox: ElementBox? = null
     private val touchInv = Matrix()
     private val touchPt = FloatArray(2)
@@ -635,6 +673,15 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
 
     private fun takesTouches(v: View): Boolean =
         v.isClickable || v.isLongClickable || (v is ViewGroup && (0 until v.childCount).any { takesTouches(v.getChildAt(it)) })
+
+    /** Whether [touchPt] ([toLocal]) is inside [c]'s box. */
+    private fun insideBox(c: View): Boolean = touchPt[0] >= 0f && touchPt[0] < c.width && touchPt[1] >= 0f && touchPt[1] < c.height
+
+    /** Whether [touchPt] is on what a sized label draws past its box, which a press hits as well. */
+    private fun insideContent(c: View): Boolean {
+        val inner = (c as? ElementBox)?.takeIf { it.spillTouch }?.content ?: return false
+        return touchPt[0] >= inner.left && touchPt[0] < inner.right && touchPt[1] >= inner.top && touchPt[1] < inner.bottom
+    }
 
     private fun toLocal(child: View, x: Float, y: Float): Boolean {
         touchPt[0] = x - child.left
@@ -660,8 +707,13 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
             spillBox = null
             for (i in childCount - 1 downTo 1) {
                 val c = getChildAt(i)
+                // A routed element's box doesn't take the press: the nearest one's does, once none on top of it has.
+                if (touch.isRouted(c)) {
+                    if (c.visibility == VISIBLE && toLocal(c, ev.x, ev.y) && (insideBox(c) || insideContent(c))) return touch.press(ev)
+                    continue
+                }
                 if (c.visibility != VISIBLE || !toLocal(c, ev.x, ev.y)) continue
-                val inBox = touchPt[0] >= 0f && touchPt[0] < c.width && touchPt[1] >= 0f && touchPt[1] < c.height
+                val inBox = insideBox(c)
                 if (c is ElementBox && c.spillTouch) {
                     val inner = c.content
                     val inContent = touchPt[0] >= inner.left && touchPt[0] < inner.right &&
@@ -672,14 +724,15 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
                             return true
                         }
                     } else if (inContent) {
-                        break
+                        return super.dispatchTouchEvent(ev)
                     }
                 } else if (inBox && takesTouches(c)) {
-                    break
+                    return super.dispatchTouchEvent(ev)
                 }
             }
-            return super.dispatchTouchEvent(ev)
+            return touch.press(ev)
         }
+        if (touch.follow(ev)) return true
         val active = spillBox ?: return super.dispatchTouchEvent(ev)
         val handled = sendToSpill(active, ev)
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) spillBox = null
