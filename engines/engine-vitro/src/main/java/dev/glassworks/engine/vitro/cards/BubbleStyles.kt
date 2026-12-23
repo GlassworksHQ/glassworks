@@ -243,8 +243,9 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
         fun of(ctx: VitroCardContext, card: CardConfig): BubbleLook = of(card, ctx.theme, ctx.cardVars)
 
         /** [outer]: what the cards around it, and its own card-mod, set ([VitroCardContext.cardVars]). */
-        fun of(card: CardConfig, theme: ResolvedTheme, outer: Map<String, String> = emptyMap()): BubbleLook =
-            BubbleStyles.of(card)?.let { of(it, theme, outer, BubbleUses(card.raw, card.entity)) } ?: NONE
+        /** [entity]: the card's, or one that stands for what auto-entities will give it. */
+        fun of(card: CardConfig, theme: ResolvedTheme, outer: Map<String, String> = emptyMap(), entity: String? = card.entity): BubbleLook =
+            BubbleStyles.of(card)?.let { of(it, theme, outer, BubbleUses(card.raw, entity)) } ?: NONE
 
         /** [uses]: the parts of the card it's for, or null for all there are. */
         fun of(styles: BubbleStyles?, theme: ResolvedTheme, outer: Map<String, String> = emptyMap(), uses: BubbleUses? = null): BubbleLook {
@@ -268,7 +269,13 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
                 // And this one on the card, from the entity's state: not a color to know here.
                 "bubble-button-background-color" -> NO_COLOR
                 // The theme's own are in `vars` worked out, and missing there when they're invalid: a `var()` then takes its fallback.
-                else -> if (key in theme.themeDeclared) theme.vars[key] else root[key]?.let { if ("var(" in it) ThemeResolver.resolveValue(it, this, 0) else it }
+                else -> if (key in theme.themeDeclared) theme.vars[key] else root[key]?.let {
+                    when {
+                        "var(" !in it -> it
+                        ThemeResolver.needsMissing(it) { name -> this[name] != null } -> null
+                        else -> ThemeResolver.resolveValue(it, this, 0)
+                    }
+                }
             }
         }
 
@@ -276,16 +283,24 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
     }
 }
 
-/** Which parts a Bubble button or separator has: a color for another says nothing about it. */
+/**
+ * Which parts a Bubble button or separator has, now or in another state of its entity: a color for another part, or for one
+ * its options hide, says nothing about it.
+ */
 internal class BubbleUses(private val raw: org.json.JSONObject, private val entity: String?) {
     private val separator = raw.text("card_type") == "separator"
     private val media = raw.text("card_type") == "media-player"
     private val button = raw.text("button_type") ?: if (entity != null) "switch" else "name"
 
+    private val icon = if (separator) raw.text("icon") != null else raw.optBoolean("show_icon", true)
+
     fun has(selector: String): Boolean = when (selector) {
-        BubbleStyles.ICON, BubbleStyles.NAME -> true
+        BubbleStyles.ICON -> icon
+        BubbleStyles.NAME -> if (separator) raw.text("name") != null else raw.optBoolean("show_name", true)
         BubbleStyles.LINE -> separator
         BubbleStyles.CONTAINER, BubbleStyles.BACKGROUND -> !separator && !media
+        BubbleStyles.CIRCLE -> !separator && icon
+        BubbleStyles.STATE -> !separator && !BubbleStateLine.content(raw, button, entity).isNullOrEmpty()
         else -> !separator
     }
 
@@ -299,7 +314,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
         } else {
             val type = if (media) "media-player" else "button"
             if (media || !given(BubbleStyles.CONTAINER)) add(listOf("bubble-$type-main-background-color", "bubble-main-background-color"))
-            if (raw.optBoolean("show_icon", true) && !given(BubbleStyles.CIRCLE)) add(listOf("bubble-$type-icon-background-color") + CIRCLE)
+            if (icon && !given(BubbleStyles.CIRCLE)) add(listOf("bubble-$type-icon-background-color") + CIRCLE)
             // Its volume slider lies on the same color.
             if (media) add(CIRCLE)
         }
@@ -307,7 +322,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
         val own = !separator && entity != null && (media || button != "name")
         if (subs) add(listOf("bubble-sub-button-background-color") + CIRCLE)
         if (own && button != "state" && !media) add(listOf("bubble-button-accent-color") + ACCENT)
-        if (own || subs) { add(listOf("bubble-icon-color")); add(ACCENT); add(listOf("bubble-light-color", "bubble-light-white-color")) }
+        if (own && (icon || media || button != "state") || subs) { add(listOf("bubble-icon-color")); add(ACCENT); add(listOf("bubble-light-color", "bubble-light-white-color")) }
     }
 
     companion object {
