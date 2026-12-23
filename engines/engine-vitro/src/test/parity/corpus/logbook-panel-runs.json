@@ -1,0 +1,157 @@
+{
+ "title": "HA's Logbook panel (ha-panel-logbook): runs, a scene, a button, a select and a message naming an entity (#3709, #3710)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "route": "native",
+ "panel": "/logbook?start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z",
+ "fixture": {
+  "states": {
+   "automation.good_night": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Good night"
+    }
+   },
+   "scene.movie": {
+    "state": "2026-11-12T15:20:00+00:00",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Movie time"
+    }
+   },
+   "button.doorbell_test": {
+    "state": "2026-11-12T14:40:00+00:00",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Test chime"
+    }
+   },
+   "light.lounge": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Ceiling",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "select.heat_mode": {
+    "state": "eco",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Heat mode",
+     "options": [
+      "eco",
+      "boost"
+     ]
+    }
+   },
+   "script.water_plants": {
+    "state": "off",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Water the plants"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "automation.good_night",
+    "en": "Good night",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "scene.movie",
+    "en": "Movie time",
+    "ai": "lounge"
+   },
+   {
+    "ei": "button.doorbell_test",
+    "en": "Test chime",
+    "ai": "hall"
+   },
+   {
+    "ei": "light.lounge",
+    "en": "Ceiling",
+    "ai": "lounge"
+   },
+   {
+    "ei": "select.heat_mode",
+    "en": "Heat mode",
+    "ai": "hall"
+   },
+   {
+    "ei": "script.water_plants",
+    "en": "Water the plants",
+    "ai": "hall"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": null
+   },
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "floor_id": null
+   }
+  ],
+  "logbook": [
+   {
+    "when": "-7h",
+    "domain": "hub",
+    "icon": "mdi:lan",
+    "name": "Hub",
+    "message": "turned off light.lounge early"
+   },
+   {
+    "when": "-6h",
+    "entity_id": "select.heat_mode",
+    "state": "boost"
+   },
+   {
+    "when": "-4h10m",
+    "entity_id": "script.water_plants",
+    "domain": "script",
+    "name": "Water the plants",
+    "message": "started"
+   },
+   {
+    "when": "-3h30m",
+    "entity_id": "button.doorbell_test",
+    "state": "2026-11-12T12:38:00+00:00"
+   },
+   {
+    "when": "-2h15m",
+    "entity_id": "scene.movie",
+    "state": "2026-11-12T13:53:00+00:00"
+   },
+   {
+    "when": "-1h20m",
+    "entity_id": "light.lounge",
+    "state": "on"
+   },
+   {
+    "when": "-25m",
+    "entity_id": "automation.good_night",
+    "domain": "automation",
+    "name": "Good night",
+    "message": "triggered by state of light.lounge",
+    "source": "state of light.lounge"
+   }
+  ]
+ }
+}
