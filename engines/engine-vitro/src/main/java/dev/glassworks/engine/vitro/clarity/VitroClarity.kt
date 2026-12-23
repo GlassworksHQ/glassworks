@@ -651,9 +651,14 @@ class VitroClarity internal constructor(
      */
     private fun onDelivered(id: String, context: String?) {
         if (stopped) return
-        val drawn = Runnable {
-            val ch = live.byKey.remove("$id|$context") ?: return@Runnable
-            if (ch.dom == null) {
+        val drawn = object : Runnable {
+            private var again = false
+
+            override fun run() {
+                val ch = live.byKey.remove("$id|$context")
+                // Drawn with a frame that came before [onState]'s task did: that one is ahead of this one in the queue now.
+                if (ch == null && !again) main.post(this).also { again = true }
+                if (ch == null || ch.dom != null) return
                 ch.dom = now()
                 live.pending += ch
             }

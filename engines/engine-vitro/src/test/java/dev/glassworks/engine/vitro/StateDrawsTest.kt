@@ -219,6 +219,10 @@ class StateDrawsTest {
             "a code, not a quantity" to (sensor("1", attrs = emptyMap()) to sensor("2", attrs = emptyMap())),
             "a countdown in seconds" to (sensor("30", attrs = mapOf("unit_of_measurement" to "s", "device_class" to "duration")) to
                 sensor("29", attrs = mapOf("unit_of_measurement" to "s", "device_class" to "duration"))),
+            "attempts left, with a state class" to (sensor("3", "sensor.door_attempts_left", mapOf("state_class" to "measurement")) to
+                sensor("2", "sensor.door_attempts_left", mapOf("state_class" to "measurement"))),
+            "a numeric device class without a unit" to (sensor("3", attrs = mapOf("device_class" to "power")) to sensor("2", attrs = mapOf("device_class" to "power"))),
+            "a blank unit" to (sensor("3", attrs = mapOf("unit_of_measurement" to " ")) to sensor("2", attrs = mapOf("unit_of_measurement" to " "))),
             "a point in time" to (sensor("1766476800", attrs = mapOf("device_class" to "timestamp")) to
                 sensor("1766476801", attrs = mapOf("device_class" to "timestamp"))),
             "a door code's attempts left" to (sensor("3", "sensor.door_attempts_left", emptyMap()) to sensor("2", "sensor.door_attempts_left", emptyMap())),
@@ -226,6 +230,15 @@ class StateDrawsTest {
                 sensor("20", attrs = mapOf("unit_of_measurement" to "%", "device_class" to "battery"))),
         )
         for ((what, states) in atOnce) assertFalse(what, StateDraws.mayWait(states.first, states.second))
+        for (unit in listOf("s", "min", "h", "d", "ms", "\u03BCs", "\u00B5s", "w", "y")) {
+            val of = mapOf("unit_of_measurement" to unit)
+            assertFalse("a countdown in $unit without a device class", StateDraws.mayWait(sensor("30", attrs = of), sensor("29", attrs = of)))
+        }
+        // Months share their unit with meters, which are what a sensor measures in.
+        for (unit in listOf("m", "W", "%", "\u00B0C", "km/h", "kWh")) {
+            val of = mapOf("unit_of_measurement" to unit)
+            assertTrue(unit, StateDraws.mayWait(sensor("30", attrs = of), sensor("29", attrs = of)))
+        }
         for (d in listOf("light", "switch", "lock", "alarm_control_panel", "binary_sensor", "timer", "number", "input_number", "climate", "cover", "valve", "siren", "person")) {
             assertFalse(d, StateDraws.mayWait(sensor("1", "$d.x"), sensor("2", "$d.x")))
         }

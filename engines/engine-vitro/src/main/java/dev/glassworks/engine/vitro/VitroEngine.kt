@@ -754,6 +754,7 @@ class VitroEngine(
             callServiceWithOutcome = ::callService,
             callServiceWithError = ::callServiceWithError,
             callWs = { msg, done ->
+                if (msg.optString("type") == "call_service") vitroView.session?.stateDraws?.acted() // as [callServiceWithError]
                 val c = client
                 if (c != null) c.callWs(msg, done) else done(false, null, null)
             },

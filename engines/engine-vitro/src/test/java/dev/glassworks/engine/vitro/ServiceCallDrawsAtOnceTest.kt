@@ -83,5 +83,19 @@ class ServiceCallDrawsAtOnceTest {
         main.idleFor(Duration.ofMillis(100))
         number("answer")
         assertEquals("the answer", "answer", drawn.last())
+
+        // A to-do item, an update's install and a web card send theirs as a plain command.
+        main.idleFor(Duration.ofSeconds(10))
+        number("second")
+        main.idleFor(Duration.ofMillis(100))
+        session.callWs(JSONObject().put("type", "get_services")) { _, _, _ -> }
+        number("a question ends no wait")
+        assertEquals("second", drawn.last())
+        session.callWs(JSONObject().put("type", "call_service").put("domain", "todo").put("service", "add_item")) { _, _, _ -> }
+        main.idle()
+        assertEquals("a question ends no wait", drawn.last())
+        main.idleFor(Duration.ofMillis(100))
+        number("its answer")
+        assertEquals("its answer", drawn.last())
     }
 }

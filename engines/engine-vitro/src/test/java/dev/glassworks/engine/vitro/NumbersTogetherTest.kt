@@ -152,6 +152,27 @@ class NumbersTogetherTest {
     }
 
     @Test
+    fun aNumberAfterUnavailableShowsAtOnceThoughTheCardWasAwayInBetween() {
+        val vv = dashboard(waits.getValue("tile"))
+        val tile = all(vv).filterIsInstance<CardSurface>().single { shows(it, "power") }
+        val home = tile.parent as ViewGroup
+        val at = home.indexOfChild(tile)
+        val lp = tile.layoutParams
+        home.removeView(tile)
+        idle()
+        watts("sensor.power", "unavailable")
+        idle()
+        home.addView(tile, at, lp)
+        idle()
+        anotherNumberCame()
+        val renders = tile.rendersRun
+        watts("sensor.power", "150")
+        idle()
+        assertEquals("back from unavailable", renders + 1, tile.rendersRun)
+        assertTrue(shows(vv, "150"))
+    }
+
+    @Test
     fun aConditionOnANumberIsCheckedAtOnce() {
         val vv = dashboard("""{"type": "conditional", "conditions": [{"condition": "numeric_state", "entity": "sensor.power", "above": 150}],
             "card": {"type": "tile", "entity": "switch.fan", "name": "Too much"}}""", waits.getValue("tile"))

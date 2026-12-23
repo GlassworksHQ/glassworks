@@ -46,6 +46,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         /** A render is queued for it ([requestRender]). Guarded by [renderLock]. */
         var queued = false
 
+        /** The state it last drew: what a new one may wait to replace ([StateDraws]). Written on the main thread, read on the store's. */
+        @Volatile var drawn: EntityState? = null
+
         /** It changed while its view was hidden ([setViewHidden]): it renders when the view shows. Guarded by [renderLock]. */
         var stale = false
     }
@@ -893,20 +896,18 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         // then, not the value a dispatch carried, so dispatches posted out of order never leave an older one on screen.
         // A change queues the card's render pass ([requestRender]): every change before it runs renders once.
         lateinit var sub: Subscription
-        var heard = ctx.store[entityId]
+        fun draw() {
+            val s = ctx.store[entityId]
+            sub.drawn = s
+            onState(s)
+        }
         sub = Subscription(
-            subscribe = {
-                ctx.store.subscribe(entityId) { s ->
-                    val before = heard
-                    heard = s
-                    requestRender(sub, mayWait = StateDraws.mayWait(before, s) && numbersWait())
-                }
-            },
+            subscribe = { ctx.store.subscribe(entityId) { s -> requestRender(sub, mayWait = StateDraws.mayWait(sub.drawn, s) && numbersWait()) } },
             renewable = !isAttachedToWindow,
-            catchUp = { rendersRun++; guarded("update") { onState(ctx.store[entityId]) } },
+            catchUp = { rendersRun++; guarded("update") { draw() } },
         )
         add(sub)
-        guarded("update") { onState(ctx.store[entityId]) }
+        guarded("update") { draw() }
     }
 
     /**
