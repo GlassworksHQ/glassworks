@@ -48,13 +48,13 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
         val at = Triple(catalog, dark, user)
         known?.let { (asked, answer) -> if (asked == at) return answer }
         val themes = HashMap<String?, ResolvedTheme>()
-        return cards.filter { c -> unreadable(c) { name -> themes.getOrPut(name) { ThemeResolver.resolve(catalog, dark, name) } } }
+        return cards.filter { c -> unreadable(c, user) { name -> themes.getOrPut(name) { ThemeResolver.resolve(catalog, dark, name) } } }
             .map { Web(it.around.last(), it.where) }.also { known = at to it }
     }
 
-    /** As the card finds it when it's built: under its own theme, with what the cards around it set by card-mod ([makeCard]). */
-    private fun unreadable(c: Themed, resolve: (String?) -> ResolvedTheme): Boolean {
-        var theme = resolve(c.theme)
+    /** As the card finds it when it's built: under its own theme, else the view's, else [user]'s, with what the cards around it set by card-mod ([makeCard]). */
+    private fun unreadable(c: Themed, user: String?, resolve: (String?) -> ResolvedTheme): Boolean {
+        var theme = resolve(c.theme ?: user)
         var outer = emptyMap<String, String>()
         var parent: CardConfig? = null
         for (card in c.around) {
