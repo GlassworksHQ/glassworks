@@ -30828,6 +30828,49 @@
    ],
    "fields": {}
   },
+  "feature:cover-position-favorite": {
+   "source": "frontend",
+   "type": null,
+   "files": [
+    "src/panels/lovelace/card-features/hui-cover-position-favorite-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {}
+  },
+  "feature:cover-tilt": {
+   "source": "frontend",
+   "type": "CoverTiltCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-cover-tilt-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-cover-tilt-card-feature.ts:125 disabled",
+    "src/panels/lovelace/card-features/hui-cover-tilt-card-feature.ts:138 disabled",
+    "src/panels/lovelace/card-features/hui-cover-tilt-card-feature.ts:151 disabled"
+   ],
+   "fields": {}
+  },
+  "feature:cover-tilt-favorite": {
+   "source": "frontend",
+   "type": null,
+   "files": [
+    "src/panels/lovelace/card-features/hui-cover-tilt-favorite-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {}
+  },
+  "feature:cover-tilt-position": {
+   "source": "frontend",
+   "type": "CoverTiltPositionCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-cover-tilt-position-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-cover-tilt-position-card-feature.ts:179 disabled",
+    "src/panels/lovelace/card-features/hui-cover-tilt-position-card-feature.ts:179 UNAVAILABLE"
+   ],
+   "fields": {}
+  },
   "feature:fan-speed": {
    "source": "frontend",
    "type": "FanSpeedCardFeatureConfig",
@@ -31364,6 +31407,42 @@
      ]
     }
    }
+  },
+  "feature:valve-open-close": {
+   "source": "frontend",
+   "type": "ValveOpenCloseCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-valve-open-close-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-valve-open-close-card-feature.ts:165 disabled",
+    "src/panels/lovelace/card-features/hui-valve-open-close-card-feature.ts:184 disabled",
+    "src/panels/lovelace/card-features/hui-valve-open-close-card-feature.ts:197 disabled",
+    "src/panels/lovelace/card-features/hui-valve-open-close-card-feature.ts:221 disabled",
+    "src/panels/lovelace/card-features/hui-valve-open-close-card-feature.ts:221 UNAVAILABLE"
+   ],
+   "fields": {}
+  },
+  "feature:valve-position": {
+   "source": "frontend",
+   "type": "ValvePositionCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-valve-position-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-valve-position-card-feature.ts:151 disabled",
+    "src/panels/lovelace/card-features/hui-valve-position-card-feature.ts:151 UNAVAILABLE"
+   ],
+   "fields": {}
+  },
+  "feature:valve-position-favorite": {
+   "source": "frontend",
+   "type": null,
+   "files": [
+    "src/panels/lovelace/card-features/hui-valve-position-favorite-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {}
   },
   "row:(entity)": {
    "source": "frontend",

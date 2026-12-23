@@ -1465,6 +1465,24 @@ test("moreInfo: a spinner showing in the dialog is a dialog still loading (dialo
     const done = await probe({ moreInfo: 'update.home_assistant_core_update' });
     assert.equal(done.dialogPending, 0);
     assert.ok(done.texts.some((t) => t.visible === 'Release notes'));
+    // A camera's Talk button turns a spinner for as long as it connects: that state's own look, nothing loading (#3967).
+    // Any other spinner of that dialog still counts, one in another button too.
+    await page.evaluate(() => {
+      const notes = document.querySelector('ha-more-info-dialog').shadowRoot.querySelector('#notes');
+      notes.innerHTML = '<more-info-camera></more-info-camera><ha-button><ha-spinner id="other" style="display:none;width:16px;height:16px"></ha-spinner>Install</ha-button>';
+      notes.firstChild.attachShadow({ mode: 'open' }).innerHTML = '<div><ha-spinner id="player" style="display:none;width:40px;height:40px"></ha-spinner></div>'
+        + '<ha-button><ha-spinner slot="start" style="display:block;width:16px;height:16px"></ha-spinner>Stop talking</ha-button>';
+    });
+    const pending = async (shown) => {
+      await page.evaluate((id) => {
+        const notes = document.querySelector('ha-more-info-dialog').shadowRoot.querySelector('#notes');
+        for (const e of [notes.querySelector('#other'), notes.firstChild.shadowRoot.querySelector('#player')]) e.style.display = e.id === id ? 'block' : 'none';
+      }, shown);
+      return (await probe({ moreInfo: 'update.home_assistant_core_update' })).dialogPending;
+    };
+    assert.equal(await pending('neither'), 0);
+    assert.equal(await pending('player'), 1);
+    assert.equal(await pending('other'), 1);
   } finally {
     await browser.close();
   }

@@ -388,6 +388,10 @@ class Silent(unittest.TestCase):
             self.check(sound=0)
         self.check(name="webrtc", sound=0)
 
+    def test_the_sound_of_a_camera_that_plays_without_it_fails(self):
+        with self.assertRaisesRegex(e2e.Fail, "asked for its sound"):
+            self.check(name="webrtc", sound=50)
+
 
 if __name__ == "__main__":
     unittest.main()

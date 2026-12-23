@@ -1,0 +1,322 @@
+{
+ "emphasis": [
+  [
+   "***Warning***",
+   "<p><em><strong>Warning</strong></em></p>\n"
+  ],
+  [
+   "***Warning** today*",
+   "<p><em><strong>Warning</strong> today</em></p>\n"
+  ],
+  [
+   "***Warning* today**",
+   "<p><strong><em>Warning</em> today</strong></p>\n"
+  ],
+  [
+   "*Open **now***",
+   "<p><em>Open <strong>now</strong></em></p>\n"
+  ],
+  [
+   "**Open *now***",
+   "<p><strong>Open <em>now</em></strong></p>\n"
+  ],
+  [
+   "*Open **right now** please*",
+   "<p><em>Open <strong>right now</strong> please</em></p>\n"
+  ],
+  [
+   "**Open *right now* please**",
+   "<p><strong>Open <em>right now</em> please</strong></p>\n"
+  ],
+  [
+   "__a, __b__, c__",
+   "<p><strong>a, <strong>b</strong>, c</strong></p>\n"
+  ],
+  [
+   "_a _b_ c_",
+   "<p><em>a <em>b</em> c</em></p>\n"
+  ],
+  [
+   "*a *b**",
+   "<p><em>a <em>b</em></em></p>\n"
+  ],
+  [
+   "**a **b****",
+   "<p><strong>a <strong>b</strong></strong></p>\n"
+  ],
+  [
+   "a*b*c",
+   "<p>a<em>b</em>c</p>\n"
+  ],
+  [
+   "a_b_c",
+   "<p>a_b_c</p>\n"
+  ],
+  [
+   "sensor_living_room and sensor_hall",
+   "<p>sensor_living_room and sensor_hall</p>\n"
+  ],
+  [
+   "**„Tür“**offen",
+   "<p>**„Tür“**offen</p>\n"
+  ],
+  [
+   "**„Tür“** offen",
+   "<p><strong>„Tür“</strong> offen</p>\n"
+  ],
+  [
+   "Tür**offen**",
+   "<p>Tür<strong>offen</strong></p>\n"
+  ],
+  [
+   "(*open*)",
+   "<p>(<em>open</em>)</p>\n"
+  ],
+  [
+   "*(open)*",
+   "<p><em>(open)</em></p>\n"
+  ],
+  [
+   "*(*open)",
+   "<p>*(*open)</p>\n"
+  ],
+  [
+   "** no **",
+   "<p>** no **</p>\n"
+  ],
+  [
+   "* no *",
+   "<ul>\n<li>no *</li>\n</ul>\n"
+  ],
+  [
+   "**a*b**",
+   "<p><strong>a*b</strong></p>\n"
+  ],
+  [
+   "*a**b*",
+   "<p><em>a**b</em></p>\n"
+  ],
+  [
+   "****",
+   "<hr>\n"
+  ],
+  [
+   "*a `*` b*",
+   "<p><em>a <code>*</code> b</em></p>\n"
+  ],
+  [
+   "**a `**` b**",
+   "<p><strong>a <code>**</code> b</strong></p>\n"
+  ],
+  [
+   "*a [b*c](/x) d*",
+   "<p><em>a <a href=\"/x\">b*c</a> d</em></p>\n"
+  ],
+  [
+   "[**Hall**](/hall)",
+   "<p><a href=\"/hall\"><strong>Hall</strong></a></p>\n"
+  ],
+  [
+   "**[Hall](/hall)**",
+   "<p><strong><a href=\"/hall\">Hall</a></strong></p>\n"
+  ],
+  [
+   "*a <b title=\"*\">b</b> c*",
+   "<p><em>a <b title=\"*\">b</b> c</em></p>\n"
+  ],
+  [
+   "\\*not\\* *yes*",
+   "<p>*not* <em>yes</em></p>\n"
+  ],
+  [
+   "*a\\* b*",
+   "<p><em>a* b</em></p>\n"
+  ],
+  [
+   "**21.5 °C**",
+   "<p><strong>21.5 °C</strong></p>\n"
+  ],
+  [
+   "**€5**",
+   "<p><strong>€5</strong></p>\n"
+  ],
+  [
+   "€**5**",
+   "<p>€<strong>5</strong></p>\n"
+  ],
+  [
+   "**Living**room",
+   "<p><strong>Living</strong>room</p>\n"
+  ],
+  [
+   "**Küche:**\n*an*",
+   "<p><strong>Küche:</strong><br><em>an</em></p>\n"
+  ],
+  [
+   "`x`_y_",
+   "<p><code>x</code><em>y</em></p>\n"
+  ],
+  [
+   "a **b** c *d* e __f__ _g_",
+   "<p>a <strong>b</strong> c <em>d</em> e <strong>f</strong> <em>g</em></p>\n"
+  ],
+  [
+   "~~a **b** c~~",
+   "<p><del>a <strong>b</strong> c</del></p>\n"
+  ],
+  [
+   "**a ~~b~~ c**",
+   "<p><strong>a <del>b</del> c</strong></p>\n"
+  ],
+  [
+   "~a~ ~~b~~ ~~~c~~~",
+   "<p><del>a</del> <del>b</del> ~~~c~~~</p>\n"
+  ],
+  [
+   "😀*a*😀",
+   "<p>😀<em>a</em>😀</p>\n"
+  ],
+  [
+   "*a\nb*",
+   "<p><em>a<br>b</em></p>\n"
+  ],
+  [
+   "**a\n\nb**",
+   "<p>**a</p>\n<p>b**</p>\n"
+  ],
+  [
+   "***a* b *c***",
+   "<p><em><strong>a* b *c</strong></em></p>\n"
+  ],
+  [
+   "*** a ***b",
+   "<p>*** a ***b</p>\n"
+  ],
+  [
+   "**a**_b_",
+   "<p><strong>a</strong><em>b</em></p>\n"
+  ],
+  [
+   "x***y***z",
+   "<p>x<em><strong>y</strong></em>z</p>\n"
+  ],
+  [
+   "_(a)_",
+   "<p><em>(a)</em></p>\n"
+  ],
+  [
+   "__a_ b_",
+   "<p><em><em>a</em> b</em></p>\n"
+  ],
+  [
+   "_a __b___",
+   "<p><em>a <strong>b</strong></em></p>\n"
+  ],
+  [
+   "snake_case_name",
+   "<p>snake_case_name</p>\n"
+  ],
+  [
+   "___a___ b",
+   "<p><em><strong>a</strong></em> b</p>\n"
+  ],
+  [
+   "(_a_)",
+   "<p>(<em>a</em>)</p>\n"
+  ],
+  [
+   "_a_.",
+   "<p><em>a</em>.</p>\n"
+  ],
+  [
+   "![outer ![inner](a)](b)",
+   "<p><img src=\"b\" alt=\"outer inner\"></p>\n"
+  ],
+  [
+   "![a ![*b*](x) c](y)",
+   "<p><img src=\"y\" alt=\"a b c\"></p>\n"
+  ]
+ ],
+ "lists": [
+  [
+   "- a\n  - b\n\n    c\n- d",
+   "<ul>\n<li>a<ul>\n<li><p>b</p>\n<p>c</p>\n</li>\n</ul>\n</li>\n<li>d</li>\n</ul>\n"
+  ],
+  [
+   "- a\n  - b\n  - c\n- d",
+   "<ul>\n<li>a<ul>\n<li>b</li>\n<li>c</li>\n</ul>\n</li>\n<li>d</li>\n</ul>\n"
+  ],
+  [
+   "- a\n\n- b",
+   "<ul>\n<li><p>a</p>\n</li>\n<li><p>b</p>\n</li>\n</ul>\n"
+  ],
+  [
+   "- a\n- b\n\n  c",
+   "<ul>\n<li><p>a</p>\n</li>\n<li><p>b</p>\n<p>c</p>\n</li>\n</ul>\n"
+  ],
+  [
+   "- a\n  - b\n\n  - c\n- d",
+   "<ul>\n<li>a<ul>\n<li><p>b</p>\n</li>\n<li><p>c</p>\n</li>\n</ul>\n</li>\n<li>d</li>\n</ul>\n"
+  ],
+  [
+   "- a\n\n  - b\n- c",
+   "<ul>\n<li><p>a</p>\n<ul>\n<li>b</li>\n</ul>\n</li>\n<li><p>c</p>\n</li>\n</ul>\n"
+  ],
+  [
+   "- a\n  ```\n  x\n\n  y\n  ```\n- b",
+   "<ul>\n<li>a<pre><code>x\n\ny\n</code></pre>\n</li>\n<li>b</li>\n</ul>\n"
+  ],
+  [
+   "- a\n  > q\n\n  b\n- c",
+   "<ul>\n<li><p>a</p>\n<blockquote>\n<p>q</p>\n</blockquote>\n<p>b</p>\n</li>\n<li><p>c</p>\n</li>\n</ul>\n"
+  ],
+  [
+   "1. a\n   - b\n\n     c\n2. d",
+   "<ol>\n<li>a<ul>\n<li><p>b</p>\n<p>c</p>\n</li>\n</ul>\n</li>\n<li>d</li>\n</ol>\n"
+  ],
+  [
+   "- a\n  - b\n    - c\n\n      d\n- e",
+   "<ul>\n<li>a<ul>\n<li>b<ul>\n<li><p>c</p>\n<p>d</p>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n<li>e</li>\n</ul>\n"
+  ],
+  [
+   "- # T\n\n  a\n- b",
+   "<ul>\n<li><h1>T</h1>\n<p>a</p>\n</li>\n<li><p>b</p>\n</li>\n</ul>\n"
+  ],
+  [
+   "- a\n- b\n\n\nc",
+   "<ul>\n<li>a</li>\n<li>b</li>\n</ul>\n<p>c</p>\n"
+  ],
+  [
+   "- a\n  - b\n\n  c",
+   "<ul>\n<li><p>a</p>\n<ul>\n<li>b</li>\n</ul>\n<p>c</p>\n</li>\n</ul>\n"
+  ],
+  [
+   "- a\n  - b\n\n\n- c",
+   "<ul>\n<li><p>a</p>\n<ul>\n<li>b</li>\n</ul>\n</li>\n<li><p>c</p>\n</li>\n</ul>\n"
+  ],
+  [
+   "- ***\n\n  a\n- b",
+   "<ul>\n<li><hr>\n<p>a</p>\n</li>\n<li><p>b</p>\n</li>\n</ul>\n"
+  ],
+  [
+   "- <div>x</div>\n\n  a\n- b",
+   "<ul>\n<li><div>x</div><p>a</p>\n</li>\n<li><p>b</p>\n</li>\n</ul>\n"
+  ],
+  [
+   "- T\n  ==\n\n  a\n- b",
+   "<ul>\n<li><h1>T</h1>\n<p>a</p>\n</li>\n<li><p>b</p>\n</li>\n</ul>\n"
+  ],
+  [
+   "- x\n\n      code\n\n  a\n- b",
+   "<ul>\n<li><p>x</p>\n<pre><code>code\n</code></pre>\n<p>a</p>\n</li>\n<li><p>b</p>\n</li>\n</ul>\n"
+  ],
+  [
+   "- ```\n  x\n  ```\n\n  a\n- b",
+   "<ul>\n<li><pre><code>x\n</code></pre>\n<p>a</p>\n</li>\n<li><p>b</p>\n</li>\n</ul>\n"
+  ],
+  [
+   "- > q\n\n  a\n- b",
+   "<ul>\n<li><blockquote>\n<p>q</p>\n</blockquote>\n<p>a</p>\n</li>\n<li><p>b</p>\n</li>\n</ul>\n"
+  ]
+ ]
+}

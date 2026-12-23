@@ -285,13 +285,13 @@ class HistorySeries(val id: String, val entityId: String, val name: String, val 
  */
 object HaHistoryLines {
     /** `CLIMATE_MODE_CONFIGS`: the HVAC mode, its action, and the theme variable of its fill. */
-    private class ModeConfig(val mode: String, val action: String, val cssVar: String, val showName: String, val plainName: String)
+    private class ModeConfig(val mode: String, val action: String, val cssVar: String, val nameKey: String, val plainName: String)
 
     private val CLIMATE_MODES = listOf(
-        ModeConfig("heat", "heating", "state-climate-heat-color", "heating", "Heating"),
-        ModeConfig("cool", "cooling", "state-climate-cool-color", "cooling", "Cooling"),
-        ModeConfig("dry", "drying", "state-climate-dry-color", "drying", "Drying"),
-        ModeConfig("fan_only", "fan", "state-climate-fan_only-color", "fan only", "Fan"),
+        ModeConfig("heat", "heating", "state-climate-heat-color", "ui.card.climate.heating", "Heating"),
+        ModeConfig("cool", "cooling", "state-climate-cool-color", "ui.card.climate.cooling", "Cooling"),
+        ModeConfig("dry", "drying", "state-climate-dry-color", "ui.card.climate.drying", "Drying"),
+        ModeConfig("fan_only", "fan", "state-climate-fan_only-color", "ui.card.climate.fan", "Fan"),
     )
 
     /** `CLIMATE_HVAC_ACTION_TO_MODE`. */
@@ -349,6 +349,8 @@ object HaHistoryLines {
             val c = clr ?: HaGraphColors.byIndex(theme, colorIndex[0]++)
             data += HistorySeries(id, entity.entityId, label, c, fill)
         }
+        // The name alone until HA's words are in.
+        fun said(key: String, mode: String = "") = HaText.ui(key, "name" to name, "mode" to mode).ifEmpty { name }
         val id = entity.entityId
         val states = entity.states
         if (domain == "climate" || domain == "water_heater") {
@@ -361,15 +363,15 @@ object HaHistoryLines {
                 val a = st.attributes
                 a != null && !HaHistory.jsStrictEquals(a.opt("target_temp_high"), a.opt("target_temp_low"))
             }
-            addDataSet("$id-current_temperature", if (showNames) "$name current temperature" else "Current temperature")
+            addDataSet("$id-current_temperature", if (showNames) said("ui.card.climate.current_temperature") else "Current temperature")
             for (m in active) {
-                addDataSet("$id-${m.action}", if (showNames) "$name ${m.showName}" else m.plainName, theme.color(m.cssVar), fill = true)
+                addDataSet("$id-${m.action}", if (showNames) said(m.nameKey) else m.plainName, theme.color(m.cssVar), fill = true)
             }
             if (hasTargetRange) {
-                addDataSet("$id-target_temperature_mode", if (showNames) "$name target temperature high" else "Upper target temperature")
-                addDataSet("$id-target_temperature_mode_low", if (showNames) "$name target temperature low" else "Lower target temperature")
+                addDataSet("$id-target_temperature_mode", if (showNames) said("ui.card.climate.target_temperature_mode", HaText.ui("ui.card.climate.high")) else "Upper target temperature")
+                addDataSet("$id-target_temperature_mode_low", if (showNames) said("ui.card.climate.target_temperature_mode", HaText.ui("ui.card.climate.low")) else "Lower target temperature")
             } else {
-                addDataSet("$id-target_temperature", if (showNames) "$name target temperature" else "Target temperature")
+                addDataSet("$id-target_temperature", if (showNames) said("ui.card.climate.target_temperature_entity") else "Target temperature")
             }
             for (st in states) {
                 val a = st.attributes ?: continue
@@ -392,12 +394,12 @@ object HaHistoryLines {
             val hasHumidifying = hasAction && states.any { it.attributes?.opt("action") == "humidifying" }
             val hasDrying = hasAction && states.any { it.attributes?.opt("action") == "drying" }
             val onColor = theme.color("state-humidifier-on-color")
-            addDataSet("$id-target_humidity", if (showNames) "$name target humidity" else "Target humidity")
-            if (hasCurrent) addDataSet("$id-current_humidity", if (showNames) "$name current humidity" else "Current humidity")
+            addDataSet("$id-target_humidity", if (showNames) said("ui.card.humidifier.target_humidity_entity") else "Target humidity")
+            if (hasCurrent) addDataSet("$id-current_humidity", if (showNames) said("ui.card.humidifier.current_humidity_entity") else "Current humidity")
             when {
-                hasHumidifying -> addDataSet("$id-humidifying", if (showNames) "$name humidifying" else "Humidifying", onColor, fill = true)
-                hasDrying -> addDataSet("$id-drying", if (showNames) "$name drying" else "Drying", onColor, fill = true)
-                else -> addDataSet("$id-on", if (showNames) "$name on" else "On", null, fill = true)
+                hasHumidifying -> addDataSet("$id-humidifying", if (showNames) said("ui.card.humidifier.humidifying") else "Humidifying", onColor, fill = true)
+                hasDrying -> addDataSet("$id-drying", if (showNames) said("ui.card.humidifier.drying") else "Drying", onColor, fill = true)
+                else -> addDataSet("$id-on", if (showNames) said("ui.card.humidifier.on_entity") else "On", null, fill = true)
             }
             for (st in states) {
                 val a = st.attributes ?: continue
