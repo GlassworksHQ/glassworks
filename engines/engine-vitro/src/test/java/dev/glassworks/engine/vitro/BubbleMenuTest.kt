@@ -285,6 +285,22 @@ class BubbleMenuTest {
         assertEquals("the arrow over the middle of what's left", 28f + 41.6f + 3.2f, (arrow.left + arrow.right) / 2f, 2f)
     }
 
+    /** GeckoView snaps each edge of a text's box to a device px. Rounded up instead, the fade ended a px late and let half a letter more show. */
+    @Test fun aTextThatScrollsEndsOnTheDevicePxItsBoxDoes() {
+        put("input_select.mode", "quiet_night", "options" to modes)
+        val dp = 1.5f
+        activity.resources.displayMetrics.density = dp
+        for (width in 70..100) {
+            val v = show("""[{"entity": "input_select.mode", "show_state": true, "width": $width}]""")
+            val sub = v.sub()
+            val line = ParityViews.all(sub).filterIsInstance<BubbleTextLine>().single()
+            val room = width - 16 - 20
+            val arrow = 24f * room / (line.overflowWidth() / dp + 24f)
+            val end = v.width / dp - 8 - 8 - arrow
+            assertEquals("$width px wide", kotlin.math.floor(end * dp + 0.5f).toInt(), IntArray(2).also(line::getLocationInWindow)[0] - IntArray(2).also(v::getLocationInWindow)[0] + line.width)
+        }
+    }
+
     /** `.is-select.background-on`, and an entity's picture beside an arrow (tools/icon.js). */
     @Test fun itsBackgroundIsTheOffColorAndItsBorderIsThereWhileItIsOpen() {
         val colors = BubbleColors(ctx)
