@@ -153,5 +153,24 @@
   "vi",
   "zh-Hans",
   "zh-Hant"
+ ],
+ "wholeCurrencies": [
+  "BIF",
+  "CLP",
+  "DJF",
+  "GNF",
+  "ISK",
+  "JPY",
+  "KMF",
+  "KRW",
+  "PYG",
+  "RWF",
+  "UGX",
+  "UYI",
+  "VND",
+  "VUV",
+  "XAF",
+  "XOF",
+  "XPF"
  ]
 }
