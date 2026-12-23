@@ -2,6 +2,8 @@ package dev.glassworks.voice
 
 import java.io.File
 import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.CancellationException
 
 /**
@@ -12,7 +14,11 @@ import java.util.concurrent.CancellationException
  * @param address  The address, as it was typed.
  * @param maxBytes The largest file taken.
  */
-public class AddressDownload(private val address: String, private val maxBytes: Long) {
+public class AddressDownload internal constructor(
+    private val address: String, private val maxBytes: Long, private val open: (URL) -> HttpURLConnection,
+) {
+    public constructor(address: String, maxBytes: Long) : this(address, maxBytes, { it.openConnection() as HttpURLConnection })
+
     private val attempt = Attempt()
     @Volatile private var stopped = false
 
@@ -22,23 +28,23 @@ public class AddressDownload(private val address: String, private val maxBytes: 
      */
     @Throws(CancellationException::class)
     public fun to(file: File): CustomFailure? {
-        val failure = try {
-            CustomWords.httpFetch(CustomWords.address(address.trim()), attempt).use { copy(it, file) }
-        } catch (e: ManifestException) {
-            CustomFailure.Manifest(e.problem)
-        } catch (e: IOException) {
-            CustomFailure.Download(modelFailureOf(e))
-        } catch (_: IllegalArgumentException) {
-            // What Android's HTTP client says of an address java.net.URL took.
-            CustomFailure.Manifest(ManifestProblem.Address)
-        } catch (e: IllegalStateException) {
-            // Android's HTTP client can answer a connection closed under it with this. Not stopped, it is a real one.
-            if (!stopped) throw e
-            null
-        }
-        // Stopping closes the connection, which reads as a failed download: it is a stop.
-        if (stopped) throw CancellationException()
-        return failure
+        val got = runCatching { download(file) }
+        // Stopping closes the connection under whatever the download is doing. An HTTP client can answer that with nearly
+        // anything: a failed read, Android's IllegalStateException, or, while Java's still opens the answer, a
+        // NullPointerException in a RuntimeException (#3979). Once stopped, it is a stop. Not stopped, it is a real one.
+        if (stopped && got.exceptionOrNull() !is Error) throw CancellationException()
+        return got.getOrThrow()
+    }
+
+    private fun download(file: File): CustomFailure? = try {
+        CustomWords.httpFetch(CustomWords.address(address.trim()), attempt, open).use { copy(it, file) }
+    } catch (e: ManifestException) {
+        CustomFailure.Manifest(e.problem)
+    } catch (e: IOException) {
+        CustomFailure.Download(modelFailureOf(e))
+    } catch (_: IllegalArgumentException) {
+        // What Android's HTTP client says of an address java.net.URL took.
+        CustomFailure.Manifest(ManifestProblem.Address)
     }
 
     /** Stops the download, from any thread: [to] throws a [CancellationException]. */
