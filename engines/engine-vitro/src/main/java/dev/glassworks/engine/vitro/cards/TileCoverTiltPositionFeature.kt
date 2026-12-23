@@ -111,10 +111,21 @@ internal class CoverTiltPositionSlider(
     private val onCommit: (Int) -> Unit,
 ) : View(ctx.context) {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val slatPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    // Hard-stop CSS linear-gradient slats sample per pixel center without edge anti-aliasing.
+    private val slatPaint = Paint().apply { style = Paint.Style.FILL }
     private val cursor = ColorSliderCursor(ctx)
     private val clipPath = Path()
     private val bounds = RectF()
+    private var trackStart = 0.0
+    private var exactWidth = Double.NaN
+    private val thickness get() = if (exactWidth.isNaN()) height.toFloat() else FEATURE_HEIGHT_CSS * ctx.dp
+
+    fun setTrack(start: Double, span: Double) {
+        if (trackStart == start && exactWidth == span) return
+        trackStart = start
+        exactWidth = span
+        invalidate()
+    }
 
     private var accentColor: Int = ctx.theme.activeColor("cover")
     private var slats: FloatArray = LEGACY_TILT_SLATS
@@ -265,12 +276,14 @@ internal class CoverTiltPositionSlider(
         // 2026.10 / 2026.11: `linear-gradient(to right, ...)` regardless of direction.
         slatPaint.color = CardSurface.withAlpha(accentColor, 0.60f)
         val rightToLeftGradient = flipModernDirection && !pageRtl(this)
+        val origin = trackStart.toFloat()
+        val span = (if (exactWidth.isNaN()) w.toDouble() else exactWidth).toFloat()
         var i = 0
         while (i + 1 < slats.size) {
             val s0 = slats[i]
             val s1 = slats[i + 1]
-            val left = if (rightToLeftGradient) w * (1f - s1) else w * s0
-            val right = if (rightToLeftGradient) w * (1f - s0) else w * s1
+            val left = origin + if (rightToLeftGradient) span * (1f - s1) else span * s0
+            val right = origin + if (rightToLeftGradient) span * (1f - s0) else span * s1
             canvas.drawRect(left, 0f, right, h, slatPaint)
             i += 2
         }
@@ -282,7 +295,9 @@ internal class CoverTiltPositionSlider(
             w,
             h,
             posToTrackFraction(shownPosition),
-            exactWidth = w.toDouble(),
+            trackStart = trackStart,
+            exactWidth = if (exactWidth.isNaN()) w.toDouble() else exactWidth,
+            thickness = thickness,
             drawInset = false,
         )
     }
