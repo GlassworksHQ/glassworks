@@ -16,7 +16,7 @@ plan() {
     (.sizes | length) as $n |
     select((.seconds | length) == $n and (($n == 0) == ($mode == "skip"))) |
     select(all(.sizes[], .seconds[]; type == "number" and . > 0 and floor == .)) |
-    "shards=\([range($n)])\ncount=\($n)"' "$matrix" >> "$out" || return 1
+    "shards=\([range($n)])\ncount=\($n)\nbig=\($n >= 10)"' "$matrix" >> "$out" || return 1
   jq -r 'select(.sizes | length > 0) |
     "**\(.sizes | add) planned screen(s) in \(.sizes | length) shard(s)**",
     "- Screens per shard: \(.sizes | join(", "))",

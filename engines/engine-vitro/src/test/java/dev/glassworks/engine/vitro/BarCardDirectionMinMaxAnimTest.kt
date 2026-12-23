@@ -117,6 +117,30 @@ class BarCardDirectionMinMaxAnimTest {
         assertEquals("100", out.maxText)
     }
 
+    /** `#states`, `bar-card-row` and `bar-card-background` have `flex-grow: 1`, but bar-card.ts takes the first away unless the card goes `up`. */
+    @Test
+    fun barsThatGoUpFillATallerSpace() {
+        val states = listOf("a", "b", "c").map { EntityState("sensor.$it", "60", mapOf("friendly_name" to it)) }
+        fun card(options: String) = mount("""{"type":"custom:bar-card","entities":["sensor.a","sensor.b","sensor.c"],"columns":2$options}""", states[0], states[1], states[2]).first
+        fun BarCardView.tall(height: Int): List<Int> {
+            measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 400, measuredHeight)
+            return rows.map { it.fill.height }
+        }
+        val up = card(""","direction":"up"""")
+        val natural = up.height
+        val bars = up.rows.map { it.fill.height }
+        assertEquals("two rows share it", bars.map { it + 50 }, up.tall(natural + 100))
+        assertEquals("again, in another space", bars.map { it + 20 }, up.tall(natural + 40))
+        assertEquals("and none", bars, up.tall(natural))
+        assertEquals("nor in less", bars, up.tall(natural - 10))
+        assertEquals(bars.map { it + 50 }, up.tall(natural + 100))
+        assertEquals("the card itself stays as tall as it was", natural, up.apply { measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)) }.measuredHeight)
+        val right = card("")
+        val before = right.rows.map { it.fill.height }
+        assertEquals("bars to the right keep their height", before, right.tall(right.height + 100))
+    }
+
     @Test
     fun directionUpStacksColumnReverseAndFillsFromBottom() {
         val sensor = EntityState("sensor.tank", "60", mapOf("friendly_name" to "Tank", "unit_of_measurement" to "%"))

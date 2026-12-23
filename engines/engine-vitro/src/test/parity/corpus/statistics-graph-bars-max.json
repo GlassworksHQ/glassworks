@@ -1,0 +1,64 @@
+{
+ "title": "Statistics graph with bars: each day's highest humidity in two rooms, with no legend",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "statistics-graph",
+  "chart_type": "bar",
+  "period": "day",
+  "days_to_show": 7,
+  "stat_types": "max",
+  "hide_legend": true,
+  "entities": [
+   "sensor.bath",
+   "sensor.bedroom"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.bath": {
+    "state": "78.6",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Bath"
+    }
+   },
+   "sensor.bedroom": {
+    "state": "53.8",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Bedroom"
+    }
+   }
+  },
+  "history": {
+   "sensor.bath": {
+    "wave": {
+     "min": 41,
+     "max": 83,
+     "period": "52h",
+     "step": "10m",
+     "decimals": 1,
+     "phase": 1.1
+    }
+   },
+   "sensor.bedroom": {
+    "wave": {
+     "min": 38,
+     "max": 57,
+     "period": "70h",
+     "step": "10m",
+     "decimals": 1,
+     "phase": 2.4
+    }
+   }
+  }
+ }
+}

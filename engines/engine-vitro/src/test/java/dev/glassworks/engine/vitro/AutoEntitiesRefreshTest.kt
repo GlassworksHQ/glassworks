@@ -262,6 +262,24 @@ class AutoEntitiesRefreshTest {
         assertEquals(listOf("sensor.p0", "sensor.p9", "sensor.p8"), auto.matchedEntities)
     }
 
+    /** main.ts `update_entities`: an include rule sorts and counts its own matches first, and `exclude` takes from those. */
+    @Test fun aRulesOwnCountComesBeforeExclude() {
+        for (i in 0 until 4) store.putLocal(EntityState("sensor.c$i", "on", emptyMap(), lastChanged = 1000.0 + i))
+        val auto = auto("""{"type":"custom:auto-entities","card":{"type":"entities"},
+            "filter":{"include":[{"domain":"sensor","sort":{"method":"last_changed","reverse":true,"count":2}}],"exclude":[{"entity_id":"sensor.c3"}]}}""")
+        activity.setContentView(auto)
+        ShadowLooper.idleMainLooper()
+        assertEquals("c3 and c2 count, c3 goes, and c1 doesn't take its place", listOf("sensor.c2"), auto.matchedEntities)
+        // An excluded entity that moves within the count pushes another out.
+        store.putLocal(EntityState("sensor.c1", "on", emptyMap(), lastChanged = 3000.0))
+        store.putLocal(EntityState("sensor.c3", "on", emptyMap(), lastChanged = 4000.0))
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, TimeUnit.MILLISECONDS)
+        assertEquals(listOf("sensor.c1"), auto.matchedEntities)
+        store.putLocal(EntityState("sensor.c3", "on", emptyMap(), lastChanged = 1.0))
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, TimeUnit.MILLISECONDS)
+        assertEquals("c3 leaves the count, though it never showed", listOf("sensor.c1", "sensor.c2"), auto.matchedEntities)
+    }
+
     @Test fun incrementalMatchesFullEvaluationOverRandomSequenceOfEveryRuleType() {
         val rng = java.util.Random(3370L)
         var clockMs = 1_700_000_000_000L
@@ -292,6 +310,23 @@ class AutoEntitiesRefreshTest {
                     "exclude": [{"attributes":{"seen":"> 60 m ago"}}]
                 },
                 "sort":{"method":"entity_id"}
+            }"""),
+            // Rules that count their matches before the excludes, pure and dynamic ones.
+            JSONObject("""{
+                "entities": ["light.e00"],
+                "filter": {
+                    "include": [
+                        {"domain":"light","sort":{"method":"last_changed","reverse":true,"count":4}},
+                        {"domain":"sensor","sort":{"first":2,"count":3}}
+                    ],
+                    "exclude": [{"attributes":{"muted":true}},{"state":"off"}]
+                }
+            }"""),
+            JSONObject("""{
+                "filter": {
+                    "include": [{"group":"group.watch","sort":{"method":"entity_id","count":3}},{"domain":"switch","sort":{"count":3}}],
+                    "exclude": [{"attributes":{"seen":"> 30 m ago"}},{"state":"off"}]
+                }
             }"""),
         )
 

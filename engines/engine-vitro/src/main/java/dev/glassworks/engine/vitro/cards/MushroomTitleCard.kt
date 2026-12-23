@@ -32,7 +32,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * 400 title on a 32 px line (-0.288 px letter spacing) and a 16 px / 400 subtitle in the secondary color on a 24 px
  * line, 8 px apart (`--title-spacing`). Each can come from the theme's `--mush-title-*` / `--mush-subtitle-*`
  * variables; `alignment` aligns the text; a tap action puts a chevron after its line. Both lines may be templates,
- * and wrap (`white-space: pre-wrap`).
+ * and wrap (`white-space: pre-wrap`); a word wider than the card runs past its edge ([WholeWordText]).
  */
 class MushroomTitleCardView(private val ctx: VitroCardContext, private val config: CardConfig) : LinearLayout(ctx.context) {
     private val spacing: Int
@@ -90,7 +90,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
     private class Line(val text: String, val actionKey: String, val sizeDp: Float, val weight: Int, val lineDp: Float, val color: Int, val letterDp: Float)
 
     private fun lineView(line: Line, gravityX: Int): View {
-        val tv = TextView(ctx.context).apply {
+        val tv = WholeWordText(ctx.context).apply {
             val scaled = ctx.scaledSp(line.sizeDp)
             textSize = scaled
             cssTypeface = VitroFonts.typeface(ctx.context, line.weight, scaled)
@@ -108,7 +108,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         fun show(value: String) {
             if (value.isEmpty()) {
                 tv.visibility = GONE
-                tv.text = ""
+                tv.showText("")
                 return
             }
             tv.visibility = VISIBLE
@@ -128,7 +128,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
                 text.setSpan(android.text.style.ImageSpan(icon, android.text.style.DynamicDrawableSpan.ALIGN_BOTTOM), at, at + 1, 0)
             }
             text.setSpan(CssLineBoxSpan(emptyList(), strut), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-            tv.text = text
+            tv.showText(text)
         }
         if (isTemplate(line.text)) {
             show("")
