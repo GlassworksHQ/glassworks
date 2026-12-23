@@ -298,7 +298,7 @@ class VitroRawConfigReadRatchetTest {
             "cards/CalendarCard.kt" to 4,
             "cards/ClockCard.kt" to 6,
             "cards/ClockWeatherCardModel.kt" to 2,
-            "cards/CustomButtonCard.kt" to 15,
+            "cards/CustomButtonCard.kt" to 14,
             "cards/DateCard.kt" to 3,
             "cards/EntitiesHeaderFooter.kt" to 5,
             "cards/EntityCard.kt" to 1,

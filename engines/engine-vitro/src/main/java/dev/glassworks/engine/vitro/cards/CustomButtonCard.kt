@@ -657,8 +657,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     /** One of the card's actions as Vitro runs it, with the entity it acts on, or null when it does nothing. */
     private fun actionFor(key: String, default: JSONObject?): Pair<ActionConfig, String?>? {
-        val a = raw.optJSONObject(key) ?: default ?: return null
-        val type = a.optString("action", "")
+        // `_finishSetup` spreads the card over its default: a key that's there, blank or not an action, runs nothing.
+        val a = (if (raw.has(key)) raw.optJSONObject(key) else default) ?: return null
+        val type = a.opt("action") as? String ?: ""
         if (type.isEmpty() || type == "none") return null
         // A PIN- or password-protected action only runs in an island, where button-card asks for it. A card that stays
         // native without its script (no Lovelace resource for it) never runs it unprotected.
@@ -667,8 +668,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // button-card's `entity_id: entity` in the data is the card's entity.
         copy.optJSONObject("data")?.let { if (it.optString("entity_id") == "entity") it.put("entity_id", entityId) }
         copy.optJSONObject("service_data")?.let { if (it.optString("entity_id") == "entity") it.put("entity_id", entityId) }
-        // `confirmation` on the action, else the card's.
-        if (!copy.has("confirmation") && raw.has("confirmation")) copy.put("confirmation", raw.opt("confirmation"))
+        // `!confirmation && config.confirmation`: the card's, unless the action has one that asks.
+        if (!truthy(copy.opt("confirmation")) && raw.has("confirmation")) copy.put("confirmation", raw.opt("confirmation"))
         // A toggle or more-info may name its own `entity`.
         val target = copy.optString("entity", "").ifEmpty { null }?.takeIf { type == "toggle" || type == "more-info" }
         return ActionConfig.parse(copy, "none") to (target ?: entityId)

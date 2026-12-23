@@ -92,6 +92,20 @@ class BadgesTest {
         return ViewBadge.lines(CardConfig("entity", JSONObject().put("entity", id)), store[id], NOW, ctx.haConfig()).second
     }
 
+    /** A heading's badge whose condition names no entity shows by its own; one condition may be a mapping (HA 2026.12). */
+    @Test fun aHeadingsBadgeShowsByItsOwnEntity() {
+        put("sensor.floor", "Wet")
+        put("sensor.roof", "Dry")
+        val card = HeadingCardView(ctx, CardConfig("heading", JSONObject("""{"type": "heading", "heading": "Leaks", "badges": [
+            {"type": "entity", "entity": "sensor.floor", "visibility": [{"condition": "state", "state": "Wet"}]},
+            {"type": "entity", "entity": "sensor.roof", "visibility": {"state": "Leaking"}}]}""")))
+        show(card)
+        assertEquals(listOf("Leaks", "Wet"), texts(card))
+        put("sensor.floor", "Clear")
+        put("sensor.roof", "Leaking")
+        assertEquals(listOf("Leaks", "Leaking"), texts(card))
+    }
+
     @Test fun aViewBadgeSaysWhatATileDoes() {
         assertEquals("Heat · 19.5 °C", words("climate.hall", "heat", "current_temperature" to 19.5)?.replace('\u00A0', ' '))
         assertEquals("Open · 40%", words("valve.garden", "open", "current_position" to 40))
