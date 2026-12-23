@@ -734,8 +734,6 @@ adb_net_disable() { # id
 }
 adb_harden() { # enforces ro.adb.secure=1 unless persist.glassworks.adb_auth=off, and enforces Network ADB / TCP port
   restart_=""
-  # Agent startup repairs the key folder too: frame bundle OTAs don't update the boot-image loader.
-  adb_repair_dir 2>/dev/null || say "adb: couldn't repair the key folder"
   want_=$(getprop $ADB_AUTH_PROP); [ "$want_" = off ] || want_=on
   live_=$(getprop ro.adb.secure)
   if [ "$want_" = on ] && [ "$live_" != 1 ]; then
@@ -828,6 +826,8 @@ adb_revoke() { # fingerprint add|drop: the record of installer keys removed on M
     chmod 600 "$ADB_REVOKED.tmp" && mv -f "$ADB_REVOKED.tmp" "$ADB_REVOKED" || { rm -f "$ADB_REVOKED.tmp"; return 1; }
 }
 adb_restore() { # once per start: boot image keys missing from $ADB_KEYS go back, unless removed on Manage
+  # First the key folder, whatever keys are missing: a frame bundle doesn't update the boot image's loader, which repairs it too.
+  adb_repair_dir || say "adb: couldn't repair the key folder"
   [ -s "$BOOT/glassworks_adb_keys" ] || return 0
   rs_=""
   while IFS= read -r bk_ || [ -n "$bk_" ]; do

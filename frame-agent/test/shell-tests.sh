@@ -677,6 +677,22 @@ mock restorecon 'printf "%s\n" "$*" >> "$T/restorecon.log"'
 has "adb folder: adb_build chowns key folder to system:shell" "$(grep -x "system:shell $T/adb" "$T/chown.log" 2>/dev/null)" "system:shell $T/adb"
 has "adb folder: adb_build sets key folder mode 2750" "$(grep -x "2750 $T/adb" "$T/chmod.log" 2>/dev/null)" "2750 $T/adb"
 has "adb folder: adb_build relabels key folder" "$(grep -x "$T/adb" "$T/restorecon.log" 2>/dev/null)" "$T/adb"
+# ...and so does adb_restore, which every frame's agent runs at its start: with no key missing, and with no boot keys at all
+mkdir -p "$T/boot"
+echo "QAAAAkey host@test" > "$T/adb/adb_keys"
+for keys in none same; do
+  [ $keys = none ] || cp "$T/adb/adb_keys" "$T/boot/glassworks_adb_keys"
+  : > "$T/chown.log"; : > "$T/chmod.log"; : > "$T/restorecon.log"
+  "$SH" -c '
+    DIR="$T/agent"; BOOT="$T/boot"; GWA_ADB_KEYS="$T/adb/adb_keys"
+    . "'"$FA_DIR"'/glassworks_agent_lib.sh"
+    adb_restore
+  '
+  has "adb folder: adb_restore chowns key folder (boot keys: $keys)" "$(grep -x "system:shell $T/adb" "$T/chown.log")" "system:shell $T/adb"
+  has "adb folder: adb_restore sets key folder mode (boot keys: $keys)" "$(grep -x "2750 $T/adb" "$T/chmod.log")" "2750 $T/adb"
+  has "adb folder: adb_restore relabels key folder (boot keys: $keys)" "$(grep -x "$T/adb" "$T/restorecon.log")" "$T/adb"
+  eq "adb folder: adb_restore leaves the keys alone (boot keys: $keys)" "$(cat "$T/adb/adb_keys")" "QAAAAkey host@test"
+done
 rm -rf "$T"
 
 # 4e3. adb_build falls back to uid 1000:2000 when system:shell is refused
