@@ -15,27 +15,26 @@ import java.util.WeakHashMap
  * registry entry), as hui-alarm-panel-card reads it (frontend 20261125.6): once when the card comes on screen, and again when
  * that entry changes, so a code stored or removed in HA shows on the card without a reload. Only that there is one is
  * kept, never the code. [changed] runs on the main thread when the answer is another one. Main thread only.
+ *
+ * Someone may need the keypad to disarm: it's there unless HA has said there's a default code. A lookup that is on its
+ * way, slow, refused or never answered leaves it, or brings it back.
  */
 internal class AlarmDefaultCode(private val ctx: VitroCardContext, private val entityId: String, private val changed: () -> Unit) {
-    /** Whether there is one: the last answer any of this page's cards got, null before the first. */
-    val stored: Boolean? get() = answers[ctx.store]?.get(entityId)
+    /**
+     * HA said there is a default code. It starts from the last answer another card of this alarm got, so the keypad doesn't
+     * come and go with each page. Each card keeps its own: one shared answer would leave the others nothing to notice.
+     */
+    var stored: Boolean = answers[ctx.store]?.get(entityId) == true
+        private set
 
-    /** The first answer is on its way: the card holds the keypad's place without showing it, so it never comes and goes. */
-    val waiting: Boolean get() = stored == null && !gaveUp
-
-    private var gaveUp = false
     private var request = 0
 
-    private val giveUp = Runnable {
-        if (!waiting) return@Runnable
-        gaveUp = true
-        changed()
-    }
+    /** The "yes" from before isn't confirmed in time: it no longer hides the keypad. */
+    private val tooSlow = Runnable { set(false) }
 
     /** Asks now and follows the entry until the returned handle is called. */
     fun follow(): () -> Unit {
         ask()
-        if (waiting) ctx.main.postDelayed(giveUp, WAIT_MS)
         val message = JSONObject().put("type", "subscribe_events").put("event_type", "entity_registry_updated")
         val events = ctx.subscribeWs(message, { event ->
             if ((event.optJSONObject("data") ?: event).opt("entity_id") == entityId) ctx.main.post { if (request > 0) ask() }
@@ -44,7 +43,7 @@ internal class AlarmDefaultCode(private val ctx: VitroCardContext, private val e
         val connection = ctx.watchConnection { up -> if (up) ctx.main.post { if (request > 0) ask() } }
         return {
             request = 0
-            ctx.main.removeCallbacks(giveUp)
+            ctx.main.removeCallbacks(tooSlow)
             events()
             connection()
         }
@@ -53,32 +52,31 @@ internal class AlarmDefaultCode(private val ctx: VitroCardContext, private val e
     private fun ask() {
         val mine = ++requests
         request = mine
+        ctx.main.removeCallbacks(tooSlow)
+        ctx.main.postDelayed(tooSlow, WAIT_MS)
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, error ->
-            val entry = (result as? JSONObject).takeIf { ok }
-            val code = entry?.optJSONObject("options")?.optJSONObject("alarm_control_panel")?.opt("default_code") as? String
+            val options = (result as? JSONObject).takeIf { ok }?.optJSONObject("options")
+            val code = options?.optJSONObject("alarm_control_panel")?.opt("default_code") as? String
             val offline = error.isOffline()
-            ctx.main.post { if (mine == request) answered(if (entry != null) !code.isNullOrEmpty() else null, offline) }
+            ctx.main.post {
+                if (mine != request) return@post
+                ctx.main.removeCallbacks(tooSlow)
+                // Without a connection nothing can be sent, and the reconnect asks again: what's known stays. Any other
+                // failure is no "yes": HA's card then has no entry and shows the keypad too.
+                if (ok || !offline) set(!code.isNullOrEmpty())
+            }
         }
     }
 
-    /**
-     * [answer], or null for a lookup that failed. HA's card then has no entry and shows the keypad, and so does this one:
-     * a "yes" kept from before could hide it from an alarm that needs its code to disarm. Only without a connection
-     * ([offline]) does it stay, as nothing can be sent then and the reconnect asks again.
-     */
-    private fun answered(answer: Boolean?, offline: Boolean) {
-        val before = stored to waiting
-        if (answer != null) {
-            answers.getOrPut(ctx.store) { HashMap() }[entityId] = answer
-        } else {
-            gaveUp = true
-            if (!offline) answers[ctx.store]?.remove(entityId)
-        }
-        if (before != stored to waiting) changed()
+    private fun set(yes: Boolean) {
+        answers.getOrPut(ctx.store) { HashMap() }[entityId] = yes
+        if (stored == yes) return
+        stored = yes
+        changed()
     }
 
     private companion object {
-        /** A lookup nothing answers doesn't hide the keypad for longer. */
+        /** How long a "yes" from before stands while HA doesn't answer. */
         const val WAIT_MS = 1_500L
 
         val answers = WeakHashMap<EntityStore, HashMap<String, Boolean>>()

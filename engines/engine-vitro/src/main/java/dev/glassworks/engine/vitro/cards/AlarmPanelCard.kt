@@ -518,10 +518,9 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         val needsCode = codeFormat != null && defaultCode?.stored != true
         if (!needsCode) clearCode()
         val textFormat = codeFormat == "text"
-        val shown = if (defaultCode?.waiting == true) INVISIBLE else VISIBLE
-        keypad.visibility = if (needsCode && !textFormat) shown else GONE
-        codeField.visibility = if (needsCode && !textFormat) shown else GONE
-        textCode.visibility = if (needsCode && textFormat) shown else GONE
+        keypad.visibility = if (needsCode && !textFormat) VISIBLE else GONE
+        codeField.visibility = if (needsCode && !textFormat) VISIBLE else GONE
+        textCode.visibility = if (needsCode && textFormat) VISIBLE else GONE
         renderCode()
 
         actionsRow.removeAllViews()

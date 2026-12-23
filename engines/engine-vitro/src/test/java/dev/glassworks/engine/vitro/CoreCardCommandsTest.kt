@@ -88,7 +88,7 @@ class CoreCardCommandsTest {
     @Test
     fun aDefaultCodeHidesTheKeypadAndSendsNoCode() {
         val card = alarm()
-        assertEquals("nothing shows until HA has answered", null, key(card, "1"))
+        assertTrue("the keypad is there until HA says it isn't needed", key(card, "1") != null)
         answer("1234")
         assertEquals(null, key(card, "1"))
         disarm(card)
@@ -115,15 +115,55 @@ class CoreCardCommandsTest {
     }
 
     @Test
-    fun aLookupThatFailsOrNeverAnswersShowsTheKeypad() {
-        val card = alarm()
-        lookups.single()(false, null, JSONObject("""{"code": "timeout"}"""))
+    fun theKeypadIsThereWhileTheLookupIsMissingSlowOrRefused() {
+        val never = alarm()
+        for (wait in listOf(0L, 1_000L, 2_000L, 60_000L)) {
+            idleMainLooper(wait, TimeUnit.MILLISECONDS)
+            assertTrue("never answered, after $wait ms more", key(never, "1") != null)
+        }
+        lookups.clear()
+        val slow = alarm()
+        idleMainLooper(5, TimeUnit.SECONDS)
+        assertTrue("5 s without an answer", key(slow, "1") != null)
+        answer("1234")
+        assertEquals("a late yes counts", null, key(slow, "1"))
+        registryChanged!!(JSONObject("""{"data": {"entity_id": "alarm_control_panel.home"}}"""))
         idleMainLooper()
-        assertTrue(key(card, "1") != null)
-        val silent = alarm()
-        assertEquals(null, key(silent, "1"))
+        lookups.single()(false, null, JSONObject("""{"code": "unauthorized"}"""))
+        lookups.clear()
+        idleMainLooper()
+        assertTrue("refused", key(slow, "1") != null)
+        val refused = alarm()
+        lookups.single()(false, null, JSONObject("""{"code": "unauthorized"}"""))
+        idleMainLooper()
+        assertTrue("refused at first", key(refused, "1") != null)
+    }
+
+    @Test
+    fun aKnownDefaultCodeHidesTheKeypadOnlyWhileItsNextLookupIsInTime() {
+        alarm()
+        answer("1234")
+        val next = alarm()
+        assertEquals("known", null, key(next, "1"))
         idleMainLooper(2, TimeUnit.SECONDS)
-        assertTrue(key(silent, "1") != null)
+        assertTrue("HA doesn't answer", key(next, "1") != null)
+        answer("1234")
+        assertEquals(null, key(next, "1"))
+        idleMainLooper(60, TimeUnit.SECONDS)
+        assertEquals("answered: it stays", null, key(next, "1"))
+    }
+
+    @Test
+    fun twoCardsOfOneAlarmEachShowTheAnswer() {
+        store.putLocal(EntityState("alarm_control_panel.home", "armed_away", mapOf("code_format" to "number", "supported_features" to 3)))
+        val config = LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.home"}"""))
+        for (code in listOf("1234", null)) {
+            val ctx = ctx()
+            val cards = List(2) { AlarmPanelCardView(ctx, config) }
+            show(android.widget.LinearLayout(activity).apply { cards.forEach { addView(it, android.widget.LinearLayout.LayoutParams(300, 900)) } })
+            repeat(2) { answer(code) }
+            assertEquals("default code: $code", listOf(code == null, code == null), cards.map { key(it, "1") != null })
+        }
     }
 
     @Test
