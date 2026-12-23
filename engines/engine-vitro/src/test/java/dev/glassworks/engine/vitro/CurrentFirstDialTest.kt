@@ -190,8 +190,8 @@ class CurrentFirstDialTest {
     }
 
     /** A dial alone, [size] CSS px, drawn once, and the ends it sends. */
-    private fun bare(size: Int, first: Boolean = true, low: Double = 20.0, high: Double = 24.0): Pair<ThermostatDialView, ArrayList<ClimateHandle>> {
-        val moved = ArrayList<ClimateHandle>()
+    private fun bare(size: Int, first: Boolean = true, low: Double = 20.0, high: Double = 24.0): Pair<ThermostatDialView, ArrayList<ClimateHandle?>> {
+        val moved = ArrayList<ClimateHandle?>()
         val d = ThermostatDialView(ctx, "°C", true)
         d.currentAsPrimary = first
         d.onRangeCommit = { end, _, _ -> moved += end }
@@ -219,7 +219,7 @@ class CurrentFirstDialTest {
         for (from in listOf(null, 134, 320)) {
             val (d, moved) = bare(from ?: 120)
             if (from != null) size(d, 120)
-            for (v in listOf(10.0, 11.0, 13.0)) { moved.clear(); press(d, onRing(d, v)); assertEquals("$v from $from", listOf(ClimateHandle.LOW), moved) }
+            for (v in listOf(10.0, 11.0, 13.0)) { moved.clear(); press(d, onRing(d, v)); assertEquals("$v from $from", listOf<ClimateHandle?>(ClimateHandle.LOW), moved) }
             for (v in listOf(27.0, 29.0, 30.0)) { moved.clear(); press(d, onRing(d, v)); assertEquals("$v from $from", listOf(ClimateHandle.HIGH), moved) }
             d.select(ClimateHandle.LOW)
             moved.clear()
@@ -258,7 +258,7 @@ class CurrentFirstDialTest {
             val (d, moved) = bare(size, low = 10.5, high = 29.5)
             d.select(ClimateHandle.HIGH)
             press(d, onRing(d, 11.0))
-            assertEquals("$size: the low end moved", listOf(ClimateHandle.LOW), moved)
+            assertEquals("$size: the low end moved", listOf<ClimateHandle?>(ClimateHandle.LOW), moved)
             press(d, onRing(d, 29.0))
             assertEquals("$size: the high end moved", listOf(ClimateHandle.LOW, ClimateHandle.HIGH), moved)
             // The numbers themselves still pick.

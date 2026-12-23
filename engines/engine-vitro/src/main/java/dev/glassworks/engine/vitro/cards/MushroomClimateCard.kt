@@ -216,7 +216,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         val high = targets.high ?: return
         if (!low.isFinite() || !high.isFinite()) return
         val (min, max) = limitsOf(s)
-        val (lo, hi) = ClimateTargets.stepped(handle, dir * stepOf(s), low, high, min, max)
+        val (lo, hi) = ClimateTargets.stepped(handle, dir * stepOf(s), low, high, min, max, rounded = true)
         if (lo == low && hi == high) return
         ctx.callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(id, lo, hi))
     }

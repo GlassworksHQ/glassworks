@@ -21,7 +21,6 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import dev.glassworks.engine.vitro.data.HaFormat
-import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -30,7 +29,6 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.platform.Platform
-import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -122,109 +120,6 @@ internal object GeckoDialBox {
 
 /** `ha-control-circular-slider`'s modes: from the start, to the end, or the whole ring. */
 internal enum class SliderMode { START, END, FULL }
-
-/** One end of a heat/cool range: HA's `low` (`target_temp_low`) and `high` (`target_temp_high`) targets. */
-internal enum class ClimateHandle { LOW, HIGH }
-
-/**
- * A climate entity's targets the way HA's controls read them (`ha-state-control-climate-temperature`,
- * `hui-target-temperature-card-feature`, Mushroom's `climate-temperature-control`): one `temperature`, or, when there
- * is none and the entity supports `TARGET_TEMPERATURE_RANGE`, the `target_temp_low` / `target_temp_high` range that
- * `heat_cool` and `auto` use.
- */
-internal data class ClimateTargets(val value: Double?, val low: Double?, val high: Double?) {
-    /** HA's dual control: no single target, both ends of the range. */
-    val isRange: Boolean get() = value == null && low != null && high != null
-
-    companion object {
-        /** `ClimateEntityFeature.TARGET_TEMPERATURE_RANGE`. */
-        private const val TARGET_TEMPERATURE_RANGE = 2
-
-        /** HA's names for the targets (`state_attributes.*.name`), which it gives the sliders and buttons. */
-        const val LOW_NAME = "Lower target temperature"
-        const val HIGH_NAME = "Upper target temperature"
-        const val VALUE_NAME = "Target temperature"
-
-        fun of(attrs: Map<String, Any?>): ClimateTargets {
-            // HA's supportsFeature: the range needs TARGET_TEMPERATURE_RANGE in the bitmask (none means none).
-            val features = (attrs["supported_features"] as? Number)?.toInt()
-            val range = features != null && features and TARGET_TEMPERATURE_RANGE != 0
-            fun num(key: String) = (attrs[key] as? Number)?.toDouble()
-            return ClimateTargets(
-                num("temperature"),
-                num("target_temp_low")?.takeIf { range },
-                num("target_temp_high")?.takeIf { range },
-            )
-        }
-
-        /** `target_temp_step`, else HA's default: 1 in °F, 0.5 otherwise. */
-        fun stepOf(attrs: Map<String, Any?>, unit: String): Double =
-            (attrs["target_temp_step"] as? Number)?.toDouble()?.takeIf { it > 0 } ?: if ("F" in unit) 1.0 else 0.5
-
-        /**
-         * HA's range rule (`ha-control-circular-slider._boundedValue`, `_handleButton`): each end stays within the
-         * device's [min] and [max], and the low end never passes the high one (they may meet, as HA's climate service
-         * allows).
-         */
-        fun bound(handle: ClimateHandle, v: Double, low: Double, high: Double, min: Double, max: Double): Double {
-            val lo = if (handle == ClimateHandle.HIGH) maxOf(min, low) else min
-            val hi = if (handle == ClimateHandle.LOW) minOf(max, high) else max
-            return maxOf(lo, minOf(hi, v))
-        }
-
-        /** [handle] one step of [delta] from where it is: HA's `_handleButton`, then [bound]. */
-        fun stepped(handle: ClimateHandle, delta: Double, low: Double, high: Double, min: Double, max: Double): Pair<Double, Double> {
-            val from = if (handle == ClimateHandle.LOW) low else high
-            val next = bound(handle, roundToStep(from + delta, delta), low, high, min, max)
-            return if (handle == ClimateHandle.LOW) next to high else low to next
-        }
-
-        /**
-         * The range to send for an edit of [handle] that proposes [low] / [high]: the edited end, bounded against the
-         * other end as the entity reports it now ([s], newer than what a control last showed), so a change HA made to
-         * the other end meanwhile isn't overwritten. Null, so nothing is sent, when [s] no longer has a range (the mode
-         * changed) or there's no state at all (the entity went).
-         */
-        fun rangeToSend(handle: ClimateHandle, low: Double, high: Double, s: EntityState?): Pair<Double, Double>? {
-            val attrs = s?.attributes ?: return null
-            val now = of(attrs)
-            val nl = now.low
-            val nh = now.high
-            if (!now.isRange || nl == null || nh == null) return null
-            val min = (attrs["min_temp"] as? Number)?.toDouble() ?: Double.NEGATIVE_INFINITY
-            val max = (attrs["max_temp"] as? Number)?.toDouble() ?: Double.POSITIVE_INFINITY
-            // The untouched end as reported, brought within the device's limits (an integration can report one
-            // outside them); the edited end is then bounded by it, so both ends are in range and in order.
-            return if (handle == ClimateHandle.LOW) {
-                val peer = maxOf(min, minOf(max, nh))
-                bound(ClimateHandle.LOW, low, nl, peer, min, max) to peer
-            } else {
-                val peer = maxOf(min, minOf(max, nl))
-                peer to bound(ClimateHandle.HIGH, high, peer, nh, min, max)
-            }
-        }
-
-        /** `climate.set_temperature` for a range, as HA sends it: both ends, always. */
-        fun rangeData(entityId: String, low: Double, high: Double): JSONObject =
-            JSONObject().put("entity_id", entityId).put("target_temp_low", low).put("target_temp_high", high)
-
-        /** What the entity looks like once HA takes the range: the optimistic write's state. */
-        fun withRange(s: EntityState?, low: Double, high: Double): EntityState? =
-            s?.copy(attributes = s.attributes + ("target_temp_low" to low) + ("target_temp_high" to high))
-
-        /** What the entity looks like once HA takes a single target. */
-        fun withValue(s: EntityState?, value: Double): EntityState? =
-            s?.copy(attributes = s.attributes + ("temperature" to value))
-
-        /** The decimals [step] has (`0.125` → 3, `0.5` → 1, `1` → 0): HA's `step.toString().split(".")[1].length`. */
-        fun decimalsOf(step: Double): Int =
-            runCatching { java.math.BigDecimal(kotlin.math.abs(step).toString()).stripTrailingZeros().scale().coerceAtLeast(0) }.getOrDefault(1)
-
-        /** [v] rounded to [step]'s decimals, so float sums (20 + 0.1 + 0.1) don't send 20.200000000000003. */
-        fun roundToStep(v: Double, step: Double): Double =
-            java.math.BigDecimal(v).setScale(decimalsOf(step), java.math.RoundingMode.HALF_UP).toDouble()
-    }
-}
 
 /**
  * The thermostat's 270° dial (`ha-control-circular-slider` as `ha-state-control-climate-temperature` drives it).
@@ -395,6 +290,9 @@ internal class ThermostatDialView(
     private var boundLow: Double? = null
     private var boundHigh: Double? = null
 
+    /** What − and + set and HA wasn't told yet. */
+    private val steps = DialSteps(ctx.main, ::sendSteps)
+
     /** The target as drawn on the ring; eases towards [target] when it changes from a nudge or from HA. */
     private var shownTarget: Double? = null
     private var targetAnimator: ValueAnimator? = null
@@ -495,11 +393,11 @@ internal class ThermostatDialView(
     var onCommit: (Double) -> Unit = {}
 
     /**
-     * A range was set: the end that moved, and the low and high ends as the dial proposes them. The card finishes it
+     * A range was set: the end that moved (null: both), and the low and high ends as the dial proposes them. The card finishes it
      * against the entity's current state ([ClimateTargets.rangeToSend]) and sends both ends together, as HA's
      * `set_temperature` takes them.
      */
-    var onRangeCommit: (ClimateHandle, Double, Double) -> Unit = { _, _, _ -> }
+    var onRangeCommit: (ClimateHandle?, Double, Double) -> Unit = { _, _, _ -> }
 
     /** The selected end changed (the card colors its − and + after it). */
     var onSelect: (ClimateHandle) -> Unit = {}
@@ -548,12 +446,10 @@ internal class ThermostatDialView(
         boundHigh = high
         // No target any more (turned off, say): a single target's key edit has nothing to set, so it's dropped now, not
         // sent by a release that comes after the target is back.
+        val single = steps.target != null
+        if (mode == "unavailable" || single && target == null || !single && (target != null || low == null || high == null)) steps.clear()
         if (keyPending && !wasRange && target == null) dropEdit()
-        if (!dragging && !keyPending) {
-            setTarget(target)
-            this.low = low
-            this.high = high
-        }
+        if (!dragging && !keyPending) showTargets()
         this.mode = mode
         this.action = action
         describe()
@@ -566,9 +462,17 @@ internal class ThermostatDialView(
         invalidate()
     }
 
+    /** The targets Home Assistant reported last, under the presses it wasn't told yet. */
+    private fun showTargets() {
+        setTarget((steps.target ?: boundTarget)?.let { if (steps.target == null) it else it.coerceIn(min, max) })
+        val high = steps.high ?: boundHigh
+        this.high = high
+        low = steps.low?.let { minOf(it, high ?: it) } ?: boundLow
+    }
+
     /**
-     * One `target_temp_step` up ([sign] > 0) or down, committed straight away: the single target, or the selected end
-     * of a range, which stops at the other end.
+     * One `target_temp_step` up ([sign] > 0) or down, shown at once and sent a second after the last one ([DialSteps]):
+     * the single target, or the selected end of a range, which stops at the other end.
      */
     fun nudge(sign: Int) {
         if (isRange) {
@@ -577,12 +481,30 @@ internal class ThermostatDialView(
             low = lo
             high = hi
             afterRangeMove()
-            onRangeCommit(selected, lo, hi)
+            steps.press(selected, if (selected == ClimateHandle.LOW) lo else hi)
+            if (dragging || keyPending) steps.hold()
             return
         }
         val t = target ?: return
         // HA's _handleButton: the target plus a step, kept within the limits (not snapped to a grid).
-        commitTarget(ClimateTargets.roundToStep(t + sign * step, step).coerceIn(min, max))
+        val next = ClimateTargets.plus(t, sign * step).coerceIn(min, max)
+        if (next == t) return
+        steps.press(null, next)
+        if (dragging || keyPending) steps.hold()
+        showTarget(next)
+    }
+
+    /** The second after the last press is up, or the dial goes away: one call for all of them. */
+    private fun sendSteps() {
+        val single = steps.target?.coerceIn(min, max)
+        val lo = steps.low
+        val hi = steps.high
+        steps.clear()
+        if (single != null) {
+            if (single != boundTarget) onCommit(single)
+        } else if (lo != null || hi != null) {
+            commitEnds(lo, hi)
+        }
     }
 
     /** Sends a single target at once (a button, TalkBack); a key edit under way is replaced by it. False if unchanged. */
@@ -591,12 +513,17 @@ internal class ThermostatDialView(
         if (next == t) return false
         keyPending = false
         keyCodePending = 0
+        steps.clear()
+        showTarget(next)
+        onCommit(next)
+        return true
+    }
+
+    private fun showTarget(next: Double) {
         setTarget(next)
         describe()
         invalidate()
-        onCommit(next)
         VitroAccess.valueChanged(this)
-        return true
     }
 
     /** Picks the end of a range the − and + buttons move. */
@@ -651,6 +578,8 @@ internal class ThermostatDialView(
 
     override fun onDetachedFromWindow() {
         if (keyPending) dropEdit()
+        // HA's timer outlives its card and dialog, so what was pressed is still sent.
+        sendSteps()
         targetAnimator?.cancel()
         targetAnimator = null
         shownTarget = target
@@ -992,6 +921,7 @@ internal class ThermostatDialView(
                 if (target == null) return false
                 if (!onRing(event.x, event.y)) return false
                 dragging = true
+                steps.hold()
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragTarget(valueAt(event.x, event.y))
                 invalidate()
@@ -1009,6 +939,7 @@ internal class ThermostatDialView(
                 parent?.requestDisallowInterceptTouchEvent(false)
                 dragTarget(valueAt(event.x, event.y))
                 invalidate()
+                steps.clear()
                 // HA reports a range now (the mode changed mid-drag): nothing is sent, its range shows.
                 if (boundTarget == null) dropEdit() else target?.let(onCommit)
                 // TalkBack reads the target the drag left, as it does a SeekBar's.
@@ -1034,6 +965,15 @@ internal class ThermostatDialView(
      * the edit is dropped.
      */
     private fun commitRange(handle: ClimateHandle, proposed: Double) {
+        // The other end pressed for a moment ago goes with it.
+        val lo = if (handle == ClimateHandle.LOW) minOf(proposed, steps.high ?: proposed) else steps.low
+        val hi = if (handle == ClimateHandle.HIGH) maxOf(proposed, steps.low ?: proposed) else steps.high
+        steps.clear()
+        commitEnds(lo, hi)
+    }
+
+    /** [commitRange] with the ends that moved: null for one that didn't. */
+    private fun commitEnds(lo: Double?, hi: Double?) {
         val bl = boundLow
         val bh = boundHigh
         if (low == null || high == null || bl == null || bh == null || boundTarget != null) {
@@ -1041,29 +981,24 @@ internal class ThermostatDialView(
             return
         }
         // The proposal is bounded here, against the latest reported other end, not the one shown when it started.
-        val (cl, ch) = if (handle == ClimateHandle.LOW) {
-            ClimateTargets.bound(ClimateHandle.LOW, proposed, bl, bh, min, max) to bh
-        } else {
-            bl to ClimateTargets.bound(ClimateHandle.HIGH, proposed, bl, bh, min, max)
-        }
+        val cl = if (lo == null) bl else ClimateTargets.bound(ClimateHandle.LOW, lo, bl, hi ?: bh, min, max)
+        val ch = if (hi == null) bh else ClimateTargets.bound(ClimateHandle.HIGH, hi, cl, bh, min, max)
         low = cl
         high = ch
         describe()
         invalidate()
         // The card bounds the proposal against the entity's state as the store holds it now, which may be newer
         // than this bind: it gets the edited end unbounded, so a raised other end doesn't clip it.
-        if (cl != bl || ch != bh || proposed != (if (handle == ClimateHandle.LOW) cl else ch)) {
-            if (handle == ClimateHandle.LOW) onRangeCommit(handle, proposed, bh) else onRangeCommit(handle, bl, proposed)
-        }
+        if (cl == bl && ch == bh && (lo ?: cl) == cl && (hi ?: ch) == ch) return
+        onRangeCommit(if (hi == null) ClimateHandle.LOW else if (lo == null) ClimateHandle.HIGH else null, lo ?: bl, hi ?: bh)
     }
 
-    /** An edit nothing was sent for: back to what Home Assistant reported last. */
+    /** An edit nothing was sent for: back to what Home Assistant reported last, and to a press still to be sent. */
     private fun dropEdit() {
         keyPending = false
         keyCodePending = 0
-        setTarget(boundTarget)
-        low = boundLow
-        high = boundHigh
+        showTargets()
+        steps.restart()
         describe()
         invalidate()
     }
@@ -1084,6 +1019,7 @@ internal class ThermostatDialView(
                 activeHandle = handle
                 select(handle)
                 dragging = true
+                steps.hold()
                 parent?.requestDisallowInterceptTouchEvent(true)
                 moveHandle(handle, snap(raw))
                 invalidate()
@@ -1175,6 +1111,7 @@ internal class ThermostatDialView(
                 return true
             }
             keyPending = true
+            steps.hold()
             keyHandle = handle
             keyCodePending = keyCode
             // What the key asked for, before the shown peer clipped it: the release bounds it against the latest one.
@@ -1188,6 +1125,7 @@ internal class ThermostatDialView(
         if (next == t) return if (keyPending && keyCode == keyCodePending) true else super.onKeyDown(keyCode, event)
         dragTarget(next)
         keyPending = true
+        steps.hold()
         keyCodePending = keyCode
         invalidate()
         VitroAccess.valueChanged(this)
@@ -1207,6 +1145,7 @@ internal class ThermostatDialView(
         if (low != null && high != null && target == null) {
             commitRange(keyHandle, keyProposal)
         } else if (boundTarget != null) {
+            steps.clear()
             // Within the limits HA reports now: they may have narrowed while the key was held.
             // The preview settles on what's allowed now even when nothing is sent (61 % held against a 60 % maximum
             // that HA also reports as the target: the dial reads 60 %, and no write goes).

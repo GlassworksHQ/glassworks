@@ -175,15 +175,20 @@ class ClimateRangeTest {
         assertEquals("Idle, 20.0 °C, 24.0 °C, 22\u00A0°C", dial.contentDescription.toString())
         assertEquals(ClimateHandle.LOW, dial.selected) // HA selects the low end first
         dial.nudge(1)
+        assertEquals("a second after the press", emptyList<Pair<Double, Double>>(), commits)
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(listOf(20.5 to 24.0), commits)
+        dial.bind(10.0, 30.0, 0.5, 22.0, null, "heat_cool", "idle", "Heat/Cool", low = 20.5, high = 24.0)
         dial.select(ClimateHandle.HIGH)
         dial.nudge(-1)
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(20.5 to 23.5, commits.last())
         assertEquals("Idle, 20.5 °C, 23.5 °C, 22\u00A0°C", dial.contentDescription.toString())
         // HA's next state lands; a press never moves the high end under the low one.
         dial.bind(10.0, 30.0, 0.5, 22.0, null, "heat_cool", "idle", "Heat/Cool", low = 23.5, high = 23.5)
         val before = commits.size
         dial.nudge(-1)
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(before, commits.size)
     }
 
@@ -362,6 +367,7 @@ class ClimateRangeTest {
         assertTrue(high.actionList.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD))
         // A swipe on the upper slider selects it and steps it; a double tap on it selects it.
         assertTrue(provider.performAction(2, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(listOf(20.0 to 24.5), commits)
         assertEquals(ClimateHandle.HIGH, dial.selected)
         assertTrue(provider.performAction(1, AccessibilityNodeInfo.ACTION_CLICK, null))
@@ -384,10 +390,12 @@ class ClimateRangeTest {
         assertTrue(card.dial().isRange)
         // HA's − and + name the end they move, and follow the selection.
         card.byDescription("Increase lower target temperature").performClick()
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertRange(calls.last(), 20.5, 24.0)
         assertEquals(20.5, st["climate.hall"]!!.attributes["target_temp_low"]) // shown before HA answers
         card.dial().select(ClimateHandle.HIGH)
         card.byDescription("Decrease upper target temperature").performClick()
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertRange(calls.last(), 20.5, 23.5)
         assertEquals(View.VISIBLE, (card.byDescription("Increase upper target temperature").parent as View).visibility)
     }
@@ -402,17 +410,20 @@ class ClimateRangeTest {
         val card = ThermostatCardView(context(st), card("""{"type": "thermostat", "entity": "climate.hall"}"""))
         ShadowLooper.idleMainLooper()
         card.byDescription("Increase temperature").performClick()
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(21.5, calls.single().data.getDouble("temperature"), 0.0)
         // The entity leaves the store while the dial still shows its old target (as before the posted rebind):
         // a press sends nothing.
         st.applyCompressedEvent(JSONObject().put("r", org.json.JSONArray().put("climate.hall")))
         card.dial().bind(10.0, 30.0, 0.5, 22.0, 21.5, "heat", "idle")
         card.dial().nudge(1)
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(1, calls.size)
         // Back, but in a range now, with the dial still on the single target: nothing either.
         st.putLocal(heatCool())
         card.dial().bind(10.0, 30.0, 0.5, 22.0, 21.5, "heat", "idle")
         card.dial().nudge(1)
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(1, calls.size)
         // More Info: an entity with no state at all sends nothing.
         val orphan = MoreInfoSheet(context(EntityStore())) {}
@@ -420,6 +431,7 @@ class ClimateRangeTest {
         ShadowLooper.idleMainLooper()
         orphan.dial().bind(10.0, 30.0, 0.5, 22.0, 21.0, "heat", "idle")
         orphan.dial().nudge(1)
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(1, calls.size)
     }
 
@@ -449,6 +461,7 @@ class ClimateRangeTest {
         val dial = sheet.dial()
         assertTrue(dial.isRange)
         sheet.byDescription("Increase lower target temperature").performClick()
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertRange(calls.last(), 20.5, 24.0)
     }
 

@@ -52,6 +52,7 @@ class CanvasTextDescriptionTest {
         // A step up changes it with the target.
         dial.nudge(1)
         assertEquals("Heating, 22.0 °C, 19\u00A0°C", dial.contentDescription.toString())
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         // HA's current temperature is the attribute as formatEntityAttributeValue formats it: plain formatNumber, up to
         // two decimals with the trailing zeros dropped, not the target's fixed step digits (#1741).
         dial.bind(16.0, 31.0, 0.5, current = 18.25, target = 21.5, mode = "heat", action = "heating")
@@ -68,6 +69,7 @@ class CanvasTextDescriptionTest {
         assertEquals("Humidifying, 50%, 41%", dial.contentDescription.toString())
         dial.nudge(1)
         assertEquals("Humidifying, 51%, 41%", dial.contentDescription.toString())
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         // Off: HA's label is the state while there's a target.
         dial.bind(30.0, 80.0, 1.0, current = 52.0, target = 45.0, mode = "off", action = "off", stateLabel = "Off")
         assertEquals("Off, 45%, 52%", dial.contentDescription.toString())

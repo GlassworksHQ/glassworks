@@ -468,6 +468,7 @@ class StateControlCardsTest {
         assertEquals("Target, 50.0 °C, Currently 48\u00A0°C", dial.contentDescription.toString())
         // The − and + set the tank through water_heater.set_temperature.
         all(card).single { it.contentDescription == "Increase temperature" }.performClick()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals("water_heater.set_temperature", calls.single().service)
         assertEquals(50.5, calls.single().data!!.getDouble("temperature"), 0.0)
     }
@@ -501,6 +502,7 @@ class StateControlCardsTest {
         assertTrue(all(card).none { it.contentDescription?.toString() == "Power" || (it as? TextView)?.text?.toString() == "Normal" })
         // The + adds one step and sends humidifier.set_humidity with a whole number.
         all(card).single { it.contentDescription == "Raise target humidity" }.performClick()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals("humidifier.set_humidity", calls.single().service)
         assertEquals(46, calls.single().data!!.get("humidity"))
         // Unavailable: no target, no buttons, the state as the label.
