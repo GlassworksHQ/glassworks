@@ -144,6 +144,15 @@ class HaLocaleTest {
     // ---- numbers, one per number_format
 
     @Test
+    fun aNumberPastADoublesDigitsReadsAsJavaScriptsNumber() {
+        // #3667: HA formats `Number(state)`.
+        assertEquals("12,345,678,901,234,567,000", HaFormat.formatNumber("12345678901234567890", locale()))
+        assertEquals("0.12345678901234568", HaFormat.formatNumber("0.12345678901234567890", locale()).trimEnd('0'))
+        assertEquals("123,456,789,012,345", HaFormat.formatNumber("123456789012345", locale()))
+        assertEquals("21.50", HaFormat.formatNumber("21.50", locale()))
+    }
+
+    @Test
     fun numberFormatsWriteHasOwnLocales() {
         val n = "1234567.891"
         assertEquals("1,234,567.891", HaFormat.formatNumber(n, locale()))
