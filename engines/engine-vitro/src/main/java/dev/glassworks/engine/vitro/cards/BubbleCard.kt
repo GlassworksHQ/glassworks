@@ -377,7 +377,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             own.any { v -> Rect(0, 0, v.width, v.height).also { sliderFrame.offsetDescendantRectToMyCoords(v, it) }.contains(x.toInt(), y.toInt()) }
         }
 
-        val ticking: (EntityState, Long) -> String? = { s, now -> stateText(s, now)?.takeIf { hasTimestamps(s) } }
+        val ticking: (EntityState, Long) -> String? = { s, now -> stateText(s, now)?.takeIf { ages(s) } }
         val render: (EntityState?) -> Unit = { s ->
             val now = ctx.now()
             // Name (`changeName`): the configured name, else the entity's friendly_name attribute (not HA's
@@ -396,7 +396,8 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
                 if (!showName) { stateLine.alpha = 1f; stateLine.setSize(14f) }
                 val text = if (s == null) "" else stateText(s, now).orEmpty()
                 stateLine.setLine(text)
-                if (s != null && hasTimestamps(s)) stateLine.tickWith(ctx, s, ticking)
+                // A line that stands still needs no clock, but for one that ticked until now.
+                if (s != null && ages(s) || dev.glassworks.engine.vitro.ui.TimestampText.isTicking(stateLine)) stateLine.tickWith(ctx, s, ticking)
             }
             // Icon (`changeIcon`) and colors (`changeButton`).
             val on = s != null && palette.isStateOn(s)
@@ -528,8 +529,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     /** `resolveStateContent(config, 'card')` without `state_content` (which isn't drawn natively). */
     private fun stateContent(eid: String?): List<String>? = BubbleStateLine.content(raw, buttonType, eid)
 
-    private fun hasTimestamps(s: EntityState): Boolean =
-        stateContent(s.entityId)?.any { it in BubbleStateLine.TIMESTAMP_CONTENTS } == true
+    private fun ages(s: EntityState): Boolean = stateContent(s.entityId)?.let { BubbleStateLine.ages(s, it) } == true
 
     private fun stateText(s: EntityState, now: Long): String? {
         val content = stateContent(s.entityId) ?: return null

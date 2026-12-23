@@ -200,9 +200,8 @@ internal class BubbleSubButtonView(
         val s = entity?.let { ctx.store[it] }
         val text = text(s, ctx.now())
         show(text)
-        if (s != null && content?.any { it in BubbleStateLine.TIMESTAMP_CONTENTS } == true) {
-            dev.glassworks.engine.vitro.ui.TimestampText.show(this, { line.wholeText }, { show(it.toString()) }, s, text, ctx.now, { ctx.store[it] }, ctx.main, ticking)
-        }
+        // A line that stands still needs no clock, but for one that ticked until now.
+        if (s != null && content != null && BubbleStateLine.ages(s, content) || dev.glassworks.engine.vitro.ui.TimestampText.isTicking(this)) dev.glassworks.engine.vitro.ui.TimestampText.show(this, { line.wholeText }, { show(it.toString()) }, s, text, ctx.now, { ctx.store[it] }, ctx.main, ticking)
         val look = colors.subButton(s, raw, card, entity == cardEntity, cardColor)
         fill.setColor(look.background ?: 0)
         background = if (look.background == null) null else fill
@@ -228,7 +227,7 @@ internal class BubbleSubButtonView(
         c, ctx.now(), { ctx.store[it] }, ctx.windowWidthDp(), ctx.haUser().optString("id", "").ifEmpty { null }, ctx.scope.viewColumns,
     )
 
-    private val ticking: (EntityState, Long) -> String? = { s, now -> text(s, now) }
+    private val ticking: (EntityState, Long) -> String? = { s, now -> if (content != null && BubbleStateLine.ages(s, content)) text(s, now) else null }
     private fun show(text: String) {
         if (line.wholeText.toString() == text) return
         line.setLine(text)

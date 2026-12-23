@@ -34,7 +34,16 @@ internal object BubbleStateLine {
         "valve" to setOf("current_position"), "cover" to setOf("current_position"),
         "fan" to setOf("percentage"), "light" to setOf("brightness"),
     )
-    val TIMESTAMP_CONTENTS = setOf("last_changed", "last_updated", "last_triggered")
+    private val TIMESTAMP_CONTENTS = setOf("last_changed", "last_updated", "last_triggered")
+    /** `TIMESTAMP_DOMAIN_CONTENTS`: attributes that are a moment, and read as a time ago or ahead. */
+    private val TIMESTAMP_DOMAIN_CONTENTS = mapOf(
+        "calendar" to setOf("start_time", "end_time"), "input_datetime" to setOf("timestamp"),
+        "sun" to setOf("next_dawn", "next_dusk", "next_midnight", "next_noon", "next_rising", "next_setting"),
+    )
+
+    /** Whether a line of [content] changes by itself: a time that ages, or a running timer. */
+    fun ages(s: EntityState, content: List<String>): Boolean = content.any { it in TIMESTAMP_CONTENTS || TIMESTAMP_DOMAIN_CONTENTS[s.domain]?.contains(it) == true } ||
+        s.domain == "timer" && s.state == "active" && content.any { it == "state" || it == "remaining_time" }
     private val LEGACY_KEYS = listOf("show_state", "show_attribute", "attribute", "show_last_changed", "show_last_updated")
     private val ALIASES = mapOf("last-changed" to "last_changed", "last-updated" to "last_updated", "last-triggered" to "last_triggered")
     const val SEPARATOR = " • "
@@ -91,8 +100,8 @@ internal object BubbleStateLine {
 
     private fun item(s: EntityState, item: String, now: Long, haConfig: JSONObject, capitalTimes: Boolean): String {
         fun time(ms: Long) = relativeTime(ms, now).let { if (capitalTimes) HaFormat.capitalize(it) else it }
-        if (item == "state") return if (s.domain == "timer") HaStateDisplay.timerDisplay(s, now) {} else HaStateDisplay.formatEntityState(s)
-        if (item == "remaining_time" && s.domain == "timer") return HaStateDisplay.timerDisplay(s, now) {}
+        if (item == "state") return if (s.domain == "timer") timer(s, now) else HaStateDisplay.formatEntityState(s)
+        if (item == "remaining_time" && s.domain == "timer") return timer(s, now)
         if (item == "install_status") return HaStateDisplay.formatEntityState(s)
         if (item == "last_changed" || item == "last_updated") {
             val sec = if (item == "last_changed") s.lastChanged else s.lastUpdated
@@ -106,9 +115,38 @@ internal object BubbleStateLine {
         }
         val v = s.attributes[item]
         if (missing(v)) return ""
+        if (TIMESTAMP_DOMAIN_CONTENTS[s.domain]?.contains(item) == true) {
+            // An input_datetime's is in seconds.
+            val ms = (v as? Number)?.let { if (item == "timestamp") (it.toDouble() * 1000).toLong() else it.toLong() } ?: dev.glassworks.engine.vitro.data.jsDateMs(v.toString()) ?: return ""
+            return time(ms)
+        }
         if (HIDDEN_ZERO[s.domain]?.contains(item) == true && (v as? Number)?.toDouble() == 0.0) return ""
         return HaStateDisplay.attributeValue(s, item, v!!, haConfig)
     }
+
+    /** `computeDisplayTimer`: "1:02:03", "4:05" or "0:32", the state's word while idle and at 0, both while paused. */
+    private fun timer(s: EntityState, now: Long): String {
+        val left = timeRemaining(s, now)
+        if (s.state == "idle" || left == 0.0) return HaStateDisplay.formatEntityState(s)
+        val total = floor(left?.takeUnless { it.isNaN() } ?: 0.0).toLong()
+        fun two(n: Long) = n.toString().padStart(2, '0')
+        val (h, m, sec) = Triple(total / 3600, total % 3600 / 60, total % 60)
+        val text = if (h > 0) "$h:${two(m)}:${two(sec)}" else "$m:${two(sec)}"
+        return if (s.state == "paused") "$text (${HaStateDisplay.formatEntityState(s)})" else text
+    }
+
+    /** `timerTimeRemaining`, s: to `finishes_at` while it runs, else its `remaining`; null without one. */
+    private fun timeRemaining(s: EntityState, now: Long): Double? {
+        val remaining = s.attributes["remaining"]?.takeUnless { it == "" || it == 0 || it == JSONObject.NULL } ?: return null
+        val finishes = s.attributes["finishes_at"]?.toString()?.takeIf { s.state == "active" && it.isNotEmpty() }
+        if (finishes != null) return dev.glassworks.engine.vitro.data.jsDateMs(finishes)?.let { maxOf((it - now) / 1000.0, 0.0) } ?: Double.NaN
+        if (remaining is Number) return remaining.toDouble()
+        val text = remaining.toString()
+        ISO_DURATION.find(text)?.let { m -> return m.groupValues.drop(1).map { it.toDoubleOrNull() ?: 0.0 }.let { (h, min, sec) -> h * 3600 + min * 60 + sec } }
+        val parts = text.split(':').map { it.trim().takeWhile(Char::isDigit).toDoubleOrNull() ?: Double.NaN }
+        return when (parts.size) { 3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]; 2 -> parts[0] * 60 + parts[1]; else -> 0.0 }
+    }
+    private val ISO_DURATION = Regex("""PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?""")
 
     /**
      * Bubble's `formatDateTime`: seconds up to a minute (one more than elapsed), then minutes, hours, days, weeks,

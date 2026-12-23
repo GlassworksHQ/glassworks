@@ -104,21 +104,21 @@ internal class BubbleTextLine(
     /** How far down its line box the baseline is, px, before GeckoView snaps it to the screen. */
     fun exactBaseline(): Float = paint.fontMetrics.let { CssLineBoxSpan.geckoAbove(-it.ascent, it.descent, lineHeight * ctx.dp * ctx.theme.fontScale) }
 
-    /** Keeps a relative time current each second while shown. */
-    fun tickWith(ctx: VitroCardContext, s: EntityState, relative: (EntityState, Long) -> String?) {
-        TimestampTextBridge.show(ctx, this, s, relative)
-    }
+    /** Keeps a time that ages, or a running timer, current each second while shown. [relative] is null for a line that stands still. */
+    fun tickWith(ctx: VitroCardContext, s: EntityState?, relative: (EntityState, Long) -> String?) = dev.glassworks.engine.vitro.ui.TimestampText.show(
+        this, { wholeText }, { setLine(it.toString()) }, s, wholeText.toString(), ctx.now, { ctx.store[it] }, ctx.main, relative,
+    )
 
     /** The text's width (and [SEP]'s, in [sepPx]), measured again only as the text, size or face change, not each frame. */
-    private fun textWidth(): Float {
+    private fun measureTexts() {
         val t = text
         val p = paint
         if (t !== widthOf || p.textSize != widthSize || p.typeface !== widthFace) {
             widthPx = p.measureText(t?.toString().orEmpty())
             sepPx = p.measureText(SEP)
+            contentPx = naturalWidth()
             widthOf = t; widthSize = p.textSize; widthFace = p.typeface
         }
-        return widthPx
     }
 
     private var widthOf: CharSequence? = null
@@ -126,9 +126,14 @@ internal class BubbleTextLine(
     private var widthFace: android.graphics.Typeface? = null
     private var widthPx = 0f
     private var sepPx = 0f
+    private var contentPx = 0f
 
-    /** `content > available + 0.5`: the text is wider than its box. */
-    private fun overflows(): Boolean = scrolling && textWidth() > (width - paddingLeft - paddingRight) + 0.5f * ctx.dp
+    /** `content > available + 0.5`: the text is wider than its box, by GeckoView's own width of it (Android's can be a px more). */
+    private fun overflows(): Boolean {
+        if (!scrolling) return false
+        measureTexts()
+        return contentPx > (width - paddingLeft - paddingRight) + 0.5f * ctx.dp
+    }
 
     /**
      * The marquee's scroll port in GeckoView: Bubble's `.scrolling-container` is `width: 100%` with `border-inline: 1px
@@ -332,11 +337,4 @@ internal class BubbleRow(context: android.content.Context) : LinearLayout(contex
     }
 
     private fun snap(v: Float): Int = floor(v + 0.5f).toInt()
-}
-
-/** [dev.glassworks.engine.vitro.ui.TimestampText] for a Bubble line: the card's own relative form, ticking each second. */
-internal object TimestampTextBridge {
-    fun show(ctx: VitroCardContext, view: TextView, s: EntityState, relative: (EntityState, Long) -> String?) {
-        dev.glassworks.engine.vitro.ui.TimestampText.show(view, s, view.text?.toString().orEmpty(), ctx.now, { ctx.store[it] }, ctx.main, relative)
-    }
 }
