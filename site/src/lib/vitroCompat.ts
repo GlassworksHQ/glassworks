@@ -817,7 +817,7 @@ function verdict(card: Obj): Verdict {
   const type = cardType(card);
   const reasons = new Set<string>();
   const notes = new Set<string>();
-  // A built-in card Vitro has no renderer for (`map`, the energy graphs): the island can't draw it, so its view opens in
+  // A built-in card Vitro has no renderer for (`map`, the energy tables): the island can't draw it, so its view opens in
   // HA's frontend (WebFallback). A custom card goes to its island.
   if (!type.startsWith("custom:") && !CORE.has(type)) return { native: false, frontend: true, reasons: [`the built-in \`${type}\` card`], notes: [] };
   // A shortcut whose default label or icon only HA's frontend knows, and an iframe of HA's own pages (WebFallback).

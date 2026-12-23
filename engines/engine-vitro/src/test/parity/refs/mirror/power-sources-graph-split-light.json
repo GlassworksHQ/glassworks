@@ -1,0 +1,3632 @@
+{
+ "case": "power-sources-graph-split-light",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "feb1addc5a21bb9e3ef69b9ba89fab679865dd6195a3fbd08d6b7963e44fa0a5",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 102,
+  "y": 16,
+  "width": 516,
+  "height": 351
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 335,
+   "type": "hui-power-sources-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Solar",
+   "x": 47.3,
+   "y": 266.8,
+   "w": 27.47,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "200 W",
+   "x": 78.77,
+   "y": 267,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Low tariff",
+   "x": 146.61,
+   "y": 266.8,
+   "w": 51.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "500 W",
+   "x": 201.66,
+   "y": 267,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Night tariff",
+   "x": 269.5,
+   "y": 266.8,
+   "w": 57.45,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "200 W",
+   "x": 330.95,
+   "y": 267,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Battery",
+   "x": 398.8,
+   "y": 266.8,
+   "w": 38.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "300 W",
+   "x": 440.84,
+   "y": 267,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Consumption",
+   "x": 205.02,
+   "y": 298.8,
+   "w": 71.63,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1.2 kW",
+   "x": 280.64,
+   "y": 299,
+   "w": 36.34,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.battery_in": {
+   "s": "642.40",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Battery charge"
+   },
+   "lc": 1794493800,
+   "lu": 1794497400
+  },
+  "sensor.battery_out": {
+   "s": "589.60",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Battery discharge"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.battery_power": {
+   "s": "0.30",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "kW",
+    "device_class": "power",
+    "friendly_name": "Battery power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.grid_cost": {
+   "s": "301.67",
+   "a": {
+    "state_class": "total",
+    "unit_of_measurement": "USD",
+    "device_class": "monetary",
+    "friendly_name": "Grid cost"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.grid_export": {
+   "s": "312.70",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid export"
+   },
+   "lc": 1794493800,
+   "lu": 1794497400
+  },
+  "sensor.grid_high": {
+   "s": "2111.50",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid high tariff"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.grid_low": {
+   "s": "1205.95",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid low tariff"
+   },
+   "lc": 1794475800,
+   "lu": 1794497400
+  },
+  "sensor.grid_power": {
+   "s": "0.50",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "kW",
+    "device_class": "power",
+    "friendly_name": "Grid power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.night_power": {
+   "s": "0.20",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "kW",
+    "device_class": "power",
+    "friendly_name": "Night tariff power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.roof": {
+   "s": "2218.50",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Roof solar"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.roof_power": {
+   "s": "0.20",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "kW",
+    "device_class": "power",
+    "friendly_name": "Roof power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "energy": {
+      "default": "mdi:lightning-bolt"
+     },
+     "monetary": {
+      "default": "mdi:cash"
+     },
+     "power": {
+      "default": "mdi:flash"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.energy.name": "Energy",
+    "component.sensor.entity_component.monetary.name": "Monetary balance",
+    "component.sensor.entity_component.power.name": "Power"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/get_prefs"
+   },
+   "events": [],
+   "result": {
+    "energy_sources": [
+     {
+      "type": "grid",
+      "stat_energy_from": "sensor.grid_low",
+      "stat_energy_to": "sensor.grid_export",
+      "stat_cost": "sensor.grid_cost",
+      "entity_energy_price": null,
+      "number_energy_price": null,
+      "stat_compensation": null,
+      "entity_energy_price_export": null,
+      "number_energy_price_export": null,
+      "name": "Low tariff",
+      "stat_rate": "sensor.grid_power"
+     },
+     {
+      "type": "grid",
+      "stat_energy_from": "sensor.grid_high",
+      "stat_energy_to": null,
+      "stat_cost": null,
+      "entity_energy_price": null,
+      "number_energy_price": null,
+      "stat_compensation": null,
+      "entity_energy_price_export": null,
+      "number_energy_price_export": null,
+      "name": "Night tariff",
+      "stat_rate": "sensor.night_power"
+     },
+     {
+      "type": "solar",
+      "stat_energy_from": "sensor.roof",
+      "config_entry_solar_forecast": null,
+      "stat_rate": "sensor.roof_power"
+     },
+     {
+      "type": "battery",
+      "stat_energy_from": "sensor.battery_out",
+      "stat_energy_to": "sensor.battery_in",
+      "stat_rate": "sensor.battery_power"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/info"
+   },
+   "events": [],
+   "result": {
+    "cost_sensors": {},
+    "solar_forecast_domains": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.grid_low",
+     "sensor.grid_cost",
+     "sensor.grid_export",
+     "sensor.grid_high",
+     "sensor.roof",
+     "sensor.battery_out",
+     "sensor.battery_in",
+     "sensor.grid_power",
+     "sensor.night_power",
+     "sensor.roof_power",
+     "sensor.battery_power"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.grid_low",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.grid_cost",
+     "display_unit_of_measurement": "USD",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "USD",
+     "unit_class": null
+    },
+    {
+     "statistic_id": "sensor.grid_export",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.grid_high",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.roof",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.battery_out",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.battery_in",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.grid_power",
+     "display_unit_of_measurement": "kW",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kW",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.night_power",
+     "display_unit_of_measurement": "kW",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kW",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.roof_power",
+     "display_unit_of_measurement": "kW",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kW",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.battery_power",
+     "display_unit_of_measurement": "kW",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kW",
+     "unit_class": "power"
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.grid_low",
+     "sensor.grid_cost",
+     "sensor.grid_export",
+     "sensor.grid_high",
+     "sensor.roof",
+     "sensor.battery_out",
+     "sensor.battery_in"
+    ],
+    "period": "hour",
+    "units": {
+     "energy": "kWh",
+     "volume": "m³"
+    },
+    "types": [
+     "change"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.grid_low": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.6
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0.55
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.5
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.3
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0
+     }
+    ],
+    "sensor.grid_cost": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.07
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0.06
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.06
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.12
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.15
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.06
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.03
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.12
+     }
+    ],
+    "sensor.grid_export": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.3
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0.9
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 1
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.5
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0
+     }
+    ],
+    "sensor.grid_high": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.3
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.5
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.2
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.4
+     }
+    ],
+    "sensor.roof": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.6
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 1.3
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 2
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 2.2
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 1.6
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.7
+     }
+    ],
+    "sensor.battery_out": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.3
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0.2
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.2
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.4
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.3
+     }
+    ],
+    "sensor.battery_in": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.2
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.6
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0.7
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0.6
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.3
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.grid_power",
+     "sensor.night_power",
+     "sensor.roof_power",
+     "sensor.battery_power"
+    ],
+    "period": "5minute",
+    "units": {
+     "power": "kW"
+    },
+    "types": [
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.grid_power": [
+     {
+      "start": 1794463200000,
+      "end": 1794463500000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794463500000,
+      "end": 1794463800000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794463800000,
+      "end": 1794464100000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794464100000,
+      "end": 1794464400000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794464400000,
+      "end": 1794464700000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794464700000,
+      "end": 1794465000000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794465000000,
+      "end": 1794465300000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794465300000,
+      "end": 1794465600000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794465600000,
+      "end": 1794465900000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794465900000,
+      "end": 1794466200000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794466200000,
+      "end": 1794466500000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794466500000,
+      "end": 1794466800000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794467100000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794467100000,
+      "end": 1794467400000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794467400000,
+      "end": 1794467700000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794467700000,
+      "end": 1794468000000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794468000000,
+      "end": 1794468300000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794468300000,
+      "end": 1794468600000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794468600000,
+      "end": 1794468900000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794468900000,
+      "end": 1794469200000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794469200000,
+      "end": 1794469500000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794469500000,
+      "end": 1794469800000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794469800000,
+      "end": 1794470100000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794470100000,
+      "end": 1794470400000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794470700000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794470700000,
+      "end": 1794471000000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794471000000,
+      "end": 1794471300000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794471300000,
+      "end": 1794471600000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794471600000,
+      "end": 1794471900000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794471900000,
+      "end": 1794472200000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794472200000,
+      "end": 1794472500000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794472500000,
+      "end": 1794472800000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794472800000,
+      "end": 1794473100000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794473100000,
+      "end": 1794473400000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794473400000,
+      "end": 1794473700000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794473700000,
+      "end": 1794474000000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794474300000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794474300000,
+      "end": 1794474600000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794474600000,
+      "end": 1794474900000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794474900000,
+      "end": 1794475200000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794475200000,
+      "end": 1794475500000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794475500000,
+      "end": 1794475800000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794475800000,
+      "end": 1794476100000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794476100000,
+      "end": 1794476400000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794476400000,
+      "end": 1794476700000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794476700000,
+      "end": 1794477000000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794477000000,
+      "end": 1794477300000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794477300000,
+      "end": 1794477600000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794477900000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794477900000,
+      "end": 1794478200000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794478200000,
+      "end": 1794478500000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794478500000,
+      "end": 1794478800000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794478800000,
+      "end": 1794479100000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794479100000,
+      "end": 1794479400000,
+      "mean": 0.5
+     },
+     {
+      "start": 1794479400000,
+      "end": 1794479700000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794479700000,
+      "end": 1794480000000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794480000000,
+      "end": 1794480300000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794480300000,
+      "end": 1794480600000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794480600000,
+      "end": 1794480900000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794480900000,
+      "end": 1794481200000,
+      "mean": 0.55
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794481500000,
+      "mean": -0.1
+     },
+     {
+      "start": 1794481500000,
+      "end": 1794481800000,
+      "mean": -0.1
+     },
+     {
+      "start": 1794481800000,
+      "end": 1794482100000,
+      "mean": -0.1
+     },
+     {
+      "start": 1794482100000,
+      "end": 1794482400000,
+      "mean": -0.1
+     },
+     {
+      "start": 1794482400000,
+      "end": 1794482700000,
+      "mean": -0.1
+     },
+     {
+      "start": 1794482700000,
+      "end": 1794483000000,
+      "mean": -0.1
+     },
+     {
+      "start": 1794483000000,
+      "end": 1794483300000,
+      "mean": -0.11
+     },
+     {
+      "start": 1794483300000,
+      "end": 1794483600000,
+      "mean": -0.11
+     },
+     {
+      "start": 1794483600000,
+      "end": 1794483900000,
+      "mean": -0.11
+     },
+     {
+      "start": 1794483900000,
+      "end": 1794484200000,
+      "mean": -0.11
+     },
+     {
+      "start": 1794484200000,
+      "end": 1794484500000,
+      "mean": -0.11
+     },
+     {
+      "start": 1794484500000,
+      "end": 1794484800000,
+      "mean": -0.11
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794485100000,
+      "mean": -0.9
+     },
+     {
+      "start": 1794485100000,
+      "end": 1794485400000,
+      "mean": -0.9
+     },
+     {
+      "start": 1794485400000,
+      "end": 1794485700000,
+      "mean": -0.9
+     },
+     {
+      "start": 1794485700000,
+      "end": 1794486000000,
+      "mean": -0.9
+     },
+     {
+      "start": 1794486000000,
+      "end": 1794486300000,
+      "mean": -0.9
+     },
+     {
+      "start": 1794486300000,
+      "end": 1794486600000,
+      "mean": -0.9
+     },
+     {
+      "start": 1794486600000,
+      "end": 1794486900000,
+      "mean": -0.99
+     },
+     {
+      "start": 1794486900000,
+      "end": 1794487200000,
+      "mean": -0.99
+     },
+     {
+      "start": 1794487200000,
+      "end": 1794487500000,
+      "mean": -0.99
+     },
+     {
+      "start": 1794487500000,
+      "end": 1794487800000,
+      "mean": -0.99
+     },
+     {
+      "start": 1794487800000,
+      "end": 1794488100000,
+      "mean": -0.99
+     },
+     {
+      "start": 1794488100000,
+      "end": 1794488400000,
+      "mean": -0.99
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794488700000,
+      "mean": -1.2
+     },
+     {
+      "start": 1794488700000,
+      "end": 1794489000000,
+      "mean": -1.2
+     },
+     {
+      "start": 1794489000000,
+      "end": 1794489300000,
+      "mean": -1.2
+     },
+     {
+      "start": 1794489300000,
+      "end": 1794489600000,
+      "mean": -1.2
+     },
+     {
+      "start": 1794489600000,
+      "end": 1794489900000,
+      "mean": -1.2
+     },
+     {
+      "start": 1794489900000,
+      "end": 1794490200000,
+      "mean": -1.2
+     },
+     {
+      "start": 1794490200000,
+      "end": 1794490500000,
+      "mean": -1.32
+     },
+     {
+      "start": 1794490500000,
+      "end": 1794490800000,
+      "mean": -1.32
+     },
+     {
+      "start": 1794490800000,
+      "end": 1794491100000,
+      "mean": -1.32
+     },
+     {
+      "start": 1794491100000,
+      "end": 1794491400000,
+      "mean": -1.32
+     },
+     {
+      "start": 1794491400000,
+      "end": 1794491700000,
+      "mean": -1.32
+     },
+     {
+      "start": 1794491700000,
+      "end": 1794492000000,
+      "mean": -1.32
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794492300000,
+      "mean": -0.4
+     },
+     {
+      "start": 1794492300000,
+      "end": 1794492600000,
+      "mean": -0.4
+     },
+     {
+      "start": 1794492600000,
+      "end": 1794492900000,
+      "mean": -0.4
+     },
+     {
+      "start": 1794492900000,
+      "end": 1794493200000,
+      "mean": -0.4
+     },
+     {
+      "start": 1794493200000,
+      "end": 1794493500000,
+      "mean": -0.4
+     },
+     {
+      "start": 1794493500000,
+      "end": 1794493800000,
+      "mean": -0.4
+     },
+     {
+      "start": 1794493800000,
+      "end": 1794494100000,
+      "mean": -0.44
+     },
+     {
+      "start": 1794494100000,
+      "end": 1794494400000,
+      "mean": -0.44
+     },
+     {
+      "start": 1794494400000,
+      "end": 1794494700000,
+      "mean": -0.44
+     },
+     {
+      "start": 1794494700000,
+      "end": 1794495000000,
+      "mean": -0.44
+     },
+     {
+      "start": 1794495000000,
+      "end": 1794495300000,
+      "mean": -0.44
+     },
+     {
+      "start": 1794495300000,
+      "end": 1794495600000,
+      "mean": -0.44
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794495900000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794495900000,
+      "end": 1794496200000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794496200000,
+      "end": 1794496500000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794496500000,
+      "end": 1794496800000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794496800000,
+      "end": 1794497100000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794497100000,
+      "end": 1794497400000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794497400000,
+      "end": 1794497700000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794497700000,
+      "end": 1794498000000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794498000000,
+      "end": 1794498300000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794498300000,
+      "end": 1794498600000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794498600000,
+      "end": 1794498900000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794498900000,
+      "end": 1794499200000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794499200000,
+      "end": 1794499500000,
+      "mean": 0.5
+     }
+    ],
+    "sensor.night_power": [
+     {
+      "start": 1794463200000,
+      "end": 1794463500000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794463500000,
+      "end": 1794463800000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794463800000,
+      "end": 1794464100000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794464100000,
+      "end": 1794464400000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794464400000,
+      "end": 1794464700000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794464700000,
+      "end": 1794465000000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794465000000,
+      "end": 1794465300000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794465300000,
+      "end": 1794465600000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794465600000,
+      "end": 1794465900000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794465900000,
+      "end": 1794466200000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794466200000,
+      "end": 1794466500000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794466500000,
+      "end": 1794466800000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794467100000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794467100000,
+      "end": 1794467400000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794467400000,
+      "end": 1794467700000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794467700000,
+      "end": 1794468000000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794468000000,
+      "end": 1794468300000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794468300000,
+      "end": 1794468600000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794468600000,
+      "end": 1794468900000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794468900000,
+      "end": 1794469200000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794469200000,
+      "end": 1794469500000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794469500000,
+      "end": 1794469800000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794469800000,
+      "end": 1794470100000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794470100000,
+      "end": 1794470400000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794470700000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794470700000,
+      "end": 1794471000000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794471000000,
+      "end": 1794471300000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794471300000,
+      "end": 1794471600000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794471600000,
+      "end": 1794471900000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794471900000,
+      "end": 1794472200000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794472200000,
+      "end": 1794472500000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794472500000,
+      "end": 1794472800000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794472800000,
+      "end": 1794473100000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794473100000,
+      "end": 1794473400000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794473400000,
+      "end": 1794473700000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794473700000,
+      "end": 1794474000000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794474300000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794474300000,
+      "end": 1794474600000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794474600000,
+      "end": 1794474900000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794474900000,
+      "end": 1794475200000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794475200000,
+      "end": 1794475500000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794475500000,
+      "end": 1794475800000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794475800000,
+      "end": 1794476100000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794476100000,
+      "end": 1794476400000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794476400000,
+      "end": 1794476700000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794476700000,
+      "end": 1794477000000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794477000000,
+      "end": 1794477300000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794477300000,
+      "end": 1794477600000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794477900000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794477900000,
+      "end": 1794478200000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794478200000,
+      "end": 1794478500000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794478500000,
+      "end": 1794478800000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794478800000,
+      "end": 1794479100000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794479100000,
+      "end": 1794479400000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794479400000,
+      "end": 1794479700000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794479700000,
+      "end": 1794480000000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794480000000,
+      "end": 1794480300000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794480300000,
+      "end": 1794480600000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794480600000,
+      "end": 1794480900000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794480900000,
+      "end": 1794481200000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794481500000,
+      "mean": 0
+     },
+     {
+      "start": 1794481500000,
+      "end": 1794481800000,
+      "mean": 0
+     },
+     {
+      "start": 1794481800000,
+      "end": 1794482100000,
+      "mean": 0
+     },
+     {
+      "start": 1794482100000,
+      "end": 1794482400000,
+      "mean": 0
+     },
+     {
+      "start": 1794482400000,
+      "end": 1794482700000,
+      "mean": 0
+     },
+     {
+      "start": 1794482700000,
+      "end": 1794483000000,
+      "mean": 0
+     },
+     {
+      "start": 1794483000000,
+      "end": 1794483300000,
+      "mean": 0
+     },
+     {
+      "start": 1794483300000,
+      "end": 1794483600000,
+      "mean": 0
+     },
+     {
+      "start": 1794483600000,
+      "end": 1794483900000,
+      "mean": 0
+     },
+     {
+      "start": 1794483900000,
+      "end": 1794484200000,
+      "mean": 0
+     },
+     {
+      "start": 1794484200000,
+      "end": 1794484500000,
+      "mean": 0
+     },
+     {
+      "start": 1794484500000,
+      "end": 1794484800000,
+      "mean": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794485100000,
+      "mean": 0
+     },
+     {
+      "start": 1794485100000,
+      "end": 1794485400000,
+      "mean": 0
+     },
+     {
+      "start": 1794485400000,
+      "end": 1794485700000,
+      "mean": 0
+     },
+     {
+      "start": 1794485700000,
+      "end": 1794486000000,
+      "mean": 0
+     },
+     {
+      "start": 1794486000000,
+      "end": 1794486300000,
+      "mean": 0
+     },
+     {
+      "start": 1794486300000,
+      "end": 1794486600000,
+      "mean": 0
+     },
+     {
+      "start": 1794486600000,
+      "end": 1794486900000,
+      "mean": 0
+     },
+     {
+      "start": 1794486900000,
+      "end": 1794487200000,
+      "mean": 0
+     },
+     {
+      "start": 1794487200000,
+      "end": 1794487500000,
+      "mean": 0
+     },
+     {
+      "start": 1794487500000,
+      "end": 1794487800000,
+      "mean": 0
+     },
+     {
+      "start": 1794487800000,
+      "end": 1794488100000,
+      "mean": 0
+     },
+     {
+      "start": 1794488100000,
+      "end": 1794488400000,
+      "mean": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794488700000,
+      "mean": 0
+     },
+     {
+      "start": 1794488700000,
+      "end": 1794489000000,
+      "mean": 0
+     },
+     {
+      "start": 1794489000000,
+      "end": 1794489300000,
+      "mean": 0
+     },
+     {
+      "start": 1794489300000,
+      "end": 1794489600000,
+      "mean": 0
+     },
+     {
+      "start": 1794489600000,
+      "end": 1794489900000,
+      "mean": 0
+     },
+     {
+      "start": 1794489900000,
+      "end": 1794490200000,
+      "mean": 0
+     },
+     {
+      "start": 1794490200000,
+      "end": 1794490500000,
+      "mean": 0
+     },
+     {
+      "start": 1794490500000,
+      "end": 1794490800000,
+      "mean": 0
+     },
+     {
+      "start": 1794490800000,
+      "end": 1794491100000,
+      "mean": 0
+     },
+     {
+      "start": 1794491100000,
+      "end": 1794491400000,
+      "mean": 0
+     },
+     {
+      "start": 1794491400000,
+      "end": 1794491700000,
+      "mean": 0
+     },
+     {
+      "start": 1794491700000,
+      "end": 1794492000000,
+      "mean": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794492300000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794492300000,
+      "end": 1794492600000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794492600000,
+      "end": 1794492900000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794492900000,
+      "end": 1794493200000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794493200000,
+      "end": 1794493500000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794493500000,
+      "end": 1794493800000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794493800000,
+      "end": 1794494100000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794494100000,
+      "end": 1794494400000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794494400000,
+      "end": 1794494700000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794494700000,
+      "end": 1794495000000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794495000000,
+      "end": 1794495300000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794495300000,
+      "end": 1794495600000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794495900000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794495900000,
+      "end": 1794496200000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794496200000,
+      "end": 1794496500000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794496500000,
+      "end": 1794496800000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794496800000,
+      "end": 1794497100000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794497100000,
+      "end": 1794497400000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794497400000,
+      "end": 1794497700000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794497700000,
+      "end": 1794498000000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794498000000,
+      "end": 1794498300000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794498300000,
+      "end": 1794498600000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794498600000,
+      "end": 1794498900000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794498900000,
+      "end": 1794499200000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794499200000,
+      "end": 1794499500000,
+      "mean": 0.2
+     }
+    ],
+    "sensor.roof_power": [
+     {
+      "start": 1794463200000,
+      "end": 1794463500000,
+      "mean": 0
+     },
+     {
+      "start": 1794463500000,
+      "end": 1794463800000,
+      "mean": 0
+     },
+     {
+      "start": 1794463800000,
+      "end": 1794464100000,
+      "mean": 0
+     },
+     {
+      "start": 1794464100000,
+      "end": 1794464400000,
+      "mean": 0
+     },
+     {
+      "start": 1794464400000,
+      "end": 1794464700000,
+      "mean": 0
+     },
+     {
+      "start": 1794464700000,
+      "end": 1794465000000,
+      "mean": 0
+     },
+     {
+      "start": 1794465000000,
+      "end": 1794465300000,
+      "mean": 0
+     },
+     {
+      "start": 1794465300000,
+      "end": 1794465600000,
+      "mean": 0
+     },
+     {
+      "start": 1794465600000,
+      "end": 1794465900000,
+      "mean": 0
+     },
+     {
+      "start": 1794465900000,
+      "end": 1794466200000,
+      "mean": 0
+     },
+     {
+      "start": 1794466200000,
+      "end": 1794466500000,
+      "mean": 0
+     },
+     {
+      "start": 1794466500000,
+      "end": 1794466800000,
+      "mean": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794467100000,
+      "mean": 0
+     },
+     {
+      "start": 1794467100000,
+      "end": 1794467400000,
+      "mean": 0
+     },
+     {
+      "start": 1794467400000,
+      "end": 1794467700000,
+      "mean": 0
+     },
+     {
+      "start": 1794467700000,
+      "end": 1794468000000,
+      "mean": 0
+     },
+     {
+      "start": 1794468000000,
+      "end": 1794468300000,
+      "mean": 0
+     },
+     {
+      "start": 1794468300000,
+      "end": 1794468600000,
+      "mean": 0
+     },
+     {
+      "start": 1794468600000,
+      "end": 1794468900000,
+      "mean": 0
+     },
+     {
+      "start": 1794468900000,
+      "end": 1794469200000,
+      "mean": 0
+     },
+     {
+      "start": 1794469200000,
+      "end": 1794469500000,
+      "mean": 0
+     },
+     {
+      "start": 1794469500000,
+      "end": 1794469800000,
+      "mean": 0
+     },
+     {
+      "start": 1794469800000,
+      "end": 1794470100000,
+      "mean": 0
+     },
+     {
+      "start": 1794470100000,
+      "end": 1794470400000,
+      "mean": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794470700000,
+      "mean": 0
+     },
+     {
+      "start": 1794470700000,
+      "end": 1794471000000,
+      "mean": 0
+     },
+     {
+      "start": 1794471000000,
+      "end": 1794471300000,
+      "mean": 0
+     },
+     {
+      "start": 1794471300000,
+      "end": 1794471600000,
+      "mean": 0
+     },
+     {
+      "start": 1794471600000,
+      "end": 1794471900000,
+      "mean": 0
+     },
+     {
+      "start": 1794471900000,
+      "end": 1794472200000,
+      "mean": 0
+     },
+     {
+      "start": 1794472200000,
+      "end": 1794472500000,
+      "mean": 0
+     },
+     {
+      "start": 1794472500000,
+      "end": 1794472800000,
+      "mean": 0
+     },
+     {
+      "start": 1794472800000,
+      "end": 1794473100000,
+      "mean": 0
+     },
+     {
+      "start": 1794473100000,
+      "end": 1794473400000,
+      "mean": 0
+     },
+     {
+      "start": 1794473400000,
+      "end": 1794473700000,
+      "mean": 0
+     },
+     {
+      "start": 1794473700000,
+      "end": 1794474000000,
+      "mean": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794474300000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794474300000,
+      "end": 1794474600000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794474600000,
+      "end": 1794474900000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794474900000,
+      "end": 1794475200000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794475200000,
+      "end": 1794475500000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794475500000,
+      "end": 1794475800000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794475800000,
+      "end": 1794476100000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794476100000,
+      "end": 1794476400000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794476400000,
+      "end": 1794476700000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794476700000,
+      "end": 1794477000000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794477000000,
+      "end": 1794477300000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794477300000,
+      "end": 1794477600000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794477900000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794477900000,
+      "end": 1794478200000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794478200000,
+      "end": 1794478500000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794478500000,
+      "end": 1794478800000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794478800000,
+      "end": 1794479100000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794479100000,
+      "end": 1794479400000,
+      "mean": 0.6
+     },
+     {
+      "start": 1794479400000,
+      "end": 1794479700000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794479700000,
+      "end": 1794480000000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794480000000,
+      "end": 1794480300000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794480300000,
+      "end": 1794480600000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794480600000,
+      "end": 1794480900000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794480900000,
+      "end": 1794481200000,
+      "mean": 0.66
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794481500000,
+      "mean": 1.3
+     },
+     {
+      "start": 1794481500000,
+      "end": 1794481800000,
+      "mean": 1.3
+     },
+     {
+      "start": 1794481800000,
+      "end": 1794482100000,
+      "mean": 1.3
+     },
+     {
+      "start": 1794482100000,
+      "end": 1794482400000,
+      "mean": 1.3
+     },
+     {
+      "start": 1794482400000,
+      "end": 1794482700000,
+      "mean": 1.3
+     },
+     {
+      "start": 1794482700000,
+      "end": 1794483000000,
+      "mean": 1.3
+     },
+     {
+      "start": 1794483000000,
+      "end": 1794483300000,
+      "mean": 1.43
+     },
+     {
+      "start": 1794483300000,
+      "end": 1794483600000,
+      "mean": 1.43
+     },
+     {
+      "start": 1794483600000,
+      "end": 1794483900000,
+      "mean": 1.43
+     },
+     {
+      "start": 1794483900000,
+      "end": 1794484200000,
+      "mean": 1.43
+     },
+     {
+      "start": 1794484200000,
+      "end": 1794484500000,
+      "mean": 1.43
+     },
+     {
+      "start": 1794484500000,
+      "end": 1794484800000,
+      "mean": 1.43
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794485100000,
+      "mean": 2
+     },
+     {
+      "start": 1794485100000,
+      "end": 1794485400000,
+      "mean": 2
+     },
+     {
+      "start": 1794485400000,
+      "end": 1794485700000,
+      "mean": 2
+     },
+     {
+      "start": 1794485700000,
+      "end": 1794486000000,
+      "mean": 2
+     },
+     {
+      "start": 1794486000000,
+      "end": 1794486300000,
+      "mean": 2
+     },
+     {
+      "start": 1794486300000,
+      "end": 1794486600000,
+      "mean": 2
+     },
+     {
+      "start": 1794486600000,
+      "end": 1794486900000,
+      "mean": 2.2
+     },
+     {
+      "start": 1794486900000,
+      "end": 1794487200000,
+      "mean": 2.2
+     },
+     {
+      "start": 1794487200000,
+      "end": 1794487500000,
+      "mean": 2.2
+     },
+     {
+      "start": 1794487500000,
+      "end": 1794487800000,
+      "mean": 2.2
+     },
+     {
+      "start": 1794487800000,
+      "end": 1794488100000,
+      "mean": 2.2
+     },
+     {
+      "start": 1794488100000,
+      "end": 1794488400000,
+      "mean": 2.2
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794488700000,
+      "mean": 2.2
+     },
+     {
+      "start": 1794488700000,
+      "end": 1794489000000,
+      "mean": 2.2
+     },
+     {
+      "start": 1794489000000,
+      "end": 1794489300000,
+      "mean": 2.2
+     },
+     {
+      "start": 1794489300000,
+      "end": 1794489600000,
+      "mean": 2.2
+     },
+     {
+      "start": 1794489600000,
+      "end": 1794489900000,
+      "mean": 2.2
+     },
+     {
+      "start": 1794489900000,
+      "end": 1794490200000,
+      "mean": 2.2
+     },
+     {
+      "start": 1794490200000,
+      "end": 1794490500000,
+      "mean": 2.42
+     },
+     {
+      "start": 1794490500000,
+      "end": 1794490800000,
+      "mean": 2.42
+     },
+     {
+      "start": 1794490800000,
+      "end": 1794491100000,
+      "mean": 2.42
+     },
+     {
+      "start": 1794491100000,
+      "end": 1794491400000,
+      "mean": 2.42
+     },
+     {
+      "start": 1794491400000,
+      "end": 1794491700000,
+      "mean": 2.42
+     },
+     {
+      "start": 1794491700000,
+      "end": 1794492000000,
+      "mean": 2.42
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794492300000,
+      "mean": 1.6
+     },
+     {
+      "start": 1794492300000,
+      "end": 1794492600000,
+      "mean": 1.6
+     },
+     {
+      "start": 1794492600000,
+      "end": 1794492900000,
+      "mean": 1.6
+     },
+     {
+      "start": 1794492900000,
+      "end": 1794493200000,
+      "mean": 1.6
+     },
+     {
+      "start": 1794493200000,
+      "end": 1794493500000,
+      "mean": 1.6
+     },
+     {
+      "start": 1794493500000,
+      "end": 1794493800000,
+      "mean": 1.6
+     },
+     {
+      "start": 1794493800000,
+      "end": 1794494100000,
+      "mean": 1.76
+     },
+     {
+      "start": 1794494100000,
+      "end": 1794494400000,
+      "mean": 1.76
+     },
+     {
+      "start": 1794494400000,
+      "end": 1794494700000,
+      "mean": 1.76
+     },
+     {
+      "start": 1794494700000,
+      "end": 1794495000000,
+      "mean": 1.76
+     },
+     {
+      "start": 1794495000000,
+      "end": 1794495300000,
+      "mean": 1.76
+     },
+     {
+      "start": 1794495300000,
+      "end": 1794495600000,
+      "mean": 1.76
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794495900000,
+      "mean": 0.7
+     },
+     {
+      "start": 1794495900000,
+      "end": 1794496200000,
+      "mean": 0.7
+     },
+     {
+      "start": 1794496200000,
+      "end": 1794496500000,
+      "mean": 0.7
+     },
+     {
+      "start": 1794496500000,
+      "end": 1794496800000,
+      "mean": 0.7
+     },
+     {
+      "start": 1794496800000,
+      "end": 1794497100000,
+      "mean": 0.7
+     },
+     {
+      "start": 1794497100000,
+      "end": 1794497400000,
+      "mean": 0.7
+     },
+     {
+      "start": 1794497400000,
+      "end": 1794497700000,
+      "mean": 0.77
+     },
+     {
+      "start": 1794497700000,
+      "end": 1794498000000,
+      "mean": 0.77
+     },
+     {
+      "start": 1794498000000,
+      "end": 1794498300000,
+      "mean": 0.77
+     },
+     {
+      "start": 1794498300000,
+      "end": 1794498600000,
+      "mean": 0.77
+     },
+     {
+      "start": 1794498600000,
+      "end": 1794498900000,
+      "mean": 0.77
+     },
+     {
+      "start": 1794498900000,
+      "end": 1794499200000,
+      "mean": 0.77
+     },
+     {
+      "start": 1794499200000,
+      "end": 1794499500000,
+      "mean": 0.2
+     }
+    ],
+    "sensor.battery_power": [
+     {
+      "start": 1794463200000,
+      "end": 1794463500000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794463500000,
+      "end": 1794463800000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794463800000,
+      "end": 1794464100000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794464100000,
+      "end": 1794464400000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794464400000,
+      "end": 1794464700000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794464700000,
+      "end": 1794465000000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794465000000,
+      "end": 1794465300000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794465300000,
+      "end": 1794465600000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794465600000,
+      "end": 1794465900000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794465900000,
+      "end": 1794466200000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794466200000,
+      "end": 1794466500000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794466500000,
+      "end": 1794466800000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794467100000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794467100000,
+      "end": 1794467400000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794467400000,
+      "end": 1794467700000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794467700000,
+      "end": 1794468000000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794468000000,
+      "end": 1794468300000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794468300000,
+      "end": 1794468600000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794468600000,
+      "end": 1794468900000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794468900000,
+      "end": 1794469200000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794469200000,
+      "end": 1794469500000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794469500000,
+      "end": 1794469800000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794469800000,
+      "end": 1794470100000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794470100000,
+      "end": 1794470400000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794470700000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794470700000,
+      "end": 1794471000000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794471000000,
+      "end": 1794471300000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794471300000,
+      "end": 1794471600000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794471600000,
+      "end": 1794471900000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794471900000,
+      "end": 1794472200000,
+      "mean": 0.2
+     },
+     {
+      "start": 1794472200000,
+      "end": 1794472500000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794472500000,
+      "end": 1794472800000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794472800000,
+      "end": 1794473100000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794473100000,
+      "end": 1794473400000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794473400000,
+      "end": 1794473700000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794473700000,
+      "end": 1794474000000,
+      "mean": 0.22
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794474300000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794474300000,
+      "end": 1794474600000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794474600000,
+      "end": 1794474900000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794474900000,
+      "end": 1794475200000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794475200000,
+      "end": 1794475500000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794475500000,
+      "end": 1794475800000,
+      "mean": 0.1
+     },
+     {
+      "start": 1794475800000,
+      "end": 1794476100000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794476100000,
+      "end": 1794476400000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794476400000,
+      "end": 1794476700000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794476700000,
+      "end": 1794477000000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794477000000,
+      "end": 1794477300000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794477300000,
+      "end": 1794477600000,
+      "mean": 0.11
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794477900000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794477900000,
+      "end": 1794478200000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794478200000,
+      "end": 1794478500000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794478500000,
+      "end": 1794478800000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794478800000,
+      "end": 1794479100000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794479100000,
+      "end": 1794479400000,
+      "mean": 0.4
+     },
+     {
+      "start": 1794479400000,
+      "end": 1794479700000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794479700000,
+      "end": 1794480000000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794480000000,
+      "end": 1794480300000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794480300000,
+      "end": 1794480600000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794480600000,
+      "end": 1794480900000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794480900000,
+      "end": 1794481200000,
+      "mean": 0.44
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794481500000,
+      "mean": -0.6
+     },
+     {
+      "start": 1794481500000,
+      "end": 1794481800000,
+      "mean": -0.6
+     },
+     {
+      "start": 1794481800000,
+      "end": 1794482100000,
+      "mean": -0.6
+     },
+     {
+      "start": 1794482100000,
+      "end": 1794482400000,
+      "mean": -0.6
+     },
+     {
+      "start": 1794482400000,
+      "end": 1794482700000,
+      "mean": -0.6
+     },
+     {
+      "start": 1794482700000,
+      "end": 1794483000000,
+      "mean": -0.6
+     },
+     {
+      "start": 1794483000000,
+      "end": 1794483300000,
+      "mean": -0.66
+     },
+     {
+      "start": 1794483300000,
+      "end": 1794483600000,
+      "mean": -0.66
+     },
+     {
+      "start": 1794483600000,
+      "end": 1794483900000,
+      "mean": -0.66
+     },
+     {
+      "start": 1794483900000,
+      "end": 1794484200000,
+      "mean": -0.66
+     },
+     {
+      "start": 1794484200000,
+      "end": 1794484500000,
+      "mean": -0.66
+     },
+     {
+      "start": 1794484500000,
+      "end": 1794484800000,
+      "mean": -0.66
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794485100000,
+      "mean": -0.7
+     },
+     {
+      "start": 1794485100000,
+      "end": 1794485400000,
+      "mean": -0.7
+     },
+     {
+      "start": 1794485400000,
+      "end": 1794485700000,
+      "mean": -0.7
+     },
+     {
+      "start": 1794485700000,
+      "end": 1794486000000,
+      "mean": -0.7
+     },
+     {
+      "start": 1794486000000,
+      "end": 1794486300000,
+      "mean": -0.7
+     },
+     {
+      "start": 1794486300000,
+      "end": 1794486600000,
+      "mean": -0.7
+     },
+     {
+      "start": 1794486600000,
+      "end": 1794486900000,
+      "mean": -0.77
+     },
+     {
+      "start": 1794486900000,
+      "end": 1794487200000,
+      "mean": -0.77
+     },
+     {
+      "start": 1794487200000,
+      "end": 1794487500000,
+      "mean": -0.77
+     },
+     {
+      "start": 1794487500000,
+      "end": 1794487800000,
+      "mean": -0.77
+     },
+     {
+      "start": 1794487800000,
+      "end": 1794488100000,
+      "mean": -0.77
+     },
+     {
+      "start": 1794488100000,
+      "end": 1794488400000,
+      "mean": -0.77
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794488700000,
+      "mean": -0.6
+     },
+     {
+      "start": 1794488700000,
+      "end": 1794489000000,
+      "mean": -0.6
+     },
+     {
+      "start": 1794489000000,
+      "end": 1794489300000,
+      "mean": -0.6
+     },
+     {
+      "start": 1794489300000,
+      "end": 1794489600000,
+      "mean": -0.6
+     },
+     {
+      "start": 1794489600000,
+      "end": 1794489900000,
+      "mean": -0.6
+     },
+     {
+      "start": 1794489900000,
+      "end": 1794490200000,
+      "mean": -0.6
+     },
+     {
+      "start": 1794490200000,
+      "end": 1794490500000,
+      "mean": -0.66
+     },
+     {
+      "start": 1794490500000,
+      "end": 1794490800000,
+      "mean": -0.66
+     },
+     {
+      "start": 1794490800000,
+      "end": 1794491100000,
+      "mean": -0.66
+     },
+     {
+      "start": 1794491100000,
+      "end": 1794491400000,
+      "mean": -0.66
+     },
+     {
+      "start": 1794491400000,
+      "end": 1794491700000,
+      "mean": -0.66
+     },
+     {
+      "start": 1794491700000,
+      "end": 1794492000000,
+      "mean": -0.66
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794492300000,
+      "mean": -0.2
+     },
+     {
+      "start": 1794492300000,
+      "end": 1794492600000,
+      "mean": -0.2
+     },
+     {
+      "start": 1794492600000,
+      "end": 1794492900000,
+      "mean": -0.2
+     },
+     {
+      "start": 1794492900000,
+      "end": 1794493200000,
+      "mean": -0.2
+     },
+     {
+      "start": 1794493200000,
+      "end": 1794493500000,
+      "mean": -0.2
+     },
+     {
+      "start": 1794493500000,
+      "end": 1794493800000,
+      "mean": -0.2
+     },
+     {
+      "start": 1794493800000,
+      "end": 1794494100000,
+      "mean": -0.22
+     },
+     {
+      "start": 1794494100000,
+      "end": 1794494400000,
+      "mean": -0.22
+     },
+     {
+      "start": 1794494400000,
+      "end": 1794494700000,
+      "mean": -0.22
+     },
+     {
+      "start": 1794494700000,
+      "end": 1794495000000,
+      "mean": -0.22
+     },
+     {
+      "start": 1794495000000,
+      "end": 1794495300000,
+      "mean": -0.22
+     },
+     {
+      "start": 1794495300000,
+      "end": 1794495600000,
+      "mean": -0.22
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794495900000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794495900000,
+      "end": 1794496200000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794496200000,
+      "end": 1794496500000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794496500000,
+      "end": 1794496800000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794496800000,
+      "end": 1794497100000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794497100000,
+      "end": 1794497400000,
+      "mean": 0.3
+     },
+     {
+      "start": 1794497400000,
+      "end": 1794497700000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794497700000,
+      "end": 1794498000000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794498000000,
+      "end": 1794498300000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794498300000,
+      "end": 1794498600000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794498600000,
+      "end": 1794498900000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794498900000,
+      "end": 1794499200000,
+      "mean": 0.33
+     },
+     {
+      "start": 1794499200000,
+      "end": 1794499500000,
+      "mean": 0.3
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.grid_power",
+     "sensor.night_power",
+     "sensor.roof_power",
+     "sensor.battery_power"
+    ],
+    "period": "hour",
+    "units": {
+     "power": "kW"
+    },
+    "types": [
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.grid_power": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "mean": 0.63
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "mean": 0.525
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "mean": 0.525
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "mean": 0.63
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "mean": 0.525
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "mean": -0.105
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "mean": -0.945
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "mean": -1.26
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "mean": -0.42
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "mean": 0.42
+     }
+    ],
+    "sensor.night_power": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "mean": 0.42
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "mean": 0.42
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "mean": 0.315
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "mean": 0.21
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "mean": 0.105
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "mean": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "mean": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "mean": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "mean": 0.105
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "mean": 0.21
+     }
+    ],
+    "sensor.roof_power": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "mean": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "mean": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "mean": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "mean": 0.105
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "mean": 0.63
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "mean": 1.365
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "mean": 2.1
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "mean": 2.31
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "mean": 1.68
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "mean": 0.735
+     }
+    ],
+    "sensor.battery_power": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "mean": 0.315
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "mean": 0.21
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "mean": 0.21
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "mean": 0.105
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "mean": 0.42
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "mean": -0.63
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "mean": -0.735
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "mean": -0.63
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "mean": -0.21
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "mean": 0.315
+     }
+    ]
+   }
+  }
+ ]
+}

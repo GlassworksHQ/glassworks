@@ -5713,7 +5713,8 @@ the same as `w498/history-graph-two`, which has its own known entry. What differ
 
 - **Where the gate looks.** `debug/slot_ssim.py` ports `ParityGates.worstSsim` and prints the worst squares of one
   slot. It reads 0.48 and 0.49 here (the report's 0.50 and 0.49), and at both widths the worst square is the bottom-right
-  corner: the join button (`mdi:speaker-multiple`), not the text.
+  corner: the join button (`mdi:speaker-multiple`), not the text. It shows squares where they start; since #3628 the
+  report may have judged one with only a line's soft edge a few px over.
 - **The glyphs, side by side** (white ink in the bottom row of each crop, device px, b032 of shard 8):
 
   | Width | Side | Play | Browse | Join |

@@ -124,6 +124,12 @@
       localStorage.setItem('hassTokens', JSON.stringify({ access_token: 'device-parity', token_type: 'Bearer', expires_in: 1e9, hassUrl: origin, clientId: origin + '/', expires: Date.now() + 1e12, refresh_token: 'x' }));
       localStorage.setItem('dockedSidebar', JSON.stringify(${JSON.stringify(sidebarMode)}));
       localStorage.setItem('selectedTheme', JSON.stringify({ theme: 'default', dark: ${dark} }));
+      // The devices chart writes whether it's bars or a donut as it starts, and the next page would start from that.
+      if (typeof Storage === 'function') {
+        const { setItem } = Storage.prototype;
+        Storage.prototype.setItem = function (key, value) { if (!String(key).startsWith('energy-devices-')) setItem.call(this, key, value); };
+      }
+      for (const key of ['energy-devices-graph-chart-type', 'energy-devices-pie-hidden-stats', 'energy-devices-hidden-stats']) localStorage.removeItem(key);
       const recorderRaw = ${JSON.stringify(recorder)};
       if (recorderRaw !== null) {
         let values = {};

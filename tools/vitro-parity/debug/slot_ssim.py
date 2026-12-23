@@ -5,7 +5,8 @@ A port of `ParityGates.worstSsim` (engine-vitro's test sources) as `DeviceParity
 crops (the slot plus 8 CSS px), 16 CSS px squares at two samples a CSS px that hold ink on either side and no text run of
 either side, Vitro's square allowed 2 CSS px away. Prints the worst few squares (crop px), so a failure's square can be
 cropped and looked at; it reads within a few hundredths of the report's number (the report leaves a Vitro run's
-unmatched text in). Used to find that `w498/s-history-graph-title-pressure` fails on a y label a row off, not on its
+unmatched text in). Squares are shown where they start: the report may have judged one with only a line's soft edge a few
+px over, with the line in it (`SoftEdge`, #3628). Used to find that `w498/s-history-graph-title-pressure` fails on a y label a row off, not on its
 title, and that `media-control` fails on its join button (vitro-device-parity.md, "The media control's join button and
 the charts' Roboto").
 

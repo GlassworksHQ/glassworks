@@ -1,0 +1,1027 @@
+{
+ "case": "energy-devices-graph-pie-long-names",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "250b9a15488b165a26a0b226430b6a60fb703c3b2d9ebde5bbb2171834bd9f28",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 370
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 354,
+   "type": "hui-energy-devices-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Waschmaschinentrocknerkombination",
+   "x": 136.98,
+   "y": 269.8,
+   "w": 205.34,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3.32 kWh",
+   "x": 346.33,
+   "y": 270,
+   "w": 49.69,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Fridge/freezer,oven;dishwasher",
+   "x": 111.36,
+   "y": 309.8,
+   "w": 166.25,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3.1 kWh",
+   "x": 281.61,
+   "y": 310,
+   "w": 42.95,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "More (1)",
+   "x": 342.56,
+   "y": 309.25,
+   "w": 47.08,
+   "h": 14,
+   "size": 12.25,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.battery_in": {
+   "s": "642.40",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Battery charge"
+   },
+   "lc": 1794493800,
+   "lu": 1794497400
+  },
+  "sensor.battery_out": {
+   "s": "589.60",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Battery discharge"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.car_charger": {
+   "s": "3304.10",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Car charger energy"
+   },
+   "lc": 1794493800,
+   "lu": 1794497400
+  },
+  "sensor.grid_cost": {
+   "s": "301.67",
+   "a": {
+    "state_class": "total",
+    "unit_of_measurement": "USD",
+    "device_class": "monetary",
+    "friendly_name": "Grid cost"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.grid_export": {
+   "s": "312.70",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid export"
+   },
+   "lc": 1794493800,
+   "lu": 1794497400
+  },
+  "sensor.grid_high": {
+   "s": "2111.50",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid high tariff"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.grid_low": {
+   "s": "1205.95",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid low tariff"
+   },
+   "lc": 1794475800,
+   "lu": 1794497400
+  },
+  "sensor.heat_pump": {
+   "s": "5122.35",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Heat pump energy"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.kitchen": {
+   "s": "904.32",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Kitchen circuit"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.roof": {
+   "s": "2218.50",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Roof solar"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "energy": {
+      "default": "mdi:lightning-bolt"
+     },
+     "monetary": {
+      "default": "mdi:cash"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.energy.name": "Energy",
+    "component.sensor.entity_component.monetary.name": "Monetary balance"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/get_prefs"
+   },
+   "events": [],
+   "result": {
+    "energy_sources": [
+     {
+      "type": "grid",
+      "stat_energy_from": "sensor.grid_low",
+      "stat_energy_to": "sensor.grid_export",
+      "stat_cost": "sensor.grid_cost",
+      "entity_energy_price": null,
+      "number_energy_price": null,
+      "stat_compensation": null,
+      "entity_energy_price_export": null,
+      "number_energy_price_export": null,
+      "name": "Low tariff"
+     },
+     {
+      "type": "grid",
+      "stat_energy_from": "sensor.grid_high",
+      "stat_energy_to": null,
+      "stat_cost": null,
+      "entity_energy_price": null,
+      "number_energy_price": null,
+      "stat_compensation": null,
+      "entity_energy_price_export": null,
+      "number_energy_price_export": null,
+      "name": "High tariff"
+     },
+     {
+      "type": "solar",
+      "stat_energy_from": "sensor.roof",
+      "config_entry_solar_forecast": null
+     },
+     {
+      "type": "battery",
+      "stat_energy_from": "sensor.battery_out",
+      "stat_energy_to": "sensor.battery_in"
+     }
+    ],
+    "device_consumption": [
+     {
+      "stat_consumption": "sensor.kitchen",
+      "name": "Waschmaschinentrocknerkombination"
+     },
+     {
+      "stat_consumption": "sensor.heat_pump",
+      "name": "洗濯乾燥機と食器洗い機の合計消費電力"
+     },
+     {
+      "stat_consumption": "sensor.car_charger",
+      "name": "Fridge/freezer,oven;dishwasher"
+     }
+    ],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/info"
+   },
+   "events": [],
+   "result": {
+    "cost_sensors": {},
+    "solar_forecast_domains": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.grid_low",
+     "sensor.grid_cost",
+     "sensor.grid_export",
+     "sensor.grid_high",
+     "sensor.roof",
+     "sensor.battery_out",
+     "sensor.battery_in",
+     "sensor.kitchen",
+     "sensor.heat_pump",
+     "sensor.car_charger"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.grid_low",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.grid_cost",
+     "display_unit_of_measurement": "USD",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "USD",
+     "unit_class": null
+    },
+    {
+     "statistic_id": "sensor.grid_export",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.grid_high",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.roof",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.battery_out",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.battery_in",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.kitchen",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.heat_pump",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.car_charger",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.grid_low",
+     "sensor.grid_cost",
+     "sensor.grid_export",
+     "sensor.grid_high",
+     "sensor.roof",
+     "sensor.battery_out",
+     "sensor.battery_in",
+     "sensor.kitchen",
+     "sensor.heat_pump",
+     "sensor.car_charger"
+    ],
+    "period": "hour",
+    "units": {
+     "energy": "kWh",
+     "volume": "m³"
+    },
+    "types": [
+     "change"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.grid_low": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.6
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0.55
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.5
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.3
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0
+     }
+    ],
+    "sensor.grid_cost": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.07
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0.06
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.06
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.12
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.15
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.06
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.03
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.12
+     }
+    ],
+    "sensor.grid_export": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.3
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0.9
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 1
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.5
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0
+     }
+    ],
+    "sensor.grid_high": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.3
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.5
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.2
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.4
+     }
+    ],
+    "sensor.roof": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.6
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 1.3
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 2
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 2.2
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 1.6
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.7
+     }
+    ],
+    "sensor.battery_out": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.3
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0.2
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.2
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.4
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.3
+     }
+    ],
+    "sensor.battery_in": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.2
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.6
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0.7
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0.6
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.3
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0
+     }
+    ],
+    "sensor.kitchen": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.12
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0.1
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.1
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.3
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.6
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.4
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0.2
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0.7
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.5
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.3
+     }
+    ],
+    "sensor.heat_pump": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0.4
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0.4
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0.35
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0.4
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0.3
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.1
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 0
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.1
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0.3
+     }
+    ],
+    "sensor.car_charger": [
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "change": 0
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "change": 0
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "change": 0
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "change": 0
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "change": 0
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "change": 0.8
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "change": 1.2
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "change": 0.9
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "change": 0.2
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "change": 0
+     }
+    ]
+   }
+  }
+ ]
+}

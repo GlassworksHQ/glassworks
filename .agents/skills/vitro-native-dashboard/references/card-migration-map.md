@@ -13,7 +13,7 @@ Two cases need extra care.
 
 ## Tier 1 built-in cards
 
-`alarm-panel`, `alert`, `area`, `button`, `calendar`, `clock`, `conditional`, `date`, `discovered-devices`, `empty-state`, `energy-carbon-consumed-gauge`, `energy-compare`, `energy-date-selection`, `energy-distribution`, `energy-grid-neutrality-gauge`, `energy-self-sufficiency-gauge`, `energy-solar-consumed-gauge`, `entities`, `entity`, `entity-button`, `entity-filter`, `gauge`, `glance`, `grid`, `heading`, `history-graph`, `home-summary`, `horizontal-stack`, `humidifier`, `iframe`, `light`, `logbook`, `markdown`, `media-control`, `picture`, `picture-elements`, `picture-entity`, `picture-glance`, `plant-status`, `repairs`, `section`, `sensor`, `shopping-list`, `shortcut`, `starting`, `statistic`, `statistics-graph`, `thermostat`, `tile`, `todo-list`, `toggle-group`, `updates`, `vertical-stack`, `weather-forecast`
+`alarm-panel`, `alert`, `area`, `button`, `calendar`, `clock`, `conditional`, `date`, `discovered-devices`, `empty-state`, `energy-carbon-consumed-gauge`, `energy-compare`, `energy-date-selection`, `energy-devices-detail-graph`, `energy-devices-graph`, `energy-distribution`, `energy-gas-graph`, `energy-grid-neutrality-gauge`, `energy-self-sufficiency-gauge`, `energy-solar-consumed-gauge`, `energy-solar-graph`, `energy-usage-graph`, `energy-water-graph`, `entities`, `entity`, `entity-button`, `entity-filter`, `gauge`, `glance`, `grid`, `heading`, `history-graph`, `home-summary`, `horizontal-stack`, `humidifier`, `iframe`, `light`, `logbook`, `markdown`, `media-control`, `picture`, `picture-elements`, `picture-entity`, `picture-glance`, `plant-status`, `power-sources-graph`, `repairs`, `section`, `sensor`, `shopping-list`, `shortcut`, `starting`, `statistic`, `statistics-graph`, `thermostat`, `tile`, `todo-list`, `toggle-group`, `updates`, `vertical-stack`, `weather-forecast`
 
 ## Tier 2 custom cards with native option rules
 
@@ -107,7 +107,7 @@ The built-in `tile` and the Mushroom entity, light, fan, cover, person, media pl
 | `custom:button-card` with JavaScript templates (`[[[ ]]]`) | The same button-card without JavaScript (drawn natively), or `tile`, `button`, `custom:mushroom-template-card` | Move `[[[ ]]]` logic to `state:` rules, or to `custom:mushroom-template-card` / `markdown` for Jinja2 labels and icons |
 | `custom:apexcharts-card` | `custom:mini-graph-card`, `history-graph`, or `statistics-graph` | Line charts only: a `statistics-graph` bar chart sends its view to HA's frontend, and mini-graph-card's bars go to an island |
 | card-mod that reaches inside a card (`$` shadow-root selectors, `ha-card .primary`, `::before`) | HA YAML theme + card-level `card-mod` on `ha-card`, or a `custom:mod-card` wrapper (native) | Vitro natively applies backgrounds (colors, linear gradients), solid borders and side borders, `border-radius`, `box-shadow`, `opacity`, `padding`, `margin`, `font-family` and a pinned `position: fixed` on `ha-card`. See [Mushroom and card-mod](#mushroom-and-card-mod) for `font-size` and SKILL.md step 3 for the full list. |
-| `map`, the energy graphs and other built-in cards Vitro doesn't draw | `picture-elements`, `picture-entity`, `tile`, `history-graph` or `statistics-graph` | The view holding one opens in Home Assistant's frontend, so replace it to keep the view native |
+| `map`, the energy tables and sankeys, and other built-in cards Vitro doesn't draw | `picture-elements`, `picture-entity`, `tile`, `history-graph` or `statistics-graph` | The view holding one opens in Home Assistant's frontend, so replace it to keep the view native |
 | `custom:ha-floorplan` | `picture-elements` | Supports `state-icon`, `state-label` and `icon` overlays, and `conditional` elements holding them |
 
 ## Supported Theme Variables (Native)
@@ -266,11 +266,17 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `empty-state` — `buttons`, `content`, `content_only: true | false | "true" | "" | 0`, `icon`, `icon_color`, `title`
 - `energy-carbon-consumed-gauge` — `collection_key`
 - `energy-compare` — `collection_key`
-- `energy-date-selection` — `collection_key`, `disable_compare: true | false`, `opening_direction: auto | right | left | center | inline`, `show_combine_sources: false`, `vertical_opening_direction: auto | up | down`
+- `energy-date-selection` — `collection_key`, `disable_compare: true | false`, `opening_direction: auto | right | left | center | inline`, `show_combine_sources: true | false`, `vertical_opening_direction: auto | up | down`
+- `energy-devices-detail-graph` — `collection_key`, `expand_legend: true | false`, `max_devices`, `title`
+- `energy-devices-graph` — `collection_key`, `expand_legend: true | false`, `hide_compound_stats: true | false`, `max_devices`, `modes`, `title`
 - `energy-distribution` — `collection_key`, `link_dashboard: true | false`, `title`
+- `energy-gas-graph` — `collection_key`, `combine_sources: true | false`, `title`
 - `energy-grid-neutrality-gauge` — `collection_key`
 - `energy-self-sufficiency-gauge` — `collection_key`
 - `energy-solar-consumed-gauge` — `collection_key`
+- `energy-solar-graph` — `collection_key`, `combine_sources: true | false`, `title`
+- `energy-usage-graph` — `collection_key`, `combine_sources: true | false`, `expand_legend: true | false`, `show_legend: true | false`, `title`
+- `energy-water-graph` — `collection_key`, `combine_sources: true | false`, `title`
 - `entities` — `color`, `entities`, `footer`, `header`, `icon`, `show_header_toggle: true | false`, `state_color: true | false`, `title`
 - `entity` — `double_tap_action`, `entity`, `footer`, `hold_action`, `icon`, `name`, `state_color: false`, `tap_action`, `unit`
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
@@ -293,13 +299,14 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `picture-entity` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entity`, `fit_mode: cover | contain | fill`, `hold_action`, `image`, `name`, `show_entity_picture: false`, `show_name: true | false | "true" | "" | 0`, `show_state: true | false | "true" | "" | 0`, `state_filter`, `tap_action`
 - `picture-glance` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entities`, `entity`, `fit_mode: cover | contain | fill`, `force_dialog: true | false | "true" | "" | 0`, `hold_action`, `image`, `show_state: true | false`, `state_filter`, `tap_action`, `title`
 - `plant-status` — `entity`, `name`
+- `power-sources-graph` — `collection_key`, `combine_sources: true | false`, `expand_legend: true | false`, `show_legend: true | false`, `title`
 - `repairs` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `sensor` — `detail: 1 | 2`, `double_tap_action`, `entity`, `graph`, `hold_action`, `hours_to_show`, `icon`, `limits`, `name`, `state_color: false`, `tap_action`, `unit`
 - `shopping-list` — `display_order: none | alpha_asc | alpha_desc | duedate_asc | duedate_desc`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: edit | toggle`, `title`
 - `shortcut` — `color`, `description`, `double_tap_action`, `hold_action`, `icon`, `label`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `starting` — no additional keys
 - `statistic` — `collection_key`, `energy_date_selection: true | false`, `entity`, `icon`, `name`, `period`, `stat_type: change | max | mean | min`, `unit`
-- `statistics-graph` — `chart_type: line`, `days_to_show`, `energy_date_selection: false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | month | auto`, `stat_types`, `title`, `unit`
+- `statistics-graph` — `chart_type: line`, `collection_key`, `days_to_show`, `energy_date_selection: true | false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | month | auto`, `stat_types`, `title`, `unit`
 - `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: false`
 - `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format`, `vertical: true | false`
 - `todo-list` — `display_order: none | alpha_asc | alpha_desc | duedate_asc | duedate_desc`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: edit | toggle`, `title`
@@ -441,7 +448,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.layoutCardColumns.keys.min_height.why` | a whole number of card-size units (0 is layout-card's default, 5) |
 | `cards.tile.keys.entity.why` | not compared with HA's tile of this domain yet |
 | `cards.sensor.keys.entity.why` | HA shows an error for another domain |
-| `cards.statistics-graph.keys.energy_date_selection.why` | the graph over a picked period isn't drawn |
 | `cards.thermostat.keys.entity.why` | HA shows an error for another domain |
 | `cards.humidifier.keys.entity.why` | HA shows an error for another domain |
 | `cards.weather-forecast.cases.true.keys.forecast_type.why` | only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn |
@@ -456,7 +462,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `cards.empty-state.keys.icon_color.why` | HA's computeCssColor: a theme color name or its color variable, hex, comma rgb()/hsl(), or empty for --secondary-text-color |
 | `cards.empty-state.keys.buttons.list.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
-| `cards.energy-date-selection.keys.show_combine_sources.why` | the energy graphs, which it combines, aren't drawn yet |
 | `cards.iframe.keys.url.why` | a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN) |
 | `cards.grid.keys.columns.why` | the grid's repeat count must be a positive integer |
 | `cards.custom:mushroom-template-card.keys.fill_container.why` | Mushroom 5 drops it (migrateTemplateCardConfig); Vitro ignores it |

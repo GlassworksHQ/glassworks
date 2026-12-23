@@ -1,0 +1,512 @@
+{
+ "case": "power-sources-graph-no-statistics",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "670162aae7a8c195fbec882ed3e21320393bf7bbb57d33ce0cce19023995d172",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 102,
+  "y": 16,
+  "width": 516,
+  "height": 319
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 303,
+   "type": "hui-power-sources-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Solar",
+   "x": 58.48,
+   "y": 266.8,
+   "w": 27.47,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "200 W",
+   "x": 89.95,
+   "y": 267,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Grid",
+   "x": 157.8,
+   "y": 266.8,
+   "w": 21.92,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "500 W",
+   "x": 183.72,
+   "y": 267,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Battery",
+   "x": 251.56,
+   "y": 266.8,
+   "w": 38.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "300 W",
+   "x": 293.61,
+   "y": 267,
+   "w": 33.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Consumption",
+   "x": 361.45,
+   "y": 266.8,
+   "w": 71.63,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1 kW",
+   "x": 437.08,
+   "y": 267,
+   "w": 26.44,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.battery_in": {
+   "s": "642.40",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Battery charge"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.battery_out": {
+   "s": "589.60",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Battery discharge"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.battery_power": {
+   "s": "0.30",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "kW",
+    "device_class": "power",
+    "friendly_name": "Battery power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.grid_export": {
+   "s": "312.70",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid export"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.grid_low": {
+   "s": "1205.95",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid low tariff"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.grid_power": {
+   "s": "0.50",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "kW",
+    "device_class": "power",
+    "friendly_name": "Grid power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.roof": {
+   "s": "2218.50",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Roof solar"
+   },
+   "lc": 1794497400,
+   "lu": 1794497400
+  },
+  "sensor.roof_power": {
+   "s": "0.20",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "kW",
+    "device_class": "power",
+    "friendly_name": "Roof power"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "energy": {
+      "default": "mdi:lightning-bolt"
+     },
+     "power": {
+      "default": "mdi:flash"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.energy.name": "Energy",
+    "component.sensor.entity_component.power.name": "Power"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/get_prefs"
+   },
+   "events": [],
+   "result": {
+    "energy_sources": [
+     {
+      "type": "grid",
+      "stat_energy_from": "sensor.grid_low",
+      "stat_energy_to": "sensor.grid_export",
+      "stat_cost": null,
+      "entity_energy_price": null,
+      "number_energy_price": null,
+      "stat_compensation": null,
+      "entity_energy_price_export": null,
+      "number_energy_price_export": null,
+      "stat_rate": "sensor.grid_power"
+     },
+     {
+      "type": "solar",
+      "stat_energy_from": "sensor.roof",
+      "config_entry_solar_forecast": null,
+      "stat_rate": "sensor.roof_power"
+     },
+     {
+      "type": "battery",
+      "stat_energy_from": "sensor.battery_out",
+      "stat_energy_to": "sensor.battery_in",
+      "stat_rate": "sensor.battery_power"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/info"
+   },
+   "events": [],
+   "result": {
+    "cost_sensors": {},
+    "solar_forecast_domains": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.grid_low",
+     "sensor.grid_export",
+     "sensor.roof",
+     "sensor.battery_out",
+     "sensor.battery_in",
+     "sensor.grid_power",
+     "sensor.roof_power",
+     "sensor.battery_power"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.grid_low",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.grid_export",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.roof",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.battery_out",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.battery_in",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    },
+    {
+     "statistic_id": "sensor.grid_power",
+     "display_unit_of_measurement": "kW",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kW",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.roof_power",
+     "display_unit_of_measurement": "kW",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kW",
+     "unit_class": "power"
+    },
+    {
+     "statistic_id": "sensor.battery_power",
+     "display_unit_of_measurement": "kW",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kW",
+     "unit_class": "power"
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.grid_low",
+     "sensor.grid_export",
+     "sensor.roof",
+     "sensor.battery_out",
+     "sensor.battery_in"
+    ],
+    "period": "hour",
+    "units": {
+     "energy": "kWh",
+     "volume": "m³"
+    },
+    "types": [
+     "change"
+    ]
+   },
+   "events": [],
+   "result": {}
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.grid_power",
+     "sensor.roof_power",
+     "sensor.battery_power"
+    ],
+    "period": "5minute",
+    "units": {
+     "power": "kW"
+    },
+    "types": [
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {}
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.grid_power",
+     "sensor.roof_power",
+     "sensor.battery_power"
+    ],
+    "period": "hour",
+    "units": {
+     "power": "kW"
+    },
+    "types": [
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {}
+  }
+ ]
+}

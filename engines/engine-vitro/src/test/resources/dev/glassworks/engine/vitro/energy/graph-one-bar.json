@@ -1,0 +1,425 @@
+{
+ "about": "A new day with one hour from one meter, in a zone half an hour off.",
+ "local_time_zone": "Asia/Kolkata",
+ "locale": {"language":"en","number_format":"language","time_format":"language","date_format":"language","first_weekday":"language","time_zone":"local"},
+ "dark": true,
+ "theme": {"--energy-solar-color":"#ff9800","--energy-grid-consumption-color":"#488fc2","--energy-grid-consumption-color-1":"#123456","--energy-grid-return-color":"#8353d1","--energy-battery-in-color":"#f06292","--energy-battery-out-color":"#4db6ac","--energy-gas-color":"#8e021b","--energy-water-color":"#00bcd4","--primary-color":"#009ac7","--primary-text-color":"#e1e1e1","--secondary-text-color":"#9b9b9b","--history-unknown-color":"#606060","--color-1":"#4269d0","--color-2":"#f4bd4a","--color-3":"#ff725c","--color-4":"#6cc5b0","--color-5":"#a463f2","--color-6":"#ff8ab7","--color-7":"#9c6b4e","--color-8":"#97bbf5"},
+ "now": "2026-11-11T19:50:00.000Z",
+ "start": "2026-11-11T18:30:00.000Z",
+ "end": "2026-11-12T18:29:59.999Z",
+ "prefs": {
+  "energy_sources": [
+   {"type":"grid","stat_energy_from":"sensor.grid_low","stat_energy_to":null}
+  ],
+  "device_consumption": [],
+  "device_consumption_water": [],
+  "device_consumption_gas": []
+ },
+ "info": {
+  "cost_sensors": {"sensor.grid_high":"sensor.grid_low_cost"},
+  "solar_forecast_domains": []
+ },
+ "gas_unit": "m³",
+ "water_unit": "L",
+ "metadata": {
+  "ext:gas": {"statistic_id":"ext:gas","name":"Imported gas"},
+  "ext:pump": {"statistic_id":"ext:pump","name":""}
+ },
+ "states": {
+  "sensor.grid_low": {
+   "state": "1",
+   "name": "Grid low",
+   "device": null,
+   "attributes": {"unit_of_measurement":"kWh"}
+  }
+ },
+ "stats": {
+  "sensor.grid_low": [
+   {"start":1794421800000,"end":1794425400000,"change":0.226}
+  ]
+ },
+ "expected": {
+  "apart": {
+   "solar": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "solar",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "gas": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "gas",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "water": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "water",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "usage": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "usage",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.grid_low-from_grid",
+      "name": "Grid low",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#488fc2",
+      "z": null,
+      "data": [
+       [1794423600000,0.226,1794421800000,"top"],
+       [1794427200000,0,null,"flat"],
+       [1794430800000,0,null,"flat"],
+       [1794434400000,0,null,"flat"],
+       [1794438000000,0,null,"flat"],
+       [1794441600000,0,null,"flat"],
+       [1794445200000,0,null,"flat"],
+       [1794448800000,0,null,"flat"],
+       [1794452400000,0,null,"flat"],
+       [1794456000000,0,null,"flat"],
+       [1794459600000,0,null,"flat"],
+       [1794463200000,0,null,"flat"],
+       [1794466800000,0,null,"flat"],
+       [1794470400000,0,null,"flat"],
+       [1794474000000,0,null,"flat"],
+       [1794477600000,0,null,"flat"],
+       [1794481200000,0,null,"flat"],
+       [1794484800000,0,null,"flat"],
+       [1794488400000,0,null,"flat"],
+       [1794492000000,0,null,"flat"],
+       [1794495600000,0,null,"flat"],
+       [1794499200000,0,null,"flat"],
+       [1794502800000,0,null,"flat"],
+       [1794506400000,0,null,"flat"]
+      ]
+     }
+    ],
+    "legend": [
+     {
+      "id": "sensor.grid_low-from_grid",
+      "secondary": [],
+      "name": "Grid low",
+      "value": null,
+      "opens": null
+     }
+    ],
+    "total": 0.226,
+    "cost": null
+   },
+   "power": {
+    "series": [
+     {
+      "id": "usage",
+      "name": "power_graph.usage",
+      "stack": "",
+      "type": "line",
+      "color": "#e1e1e1",
+      "z": 5,
+      "data": []
+     }
+    ],
+    "legend": [
+     {
+      "id": "usage",
+      "secondary": [],
+      "name": "power_graph.usage",
+      "value": null,
+      "opens": null
+     }
+    ]
+   }
+  },
+  "combined": {
+   "solar": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "solar",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "gas": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "gas",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "water": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "water",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     }
+    ],
+    "total": 0
+   },
+   "usage": {
+    "series": [
+     {
+      "id": "compare-placeholder",
+      "name": "",
+      "stack": "usage",
+      "type": "bar",
+      "color": null,
+      "z": null,
+      "data": []
+     },
+     {
+      "id": "sensor.grid_low-from_grid",
+      "name": "Grid low",
+      "stack": "usage",
+      "type": "bar",
+      "color": "#488fc2",
+      "z": null,
+      "data": [
+       [1794423600000,0.226,1794421800000,"top"],
+       [1794427200000,0,null,"flat"],
+       [1794430800000,0,null,"flat"],
+       [1794434400000,0,null,"flat"],
+       [1794438000000,0,null,"flat"],
+       [1794441600000,0,null,"flat"],
+       [1794445200000,0,null,"flat"],
+       [1794448800000,0,null,"flat"],
+       [1794452400000,0,null,"flat"],
+       [1794456000000,0,null,"flat"],
+       [1794459600000,0,null,"flat"],
+       [1794463200000,0,null,"flat"],
+       [1794466800000,0,null,"flat"],
+       [1794470400000,0,null,"flat"],
+       [1794474000000,0,null,"flat"],
+       [1794477600000,0,null,"flat"],
+       [1794481200000,0,null,"flat"],
+       [1794484800000,0,null,"flat"],
+       [1794488400000,0,null,"flat"],
+       [1794492000000,0,null,"flat"],
+       [1794495600000,0,null,"flat"],
+       [1794499200000,0,null,"flat"],
+       [1794502800000,0,null,"flat"],
+       [1794506400000,0,null,"flat"]
+      ]
+     }
+    ],
+    "legend": [
+     {
+      "id": "sensor.grid_low-from_grid",
+      "secondary": [],
+      "name": "Grid low",
+      "value": null,
+      "opens": null
+     }
+    ],
+    "total": 0.226,
+    "cost": null
+   },
+   "power": {
+    "series": [
+     {
+      "id": "usage",
+      "name": "power_graph.usage",
+      "stack": "",
+      "type": "line",
+      "color": "#e1e1e1",
+      "z": 5,
+      "data": []
+     }
+    ],
+    "legend": [
+     {
+      "id": "usage",
+      "secondary": [],
+      "name": "power_graph.usage",
+      "value": null,
+      "opens": null
+     }
+    ]
+   }
+  },
+  "detail": {
+   "series": [
+    {
+     "id": "compare-placeholder",
+     "name": "",
+     "stack": "devices",
+     "type": "bar",
+     "color": null,
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "untracked-0",
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#606060",
+     "z": null,
+     "data": [
+      [1794423600000,0.226,1794421800000,"top"],
+      [1794427200000,0,null,"flat"],
+      [1794430800000,0,null,"flat"],
+      [1794434400000,0,null,"flat"],
+      [1794438000000,0,null,"flat"],
+      [1794441600000,0,null,"flat"],
+      [1794445200000,0,null,"flat"],
+      [1794448800000,0,null,"flat"],
+      [1794452400000,0,null,"flat"],
+      [1794456000000,0,null,"flat"],
+      [1794459600000,0,null,"flat"],
+      [1794463200000,0,null,"flat"],
+      [1794466800000,0,null,"flat"],
+      [1794470400000,0,null,"flat"],
+      [1794474000000,0,null,"flat"],
+      [1794477600000,0,null,"flat"],
+      [1794481200000,0,null,"flat"],
+      [1794484800000,0,null,"flat"],
+      [1794488400000,0,null,"flat"],
+      [1794492000000,0,null,"flat"],
+      [1794495600000,0,null,"flat"],
+      [1794499200000,0,null,"flat"],
+      [1794502800000,0,null,"flat"],
+      [1794506400000,0,null,"flat"]
+     ]
+    }
+   ],
+   "legend": [
+    {
+     "id": "untracked-0",
+     "secondary": ["compare-untracked-0"],
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "value": "0.23 kWh",
+     "opens": false
+    }
+   ]
+  },
+  "detail_two": {
+   "series": [
+    {
+     "id": "compare-placeholder",
+     "name": "",
+     "stack": "devices",
+     "type": "bar",
+     "color": null,
+     "z": null,
+     "data": []
+    },
+    {
+     "id": "untracked-0",
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "stack": "devices",
+     "type": "bar",
+     "color": "#606060",
+     "z": null,
+     "data": [
+      [1794423600000,0.226,1794421800000,"top"],
+      [1794427200000,0,null,"flat"],
+      [1794430800000,0,null,"flat"],
+      [1794434400000,0,null,"flat"],
+      [1794438000000,0,null,"flat"],
+      [1794441600000,0,null,"flat"],
+      [1794445200000,0,null,"flat"],
+      [1794448800000,0,null,"flat"],
+      [1794452400000,0,null,"flat"],
+      [1794456000000,0,null,"flat"],
+      [1794459600000,0,null,"flat"],
+      [1794463200000,0,null,"flat"],
+      [1794466800000,0,null,"flat"],
+      [1794470400000,0,null,"flat"],
+      [1794474000000,0,null,"flat"],
+      [1794477600000,0,null,"flat"],
+      [1794481200000,0,null,"flat"],
+      [1794484800000,0,null,"flat"],
+      [1794488400000,0,null,"flat"],
+      [1794492000000,0,null,"flat"],
+      [1794495600000,0,null,"flat"],
+      [1794499200000,0,null,"flat"],
+      [1794502800000,0,null,"flat"],
+      [1794506400000,0,null,"flat"]
+     ]
+    }
+   ],
+   "legend": [
+    {
+     "id": "untracked-0",
+     "secondary": ["compare-untracked-0"],
+     "name": "energy_devices_detail_graph.untracked_consumption",
+     "value": "0.23 kWh",
+     "opens": false
+    }
+   ]
+  },
+  "axis": {"min":1794421800000,"max":1794506400000,"splits":null},
+  "axis_fine": {"min":1794421800000,"max":1794508199999,"splits":null},
+  "devices": {
+   "slices": [],
+   "legend": [],
+   "total": null
+  },
+  "devices_apart": {
+   "slices": [],
+   "legend": [],
+   "total": null
+  },
+  "devices_pie": {
+   "slices": [
+    {"id":"untracked","name":"energy_devices_graph.untracked_consumption","value":0.226,"color":"#606060","compared":null}
+   ],
+   "legend": [
+    {"id":"untracked","name":"energy_devices_graph.untracked_consumption","value":"0.23 kWh","opens":false}
+   ],
+   "total": 0.226
+  }
+ },
+ "frontend": "20261125.5"
+}

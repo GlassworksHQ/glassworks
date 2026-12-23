@@ -14,6 +14,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Handler
 import android.util.Log
+import dev.glassworks.engine.vitro.energy.EnergyRange
 import dev.glassworks.engine.vitro.ui.CardSurface
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -85,6 +86,8 @@ object StatisticsChartData {
         val since202612: Boolean = true,
         /** The card's recorder `period` (e.g. `"month"` forces a month x-axis as `statistics-chart` does). */
         val period: String? = null,
+        /** The time axis over the energy date picker's period; null: from the first point to the last. */
+        val picked: EnergyRange? = null,
     )
 
     /** One series before sampling: its points, and for a band's top edge the band's bottom edge at the same rows. */
@@ -107,8 +110,8 @@ object StatisticsChartData {
     ) {
         /** The line chart's spec for a [heightCss] high chart. */
         fun spec(heightCss: Float): LineChartSpec {
-            // ha-chart-base: differenceInMinutes(axis.max || new Date(), axis.min); the statistics chart sets no max.
-            val minutes = floor((input.nowMs - minX) / 60000.0)
+            // ha-chart-base: differenceInMinutes(axis.max || new Date(), axis.min); a max is only set over a picked period.
+            val minutes = floor(((input.picked?.end ?: input.nowMs) - minX) / 60000.0)
             val dayDiff = minutes / 60 / 24
             val monthPeriod = input.period == "month"
             val minInterval = if (monthPeriod || dayDiff >= 89) 28 * ECharts.DAY else if (dayDiff > 2) ECharts.DAY else null
@@ -138,7 +141,7 @@ object StatisticsChartData {
         val statTypes = input.statTypes
         // The chart's end (statistics-chart-data): the latest bucket start of any statistic, never after now.
         val nowD = input.nowMs.toDouble()
-        val limit = min(nowD, input.ids.mapNotNull { id ->
+        val limit = min(nowD, input.picked?.end?.toDouble() ?: input.ids.mapNotNull { id ->
             result.optJSONArray(id)?.takeIf { it.length() > 0 }?.let { a -> StatisticsGraphCardView.rowTime(a.optJSONObject(a.length() - 1)?.opt("start")) }
         }.maxOrNull() ?: nowD)
         for (id in input.ids) {
@@ -237,7 +240,7 @@ object StatisticsChartData {
         }
         // One statistic: the base chart's legend lists every series; several: one entry per statistic.
         val legend = if (input.hideLegend) emptyList() else if (input.ids.size > 1) statLegend else legendItems
-        return Built(out, legend, minX, maxX)
+        return Built(out, legend, input.picked?.start ?: minX, input.picked?.end ?: maxX)
     }
 
     /**
@@ -251,7 +254,7 @@ object StatisticsChartData {
         val labels = HaLineChart.yAxis(Prepared(raw, built.legend, built.minX, built.maxX, input).spec(0f), measure).second
         val gridWidth = widthCss - 1f - (labels.maxOfOrNull(measure) ?: 0f) - 8f - 1f
         val frames = widthCss * density
-        // ha-chart-base's minmax frames run from the x axis' min (the earliest point); the statistics chart sets no max.
+        // ha-chart-base's minmax frames run from the x axis' min (the earliest point), to its max over a picked period.
         val minX = built.minX.toDouble()
         val lines = built.series.map { s ->
             if (s.lttb) {
@@ -261,7 +264,7 @@ object StatisticsChartData {
                 val bottom = s.bandBottom?.let { b -> ChartLine(xs, DoubleArray(keep.size) { b[keep[it]] }, 0, smooth = 0.4) }
                 ChartLine(xs, ys, s.color, 1.5f, smooth = 0.4, bandBottom = bottom, areaColor = s.areaColor)
             } else {
-                val sampled = HaGraph.downSample(s.xs.indices.map { doubleArrayOf(s.xs[it], s.ys[it]) }, frames.toDouble(), minX, null, false, input.since202612)
+                val sampled = HaGraph.downSample(s.xs.indices.map { doubleArrayOf(s.xs[it], s.ys[it]) }, frames.toDouble(), minX, input.picked?.end?.toDouble(), false, input.since202612)
                 ChartLine(DoubleArray(sampled.size) { sampled[it][0] }, DoubleArray(sampled.size) { sampled[it][1] }, s.color, 1.5f, smooth = 0.4)
             }
         }

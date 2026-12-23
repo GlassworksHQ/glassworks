@@ -44,6 +44,7 @@ import dev.glassworks.ui.Inter
 class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, config: CardConfig) : EnergyCardView(ctx, config) {
     private val presets = EnergyPresets(ctx)
     private val key = EnergyFeed.key(ctx, config)
+    private val offersCombining = truthy(config.raw.opt("show_combine_sources"))
     private val canCompare = !truthy(config.raw.opt("disable_compare"))
     private val placement = PickerPlacement(
         above = config.raw.opt("vertical_opening_direction") == "up",
@@ -59,6 +60,9 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
     /** The period shown: the collection's, or the one just picked while its data comes. */
     private var period: EnergyRange? = null
     private var comparing = false
+
+    /** Whether the collection's charts combine a type's sources; null where there's nothing to combine, or no menu for it. */
+    private var combining: Boolean? = null
     private var picker: DateRangePicker? = null
     private val showSpinner = Runnable { row.spin(true) }
 
@@ -78,6 +82,8 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
     override fun show(d: EnergyData) {
         loaded()
         comparing = d.compared != null
+        combining = if (offersCombining && d.combinable) d.combineSources == true else null
+        if (combining != null && d.combineSources == null) collection?.setDefaultCombineSources(false)
         val zones = collection?.calendar()?.first ?: return
         period = EnergyRange(d.start, d.end ?: EnergyPeriod.endOfDay(ctx.now(), zones.browser))
         render(zones)
@@ -153,6 +159,11 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
         loading()
     }
 
+    private fun combine(on: Boolean) {
+        presets.putCombine(key, on)
+        collection?.setCombineSources(on)
+    }
+
     private fun openPicker() {
         if (picker != null) return
         val p = period ?: return
@@ -176,6 +187,7 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
 
     private fun openMenu() {
         fun word(id: String) = HaText.ui(PREFIX + id)
+        fun box(on: Boolean) = if (on) "checkbox-outline" else "checkbox-blank-outline"
         val rtl = pageRtl(this)
         menu.actions(row.more, ctx.theme, buildList {
             if (row.collapsed) {
@@ -183,7 +195,8 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
                 add(HaDropdownPopup.Action(if (rtl) "chevron-left" else "chevron-right", word("next")) { move(true) })
             }
             if (row.narrow) add(HaDropdownPopup.Action("home-clock", word("now")) { now() })
-            add(HaDropdownPopup.Action(if (comparing) "checkbox-outline" else "checkbox-blank-outline", word("compare"), canCompare) { compare() })
+            add(HaDropdownPopup.Action(box(comparing), word("compare"), canCompare) { compare() })
+            combining?.let { on -> add(HaDropdownPopup.Action(box(on), word("combine_sources")) { combine(!on) }) }
             // A file the browser saves: Vitro has nowhere to put one, and says so as it does for a camera's snapshot.
             add(HaDropdownPopup.Action("download", word("download_data")) { ctx.showToast(HaToast.unsupported()) })
         })

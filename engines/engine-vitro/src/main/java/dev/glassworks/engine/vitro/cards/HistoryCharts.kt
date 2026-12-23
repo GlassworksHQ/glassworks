@@ -30,7 +30,7 @@ import kotlin.math.min
  * The boxes ECharts 6 lays a 12 px axis label out in (CSS px). Its outer bounds (`outerBoundsMode: 'auto'`) keep every
  * box inside the chart, moving the grid in when one would leave it.
  */
-private object ChartText {
+internal object ChartText {
     /**
      * A 12 px label's box height: value and time labels and the axis name. zrender's line height is the canvas' width
      * of "国" in the label's font (`getLineHeight`, zrender 6.1.0 `src/contain/text.ts`), which GeckoView on Android
@@ -98,27 +98,37 @@ internal fun timeLabelLayout(
     ticks: List<ECharts.TimeTick>, xOf: (Long) -> Double, minutes: Double,
     estimateXOf: ((Long) -> Double)? = null, period: String? = null,
 ): List<TimeLabel> {
-    val labels = ticks.filter { !it.notNice }.map {
+    val labels = ticks.map {
         val (text, bold) = HaChartFormat.timeLabel(it.value, minutes, period)
         TimeLabel(it, text, bold, ChartView.width(text, 12f, bold))
     }
-    // labelIntersect with a 0.05 px touch threshold on each box.
-    fun hideOverlap(order: List<TimeLabel>): Set<TimeLabel> {
+    // labelIntersect, with a touch threshold on each box.
+    fun overlap(a: TimeLabel, b: TimeLabel, touch: Double) = a.left + touch <= b.right - touch && b.left + touch <= a.right - touch
+
+    /**
+     * One pass over the labels where [at] puts them, [ignored] the ones the pass before it dropped: `fixMinMaxLabelShow` first
+     * (the axis' first and last label go when they aren't on a nice time, or were dropped before, or touch the next one),
+     * then `hideOverlap` over the rest.
+     */
+    fun pass(at: (Long) -> Double, ignored: Set<TimeLabel>): Set<TimeLabel> {
+        for (l in labels) l.x = at(l.tick.value)
+        val gone = HashSet<TimeLabel>()
+        fun outmost(out: TimeLabel?, inner: TimeLabel?) {
+            if (out == null || inner == null) return
+            if (out.tick.notNice || out in ignored) gone += out
+            else if (inner in ignored) gone += inner
+            else if (out !in gone && inner !in gone && overlap(out, inner, 0.1)) gone += out
+        }
+        outmost(labels.getOrNull(0), labels.getOrNull(1))
+        outmost(labels.getOrNull(labels.size - 1), labels.getOrNull(labels.size - 2))
         val shown = LinkedHashSet<TimeLabel>()
-        for (l in order) {
-            val overlaps = shown.any { o -> l.left + 0.05 <= o.right - 0.05 && o.left + 0.05 <= l.right - 0.05 }
-            if (!overlaps) shown += l
+        for (l in labels.filter { it !in gone && !it.tick.notNice }.sortedWith(compareByDescending<TimeLabel> { it in ignored }.thenByDescending { it.tick.level })) {
+            if (shown.none { overlap(l, it, 0.05) }) shown += l
         }
         return shown
     }
-    val byLevel = compareByDescending<TimeLabel> { it.tick.level }
-    for (l in labels) l.x = (estimateXOf ?: xOf)(l.tick.value)
-    var shown = hideOverlap(labels.sortedWith(byLevel))
-    if (estimateXOf != null) {
-        val estimated = shown
-        for (l in labels) l.x = xOf(l.tick.value)
-        shown = hideOverlap(labels.sortedWith(compareBy<TimeLabel> { it in estimated }.then(byLevel)))
-    }
+    var shown = pass(estimateXOf ?: xOf, emptySet())
+    if (estimateXOf != null) shown = pass(xOf, labels.toSet() - shown)
     return shown.sortedBy { it.x }
 }
 
@@ -197,7 +207,7 @@ object HaLineChart {
         val cfgMax = spec.maxYAxis?.let { m -> if (spec.fitYData && dMax.isFinite()) max(roundY(dMax, ::ceil), m) else m }
         val bounds = HaYBounds.of(dMin, dMax, spec.unit, false, cfgMin, cfgMax)
         val scale = if (dMin.isFinite()) ECharts.valueScale(dMin, dMax, bounds.fixMin, bounds.fixMax, 0.02)
-            else ECharts.ValueScale(0.0, 1.0, listOf(0.0, 1.0))
+            else ECharts.ValueScale(0.0, 1.0, if (spec.lines.isEmpty()) emptyList() else listOf(0.0, 1.0))
         val labels = scale.ticks.map { v -> HaChartFormat.number(v, if (v == 0.0) 0 else bounds.fractionDigits, bounds.fractionDigits) }
         val width = labels.maxOfOrNull { max(measure(it) + 5f, 25f) } ?: 25f
         return Triple(scale, labels, width)
@@ -239,11 +249,12 @@ object HaLineChart {
         val inverse = scale.inverse
         // The widest value label's box, which the outer bounds keep inside the chart's outer edge.
         val widest = (labels.maxOfOrNull { ChartView.width(it) } ?: 0f) + ChartText.LABEL_PAD_X
+        val valuesWide = if (labels.isEmpty()) 0f else widest + labelMargin
         val rawPad = max(spec.paddingYAxis, yWidth)
         val yPad = max(rawPad, widest + labelMargin)
         if (spec.containLabel) {
-            left = 1f + widest + labelMargin
-            top = 15f + ChartText.LABEL_H / 2
+            left = 1f + valuesWide
+            top = 15f + if (labels.isEmpty()) 0f else ChartText.LABEL_H / 2
             bottom = 8f + ChartText.X_LABEL_H
             right = 1f
         } else {
