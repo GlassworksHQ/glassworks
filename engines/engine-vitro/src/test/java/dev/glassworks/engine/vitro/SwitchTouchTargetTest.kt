@@ -108,7 +108,7 @@ class SwitchTouchTargetTest {
         store.putLocal(EntityState("switch.kettle", "off", mapOf("friendly_name" to "Kettle")))
         idle()
         tapNear(sw, 19.5f, 15f) // its bottom-right corner, 1 px past the track's end
-        assertEquals(listOf("switch.turn_off switch.kettle"), calls)
+        assertEquals(listOf("switch.turn_on switch.kettle"), calls)
         assertTrue(moreInfo.isEmpty())
     }
 
