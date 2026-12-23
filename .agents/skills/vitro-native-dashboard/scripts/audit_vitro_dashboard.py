@@ -18,6 +18,7 @@ import argparse
 import json
 import math
 import re
+import string
 import sys
 from pathlib import Path
 
@@ -384,6 +385,92 @@ def css_sheet(text: str):
         at = close + 1
 
 
+class _Paint:
+    """A color of a card's own CSS, read once front to back (theme/CssPaint.kt)."""
+
+    def __init__(self, text: str):
+        self.text, self.at = text, 0
+
+    def run(self, chars: str) -> str:
+        start = self.at
+        while self.at < len(self.text) and self.text[self.at] in chars:
+            self.at += 1
+        return self.text[start:self.at]
+
+    def eat(self, c: str) -> bool:
+        if self.text.startswith(c, self.at):
+            self.at += len(c)
+            return True
+        return False
+
+    def done(self) -> bool:
+        self.run(CSS_SPACE)
+        return self.at == len(self.text)
+
+    def name(self) -> bool:
+        return self.eat("--") and bool(self.run(string.ascii_letters + string.digits + "-_"))
+
+    def paint(self, depth: int) -> bool:
+        self.run(CSS_SPACE)
+        start = self.at
+        if self.eat("#"):
+            return len(self.run(string.hexdigits)) in (3, 4, 6, 8)
+        word = self.run(string.ascii_letters).lower()
+        if not self.eat("("):
+            return word == "transparent" or word in NATIVE_OPTIONS["defs"]["cssNamedOpaque"]["values"]
+        if word == "var":
+            return self.variable(depth)
+        self.run(CSS_SPACE)
+        if word in ("rgb", "rgba") and self.eat("var("):
+            self.run(CSS_SPACE)
+            if not self.name():
+                return False
+            self.run(CSS_SPACE)
+            if not self.eat(")"):
+                return False
+            self.run(CSS_SPACE)
+            if not self.eat(","):
+                return False
+            self.run(CSS_SPACE)
+            if not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6})?|\.[0-9]{1,6}", self.run(string.digits + ".")):
+                return False
+            self.run(CSS_SPACE)
+            return self.eat(")")
+        while self.at < len(self.text) and self.text[self.at] not in "()":
+            self.at += 1
+        return self.eat(")") and re.search(NATIVE_OPTIONS["defs"]["cssColorFunction"]["pattern"], self.text[start:self.at]) is not None
+
+    def variable(self, depth: int) -> bool:
+        self.run(CSS_SPACE)
+        if depth >= 5 or not self.name():
+            return False
+        self.run(CSS_SPACE)
+        if self.eat(","):
+            if not self.paint(depth + 1):
+                return False
+            self.run(CSS_SPACE)
+        return self.eat(")")
+
+
+def css_paint(text: str, kind: str) -> bool:
+    """Whether a `paint` spec takes the text: a color, a `background` or a `border`."""
+    bare = text.strip().lower()
+    if kind != "color" and bare == "none" or kind == "border" and bare == "0":
+        return True
+    r = _Paint(text)
+    if kind == "border":
+        r.run(CSS_SPACE)
+        start = r.at
+        while r.at < len(text) and text[r.at] not in CSS_SPACE:
+            r.at += 1
+        if not re.fullmatch(r"(?:[0-9](?:\.[0-9]{1,6})?|\.[0-9]{1,6})px", text[start:r.at]):
+            return False
+        r.run(CSS_SPACE)
+        if r.run(string.ascii_letters).lower() != "solid" or r.at == len(text) or text[r.at] not in CSS_SPACE:
+            return False
+    return r.paint(0) and r.done()
+
+
 def _named(what: str, text: str) -> str:
     return f"the {what} `{text}`" if CSS_NAME.fullmatch(text) else f"a {what} Vitro doesn't list"
 
@@ -439,6 +526,9 @@ class _Walk:
                 self.check(value, image["otherwise"], path, extra)
         elif "pattern" in spec:
             if not isinstance(value, str) or not re.search(spec["pattern"], value):
+                self.fail(path, why=why)
+        elif "paint" in spec:
+            if not isinstance(value, str) or not css_paint(value, spec["paint"]):
                 self.fail(path, why=why)
         elif "sheet" in spec:
             problem = self.sheet_problem(value, spec["sheet"])

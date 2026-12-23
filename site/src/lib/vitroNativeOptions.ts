@@ -6,6 +6,7 @@
 // keys HA's code reads for each built-in card and a view, and a top-level key a spec doesn't list and HA doesn't read
 // isn't checked.
 
+import { cssPaint } from "./vitroCssPaint";
 import { cssSheet } from "./vitroCssSheet";
 import { dataImageProblem, isDataUri } from "./vitroDataImages";
 
@@ -120,6 +121,10 @@ export class Walk {
       } else {
         this.check(value, image.otherwise, path, extra);
       }
+    } else if (has(spec, "paint")) {
+      const names = new Set((this.resolve("@cssNamedOpaque") as { values: string[] }).values);
+      const fn = new RegExp((this.resolve("@cssColorFunction") as { pattern: string }).pattern);
+      if (typeof value !== "string" || !cssPaint(value, String(spec.paint), names, fn)) this.fail(path, null, why);
     } else if (has(spec, "sheet")) {
       const problem = this.sheetProblem(value, spec.sheet as Obj);
       if (problem !== null) this.fail(path, problem, why);

@@ -12,7 +12,9 @@
   "",
   "/* nothing */",
   ".bubble-line { background: grey } .bubble-line { background: none }",
-  ".bubble-name { color: var(--a, var(--b, var(--c, var(--d, white)))) }"
+  ".bubble-name { color: var(--a, var(--b, var(--c, var(--d, white)))) }",
+  ".bubble-icon { color: RED } .bubble-line { background: NONE }",
+  ".bubble-name { color: var(--a, #fff) }"
  ],
  "no": [
   {
@@ -126,6 +128,58 @@
   {
    "css": ".bubble-icon { color: red",
    "why": "a rule that doesn't end"
+  },
+  {
+   "css": ".bubble-icon { color: foo }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: windowtext }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: menu }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: infotext }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: amber }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: rgb(1, 2) }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: #12345 }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: var(--a, foo) }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: var(--a                                                                                                                                                       }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a, }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: rgb(1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1  }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: var(--a, var(--a, var(--a, var(--a, var(--a, var(--a, red)))))) }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-button-card-container { border: 1px solid foo }",
+   "why": "a value of the property `border`"
   }
  ]
 }

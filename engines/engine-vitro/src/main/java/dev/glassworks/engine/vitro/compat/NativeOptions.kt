@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.theme.CssPaint
 import dev.glassworks.engine.vitro.theme.CssSheet
 import org.json.JSONArray
 import org.json.JSONObject
@@ -40,6 +41,8 @@ import org.json.JSONObject
  *   has none) picks the case that checks it; a value with no case isn't drawn.
  * - `{"dataImage": {...}}`: a `data:` image Vitro draws exactly ([DataImages]: a raster within `maxChars`, or an SVG
  *   made only of the `svg` list's elements, attributes and values); any other value is checked by its `otherwise`.
+ * - `{"paint": "color"}`: a color of a card's own CSS ([CssPaint]): a CSS color name, hex, `rgb()`, `hsl()`, `hwb()`, or a
+ *   `var()` of one. With `"background"` also `none`, with `"border"` a width in px, `solid` and a color, `none` or 0.
  * - `{"sheet": {".selector": {"keys": {"property": spec}}}}`: a text of flat CSS ([CssSheet]) with these selectors alone, each with
  *   these properties and values. One thing outside the lists and none of it is drawn.
  * - `{"gap": "why"}`: never drawn exactly, so it always falls back.
@@ -168,6 +171,7 @@ object NativeOptions {
                 spec.has("pattern") -> {
                     if (value !is String || !Regex(spec.getString("pattern")).containsMatchIn(value)) fail(path, why = why)
                 }
+                spec.has("paint") -> if (value !is String || !painted(value, spec.getString("paint"))) fail(path, why = why)
                 spec.has("sheet") -> sheetProblem(value, spec.getJSONObject("sheet"))?.let { fail(path, it, why) }
                 spec.has("range") -> {
                     val r = spec.getJSONArray("range")
@@ -240,6 +244,14 @@ object NativeOptions {
                     else check(obj, case, path, extra)
                 }
                 else -> error("native-options.json: unknown spec $spec at $path")
+            }
+        }
+
+        private fun painted(value: String, kind: String): Boolean {
+            val function = { f: String -> Regex(defs.getJSONObject("cssColorFunction").getString("pattern")).containsMatchIn(f) }
+            return when (kind) {
+                "border" -> CssPaint.border(value, function) != null
+                else -> kind == "background" && value.trim().equals("none", ignoreCase = true) || CssPaint.parse(value, function) != null
             }
         }
 
