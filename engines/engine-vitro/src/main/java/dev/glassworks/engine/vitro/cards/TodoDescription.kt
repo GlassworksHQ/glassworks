@@ -21,8 +21,8 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 
-/** One paragraph, heading or list item of a description's Markdown, [gapCss] under the one before it. */
-internal class TodoTextBlock(val text: CharSequence, val gapCss: Float)
+/** One paragraph, heading or list item ([bulleted]) of a description's Markdown, [gapCss] under the one before it. */
+internal class TodoTextBlock(val text: CharSequence, val gapCss: Float, val bulleted: Boolean = false)
 
 /**
  * A to-do item's description as HA draws it: `ha-markdown-element` in `.description`, cut at three lines. Its text parts
@@ -52,7 +52,7 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
         while (sb.isNotEmpty() && sb.last() == ' ') sb.delete(sb.length - 1, sb.length)
         if (sb.isEmpty()) return
         if (indent > 0) span(TodoMarkerSpan((indent * INDENT_CSS * ctx.dp).roundToInt(), marker, ctx.theme.secondaryTextColor), 0)
-        blocks += TodoTextBlock(sb, gap)
+        blocks += TodoTextBlock(sb, gap, marker == BULLET)
         gap = 0f
         sb = SpannableStringBuilder()
     }
@@ -162,9 +162,10 @@ private class TodoMarkerSpan(private val margin: Int, private val marker: String
 
 /**
  * A description on screen: a view per block, three lines among them (`-webkit-line-clamp: 3`), the third ending in "…" when
- * more follows. [lineCss] is a line's height.
+ * more follows. [lineCss] is a line's height, and [bulletCss] what a bullet adds over an item's first line: GeckoView's
+ * bullet font reaches higher there than the text's ([MdListSymbol.markerRun]).
  */
-internal class TodoDescription(private val blocks: List<TodoTextBlock>, private val lastGapCss: Float, private val lineCss: Float, make: () -> TodoText) {
+internal class TodoDescription(private val blocks: List<TodoTextBlock>, private val lastGapCss: Float, private val lineCss: Float, private val bulletCss: Float, make: () -> TodoText) {
     /** The views, at most three: every block has a line. */
     val views: List<TodoText> = blocks.take(MAX_LINES).map { b ->
         make().apply {
@@ -176,7 +177,7 @@ internal class TodoDescription(private val blocks: List<TodoTextBlock>, private 
         }
     }
 
-    fun gapCss(i: Int): Float = blocks[i].gapCss
+    fun gapCss(i: Int): Float = blocks[i].gapCss + if (blocks[i].bulleted) bulletCss else 0f
 
     val visible: List<Int> get() = views.indices.filter { views[it].visibility == View.VISIBLE }
 

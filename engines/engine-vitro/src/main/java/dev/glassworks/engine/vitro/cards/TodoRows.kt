@@ -263,7 +263,11 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val (blocks, last) = blocks(markdown)
         if (blocks.isEmpty()) return null
         val line = if (modern) 12f * 1.6f else 21f
-        return TodoDescription(blocks, last, line) { wrapLabel(12f, ctx.theme.secondaryTextColor) }.apply {
+        val size = wrapLabel(12f, ctx.theme.secondaryTextColor).paint
+        val linePx = line / 12f * size.textSize
+        val above = CssLineBoxSpan.geckoAbove(-size.fontMetrics.ascent, size.fontMetrics.descent, size.textSize, linePx)
+        val bullet = (MdListSymbol.markerRun(size.textSize, linePx).above - above).coerceAtLeast(0f) / ctx.dp
+        return TodoDescription(blocks, last, line, bullet) { wrapLabel(12f, ctx.theme.secondaryTextColor) }.apply {
             for (v in views) lineBox(ctx, v, 12f, line / 12f, cumulative = true)
         }
     }
@@ -276,7 +280,18 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     fun unclamp() = built.values.forEach { it.description?.reset() }
 
     /** Cuts [row]'s description at three lines, after a measure; true when that changed it and it needs another. */
-    fun clamp(row: View): Boolean = built[row]?.description?.clamp() == true
+    fun clamp(row: View): Boolean {
+        val d = built[row]?.description ?: return false
+        var changed = d.clamp()
+        // The last block's margin, for a row that [TodoItemRow] doesn't place line by line.
+        val last = d.visible.lastOrNull()
+        if (!modern) d.views.forEachIndexed { i, v ->
+            val lp = v.layoutParams as LinearLayout.LayoutParams
+            val under = if (i == last) ctx.px(d.bottomCss) else 0
+            if (lp.bottomMargin != under) { lp.bottomMargin = under; v.layoutParams = lp; changed = true }
+        }
+        return changed
+    }
 
     /**
      * A multiline [row]'s height by the lines its texts just took, CSS px, or null for a row of one line: 24 + 16 px around a

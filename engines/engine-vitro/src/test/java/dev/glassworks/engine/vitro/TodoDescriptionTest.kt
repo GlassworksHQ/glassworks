@@ -120,6 +120,23 @@ class TodoDescriptionTest {
     }
 
     @Test
+    fun aListKeepsItsMarginUnderItAndItsBulletsRoom() {
+        for (version in listOf("2026.12.0", "2026.11.0")) {
+            fun tops(md: String): List<Int> {
+                val card = card(md, version)
+                val at = IntArray(2)
+                return all(card).filterIsInstance<TodoText>().filter { it.isShown }.map { v -> v.getLocationInWindow(at); at[1] + v.baseline } + card.height
+            }
+            val plain = tops("One\n\nTwo\n\nThree")
+            val list = tops("- One\n- Two\n- Three")
+            fun steps(t: List<Int>) = t.zipWithNext { a, b -> b - a }.takeLast(3).take(2)
+            // At 1.5x a bullet lifts its line by a device px, and the list has 18 px above and below it.
+            assertEquals(version, steps(plain).map { it + 1 }, steps(list))
+            assertEquals("$version: the height", (3 + 36).toFloat(), (list.last() - plain.last()).toFloat(), 1f)
+        }
+    }
+
+    @Test
     fun whatIsCutIsStillReadOut() {
         val card = card("One two\n\nTwo\n\nThree\n\nFour")
         val last = all(card).filterIsInstance<TodoText>().last { it.isShown }
