@@ -333,7 +333,9 @@ internal class HaDropdown(
     }
 
     /** Marks option [index] as the selected one, and no other: the entity changed while its menu is open. */
-    fun mark(index: Int) = (0 until rows.childCount).forEach { i -> (rows.getChildAt(i) as? OptionRow)?.choose(i == index) }
+    fun mark(index: Int) {
+        for (i in 0 until rows.childCount) (rows.getChildAt(i) as? OptionRow)?.choose(i == index)
+    }
 
     /** An `ha-dropdown-item`: 1em inline padding, [fill] (a selected item's) under the ripple, and the focus ring. */
     private fun row(label: String, fill: () -> Int?, item: LinearLayout = LinearLayout(context)) = item.apply {
