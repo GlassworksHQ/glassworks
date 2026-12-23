@@ -856,6 +856,7 @@ object CardCompat {
             val tag = m.groupValues[1].lowercase(Locale.ROOT)
             VitroSupport.UNDRAWN_MARKDOWN_TAGS[tag]?.let { reasons += "Markdown `<$tag>` ($it) isn't drawn natively" }
         }
+        reasons += MarkdownForms.reasons(content)
         return reasons.toList()
     }
 

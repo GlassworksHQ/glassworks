@@ -843,6 +843,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         drawBitmap: Boolean = true,
         drawIslands: Boolean = true,
         probeDisabledTaps: Boolean = true,
+        keepServing: Boolean = false,
     ): VitroRender {
         // First, before the case's own state below: loads an earlier case or test left in flight land now, so their late
         // callbacks run under the default display and locale (the last render's `finally` reset them), not this case's.
@@ -870,7 +871,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
             }
             (if (ref == null) case.frontendFixture else ref.display)?.let(::applyDisplay)
-            return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps)
+            return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps, keepServing)
         } finally {
             dev.glassworks.engine.vitro.cards.AnimatorScale.reader = animatorScale
             HaDisplay.reset()
@@ -956,6 +957,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         drawBitmap: Boolean,
         drawIslands: Boolean,
         probeDisabledTaps: Boolean,
+        keepServing: Boolean,
     ): VitroRender {
         // Each reference is a fresh HA page: its timeline's generic state colors start over.
         dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
@@ -988,7 +990,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val needsFrontend = CopyOnWriteArrayList<String>()
         // An island's card that reads HA's REST history itself (apexcharts-card, mini-graph-card) gets HA's answer to
         // the same URL from the fixture server; one HA's page never fetched fails the case (ws.unmatched).
-        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp).use { http ->
+        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp).let { http ->
             currentHttp = http
             try {
             // A case whose islands are drawn (`islands: true`): every pinned card is a Lovelace resource, as on a panel,
@@ -1347,7 +1349,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             }.orEmpty()
             return VitroRender(bmp, frame.density, slots, slotViews, view, asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList(), islandTexts, disabledTaps, needsFrontend.distinct())
             } finally {
-                currentHttp = null
+                if (!keepServing) stopServing()
             }
         }
     }
@@ -1439,6 +1441,19 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
     private var caseId = "parity"
     @Volatile private var currentHttp: FixtureHttp? = null
+
+    /**
+     * Closes the case's picture server, which [render] leaves open with `keepServing` for a caller that goes on using the
+     * view, and gives the pictures it was asked for and didn't have. A closed server's port is soon another test process's:
+     * the accessibility walk's More Info sheets asked a closed one for their pictures, and the case the comparison was
+     * drawing in the process beside it failed for a picture it never asked for (#3936).
+     */
+    internal fun stopServing(): List<String> {
+        val http = currentHttp ?: return emptyList()
+        currentHttp = null
+        http.close()
+        return http.missing.toList()
+    }
 
     /**
      * Runs the main looper until every picture load already counted has landed, for up to [landingMs] (none of this

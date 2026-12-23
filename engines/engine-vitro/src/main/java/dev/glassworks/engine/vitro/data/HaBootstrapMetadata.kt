@@ -113,6 +113,10 @@ internal class HaBootstrapMetadata(
      */
     @Volatile private var userKnown = false
 
+    /** [currentUser]'s `id` from this connection's answer until the connection ends, else null (#3885). */
+    @Volatile var knownUserId: String? = null
+        private set
+
     /**
      * `lovelace/dashboards/list` as Home Assistant last answered it on this connection, for the panel's Dashboard select
      * ([HaDashboardClient.Listener.onDashboards]); null until it has, or when it refused. Who may open which is
@@ -605,6 +609,7 @@ internal class HaBootstrapMetadata(
      * one, so none can raise [displayCount] after it. The client calls it only for the generation that just ended.
      */
     fun connectionEnded() {
+        knownUserId = null
         registryLock.locked { displayCount.reset(); displayChanged.set(false) }
         generated.connectionEnded()
     }
@@ -742,6 +747,7 @@ internal class HaBootstrapMetadata(
         accessLock.locked {
             heldForAccess.clear()
             userKnown = false
+            knownUserId = null
             panels = null
             panelsAnswered = false
         }
@@ -817,6 +823,7 @@ internal class HaBootstrapMetadata(
                     listener.onCurrentUser(it)
                 }
             }
+            knownUserId = currentUser.optString("id", "").ifEmpty { null }
             userKnown = true
             releaseHeldForAccess()
         }

@@ -482,7 +482,11 @@ class DeviceParityRun {
             var since = t0
             // Wait for the cards (ScreenReadiness): as many slots as the batch's cases draw (expect), whatever there is after
             // 15 s, and no slots only once the page has loaded. Not ready means the page never answered or never loaded.
-            fun awaitReady(expect: Int, otherSlots: Int?): Boolean {
+            // Whether the screen was taken before ScreenReadiness.LATE_MS because its known count of slots was there.
+            var byCount = false
+            // [known]: how many slots a whole view draws, when something says so (ScreenReadiness.allThere), else 0.
+            fun awaitReady(expect: Int, otherSlots: Int?, known: Int = 0): Boolean {
+                var knownSince = 0L
                 lastFlags = null
                 val wait = if (passive && dialogOpen) HandoffWait(since, timeoutMs) else null
                 if (wait != null) last = null // The dashboard's one card is not the dialog.
@@ -566,6 +570,11 @@ class DeviceParityRun {
                         if (engine == "web") overflow?.web(d)
                         continue
                     }
+                    val at = SystemClock.elapsedRealtime()
+                    if (known <= 0 || n != known) knownSince = 0L else if (knownSince == 0L) knownSince = at
+                    if (d.optBoolean("native", true) && !d.optBoolean("covered") &&
+                        ScreenReadiness.allThere(n, known, if (knownSince == 0L) 0L else at - knownSince, loaded)
+                    ) { byCount = waited <= ScreenReadiness.LATE_MS; return true }
                     when (ScreenReadiness.poll(d, expect, waited, loaded, otherSlots)) {
                         ScreenReadiness.Poll.CAPTURE -> return true
                         ScreenReadiness.Poll.FRONTEND -> return false
@@ -658,7 +667,8 @@ class DeviceParityRun {
                 since = SystemClock.elapsedRealtime()
                 ready = awaitReady(1, otherSlots = null)
             } else if (!batch.optBoolean("transition")) {
-                ready = awaitReady(expect, otherSlots)
+                val known = if (!batch.optBoolean("byCount")) 0 else if (engine == "web") batch.optInt("knownSlots", 0) else otherSlots ?: 0
+                ready = awaitReady(expect, otherSlots, known)
             } else if (awaitReady(batch.optInt("expectBefore", expect), otherSlots = null)) {
                 // A transition screen (tools/vitro-parity/README.md, Transitions): its cards drew the states before.
                 // Once they hold still, the fake HA pushes the change as HA's subscription does, and the page draws
@@ -881,6 +891,7 @@ class DeviceParityRun {
             var cameraWait: String? = null
             // A camera dialog's wait for a frame drawn since HA hid its controls (#3504); null for any other screen.
             var frameMark: FrameMark.Wait? = null
+            var budgetMs = timeoutMs // what the capture below ends at; that wait may need more ([FrameMark.budget])
             // The camera stream around screenshot [s]: pending while its frame isn't decoded, or isn't painted on [s].
             fun streamPending(before: JSONObject?, after: JSONObject?, s: Bitmap) =
                 ScreenReadiness.streamPending(before, after, cssPage = engine == "web", width = s.width, height = s.height) { x, y, w, h ->
@@ -904,7 +915,8 @@ class DeviceParityRun {
                 // count from when the screen shows a frame drawn since (#3504).
                 if (webSurface() && dialogOpen && moreInfo?.startsWith("camera.") == true) {
                     val dpr = last?.optDouble("dpr", 1.0) ?: 1.0
-                    val until = minOf(since + timeoutMs, SystemClock.elapsedRealtime() + FrameMark.WAIT_MS)
+                    budgetMs = FrameMark.budget(SystemClock.elapsedRealtime() - since, timeoutMs)
+                    val until = since + budgetMs - FrameMark.CAPTURE_RESERVE_MS
                     val wait = FrameMark.await(
                         ask = { mark -> dump(freeze = true, deadline = until, frameMark = mark)?.let { screenSlots(it, engine, dpr).firstOrNull() } },
                         pixel = { x, y -> screenshot().let { s -> (if (x in 0 until s.width && y in 0 until s.height) s.getPixel(x, y) else 0).also { s.recycle() } } },
@@ -923,7 +935,7 @@ class DeviceParityRun {
                 // goes to the unframed path below (its split then finds the card), instead of costing every round's wait.
                 var missed = 0
                 for (i in 0 until 16) {
-                    if (!ready || SystemClock.elapsedRealtime() - since > timeoutMs) break
+                    if (!ready || SystemClock.elapsedRealtime() - since > budgetMs) break
                     val before = dump(freeze = true)
                     val drawn = fresh()
                     if (engine == "vitro") missed = if (drawn) 0 else missed + 1
@@ -1112,6 +1124,7 @@ class DeviceParityRun {
                 .put("blank", blank).put("moving", org.json.JSONArray(moving)).put("undrawnIslands", org.json.JSONArray(undrawn))
                 .put("missedIslands", org.json.JSONArray(missed)).put("missedWhy", org.json.JSONArray(missedWhy))
                 .apply {
+                    if (byCount) put("byCount", true)
                     islandWait?.let { put("islands", it.json()) }
                     frameMark?.let { put("frameMark", JSONObject().put("ms", it.ms).put("shots", it.shots)) }
                     dialogError?.let { put("dialogError", it) }

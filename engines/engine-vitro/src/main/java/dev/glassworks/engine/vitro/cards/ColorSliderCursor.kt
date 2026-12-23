@@ -35,6 +35,7 @@ internal class ColorSliderCursor(private val ctx: VitroCardContext) {
     fun draw(
         canvas: Canvas, w: Float, h: Float, fraction: Float?,
         trackStart: Double = 0.0, exactWidth: Double = Double.NaN, thickness: Float = h,
+        drawInset: Boolean = true,
     ) {
         val r = 12f * ctx.dp
         bounds.set(0f, 0f, w, h)
@@ -46,7 +47,7 @@ internal class ColorSliderCursor(private val ctx: VitroCardContext) {
         // Drawn with BlurMaskFilter at 8% black (rather than an opaque black shape + setShadowLayer) so hardware
         // Skia never bleeds a 50% black fringe along y = 0 inside the clipPath.
         val shadows = dev.glassworks.platform.Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated
-        if (shadows) {
+        if (drawInset && shadows) {
             val pad = 8f * ctx.dp
             insetPath.reset()
             insetPath.fillType = Path.FillType.EVEN_ODD

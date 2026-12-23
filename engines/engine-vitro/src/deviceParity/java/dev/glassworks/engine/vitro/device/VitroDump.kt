@@ -18,6 +18,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.DrawnTextSource
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.InputValueText
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
@@ -558,7 +559,7 @@ object VitroDump {
         var panelPending = 0
         var chromePending = 0
         if (sheet != null) {
-            val spinners = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) }
+            val spinners = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && DialogPending.loading(it) && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) }
             all(sheet).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, sheet) }.forEach { c ->
                 val ca = screen(c)
                 charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
@@ -837,7 +838,8 @@ object VitroDump {
      * attached and shown rather than falling back to an unrelated clickable control on the card.
      */
     fun findActionDialogTarget(card: View, kind: String): View? = when (kind) {
-        "confirm" -> all(card).firstOrNull { it.isShown && it.isClickable }
+        // An entities row's own button (#3886), not the row, whose tap opens More Info.
+        "confirm" -> all(card).firstOrNull { it.isShown && it.isClickable && (it is TextView || card !is EntitiesCardView) }
         "code-number" -> {
             val feat = all(card).firstOrNull { it.tag == "tile-feature:alarm-modes" && it.isShown } ?: return null
             val armHome = dev.glassworks.engine.vitro.data.HaText.ui("component.alarm_control_panel.entity_component._.state.armed_home")

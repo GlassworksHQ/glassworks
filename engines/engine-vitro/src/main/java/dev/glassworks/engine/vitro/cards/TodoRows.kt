@@ -1,0 +1,339 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.HaCheckbox
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.ui.Inter
+import kotlin.math.roundToInt
+
+/** HA's `TodoListEntityFeature`, of what the card shows. */
+internal object TodoFeature {
+    const val CREATE = 1
+    const val DELETE = 2
+    const val UPDATE = 4
+    const val MOVE = 8
+}
+
+/** What the rows read from their card now, and what their taps do. */
+internal interface TodoRowHost {
+    val features: Int
+    val unavailable: Boolean
+    fun toggle(item: TodoItem)
+    fun edit(item: TodoItem)
+    fun delete(item: TodoItem)
+}
+
+/**
+ * The to-do list card's rows: HA 2026.12's `ha-list-item-option` ([modern]) or the `ha-check-list-item` before it. With
+ * [toggles] (`item_tap_action: toggle`) a tap on the row checks it, else it opens the item.
+ */
+internal class TodoRows(private val ctx: VitroCardContext, private val modern: Boolean, private val toggles: Boolean, private val host: TodoRowHost) {
+    /** hui-todo-list-card's `showDelete`: the list deletes items and can't change them. */
+    private val deletes: Boolean get() = host.features and (TodoFeature.DELETE or TodoFeature.UPDATE) == TodoFeature.DELETE
+
+    /** A due line on screen, with what it says, for [TodoDueClock]. */
+    internal class DueLine(val item: TodoItem, val time: TextView, var label: String, var overdue: Boolean) {
+        var clock: MdiIconView? = null
+    }
+
+    /** The due lines of the rows built since [clear]. */
+    val dueLines = ArrayList<DueLine>()
+
+    fun clear() {
+        dueLines.clear()
+        built.clear()
+        // The descriptions of the rows just cleared: the next ones are mostly the same.
+        earlier = parsed
+        parsed = HashMap()
+    }
+
+    private var earlier = HashMap<String, Pair<List<TodoTextBlock>, Float>>()
+    private var parsed = HashMap<String, Pair<List<TodoTextBlock>, Float>>()
+
+    /** [markdown]'s blocks, parsed once while an item has it: every change to the list builds all its rows again. */
+    private fun blocks(markdown: String) = parsed.getOrPut(markdown) { earlier[markdown] ?: TodoMarkdown(ctx).blocks(markdown) }
+
+    private fun dueColor(item: TodoItem, overdue: Boolean): Int =
+        if (overdue && !item.completed) ctx.theme.color("warning-color") else ctx.theme.secondaryTextColor
+
+    /** Writes each due line as it reads at [now], where it changed. */
+    fun refreshDue(now: Long) {
+        for (line in dueLines) {
+            val (label, overdue) = todoDueText(line.item, now) ?: continue
+            if (label != line.label) {
+                line.label = label
+                line.time.text = label
+                if (modern) lineBox(ctx, line.time, 12f, 1.6f, cumulative = true)
+            }
+            if (overdue != line.overdue) {
+                line.overdue = overdue
+                val color = dueColor(line.item, overdue)
+                line.time.setTextColor(color)
+                line.clock?.setIcon("mdi:clock", color)
+            }
+        }
+    }
+
+    /**
+     * HA's `.deleteItemButton`: a 48 px icon button at the row's end, 8 px further out, that removes the item without
+     * asking. Before 2026.12 it hung from the 24 px `meta` slot's top left, so its icon sits 12 px lower and out; its
+     * touch area is the row's height there.
+     */
+    private fun deleteButton(item: TodoItem): View = FrameLayout(ctx.context).apply {
+        val color = if (modern) ctx.theme.primaryTextColor else ctx.theme.secondaryTextColor
+        val low = if (modern) 0 else ctx.px(12f)
+        clipToPadding = false
+        addView(MdiIconView(ctx.context).apply { setIcon("mdi:delete", color) },
+            FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER).apply { topMargin = low })
+        contentDescription = HaText.ui("ui.panel.lovelace.cards.todo-list.delete_item")
+        setGuardedClickListener { host.delete(item) }
+        isClickable = !host.unavailable && item.uid.isNotEmpty()
+        isEnabled = isClickable
+        applyHaRipple(this, 999f, ctx.theme.dark)
+        layoutParams = LinearLayout.LayoutParams(ctx.px(TODO_DELETE), if (modern) ctx.px(TODO_DELETE) else MATCH_PARENT).apply {
+            // `left: 8px` moves it out over the row's padding; the text keeps ha-row-item's 16 px gap to its place.
+            marginStart = ctx.px(if (modern) 24f else 8f)
+            marginEnd = -ctx.px(if (modern) 8f else 32f)
+        }
+    }
+
+    fun todoLabel(size: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
+        extLabel(ctx, size, color, weight, cut).apply {
+            if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
+        }
+
+    /** A text that wraps between words, as [todoLabel] is drawn. */
+    private fun wrapLabel(size: Float, color: Int): TodoText = TodoText(ctx.context).apply {
+        if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale) else textSize = size
+        setTextColor(color)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+        includeFontPadding = false
+        todoSpacing(modern, size)
+        cssWrap()
+    }
+
+    /** ha-check-list-item: 20 px in, a 20 px square checkbox, 8 px, then the summary (struck through when done). */
+    fun row(item: TodoItem): View {
+        val canUpdate = host.features and TodoFeature.UPDATE != 0
+        val unavailable = host.unavailable
+        val row = if (modern) TodoItemRow(ctx.context, item.completed) else LinearLayout(ctx.context)
+        row.apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(20f), 0, ctx.px(20f), 0)
+            // The delete button reaches into the padding.
+            clipToPadding = false
+            setGuardedClickListener { if (toggles) host.toggle(item) else host.edit(item) }
+            // ha-list-item-option and its ha-checkbox are `disabled` while the list is unavailable.
+            isClickable = !unavailable && item.uid.isNotEmpty()
+            isEnabled = !unavailable
+        }
+        // `aria-checked="mixed"`: neither done nor to do.
+        val noStatus = if (item.noStatus) HaText.ui("ui.panel.lovelace.cards.todo-list.no_status_items") else null
+        if (toggles) {
+            VitroAccess.role(row, A11yRole.CHECKBOX, stateDescription = noStatus) { item.completed }
+        } else {
+            VitroAccess.role(row, A11yRole.BUTTON)
+        }
+        // Before 2026.12 a list that takes no update leaves the box of a done item empty (mwc's disabled checkbox).
+        val mark = if (item.noStatus) "mdi:minus-thick" else if (item.completed && canUpdate) "mdi:check-bold" else null
+        val box = if (modern) HaCheckbox(ctx, item.completed, mixed = item.noStatus) else FrameLayout(ctx.context).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = 4f * ctx.dp
+                setStroke(ctx.px(2f), if (mark != null) CHECKED else 0xFF7A7A7A.toInt())
+                setColor(if (mark != null) CHECKED else Color.TRANSPARENT)
+            }
+            if (mark != null) addView(MdiIconView(ctx.context).apply { setIcon(mark, Color.WHITE) },
+                FrameLayout.LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))
+        }
+        if (unavailable || !canUpdate) box.alpha = 0.5f
+        if (!toggles) {
+            val checkLabel = item.summary.ifEmpty { HaText.ui("ui.components.todo.item.completed") }
+            VitroAccess.role(box, A11yRole.CHECKBOX, checkLabel, stateDescription = noStatus) { item.completed }
+            val boxActive = !unavailable && canUpdate && item.uid.isNotEmpty()
+            box.setGuardedClickListener { host.toggle(item) }
+            box.isClickable = boxActive
+            box.isEnabled = boxActive
+            box.isFocusable = boxActive
+        }
+        row.addView(box, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(if (modern) 24f else 8f) })
+        // A one-line row's summary is clipped at its box with no "…": the ellipsis is on the item's text box, and the
+        // summary sits in `.column`, a block of its own inside it, which the ellipsis never reaches (GeckoCutText.clip).
+        // HA 2026.12: `ha-row-item`'s `.headline` (ha-row-item.ts:195-198) around `<div slot="headline" class="column">`
+        // (hui-todo-list-card.ts:769-770, frontend 20261125.1). Before 2026.12: mwc's `.mdc-deprecated-list-item__text`
+        // (mwc-list 0.27.0, mwc-list-item.css) around `.column` (hui-todo-list-card.ts:748-749, frontend 20261028.5).
+        // A multiline row's summary: see below.
+        val clipped = !isMultiline(item)
+        // From HA 2026.12 a multiline row's summary wraps ([TodoText]).
+        val wraps = modern && !clipped
+        val text = (if (wraps) wrapLabel(14f, ctx.theme.primaryTextColor) else todoLabel(14f, ctx.theme.primaryTextColor, cut = clipped)).apply {
+            todoSpacing(modern, 14f)
+            this.text = item.summary
+            if (!wraps) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            gravity = Gravity.CENTER_VERTICAL
+            if (!modern && item.completed) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+            if (clipped) (this as GeckoCutText).clip = true
+        }
+        if (row is TodoItemRow) row.summary = text
+        if (!isMultiline(item)) {
+            row.addView(text, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            if (deletes) row.addView(deleteButton(item))
+            return row
+        }
+        // A multiline row: the summary and each extra line 21 px tall (14 / 12 px text), 8 px above and below. From HA
+        // 2026.12, `.multiline .column { white-space: normal }` (hui-todo-list-card.ts, its styles): the summary and the
+        // due line wrap on the row's 1.6 line height, and the description shows up to 3 lines (`-webkit-line-clamp: 3`),
+        // so in a narrow card the row is as tall as its lines ([wrapRows]).
+        if (wraps) {
+            lineBox(ctx, text, 14f, 1.6f, cumulative = true)
+        } else {
+            // Before 2026.12, mwc's text box is `white-space: nowrap` for every line of the row: the summary is one line,
+            // cut at the column's edge with no "…" (#2936). The same label and line box as before, so where it fits it
+            // draws as it did. Until #2927 fixed #2882, the device run drew 2026.11 cases against HA 2026.12, which is
+            // why this once read as wrapping in 2026.11 too.
+            text.ellipsize = null
+            text.setHorizontallyScrolling(true)
+        }
+        fun lineLp() = LinearLayout.LayoutParams(MATCH_PARENT, if (wraps) WRAP_CONTENT else ctx.px(21f))
+        val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(text, lineLp())
+        // The description wraps in both (`white-space: initial`), its lines 21 px before 2026.12.
+        val description = item.description?.let { description(it) }
+        description?.views?.forEachIndexed { i, v ->
+            column.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(description.gapCss(i)) })
+        }
+        var dueView: TextView? = null
+        todoDueText(item, ctx.now())?.let { (label, overdue) ->
+            // `.due`: a 14 px clock, then the time, in the secondary color (`--warning-color` once overdue, unless
+            // the item is done: `.completed .due.overdue` is the secondary color again). A flex row centered on its
+            // items: the clock stays in the middle of a time that wraps.
+            val color = dueColor(item, overdue)
+            val time = todoLabel(12f, color).apply {
+                todoSpacing(modern, 12f)
+                this.text = label
+                if (wraps) lineBox(ctx, this, 12f, 1.6f, cumulative = true) else {
+                    // Before 2026.12, mwc's `white-space: nowrap`: the time is one line, cut at the column's edge (#2936).
+                    maxLines = 1
+                    setHorizontallyScrolling(true)
+                }
+            }
+            dueView = time
+            dueLines += DueLine(item, time, label, overdue)
+            val clock = MdiIconView(ctx.context).apply { setIcon("mdi:clock", color) }
+            dueLines.last().clock = clock
+            if (row is TodoItemRow) row.clock = clock
+            // `.due { display: flex; align-items: center }` in both: the clock (`ha-svg-icon`, 14 px wide, `flex-shrink: 1`) and
+            // the time share the column, so in a narrow card the clock gives up width too and the time keeps more of it
+            // than a fixed clock would leave ([DueRow]). Before 2026.12 the time doesn't wrap (mwc's `nowrap`): it keeps its
+            // whole width, the clock shrinks to what's left, and the column clips a time that's wider still (#2936).
+            column.addView(DueRow(ctx.context, ctx.px(14f), ctx.px(4f), nowrap = !wraps).apply {
+                addView(clock)
+                addView(time)
+            }, lineLp())
+        }
+        row.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (deletes) row.addView(deleteButton(item))
+        if (row is TodoItemRow) {
+            row.description = description
+            row.due = dueView
+        }
+        built[row] = Built(text, description, dueView)
+        return row
+    }
+
+    private fun description(markdown: String): TodoDescription? {
+        val (blocks, last) = blocks(markdown)
+        if (blocks.isEmpty()) return null
+        val line = if (modern) 12f * 1.6f else 21f
+        val size = wrapLabel(12f, ctx.theme.secondaryTextColor).paint
+        val linePx = line / 12f * size.textSize
+        val above = CssLineBoxSpan.geckoAbove(-size.fontMetrics.ascent, size.fontMetrics.descent, size.textSize, linePx)
+        val bullet = (MdListSymbol.markerRun(size.textSize, linePx).above - above).coerceAtLeast(0f) / ctx.dp
+        return TodoDescription(blocks, last, line, bullet) { wrapLabel(12f, ctx.theme.secondaryTextColor) }.apply {
+            for (v in views) lineBox(ctx, v, 12f, line / 12f, cumulative = true)
+        }
+    }
+
+    /** A multiline row's texts, whose lines are its height. */
+    private class Built(val summary: TextView, val description: TodoDescription?, val due: TextView?)
+    private val built = HashMap<View, Built>()
+
+    /** Before the rows are measured at another width: the descriptions whole again. */
+    fun unclamp() = built.values.forEach { it.description?.reset() }
+
+    /** Cuts [row]'s description at three lines, after a measure; true when that changed it and it needs another. */
+    fun clamp(row: View): Boolean {
+        val d = built[row]?.description ?: return false
+        var changed = d.clamp()
+        // The last block's margin, for a row that [TodoItemRow] doesn't place line by line.
+        val last = d.visible.lastOrNull()
+        if (!modern) d.views.forEachIndexed { i, v ->
+            val lp = v.layoutParams as LinearLayout.LayoutParams
+            val under = if (i == last) ctx.px(d.bottomCss) else 0
+            if (lp.bottomMargin != under) { lp.bottomMargin = under; v.layoutParams = lp; changed = true }
+        }
+        return changed
+    }
+
+    /**
+     * A multiline [row]'s height by the lines its texts just took, CSS px, or null for a row of one line: 24 + 16 px around a
+     * 22.4 px line per summary line and 19.2 px per description or due line, or before 2026.12 16 px around 21 px lines, of
+     * which only the description's wrap.
+     */
+    fun wrappedHeightCss(row: View): Float? {
+        val b = built[row] ?: return null
+        fun lines(tv: TextView?): Int = if (tv == null) 0 else (tv.layout?.lineCount ?: 1).coerceAtLeast(1)
+        val text = b.description?.heightCss(if (modern) ctx.theme.fontScale else 1f) ?: 0f
+        return text + if (modern) multilineHeight(lines(b.summary), lines(b.due)) else 16f + 21f * (1 + if (b.due != null) 1 else 0)
+    }
+
+    private fun isMultiline(item: TodoItem) = item.due != null || item.description != null
+
+    fun rowHeight(item: TodoItem): Int =
+        if (modern) (rowHeightCss(item) * ctx.dp).roundToInt() else ctx.px(rowHeightCss(item))
+
+    /** A row's height in CSS px. */
+    fun rowHeightCss(item: TodoItem): Float {
+        val extra = (if (item.due != null) 1 else 0) + (if (item.description != null) 1 else 0)
+        if (!modern) return if (isMultiline(item)) 16f + 21f * (1 + extra) else 40f
+        // `ha-row-item`: 12 px above and below; a multiline row's column has 8 px more on each side.
+        // The delete button is 48 px in the same padding.
+        if (!isMultiline(item)) return 24f + maxOf(if (deletes) TODO_DELETE else 20f, 14f * 1.6f * ctx.theme.fontScale)
+        return multilineHeight(1, extra)
+    }
+
+    // The column keeps its padding even when a supplied date has no displayable time.
+    fun multilineHeight(summaryLines: Int, extraLines: Int): Float =
+        40f + (14f * summaryLines + 12f * extraLines) * 1.6f * ctx.theme.fontScale
+
+    private companion object {
+        /** HA's checked checkbox: its brand fill (#009ac7, measured). */
+        const val CHECKED = 0xFF009AC7.toInt()
+
+        /** The delete button's side, CSS px (`--ha-icon-button-size`'s default). */
+        const val TODO_DELETE = 48f
+    }
+}

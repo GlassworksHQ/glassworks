@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -155,10 +156,14 @@ internal object FanSpeeds {
  * its neighbours and past the row's ends. Each option paints over the ones before it (`.option { z-index: 0 }`), so a
  * selected one's color covers what an earlier icon has over it, in either direction.
  */
-internal class HaControlSelect(private val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context), ReadsTileOriginY {
+internal class HaControlSelect(
+    private val ctx: VitroCardContext,
+    private val guardTap: Boolean = false,
+) : MirrorLinearLayout(ctx.context), ReadsTileOriginY {
     /** [haIcon]: HA draws the icon with an `ha-icon` (an attribute mode's), not a plain svg ([FeatureIconInsets]). */
     class Option(
-        val value: String, val icon: String?, val label: String?, val ariaLabel: String?, val haIcon: Boolean = false, val onSelect: (String) -> Unit,
+        val value: String, val icon: String?, val label: String?, val ariaLabel: String?, val haIcon: Boolean = false,
+        val singleLine: Boolean = false, val onSelect: (String) -> Unit,
     )
 
     private val insets = FeatureIconInsets(ctx)
@@ -218,16 +223,39 @@ internal class HaControlSelect(private val ctx: VitroCardContext) : MirrorLinear
             }
             val icon = o.icon?.let { MdiIconView(ctx.context).also { v -> content.addView(v, LayoutParams(ctx.px(20f), ctx.px(20f))) } }
             val label = o.label?.let { text ->
-                TextView(ctx.context).apply {
+                val tv = if (o.singleLine) {
+                    // HA 2026.11+ clips overflowing single-line labels at the end edge without wrapping or ellipsis.
+                    object : TextView(ctx.context) {
+                        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                            if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                                val avail = (MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight).coerceAtLeast(0)
+                                gravity = if (paint.measureText(this.text, 0, this.text.length) > avail) {
+                                    Gravity.START or Gravity.CENTER_VERTICAL
+                                } else {
+                                    Gravity.CENTER
+                                }
+                            }
+                            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                        }
+                    }.apply {
+                        maxLines = 1
+                        ellipsize = null
+                        setHorizontallyScrolling(true)
+                    }
+                } else {
+                    TextView(ctx.context).apply {
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                        // --ha-line-height-condensed.
+                        setLineSpacing(0f, 1.2f)
+                    }
+                }
+                tv.apply {
                     this.text = text
                     textSize = ctx.scaledSp(14f)
                     cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
                     includeFontPadding = false
                     gravity = Gravity.CENTER
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                    // --ha-line-height-condensed.
-                    setLineSpacing(0f, 1.2f)
                 }.also { v ->
                     content.addView(v, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                         if (icon != null) topMargin = ctx.px(4f)
@@ -249,6 +277,7 @@ internal class HaControlSelect(private val ctx: VitroCardContext) : MirrorLinear
                     paint()
                     o.onSelect(o.value)
                 }
+                if (guardTap) ActionGestures.guardTap(this)
             }
             addView(box, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
             views += Triple(box, icon, label)

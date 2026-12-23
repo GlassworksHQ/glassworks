@@ -109,9 +109,8 @@ internal class EnergyChart(
     inner class Layout(private val widthCss: Float, heightCss: Float) {
         private val labels = if (empty) emptyList() else scale.ticks.map { HaChartFormat.number(it, if (it == 0.0) 0 else digits, digits) }
         private val minutes = floor((axis.max - axis.min) / 60_000.0)
-        private val days = minutes / 60 / 24
-        private val ticks = ECharts.timeTicks(
-            axis.min, axis.max, axis.splits ?: TIME_SPLITS, if (days >= 89) 28 * ECharts.DAY else if (days > 2) ECharts.DAY else null,
+        private val ticks = TimeAxis.timeTicks(
+            axis.min, axis.max, axis.splits ?: TIME_SPLITS, TimeAxis.minInterval(minutes),
         )
 
         // Months are named whatever the axis' length.

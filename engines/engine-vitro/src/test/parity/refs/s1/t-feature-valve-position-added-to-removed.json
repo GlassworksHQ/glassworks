@@ -1,0 +1,126 @@
+{
+ "case": "t-feature-valve-position-added-to-removed",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d0678e019ba95286e00836edaa7b98096ab89e0fda92e3c991ad11ecc3560046",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Entity not found",
+   "x": 48,
+   "y": 19.95,
+   "w": 99.88,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "valve"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "valve": {
+     "_": {
+      "default": "mdi:valve-open",
+      "state": {
+       "closed": "mdi:valve-closed",
+       "closing": "mdi:valve",
+       "opening": "mdi:valve"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.valve.entity_component._.state.closed": "Closed",
+    "component.valve.entity_component._.state.closing": "Closing",
+    "component.valve.entity_component._.state.open": "Open",
+    "component.valve.entity_component._.state.opening": "Opening",
+    "component.valve.entity_component._.state.stopped": "Stopped",
+    "component.valve.entity_component._.state_attributes.current_position.name": "Position"
+   },
+   "entity": {}
+  }
+ },
+ "statesBefore": {
+  "valve.garden_main": {
+   "s": "open",
+   "a": {
+    "is_closed": false,
+    "current_position": 75,
+    "device_class": "water",
+    "friendly_name": "Garden Main",
+    "supported_features": 15
+   },
+   "lc": 1794498780,
+   "lu": 1794498780
+  }
+ },
+ "controls": {
+  "total": 0,
+  "enabled": 0
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

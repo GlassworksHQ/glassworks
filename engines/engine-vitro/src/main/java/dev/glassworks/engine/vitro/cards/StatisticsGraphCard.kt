@@ -307,6 +307,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             since202612 = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()),
             period = period as? String,
             picked = picked,
+            typeNames = statTypes.associateWith { t -> TYPE_NAMES[t]?.let { HaText.ui(it) }.orEmpty().ifEmpty { t } },
         )
         preparedWidth = Float.NaN
         prepare()
@@ -385,6 +386,16 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         }
 
         private val DEFAULT_TYPES = listOf("change", "state", "sum", "min", "max", "mean")
+
+        /** What a single statistic's legend calls each type. */
+        private val TYPE_NAMES = mapOf(
+            "change" to "ui.components.statistics_charts.statistic_types.change",
+            "state" to "ui.components.statistics_charts.statistic_types.state",
+            "sum" to "ui.components.statistics_charts.statistic_types.sum",
+            "min" to "ui.components.statistics_charts.statistic_types.min",
+            "max" to "ui.components.statistics_charts.statistic_types.max",
+            "mean" to "ui.components.statistics_charts.statistic_types.mean",
+        )
 
         /** A recorder row's time in ms: epoch ms, or an ISO string from an older core; null when it's neither. */
         fun rowTime(v: Any?): Double? = when (v) {

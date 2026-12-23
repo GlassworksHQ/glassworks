@@ -11,6 +11,8 @@ android {
     namespace = "dev.glassworks.hawebrtc"
     defaultConfig {
         minSdk = 23
+        // The offer check needs libwebrtc's native library: it runs on an API 23 emulator in CI (core-emulators.yml, libs-api23).
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // libwebrtc's Java classes are called from its native code by name: an app that shrinks keeps them.
         consumerProguardFiles("consumer-rules.pro")
     }
@@ -27,6 +29,8 @@ dependencies {
     compileOnly("androidx.annotation:annotation:1.11.0")
 
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
     testImplementation("org.json:json:20250517")
     testImplementation("org.robolectric:robolectric:4.17")
 }

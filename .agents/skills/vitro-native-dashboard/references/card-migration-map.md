@@ -37,6 +37,10 @@ Two cases need extra care.
 | `climate-swing-modes` | `dropdown`, `icons` | `swing_modes` |
 | `cover-open-close` | — | — |
 | `cover-position` | — | — |
+| `cover-position-favorite` | — | — |
+| `cover-tilt` | — | — |
+| `cover-tilt-favorite` | — | — |
+| `cover-tilt-position` | — | — |
 | `fan-speed` | `buttons`, `slider` | — |
 | `humidifier-modes` | `dropdown`, `icons` | `modes` |
 | `humidifier-toggle` | — | — |
@@ -53,6 +57,9 @@ Two cases need extra care.
 | `toggle` | — | — |
 | `trend-graph` | — | `detail`, `hours_to_show` |
 | `vacuum-commands` | — | `commands` |
+| `valve-open-close` | — | — |
+| `valve-position` | — | — |
+| `valve-position-favorite` | — | — |
 | `water-heater-operation-modes` | `dropdown`, `icons` | `operation_modes` |
 
 ## Entities rows and picture elements
@@ -347,6 +354,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.namePart.why` | a name part HA's name picker doesn't write |
 | `defs.entitylessAction.why` | a card without an entity has nothing to toggle or show More-Info for |
 | `defs.miniGraphAction.why` | mini-graph-card runs only more-info, navigate, url and call-service (handleClick.js) |
+| `defs.confirmation.anyOf[2].keys.exemptions.why` | the dialog's words are text, and an exemption names a user by its ID |
+| `defs.confirmation.anyOf[2].why` | the dialog's words are text, and an exemption names a user by its ID |
+| `defs.confirmationText.why` | the dialog's words are text, and an exemption names a user by its ID |
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
 | `defs.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |

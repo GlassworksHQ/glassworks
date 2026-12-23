@@ -47,6 +47,18 @@ object ScreenReadiness {
         return settled && waitedMs > LATE_MS
     }
 
+    /** How long a whole view has to show exactly its known count of cards before that counts as all of them ([allThere]). */
+    const val KNOWN_HOLD_MS = 2_000L
+
+    /**
+     * Whether a whole view (`expect` -1), of which nothing says how many cards it draws, shows all of them before
+     * [LATE_MS]: its page has loaded, and it has held exactly [known] slots for [KNOWN_HOLD_MS] ([heldMs]). [known]: for
+     * HA's page, the slots of the committed reference; for Vitro, the ones HA's page drew on this screen; 0: not known.
+     * More or fewer than that waits [LATE_MS] as before, so a reference that is out of date costs time, never a card.
+     */
+    fun allThere(slots: Int, known: Int, heldMs: Long, loaded: Boolean): Boolean =
+        known > 0 && slots == known && loaded && heldMs >= KNOWN_HOLD_MS
+
     /** What to do with a poll of the screen ([poll]): capture it, ask again, or leave it to HA's frontend. */
     enum class Poll { CAPTURE, WAIT, FRONTEND }
 
