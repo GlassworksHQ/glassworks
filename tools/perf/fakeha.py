@@ -1328,6 +1328,7 @@ def serve(port, log_path=None, harness=True, turn_port=None, transport="adb", ho
                                    preload=sorted(set(D.CAMERA_PROFILES.values())))
         hub.turn_port = hub.webrtc.turn_port
         hub.webrtc.doorbells = set(getattr(D, "WEBRTC_DOORBELLS", {}))
+        hub.webrtc.with_sound = set(getattr(D, "WEBRTC_WITH_SOUND", ()))
         hub.record({"t": time.time(), "webrtc_transport": transport, "media": hub.webrtc.addr})
     # The frontend fetches dozens of modules at once; the default backlog (5) resets connections.
     ThreadingHTTPServer.request_queue_size = 256

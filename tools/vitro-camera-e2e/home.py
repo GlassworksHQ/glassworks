@@ -5,7 +5,8 @@ thing on screen that moves.
 It is a home module for tools/perf/fakeha.py (`serve(home=home)`, like tools/vitro-parity/fakehome.py); serve.py
 starts it. The cameras are Clarity's own (tools/perf/dashboards.py), so the WebRTC peer serves them:
 
-  /clarity-ref/webrtc   camera.clarity_cam_1, offering HLS and WebRTC: HA's frontend plays WebRTC
+  /clarity-ref/webrtc   camera.clarity_cam_1, offering HLS and WebRTC: HA's frontend plays WebRTC. It sends its sound to
+                        whoever asks for it (#3970)
   /clarity-ref/hls      camera.clarity_hls_1, offering HLS only
   /clarity-ref/mjpeg    camera.vitro_e2e_mjpeg, without HA's STREAM feature: the MJPEG proxy stream
   /clarity-ref/doorbell camera.vitro_e2e_doorbell, offering WebRTC only, as a Nest doorbell does: it refuses an offer
@@ -39,6 +40,7 @@ MJPEG_CAMERA = "camera.vitro_e2e_mjpeg"
 DOORBELL = "camera.vitro_e2e_doorbell"
 # The cameras that are like a Nest, and the data channel HA names for each (webrtc.py check_nest_offer).
 WEBRTC_DOORBELLS = {DOORBELL: "dataSendChannel"}
+WEBRTC_WITH_SOUND = {"camera.clarity_cam_1"}
 WEBRTC_CAMERAS = True       # fakeha.serve: this home's cameras are Clarity's, so its WebRTC peer serves them
 
 # Per view: its camera (None: the view has none) and what HA's frontend plays it with.
