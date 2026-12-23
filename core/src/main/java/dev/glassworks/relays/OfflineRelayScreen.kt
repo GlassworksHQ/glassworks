@@ -363,8 +363,9 @@ class OfflineRelayScreen(
             icon.on = lit
             icon.color = ink
             hint.text = tip
-            hint.isAllCaps = on != null && !failed
-            hint.letterSpacing = if (hint.isAllCaps) 0.06f else 0f
+            val caps = on != null && !failed // reading isAllCaps needs API 28
+            hint.isAllCaps = caps
+            hint.letterSpacing = if (caps) 0.06f else 0f
             hint.setTextColor(if (failed) Glass.BG else ink)
             hint.background = GradientDrawable().apply {
                 cornerRadius = px(20f).toFloat()
