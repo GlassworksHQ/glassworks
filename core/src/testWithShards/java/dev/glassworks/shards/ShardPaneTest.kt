@@ -200,6 +200,24 @@ class ShardPaneTest {
         p.stop()
     }
 
+    @Test fun `a finger that lands on the screensaver never reaches the dashboard under it`() {
+        val p = pane(object : TestShard() {
+            override fun start(context: ShardContext) {
+                super.start(context)
+                context.screensaver.register { ctx, _ -> View(ctx) }
+            }
+        })
+        p.start()
+        val root = android.widget.FrameLayout(app)
+        val host = p.screensaver!!
+        host.show(root)
+        // Core takes a gesture that starts there. One that began on the dashboard goes on, and a second finger can join it.
+        val now = android.os.SystemClock.uptimeMillis()
+        assertTrue(root.getChildAt(0).dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 5f, 5f, 0)))
+        host.hide()
+        p.stop()
+    }
+
     @Test fun `only the chosen idle view runs and interruptions and stop dispose it once`() {
         var created = 0
         var hidden = 0

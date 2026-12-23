@@ -1,0 +1,244 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Color
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
+import dev.glassworks.engine.EngineSettings
+import dev.glassworks.engine.Page
+import dev.glassworks.engine.ViewBlock
+import dev.glassworks.engine.ViewProblem
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.IslandCard
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.ui.CardSurface
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/**
+ * What a view over the screensaver must never do (#3923): act on a touch, a key or TalkBack; show what's no longer so; or
+ * show a card Home Assistant wouldn't.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-mdpi")
+class IdleBlockGuardTest {
+    @get:Rule val mainThread = MainThreadChecks()
+    @get:Rule val noFrontendFetch = NoHaFrontendFetch()
+
+    private val server = FakeHaServer()
+    private lateinit var activity: Activity
+    private lateinit var engine: VitroEngine
+    private lateinit var page: Page
+    private lateinit var root: FrameLayout
+    private val host = RecordingHost()
+
+    private fun idle(vararg cards: String, type: String = "masonry") = JSONObject("""{"views": [{"title": "Idle", "path": "idle", "type": "$type", "cards": [${cards.joinToString()}]}]}""")
+    private val lamp = """{"type": "tile", "entity": "light.desk", "tap_action": {"action": "toggle"}, "icon_tap_action": {"action": "toggle"}}"""
+    private val garden = """{"type": "entities", "entities": ["sensor.garden"]}"""
+
+    private fun boards(admin: Boolean) = JSONArray("""[{"url_path": "wall-test", "title": "Wall", "require_admin": false}, {"url_path": "idle", "title": "Idle", "require_admin": $admin}]""")
+
+    @Before
+    fun setUp() {
+        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        server.dashboardConfigs = mapOf(
+            "idle" to idle(lamp, garden),
+            "wall-test" to JSONObject("""{"views": [{"title": "Living", "path": "living", "cards": [{"type": "entities", "entities": ["sensor.living"]}]}]}"""),
+        )
+        server.dashboards = boards(admin = false)
+        server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
+        server.initialEntities.put("light.desk", JSONObject("""{"s": "off", "a": {"friendly_name": "Desk", "supported_color_modes": ["onoff"]}}"""))
+        server.initialEntities.put("sensor.garden", JSONObject("""{"s": "8.5", "a": {"friendly_name": "Garden", "unit_of_measurement": "°C"}}"""))
+        server.initialEntities.put("sensor.living", JSONObject("""{"s": "21.5", "a": {"friendly_name": "Living", "unit_of_measurement": "°C"}}"""))
+        val settings = EngineSettings(listOf("192.0.2.10"), 1f, false, "${FakeHaServer.BASE}/wall-test/living")
+        engine = VitroEngine(
+            fallback = RecordingEngine(), settings = { settings }, enabled = { true },
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
+        )
+        page = engine.open(activity, host, Color.BLACK)
+        root = FrameLayout(activity).apply { addView(page.view) }
+        activity.setContentView(root)
+        page.load("${FakeHaServer.BASE}/wall-test/living")
+        awaitCondition("ready", tick = { later(20) }) { host.messages("ready").isNotEmpty() }
+    }
+
+    @After
+    fun tearDown() {
+        page.close()
+        engine.islandServer.stop()
+        server.shutdown()
+    }
+
+    private fun later(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun wait(what: String, cond: () -> Boolean) = awaitCondition(what, tick = { later(100) }, cond = cond)
+
+    /** The view as the panel keeps it: what it was last given, on top of the page. */
+    private inner class Over {
+        var shown: View? = null
+        var problem: ViewProblem? = null
+        var times = 0
+        val handle = page.openBlock(ViewBlock("idle", "idle", 360, true)) { v, p ->
+            shown?.let(root::removeView)
+            shown = v
+            problem = p
+            times++
+            v?.let { root.addView(it, FrameLayout.LayoutParams(420, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        }!!
+
+        init {
+            wait("an answer") { times > 0 }
+            later(500)
+        }
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun texts(v: View) = all(v).flatMap(::drawnWords)
+    private fun calls() = server.commands("call_service")
+
+    // ---- Nothing on it can be used
+
+    /** A finger was on the dashboard as the screensaver came: Core lets that gesture go on, and a second finger joins it. */
+    @Test
+    fun aSecondFingerOnATileDoesNothing() {
+        val over = Over()
+        val tile = all(over.shown!!).filterIsInstance<TileCardView>().single()
+        val at = IntArray(2).also(tile::getLocationInWindow)
+        val x = at[0] + tile.width / 2f
+        val y = at[1] + tile.height / 2f
+        assertTrue("laid out", tile.width > 50 && tile.height > 20)
+        fun props(id: Int) = MotionEvent.PointerProperties().apply { this.id = id; toolType = MotionEvent.TOOL_TYPE_FINGER }
+        fun coords(x: Float, y: Float) = MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 1f; size = 1f }
+        fun send(action: Int, vararg at: Pair<Float, Float>) {
+            val now = android.os.SystemClock.uptimeMillis()
+            val p = Array(at.size) { props(it) }
+            val c = Array(at.size) { coords(at[it].first, at[it].second) }
+            root.dispatchTouchEvent(MotionEvent.obtain(now, now, action, at.size, p, c, 0, 0, 1f, 1f, 0, 0, 0, 0))
+            later(30)
+        }
+        val first = 900f to 470f
+        send(MotionEvent.ACTION_DOWN, first)
+        send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), first, x to y)
+        send(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), first, x to y)
+        send(MotionEvent.ACTION_UP, first)
+        later(1_000)
+        assertEquals(emptyList<JSONObject>(), calls())
+    }
+
+    @Test
+    fun aKeyboardCantReachIt() {
+        val over = Over()
+        val tile = all(over.shown!!).filterIsInstance<TileCardView>().single()
+        for (v in all(tile)) {
+            v.isFocusable = true
+            v.isFocusableInTouchMode = true
+            assertFalse("$v took the focus", v.requestFocus())
+        }
+    }
+
+    @Test
+    fun talkBackHearsWhatItIsAndCantUseIt() {
+        val over = Over()
+        val block = over.shown!!
+        assertEquals("Idle", block.contentDescription?.toString())
+        assertTrue("nothing inside it", all(block).drop(1).any { it.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS })
+        for (v in all(block)) if (v.isClickable || v.hasOnClickListeners()) v.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null)
+        later(1_000)
+        assertEquals(emptyList<JSONObject>(), calls())
+        assertNull("no dialog on the page under it", ((page.view as ViewGroup).getChildAt(0) as dev.glassworks.engine.vitro.ui.VitroView).openSheet)
+    }
+
+    // ---- It shows nothing that's no longer so
+
+    @Test
+    fun itGoesWhenHomeAssistantStaysAway() {
+        val over = Over()
+        assertNotNull(over.shown)
+        server.refuseConnections = true
+        server.dropConnection()
+        wait("it goes") { over.shown == null }
+        assertEquals(ViewProblem.OFFLINE, over.problem)
+    }
+
+    @Test
+    fun aShortBreakLeavesItUp() {
+        val over = Over()
+        val before = over.shown
+        val connections = server.sockets.size
+        server.dropConnection()
+        wait("back") { server.sockets.size > connections && server.sockets.last().received.any { it.optString("type") == "subscribe_entities" } }
+        later(60_000)
+        assertTrue("the same view", over.shown === before)
+        assertEquals(1, over.times)
+    }
+
+    /** Home Assistant says it changed something, to everyone who listens for that on the newest connection. */
+    private fun changed(event: String, data: JSONObject = JSONObject()) {
+        val s = server.sockets.last()
+        for (m in s.received) if (m.optString("type") == "subscribe_events" && m.optString("event_type") == event) {
+            server.pushEvent(m.getInt("id"), JSONObject().put("event_type", event).put("data", data))
+        }
+    }
+
+    @Test
+    fun anEditShowsAndADeletionTakesItAway() {
+        val over = Over()
+        assertEquals(1, all(over.shown!!).count { it is TileCardView })
+        server.dashboardConfigs += "idle" to idle(garden)
+        changed("lovelace_updated", JSONObject().put("url_path", "idle"))
+        wait("the edit") { over.shown?.let { v -> all(v).none { it is TileCardView } && texts(v).any { "8.5" in it } } == true }
+        val times = over.times
+        changed("lovelace_updated", JSONObject().put("url_path", "wall-test"))
+        later(10_000)
+        assertEquals("another dashboard's edit changes nothing here", times, over.times)
+        server.missingDashboards += "idle"
+        changed("lovelace_updated", JSONObject().put("url_path", "idle"))
+        wait("it goes") { over.shown == null }
+        assertEquals(ViewProblem.MISSING, over.problem)
+    }
+
+    @Test
+    fun aDashboardMadeAdminOnlyMeanwhileGoes() {
+        val over = Over()
+        assertNotNull(over.shown)
+        server.dashboards = boards(admin = true)
+        changed("panels_updated")
+        wait("it goes") { over.shown == null }
+        assertEquals(ViewProblem.MISSING, over.problem)
+    }
+
+    // ---- And only what Home Assistant shows
+
+    @Test
+    fun aPanelViewIsItsFirstCardAlone() {
+        server.dashboardConfigs += "idle" to idle(garden, """{"type": "custom:acme-card"}""", lamp, type = "panel")
+        val block = Over().shown!!
+        assertTrue(texts(block).any { "8.5" in it })
+        assertTrue("no web page", all(block).none { it is IslandCard })
+        assertEquals(1, all(block).filterIsInstance<CardSurface>().count { it is EntitiesCardView || it is TileCardView })
+    }
+}
