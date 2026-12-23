@@ -1192,9 +1192,20 @@ function parseCss4Num(tok: string): boolean {
 function parseCss4Hue(tok: string, allowNone: boolean): boolean {
   if (allowNone && tok === "none") return true;
   let num = tok;
-  if (tok.endsWith("grad") || tok.endsWith("turn")) num = tok.slice(0, -4);
-  else if (tok.endsWith("deg") || tok.endsWith("rad")) num = tok.slice(0, -3);
-  return parseCss4Num(num);
+  let mult = 1;
+  if (tok.endsWith("grad")) {
+    num = tok.slice(0, -4);
+    mult = 0.9;
+  } else if (tok.endsWith("turn")) {
+    num = tok.slice(0, -4);
+    mult = 360;
+  } else if (tok.endsWith("deg")) {
+    num = tok.slice(0, -3);
+  } else if (tok.endsWith("rad")) {
+    num = tok.slice(0, -3);
+    mult = 180 / Math.PI;
+  }
+  return parseCss4Num(num) && Number.isFinite(Number(num) * mult);
 }
 
 function parseCss4PctOrNum(tok: string, requirePct: boolean, allowNone: boolean): boolean {

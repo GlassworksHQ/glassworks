@@ -1087,6 +1087,9 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(trailing.ok).toBe(true);
     expect(trailing.triggers).toHaveLength(0);
     expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    // Hue unit conversion overflow (`1e308turn` -> Infinity) is rejected by CssColor4.parseHue on the panel.
+    expect(run({ line_color: "hsl(1e308turn 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: "hsl(1e308rad 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
     expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
     // Object colors with non-callable toString must not throw.
     expect(run({ entities: [{ entity: "sensor.a", color: { toString: null } }] })).toContain(

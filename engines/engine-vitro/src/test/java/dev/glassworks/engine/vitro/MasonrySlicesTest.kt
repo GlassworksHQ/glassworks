@@ -910,4 +910,28 @@ class MasonrySlicesTest {
         frame()
         assertEquals("back where it was", 1200, rebuilt.scrollY)
     }
+
+    @Test
+    fun negativeCardMarginsCollapseInMasonryColumn() {
+        fun gapFor(marginCss: String): Int {
+            val catalog = dev.glassworks.engine.vitro.theme.ThemeCatalog(
+                defaultTheme = "neg",
+                themes = mapOf(
+                    "neg" to dev.glassworks.engine.vitro.theme.ThemeCatalog.ThemeDefinition(
+                        base = mapOf("masonry-view-card-margin" to marginCss),
+                    ),
+                ),
+            )
+            val vv = vitroView(dashboard("home" to 2), sliced = false) { it.setThemes(catalog) }
+            ShadowLooper.idleMainLooper()
+            val col = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.CardColumn>().first { it.childCount >= 2 }
+            val first = col.getChildAt(0)
+            val second = col.getChildAt(1)
+            return second.top - first.bottom
+        }
+        // CSS 2.2 §8.3.1: bottom 4px + top -8px -> -4px overlap (not +4px gap).
+        assertEquals(-4, gapFor("-8px 0 4px"))
+        // Both negative: bottom -4px, top -8px -> min(-4, -8) = -8px overlap.
+        assertEquals(-8, gapFor("-8px 0 -4px"))
+    }
 }

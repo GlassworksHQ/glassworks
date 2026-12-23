@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
@@ -221,25 +222,29 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
 
     private fun confirmClearCompleted() {
-        val count = items.count { it.completed }
-        if (count == 0 || unavailable) return
+        val uids = items.filter { it.completed }.map { it.uid }
+        if (uids.isEmpty() || unavailable) return
         val words = HaConfirmDialog.Words(
             title = HaText.ui("ui.panel.lovelace.cards.todo-list.delete_confirm_title"),
-            text = HaText.ui("ui.panel.lovelace.cards.todo-list.delete_confirm_text", "number" to count),
+            text = HaText.ui("ui.panel.lovelace.cards.todo-list.delete_confirm_text", "number" to uids.size),
             dismiss = HaText.ui("ui.common.cancel"),
             confirm = HaText.ui("ui.common.delete"),
             destructive = true,
         )
-        HaConfirmDialog.ask(ctx, words, onConfirm = { if (isAttachedToWindow && !unavailable) clearCompleted() })
+        HaConfirmDialog.ask(ctx, words, onConfirm = { if (isAttachedToWindow && !unavailable) clearCompleted(uids) })
     }
 
-    private fun clearCompleted() {
+    private fun clearCompleted(uids: List<String>) {
         val eid = config.entity ?: return
-        items = items.filter { !it.completed }
+        val remove = uids.toHashSet()
+        items = items.filter { it.uid !in remove }
         fetchGeneration++
         renderItems()
-        // Rejected: the completed items are still on the server; read the list back so they (and the menu) return.
-        callTodo("remove_completed_items", JSONObject().put("entity_id", eid)) { fetch(eid) }
+        val data = JSONObject()
+            .put("entity_id", eid)
+            .put("item", JSONArray(uids))
+        // Matches HA's `_clearCompletedItems`: remove only the snapshotted UIDs confirmed in the dialog.
+        callTodo("remove_item", data) { fetch(eid) }
     }
 
     override fun onAttachedToWindow() {
