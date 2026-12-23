@@ -4,17 +4,18 @@
 // answer Vitro's port must give (`TimeAxis.kt`, `TimeAxisOracleTest`): hourly axes across both nights the clocks change,
 // then axes of any length from anywhere, in six time zones.
 //
-// ECharts isn't a dependency of this folder (nothing else needs it), so install it for the run, without saving it:
+// ECharts isn't a dependency of this folder (nothing else needs it), so install it for the run, without saving it. From the
+// repository's root:
 //   npm install --prefix tools/vitro --no-save echarts@6.1.0
-//   node tools/vitro/time-axis-oracle.mjs              # write the committed axes
-//   node tools/vitro/time-axis-oracle.mjs --check      # exit 1 when ECharts gives something else
-//   node tools/vitro/time-axis-oracle.mjs --axes 10000 # many more random ones, for one run of the test: don't commit them
+//   F=engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/charts/time-axis.json
+//   node tools/vitro/time-axis-oracle.mjs > $F               # write the committed axes
+//   node tools/vitro/time-axis-oracle.mjs --check < $F       # exit 1 when ECharts gives something else
+//   node tools/vitro/time-axis-oracle.mjs --axes 10000 > $F  # many more random ones, for one run of the test: don't commit them
 //
-// What it touches: engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/charts/time-axis.json. No network.
-import { readFileSync, writeFileSync } from 'node:fs';
+// It writes the axes to stdout and what it did to stderr. No files, no network.
+import { readFileSync } from 'node:fs';
 import { init, version } from 'echarts';
 
-const OUT = new URL('../../engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/charts/time-axis.json', import.meta.url);
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
 /** Each zone with the days its clocks change in 2026, [month, day]; the zones without any take another zone's. */
@@ -67,11 +68,12 @@ for (const [zone, changes] of Object.entries(ZONES)) {
 }
 const text = `{\n${Object.entries(zones).map(([zone, axes]) => ` ${JSON.stringify(zone)}: [\n${axes.map((a) => `  ${JSON.stringify(a)}`).join(',\n')}\n ]`).join(',\n')}\n}\n`;
 const count = Object.values(zones).flat().length;
-if (process.argv.includes('--check')) {
-  const same = readFileSync(OUT, 'utf8') === text;
-  console.log(same ? `charts/time-axis.json: ${count} axes match ECharts ${version}` : 'charts/time-axis.json is not what ECharts gives: run time-axis-oracle.mjs');
-  process.exit(same ? 0 : 1);
+const check = process.argv.includes('--check');
+if (check && readFileSync(0, 'utf8') !== text) {
+  console.error('charts/time-axis.json is not what ECharts gives: run time-axis-oracle.mjs');
+  process.exit(1);
 }
-writeFileSync(OUT, text);
-console.log(`${count} axes from ECharts ${version}`);
-process.exit(0);
+console.error(`${count} axes ${check ? 'match' : 'from'} ECharts ${version}`);
+if (check) process.exit(0);
+// The chart keeps the process alive; what's written has to be out first.
+process.stdout.write(text, () => process.exit(0));
